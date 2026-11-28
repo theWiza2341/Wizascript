@@ -1,0 +1,27 @@
+{
+  "id": "16v",
+  "kind": "set",
+  "title": "My Group",
+  "author": "PhantomFoxtrot",
+  "postedAt": 1795838707354,
+  "contest": "c6",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "DEFENS1VE PR0TOCOL_",
+      "desc": "You take 1 less damage and your cards cost 1 less. Turn Start: Set counters to 2. Whenever you play a card with a base cost higher then 1, spend a counter. At zero counters, you can't play any more cards.",
+      "rarity": "TOKEN",
+      "art": "art/16v-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "AXIS MODEL 14",
+      "desc": "Taunt. Armor. Delay: Activate the _DEFENS1VE PR0TOC0L_.",
+      "cost": 8,
+      "atk": 6,
+      "hp": 8,
+      "rarity": "UTY_LEGENDARY",
+      "art": "art/16v-1.png"
+    }
+  ]
+}

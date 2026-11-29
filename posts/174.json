@@ -1,0 +1,19 @@
+{
+  "id": "174",
+  "kind": "single",
+  "title": "Diner Menu",
+  "author": "bagels5899",
+  "postedAt": 1795958948692,
+  "contest": "c6",
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Diner Menu",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/174-0-pic.png"
+    }
+  ]
+}

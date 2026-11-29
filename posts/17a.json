@@ -1,0 +1,39 @@
+{
+  "id": "17a",
+  "kind": "set",
+  "title": "School Uniform Fun Gang",
+  "author": "gilzinPvP",
+  "postedAt": 1795973983932,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Uniform Kris",
+      "desc": "Haste. Loop (1).\nDelay: Give the copy ATK equal to this card's missing HP.",
+      "cost": 5,
+      "atk": 2,
+      "hp": 6,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/17a-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Uniform Susie",
+      "desc": "Haste. Delay: Deal DMG to the monster in front of this equal to this card's missing HP.",
+      "cost": 8,
+      "atk": 4,
+      "hp": 8,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/17a-1.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Uniform Ralsei",
+      "desc": "Haste. After this attacks a non-DT monster and survives, add a base 3/3 copy of it to your hand. Reduce it's cost by this card's missing HP.",
+      "cost": 6,
+      "atk": 5,
+      "hp": 4,
+      "rarity": "BASE_COMMON",
+      "art": "art/17a-2.png"
+    }
+  ]
+}

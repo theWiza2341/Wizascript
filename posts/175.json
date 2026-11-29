@@ -1,0 +1,19 @@
+{
+  "id": "175",
+  "kind": "single",
+  "title": "Recycling Bin",
+  "author": "bagels5899",
+  "postedAt": 1795958948692,
+  "contest": "c6",
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Recycling Bin",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/175-0-pic.png"
+    }
+  ]
+}

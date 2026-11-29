@@ -1,0 +1,19 @@
+{
+  "id": "16z",
+  "kind": "single",
+  "title": "Shambling Miner",
+  "author": "IceNovice4163",
+  "postedAt": 1795901552438,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Shambling Miner",
+      "desc": "Magic: Summon a 1/1 {Cracked Geode} for the opponent.",
+      "cost": 4,
+      "atk": 4,
+      "hp": 5,
+      "rarity": "UTY_COMMON",
+      "art": "art/16z-0.png"
+    }
+  ]
+}

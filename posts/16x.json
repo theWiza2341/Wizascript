@@ -1,0 +1,35 @@
+{
+  "id": "16x",
+  "kind": "set",
+  "title": "Red",
+  "author": "IceNovice4163",
+  "postedAt": 1795901552438,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Red",
+      "desc": "Magic: Turn a card and any to its left in your hand into {Sawblades}.",
+      "cost": 5,
+      "atk": 6,
+      "hp": 4,
+      "rarity": "UTY_EPIC",
+      "tribes": [
+        {
+          "name": "ROYAL_GUARD",
+          "icon": "art/tribe-0bed8c469e91.png"
+        }
+      ],
+      "art": "art/16x-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Sawblade",
+      "desc": "Magic: Switch: [[Deal 2 DMG]] or [[Gain +2 HP and draw a card]].",
+      "cost": 2,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "UTY_TOKEN",
+      "art": "art/16x-1.png"
+    }
+  ]
+}

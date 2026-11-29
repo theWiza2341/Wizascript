@@ -1,0 +1,17 @@
+{
+  "id": "177",
+  "kind": "single",
+  "title": "Rainbow Petal",
+  "author": "TheLudicrousLuv",
+  "postedAt": 1795970296488,
+  "contest": "c6",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Rainbow Petal",
+      "desc": "At the start of your fifth turn, add {Our Omega} to your hand.",
+      "rarity": "COMMON",
+      "art": "art/177-0.png"
+    }
+  ]
+}

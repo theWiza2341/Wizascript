@@ -1,0 +1,20 @@
+{
+  "id": "16w",
+  "kind": "single",
+  "title": "Cactony",
+  "author": "TheLudicrousLuv",
+  "postedAt": 1795901490653,
+  "contest": "c6",
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Cactony",
+      "desc": "Dust: Deal DMG to all enemy monsters equal to excess DMG this took.",
+      "cost": 3,
+      "atk": 2,
+      "hp": 5,
+      "rarity": "UTY_COMMON",
+      "art": "art/16w-0.png"
+    }
+  ]
+}

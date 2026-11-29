@@ -1,0 +1,19 @@
+{
+  "id": "172",
+  "kind": "single",
+  "title": "MTT Chainsaw",
+  "author": "IceNovice4163",
+  "postedAt": 1795901552438,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "MTT Chainsaw",
+      "desc": "Magic: Choose a monster. Delay: Program (3): Kill it. Support: Reduce the Program by 1.",
+      "cost": 7,
+      "atk": 3,
+      "hp": 7,
+      "rarity": "BASE_RARE",
+      "art": "art/172-0.png"
+    }
+  ]
+}

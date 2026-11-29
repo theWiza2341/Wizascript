@@ -1,0 +1,25 @@
+{
+  "id": "170",
+  "kind": "single",
+  "title": "Twirl Flower",
+  "author": "IceNovice4163",
+  "postedAt": 1795901552438,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Twirl Flower",
+      "desc": "Magic: Draw 2 cards and give them -1 cost. Dust: Erase the rightmost card in your hand.",
+      "cost": 4,
+      "atk": 4,
+      "hp": 3,
+      "rarity": "DELTARUNE_COMMON",
+      "tribes": [
+        {
+          "name": "PLANT",
+          "icon": "art/tribe-61e089bd19d6.png"
+        }
+      ],
+      "art": "art/170-0.png"
+    }
+  ]
+}

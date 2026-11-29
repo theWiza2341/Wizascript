@@ -1,0 +1,19 @@
+{
+  "id": "173",
+  "kind": "single",
+  "title": "Horse Ralsei",
+  "author": "IceNovice4163",
+  "postedAt": 1795901552438,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Horse Ralsei",
+      "desc": "After you play a monster, give it Haste, +1/+1, and Wanted.",
+      "cost": 6,
+      "atk": 6,
+      "hp": 5,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/173-0.png"
+    }
+  ]
+}

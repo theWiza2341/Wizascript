@@ -1,0 +1,19 @@
+{
+  "id": "16y",
+  "kind": "single",
+  "title": "Micro Castle",
+  "author": "IceNovice4163",
+  "postedAt": 1795901552438,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Micro Castle",
+      "desc": "Need: You spent G on Generated cards last turn. Magic: Summon 2 {Red Houses}.",
+      "cost": 4,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "DELTARUNE_COMMON",
+      "art": "art/16y-0.png"
+    }
+  ]
+}

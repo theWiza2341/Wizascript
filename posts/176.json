@@ -1,0 +1,19 @@
+{
+  "id": "176",
+  "kind": "single",
+  "title": "Pixel Monster",
+  "author": "bagels5899",
+  "postedAt": 1795958948692,
+  "contest": "c6",
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Pixel Monster",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/176-0-pic.png"
+    }
+  ]
+}

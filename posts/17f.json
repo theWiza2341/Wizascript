@@ -1,0 +1,17 @@
+{
+  "id": "17f",
+  "kind": "single",
+  "title": "Pacify",
+  "author": "ElPapaFrita19",
+  "postedAt": 1796000585140,
+  "contest": "c6",
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Pacify",
+      "desc": "",
+      "cost": null,
+      "picture": "art/17f-0-pic.png"
+    }
+  ]
+}

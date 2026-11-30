@@ -1,0 +1,19 @@
+{
+  "id": "17c",
+  "kind": "single",
+  "title": "Lanino & Elnina",
+  "author": "ElPapaFrita19",
+  "postedAt": 1795983297244,
+  "contest": "c6",
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Lanino & Elnina",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/17c-0-pic.png"
+    }
+  ]
+}

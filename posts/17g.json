@@ -1,0 +1,29 @@
+{
+  "id": "17g",
+  "kind": "set",
+  "title": "Singer Pink",
+  "author": "gilzinPvP",
+  "postedAt": 1796064730812,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Singer Pink",
+      "desc": "Magic: Catch a non-DT monster in your hand. Fill your board with {Cheering Dummies}.\nDust: Release it to your hand with it's ATK and HP halved.",
+      "cost": 8,
+      "atk": 4,
+      "hp": 5,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/17g-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Cheering Dummy",
+      "desc": "Whenever {Singer Pink} releases a monster, double it's ATK and HP.",
+      "cost": 2,
+      "atk": 2,
+      "hp": 1,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/17g-1.png"
+    }
+  ]
+}

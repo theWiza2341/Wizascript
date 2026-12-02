@@ -1,0 +1,34 @@
+{
+  "id": "17n",
+  "kind": "set",
+  "title": "Totally serious Mr. Generosity",
+  "author": "Legacy_03",
+  "postedAt": 1796137172403,
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "The Bad Guy",
+      "desc": "Goal: 6. Turn end: If you don't already have one, Program (2): Add a 2-cost {Spade} to your hand. Shock: Gain a counter. Reward: Add a {Splat} to your deck and reset this Quest.",
+      "rarity": "TOKEN",
+      "art": "art/17n-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Lancer",
+      "desc": "Quest: Become _The Bad Guy_!\nShock: If the spell was TOKEN, give a counter to _The Bad Guy_, otherwise, give a random TOKEN spell in your deck -1 cost.",
+      "cost": 7,
+      "atk": 4,
+      "hp": 6,
+      "rarity": "DELTARUNE_DETERMINATION",
+      "art": "art/17n-1.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Splat",
+      "desc": "Choose an enemy monster, deal 3 DMG to its adjacent monsters. Deal excess DMG as DMG to the chosen monster.",
+      "cost": 3,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/17n-2.png"
+    }
+  ]
+}

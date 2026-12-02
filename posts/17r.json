@@ -1,0 +1,19 @@
+{
+  "id": "17r",
+  "kind": "single",
+  "title": "Prophecy Panel",
+  "author": "Legacy_03",
+  "postedAt": 1796176017038,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Prophecy Panel",
+      "desc": "Haste. Delay: Switch: If this is alive, spend G equal to this cards current HP add a 0-cost copy of the most expensive non-DT monster from the enemy hand to your hand and give it [[Haste]] or [[Taunt]].",
+      "cost": 7,
+      "atk": 5,
+      "hp": 8,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/17r-0.png"
+    }
+  ]
+}

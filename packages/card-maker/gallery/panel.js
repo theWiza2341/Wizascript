@@ -28,6 +28,7 @@ import { accountChanged, onAccountChange } from "../../core/account.js";
 import { browseView, allEntries, BROWSE_CSS, removeButton } from "./browse.js";
 import { createContests, CONTEST_CSS } from "./contest.js";
 import { KEYBOX_CSS } from "./keybox.js";
+import { createBossPool, BOSS_POOL_CSS } from "./boss-pool.js";
 
 const STYLE_ID = "wizascript-cardgallery-style";
 const TYPES = ["Monster", "Spell", "Enchantment", "Artifact"];
@@ -178,6 +179,7 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
+${BOSS_POOL_CSS}
 ${NOTES_CSS}
 `;
 
@@ -234,6 +236,8 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     onError(e) { say(`Your votes couldn't be sent yet (${e.message}). They'll be tried again.`); }
   });
   const author = () => acct.account || "";
+  // Review → Boss pool (owner only, 1.9.0)
+  const bossPool = createBossPool({ adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, render: () => render(), say: (t) => say(t), errText: (e) => errText(e) });
 
   // ---- review (turned on with the console command; the key is the owner's or a reviewer's) ----
   const blankRev = () => ({ list: [], posts: {}, at: 0, loading: false, error: "", busy: {}, reasons: {},
@@ -387,10 +391,10 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       if (staffNotes()) sections.push(["notes", "Notes", notes.staffUnread()]);
       sections.push(["log", "Log", 0]);
     }
-    if (isOwner()) sections.push(["contests", "Contests", 0], ["reviewers", "Reviewers", 0], ["switches", "Kill switches", 0]);
+    if (isOwner()) sections.push(["contests", "Contests", 0], ["reviewers", "Reviewers", 0], ["switches", "Kill switches", 0], ["boss", "Boss pool", 0]);
     if (!sections.some(([k]) => k === rev.section)) { rev.section = sections[0][0]; if (rev.section === "judging") contests.loadJudging(true); }
     const who = rev.who ? `${isJudge() ? "Judging" : "Reviewing"} as ${rev.who.name}${realRole() === "owner" ? " (owner)" : ""}${viewAs ? `, previewing ${viewAs}` : ""}` : "";
-    const body = rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView()
+    const body = rev.section === "boss" ? bossPool.view() : rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView()
       : rev.section === "contests" ? contests.manageView() : uploadsView();
     const count = (n) => (n ? h("span", { class: "n", text: String(n) }) : null);
     const menu = h("div", { class: "wz-gl-rmenu wz-gl-revtabs" },
@@ -417,6 +421,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     if (k === "notes") { notes.reset(); notes.refreshStaff(true); }
     if (k === "reviewers") { loadReviewers(); contests.refresh(); }
     if (k === "switches") loadPause();
+    if (k === "boss") bossPool.load(true);
     if (k === "judging") contests.loadJudging(true);
     if (k === "contests") contests.refresh(true);
     render();

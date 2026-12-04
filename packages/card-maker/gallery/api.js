@@ -51,6 +51,10 @@ export const manageContest = (key, body) => admin("POST", "/v1/admin/contests", 
 // 1.8.0: the kill switches (owner): { gallery, stats, note }
 export const pauseGet = (key) => admin("GET", "/v1/admin/pause", key);
 export const pauseSet = (key, body) => admin("POST", "/v1/admin/pause", key, body);
+// 1.9.0: the Boss Mode pool (owner): which gallery cards a boss fight may use.
+// full: the ticked posts in full (the list handed over to be turned into cards).
+export const bossTags = (key, full) => admin("GET", "/v1/admin/boss" + (full ? "?full=1" : ""), key);
+export const bossTag = (key, post, part, tag) => admin("POST", "/v1/admin/boss", key, { post, part, tag: !!tag });
 // The contests, as the Worker has them now (status, deadline, entry counts).
 export const getContests = () => call("GET", "/v1/contests");
 export const reviewPending = (key) => admin("GET", "/v1/admin/pending", key);

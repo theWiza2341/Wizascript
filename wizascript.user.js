@@ -3622,21 +3622,21 @@ _patch_simple_ai()
   function createFeatureSettings(plugin2, featureName, { tab, visible: visible2, categories = false } = {}) {
     const settingsApi = tab ? plugin2.settings().page(tab) : plugin2.settings();
     const registered = {};
-    function add(key2, config) {
+    function add(key3, config) {
       const { category, page, hidden, ...rest } = config;
       const isHidden = () => (visible2 ? !visible2() : false) || resolve(hidden) === true;
       const dynamicCategory = categories && category ? { toString: () => isHidden() ? "N/A" : String(category), valueOf: () => isHidden() ? "N/A" : String(category) } : null;
       const setting5 = settingsApi.add({
         ...rest,
         ...dynamicCategory ? { category: dynamicCategory } : {},
-        key: `${featureName}.${key2}`,
+        key: `${featureName}.${key3}`,
         hidden: isHidden
       });
-      registered[key2] = setting5;
+      registered[key3] = setting5;
       return setting5;
     }
-    function value(key2) {
-      return registered[key2].value();
+    function value(key3) {
+      return registered[key3].value();
     }
     return { add, value };
   }
@@ -3647,8 +3647,8 @@ _patch_simple_ai()
   var enhancers = /* @__PURE__ */ new Map();
   var observer = null;
   function scan() {
-    enhancers.forEach((enhance, key2) => {
-      const el4 = document.getElementById(ID_PREFIX + key2);
+    enhancers.forEach((enhance, key3) => {
+      const el4 = document.getElementById(ID_PREFIX + key3);
       if (!el4 || el4.hasAttribute(ENHANCED_ATTR)) return;
       el4.setAttribute(ENHANCED_ATTR, "true");
       enhance(el4);
@@ -3827,8 +3827,8 @@ _patch_simple_ai()
   };
   function applySubSettingVisibility(pluginId, forceEnabled) {
     const enabled = forceEnabled !== void 0 ? forceEnabled : isPluginEnabled(pluginId);
-    (SUB_SETTINGS[pluginId] || []).forEach((key2) => {
-      const el4 = document.getElementById(LS_PREFIX + key2);
+    (SUB_SETTINGS[pluginId] || []).forEach((key3) => {
+      const el4 = document.getElementById(LS_PREFIX + key3);
       const row2 = el4 && el4.closest(".flex-start");
       if (row2) row2.style.display = enabled ? "" : "none";
     });
@@ -3875,7 +3875,7 @@ _patch_simple_ai()
       }
     });
     Object.entries(SUB_SETTINGS).forEach(([pluginId, keys]) => {
-      keys.forEach((key2) => registerSettingWidget(key2, (el4) => {
+      keys.forEach((key3) => registerSettingWidget(key3, (el4) => {
         const row2 = el4.closest(".flex-start");
         if (row2) row2.classList.add("wizascript-subsetting");
         applySubSettingVisibility(pluginId);
@@ -4217,7 +4217,7 @@ _patch_simple_ai()
   }
   function registerKeybindNow(plugin2, config) {
     const {
-      key: key2,
+      key: key3,
       name,
       defaultCode,
       scope = "global",
@@ -4241,7 +4241,7 @@ _patch_simple_ai()
     const pluginId = pluginIdForLabel(packageLabel);
     const pluginHidden = () => pluginId ? !isPluginEnabled(pluginId) : false;
     if (onMatch) {
-      settings.add(key2, {
+      settings.add(key3, {
         name: `${name} - Primary + <key>`,
         type: "text",
         default: defaultCode,
@@ -4249,9 +4249,9 @@ _patch_simple_ai()
         category: packageLabel || GENERAL_CATEGORY,
         hidden: pluginHidden
       });
-      bindingDefaults.set(key2, defaultCode);
+      bindingDefaults.set(key3, defaultCode);
     }
-    registry.push({ key: key2, name, packageLabel, pluginId, defaultCode, scope, selector, guardTypingContext, onMatch, onPrimaryAlone, onPrimaryPress, onPrimaryRelease, onPrimaryDoubleTap });
+    registry.push({ key: key3, name, packageLabel, pluginId, defaultCode, scope, selector, guardTypingContext, onMatch, onPrimaryAlone, onPrimaryPress, onPrimaryRelease, onPrimaryDoubleTap });
     scheduleConflictRefresh();
   }
   var WARNING_CLASS = "wizascript-keybind-warning";
@@ -4279,9 +4279,9 @@ _patch_simple_ai()
   }
   function computeKeybindConflicts() {
     const out = /* @__PURE__ */ new Map();
-    const add = (key2, msg) => {
-      if (!out.has(key2)) out.set(key2, []);
-      out.get(key2).push(msg);
+    const add = (key3, msg) => {
+      if (!out.has(key3)) out.set(key3, []);
+      out.get(key3).push(msg);
     };
     const primary2 = getPrimaryCode();
     const combos = registry.filter((b) => b.onMatch && isBindingActive(b)).map((b) => ({ b, code: readCode(b.key, b.defaultCode) })).filter(({ code }) => code && code !== "unbound");
@@ -4301,11 +4301,11 @@ _patch_simple_ai()
   function refreshConflictWarnings() {
     if (!document.querySelector(`input[id^="${ID_PREFIX2}"]`)) return;
     const conflicts = computeKeybindConflicts();
-    bindingDefaults.forEach((_, key2) => {
-      const input = document.getElementById(ID_PREFIX2 + key2);
+    bindingDefaults.forEach((_, key3) => {
+      const input = document.getElementById(ID_PREFIX2 + key3);
       const row2 = input && input.closest(".flex-start");
       if (!row2) return;
-      const messages = conflicts.get(key2) || [];
+      const messages = conflicts.get(key3) || [];
       let warn2 = row2.querySelector(`:scope > .${WARNING_CLASS}`);
       const text = messages.map((m) => `\u26A0 ${m}`).join("\n");
       if (!messages.length) {
@@ -5190,15 +5190,15 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       throw new Error(why || e && e.message || "Couldn't reach the Wizascript server.");
     }
     accountChanged(r.account, r.cooldownUntil, true);
-    let key2 = null;
+    let key3 = null;
     if (r.galleryKey) {
       try {
-        key2 = await keyBridge.put(r.galleryKey);
+        key3 = await keyBridge.put(r.galleryKey);
       } catch (e) {
-        key2 = null;
+        key3 = null;
       }
     }
-    return { account: r.account, key: key2 };
+    return { account: r.account, key: key3 };
   }
   var state = { name: null, cooldownUntil: null, known: false };
   var listeners = [];
@@ -5441,9 +5441,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
             el4("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener", textContent: "Privacy" })
           ),
           el4("p", {}, go),
-          codeEntry(el4, (name, key2) => {
+          codeEntry(el4, (name, key3) => {
             draw2();
-            show(`Linked as ${name}.${key2 ? ` Your gallery key came too (${key2.name}, ${key2.role}).` : ""}`, true);
+            show(`Linked as ${name}.${key3 ? ` Your gallery key came too (${key3.name}, ${key3.role}).` : ""}`, true);
           }),
           status
         );
@@ -5532,13 +5532,13 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     "wizascript.cardMaker.notesShown"
   ]);
   var SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey"];
-  function isBackedUpLsKey(key2) {
-    if (!key2.startsWith(LS_PREFIX2)) return false;
-    const rest = key2.slice(LS_PREFIX2.length);
+  function isBackedUpLsKey(key3) {
+    if (!key3.startsWith(LS_PREFIX2)) return false;
+    const rest = key3.slice(LS_PREFIX2.length);
     return !SKIP_LS_PREFIXES.some((p) => rest.startsWith(p));
   }
-  function isBackedUpGmKey(key2) {
-    return key2.startsWith(GM_PREFIX2) && !SKIP_GM.has(key2);
+  function isBackedUpGmKey(key3) {
+    return key3.startsWith(GM_PREFIX2) && !SKIP_GM.has(key3);
   }
   function listGmKeys() {
     try {
@@ -6027,25 +6027,25 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
 
   // packages/controller/storage.js
   var GM_PREFIX3 = "wizascript.controller.";
-  function csGet(key2, fallback) {
+  function csGet(key3, fallback) {
     try {
-      const v = GM_getValue(GM_PREFIX3 + key2, null);
+      const v = GM_getValue(GM_PREFIX3 + key3, null);
       return v === null || v === void 0 ? fallback : v;
     } catch (e) {
       console.warn("[Wizascript Controller] GM_getValue failed, falling back to default:", e);
       return fallback;
     }
   }
-  function csSet(key2, value) {
+  function csSet(key3, value) {
     try {
-      GM_setValue(GM_PREFIX3 + key2, value);
+      GM_setValue(GM_PREFIX3 + key3, value);
     } catch (e) {
       console.warn("[Wizascript Controller] GM_setValue failed, binding will not persist:", e);
     }
   }
-  function csDelete(key2) {
+  function csDelete(key3) {
     try {
-      GM_deleteValue(GM_PREFIX3 + key2);
+      GM_deleteValue(GM_PREFIX3 + key3);
     } catch (e) {
       console.warn("[Wizascript Controller] GM_deleteValue failed:", e);
     }
@@ -6103,8 +6103,8 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       csSet(newKey, oldVal);
     };
     migrate("keybinds.__primary");
-    controllerActionKeys.forEach((key2) => migrate("keybinds." + key2));
-    hardwareShortcutKeys.forEach((key2) => migrate("shortcuts." + key2));
+    controllerActionKeys.forEach((key3) => migrate("keybinds." + key3));
+    hardwareShortcutKeys.forEach((key3) => migrate("shortcuts." + key3));
     csSet("migratedToPresetsV056", "true");
     console.log("[Wizascript Controller] migrated any pre-preset-system bindings into Preset 1.");
   }
@@ -6112,9 +6112,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     const prefix = "preset" + presetN + ".";
     csDelete(prefix + "keybinds.__primary");
     csDelete(prefix + "keybinds.__channelGuide");
-    controllerActionKeys.forEach((key2) => csDelete(prefix + "keybinds." + key2));
-    hardwareShortcutKeys.forEach((key2) => csDelete(prefix + "shortcuts." + key2));
-    tierListKeys.forEach((key2) => csDelete(prefix + "tierlist." + key2));
+    controllerActionKeys.forEach((key3) => csDelete(prefix + "keybinds." + key3));
+    hardwareShortcutKeys.forEach((key3) => csDelete(prefix + "shortcuts." + key3));
+    tierListKeys.forEach((key3) => csDelete(prefix + "tierlist." + key3));
     console.log("[Wizascript Controller] reset preset " + presetN + "'s keybinds/shortcuts to their defaults.");
   }
 
@@ -6614,9 +6614,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   }
   function computeControllerConflicts() {
     const out = /* @__PURE__ */ new Map();
-    const add = (key2, msg) => {
-      if (!out.has(key2)) out.set(key2, []);
-      out.get(key2).push(msg);
+    const add = (key3, msg) => {
+      if (!out.has(key3)) out.set(key3, []);
+      out.get(key3).push(msg);
     };
     const primary2 = getControllerPrimaryButton();
     const guide = isPluginEnabled("ucTv") ? getChannelGuideButton() : null;
@@ -6684,11 +6684,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     if (!document.querySelector(`[id^="${prefix}"]`)) return;
     const conflicts = computeControllerConflicts();
     const rowKeys = ["controllerPrimary", "channelGuide"].concat(CONTROLLER_ACTIONS.map((a) => a.key)).concat(HARDWARE_SHORTCUT_ACTIONS.map((a) => "shortcut_" + a.key)).concat(TIER_LIST_PAD_ACTIONS.map((a) => "tierlistPad_" + a.key));
-    rowKeys.forEach((key2) => {
-      const input = document.getElementById(prefix + key2);
+    rowKeys.forEach((key3) => {
+      const input = document.getElementById(prefix + key3);
       const row2 = input && input.closest(".flex-start");
       if (!row2) return;
-      const messages = conflicts.get(key2) || [];
+      const messages = conflicts.get(key3) || [];
       let warn2 = row2.querySelector(`:scope > .${CONFLICT_CLASS}`);
       if (!messages.length) {
         if (warn2) warn2.remove();
@@ -6908,8 +6908,8 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   var primary = () => `<b>${esc(getPrimaryKeyDisplay())}</b>`;
   var pad = (i) => `<b>${esc(bindingToDisplay(i))}</b>`;
   var ctl = (binding) => `<b>${esc(bindingToDisplay(binding))}</b>`;
-  function settingOn(key2, fallback) {
-    const v = localStorage.getItem(`underscript.plugin.Wizascript.${key2}`);
+  function settingOn(key3, fallback) {
+    const v = localStorage.getItem(`underscript.plugin.Wizascript.${key3}`);
     return v === null ? fallback : v === "1" || v === "true";
   }
   var GUIDES = {
@@ -8187,12 +8187,12 @@ html, body { overflow-x: hidden !important; }
     });
     loadedLanguages.add(lang);
   }
-  function getLocalizedString(key2, ...args) {
+  function getLocalizedString(key3, ...args) {
     const i18n2 = getI18n();
     if (!i18n2) return "";
     try {
-      const value = i18n2.apply(i18n2, [key2, ...args]);
-      return !value || value === key2 ? "" : String(value).trim();
+      const value = i18n2.apply(i18n2, [key3, ...args]);
+      return !value || value === key3 ? "" : String(value).trim();
     } catch {
       return "";
     }
@@ -11884,8 +11884,8 @@ Version: v${version}`;
     });
     const filterDisabled = () => !filteringEnabled.value();
     const filterDependents = [];
-    const addFilter = (key2, config) => {
-      const setting5 = settings6.add(key2, { ...config, disabled: filterDisabled });
+    const addFilter = (key3, config) => {
+      const setting5 = settings6.add(key3, { ...config, disabled: filterDisabled });
       filterDependents.push(setting5);
       return setting5;
     };
@@ -13086,20 +13086,20 @@ Version: v${version}`;
   // packages/misc/tier-list/storage.js
   var LISTS_KEY = "wizascript.tierlist.lists";
   var WINDOW_KEY = "wizascript.tierlist.window";
-  function readJSON(key2, fallback) {
+  function readJSON(key3, fallback) {
     try {
-      const raw = GM_getValue(key2, null);
+      const raw = GM_getValue(key3, null);
       return raw ? JSON.parse(raw) : fallback;
     } catch (e) {
-      console.warn("[Tier List] Failed to read storage key", key2, e);
+      console.warn("[Tier List] Failed to read storage key", key3, e);
       return fallback;
     }
   }
-  function writeJSON(key2, value) {
+  function writeJSON(key3, value) {
     try {
-      GM_setValue(key2, JSON.stringify(value));
+      GM_setValue(key3, JSON.stringify(value));
     } catch (e) {
-      console.warn("[Tier List] Failed to write storage key", key2, e);
+      console.warn("[Tier List] Failed to write storage key", key3, e);
     }
   }
   function loadLists() {
@@ -13221,9 +13221,9 @@ Version: v${version}`;
   function findTier(list, tierId) {
     return list.tiers.find((t2) => t2.id === tierId) || null;
   }
-  function removeEverywhere(list, key2) {
+  function removeEverywhere(list, key3) {
     list.tiers.forEach((t2) => {
-      const i = t2.items.indexOf(key2);
+      const i = t2.items.indexOf(key3);
       if (i !== -1) t2.items.splice(i, 1);
     });
   }
@@ -13235,8 +13235,8 @@ Version: v${version}`;
     ensureLoaded();
     return activeList();
   }
-  function isPlaced(key2) {
-    return getActiveList().tiers.some((t2) => t2.items.includes(key2));
+  function isPlaced(key3) {
+    return getActiveList().tiers.some((t2) => t2.items.includes(key3));
   }
   function canUndo() {
     return undoStack.length > 0;
@@ -13257,17 +13257,17 @@ Version: v${version}`;
   function getTextIds() {
     return Object.keys(getActiveList().texts);
   }
-  function placeItem(key2, tierId, index) {
+  function placeItem(key3, tierId, index) {
     return change((list) => {
       const tier = findTier(list, tierId);
-      if (!tier || typeof key2 !== "string") return false;
-      removeEverywhere(list, key2);
+      if (!tier || typeof key3 !== "string") return false;
+      removeEverywhere(list, key3);
       const at = Math.max(0, Math.min(typeof index === "number" ? index : tier.items.length, tier.items.length));
-      tier.items.splice(at, 0, key2);
+      tier.items.splice(at, 0, key3);
     });
   }
-  function removeItem(key2) {
-    return change((list) => removeEverywhere(list, key2));
+  function removeItem(key3) {
+    return change((list) => removeEverywhere(list, key3));
   }
   function addTier(atIndex) {
     return change((list) => {
@@ -13423,15 +13423,15 @@ Version: v${version}`;
       );
       (Array.isArray(t2.items) ? t2.items : []).forEach((k) => {
         if (typeof k !== "string" || !ITEM_KEY.test(k) || count >= MAX_ITEMS) return;
-        let key2 = k;
+        let key3 = k;
         if (k.startsWith("text:")) {
           const id = textMap[k.slice(5)];
           if (!id) return;
-          key2 = `text:${id}`;
+          key3 = `text:${id}`;
         }
-        if (seen2.has(key2)) return;
-        seen2.add(key2);
-        tier.items.push(key2);
+        if (seen2.has(key3)) return;
+        seen2.add(key3);
+        tier.items.push(key3);
         count += 1;
       });
       return tier;
@@ -13530,9 +13530,9 @@ Version: v${version}`;
     try {
       const $2 = getPageWindow().$;
       if ($2 && $2.i18n) {
-        const key2 = `card-name-${card.fixedId || card.id}`;
-        const value = $2.i18n(key2, 1);
-        if (value && value !== key2) name = stripHtml(value);
+        const key3 = `card-name-${card.fixedId || card.id}`;
+        const value = $2.i18n(key3, 1);
+        if (value && value !== key3) name = stripHtml(value);
       }
     } catch (e) {
     }
@@ -13556,12 +13556,12 @@ Version: v${version}`;
     KINDNESS: "#00c000",
     JUSTICE: "#ffff00"
   };
-  function i18n(key2, ...args) {
+  function i18n(key3, ...args) {
     try {
       const $2 = getPageWindow().$;
       if ($2 && $2.i18n) {
-        const value = $2.i18n(key2, ...args);
-        if (value && value !== key2) return stripHtml(value);
+        const value = $2.i18n(key3, ...args);
+        if (value && value !== key3) return stripHtml(value);
       }
     } catch (e) {
     }
@@ -13617,31 +13617,31 @@ Version: v${version}`;
   function artifactName(a) {
     return i18n(`artifact-name-${a.id}`, 1) || stripHtml(a.name || `Artifact ${a.id}`);
   }
-  function resolveItem(key2) {
-    const str = String(key2);
+  function resolveItem(key3) {
+    const str = String(key3);
     const at = str.indexOf(":");
     const kind = str.slice(0, at);
     const id = str.slice(at + 1);
     if (kind === "card") {
       const card = getCard(id);
       if (card) {
-        return { key: key2, kind, card, label: cardName(card), image: cardImage(card), rarity: card.rarity };
+        return { key: key3, kind, card, label: cardName(card), image: cardImage(card), rarity: card.rarity };
       }
-      return { key: key2, kind, card: null, label: "Unknown card", image: "", rarity: null };
+      return { key: key3, kind, card: null, label: "Unknown card", image: "", rarity: null };
     }
     if (kind === "soul" && SOULS.includes(id)) {
-      return { key: key2, kind, card: null, label: soulName(id), image: `/images/souls/${id}.png`, rarity: null, color: SOUL_COLORS3[id] };
+      return { key: key3, kind, card: null, label: soulName(id), image: `/images/souls/${id}.png`, rarity: null, color: SOUL_COLORS3[id] };
     }
     if (kind === "artifact") {
       const a = artifactsById.get(id);
-      if (a) return { key: key2, kind, card: null, label: artifactName(a), image: a.image ? `/images/artifacts/${a.image}.png` : "", rarity: a.rarity };
-      return { key: key2, kind, card: null, label: "Artifact", image: "", rarity: null };
+      if (a) return { key: key3, kind, card: null, label: artifactName(a), image: a.image ? `/images/artifacts/${a.image}.png` : "", rarity: a.rarity };
+      return { key: key3, kind, card: null, label: "Artifact", image: "", rarity: null };
     }
     if (kind === "text") {
       const label2 = getTextLabel(id);
-      return { key: key2, kind, card: null, label: label2 === null ? "(deleted text)" : label2, image: "", rarity: null, text: true };
+      return { key: key3, kind, card: null, label: label2 === null ? "(deleted text)" : label2, image: "", rarity: null, text: true };
     }
-    return { key: key2, kind, card: null, label: "Unknown item", image: "", rarity: null };
+    return { key: key3, kind, card: null, label: "Unknown item", image: "", rarity: null };
   }
   function searchSouls(text) {
     const q = String(text || "").trim().toLowerCase();
@@ -13853,11 +13853,11 @@ Version: v${version}`;
   }
 
   // packages/misc/tier-list/tiers-view.js
-  function buildTile(key2, { placed = false } = {}) {
-    const item2 = resolveItem(key2);
+  function buildTile(key3, { placed = false } = {}) {
+    const item2 = resolveItem(key3);
     const tile2 = document.createElement("div");
     tile2.className = "wz-tl-tile";
-    tile2.dataset.key = key2;
+    tile2.dataset.key = key3;
     tile2.tabIndex = -1;
     if (item2.image) tile2.style.backgroundImage = `url("${item2.image}")`;
     else tile2.classList.add("wz-tl-noimg");
@@ -13986,7 +13986,7 @@ Version: v${version}`;
         label2.addEventListener("click", () => openEditor(tier.id, row2));
         const items = document.createElement("div");
         items.className = "wz-tl-row-items";
-        tier.items.forEach((key2) => items.appendChild(buildTile(key2)));
+        tier.items.forEach((key3) => items.appendChild(buildTile(key3)));
         const tools = document.createElement("div");
         tools.className = "wz-tl-row-tools";
         const gear = document.createElement("button");
@@ -14169,8 +14169,8 @@ Version: v${version}`;
     }
     function showKeys(keys, { deletable = false } = {}) {
       const frag = document.createDocumentFragment();
-      keys.forEach((key2) => {
-        const tile2 = buildTile(key2, { placed: isPlaced(key2) });
+      keys.forEach((key3) => {
+        const tile2 = buildTile(key3, { placed: isPlaced(key3) });
         if (deletable) {
           const del = document.createElement("button");
           del.type = "button";
@@ -14179,7 +14179,7 @@ Version: v${version}`;
           del.title = "Delete this text item";
           del.addEventListener("click", (e) => {
             e.stopPropagation();
-            deleteText(key2.slice(5));
+            deleteText(key3.slice(5));
           });
           tile2.appendChild(del);
         }
@@ -14345,9 +14345,9 @@ Version: v${version}`;
       }
     }
     function begin(x, y) {
-      const { tile: tile2, key: key2, from, offsetX, offsetY } = pending;
+      const { tile: tile2, key: key3, from, offsetX, offsetY } = pending;
       const fromPage = from.type === "page";
-      const ghost = fromPage ? buildGhost(key2) : tile2.cloneNode(true);
+      const ghost = fromPage ? buildGhost(key3) : tile2.cloneNode(true);
       ghost.classList.add("wz-tl-ghost");
       ghost.classList.remove("wz-tl-placed");
       const size = getComputedStyle(root).getPropertyValue("--wz-tl-tile");
@@ -14365,14 +14365,14 @@ Version: v${version}`;
       root.classList.add("wz-tl-busy");
       document.body.appendChild(ghost);
       if (tile2) tile2.classList.add("wz-tl-dragging");
-      active = { tile: tile2, key: key2, from, ghost, offsetX, offsetY, target: null, marker: null };
+      active = { tile: tile2, key: key3, from, ghost, offsetX, offsetY, target: null, marker: null };
       pending = null;
       if (onDragStart) onDragStart();
       update(x, y);
     }
     function finish(cancelled) {
       if (!active) return;
-      const { key: key2, from, target, tile: tile2, ghost } = active;
+      const { key: key3, from, target, tile: tile2, ghost } = active;
       clearHighlights();
       ghost.remove();
       root.classList.remove("wz-tl-busy");
@@ -14384,15 +14384,15 @@ Version: v${version}`;
       }, 0);
       if (cancelled || !target) return;
       const clean = target.type === "tier" ? { type: "tier", tierId: target.tierId, index: target.index } : { type: target.type };
-      onDrop({ key: key2, from, target: clean });
+      onDrop({ key: key3, from, target: clean });
     }
     document.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || !pageItemKey2 || root.contains(e.target)) return;
-      const key2 = pageItemKey2(e.target);
-      if (!key2) return;
+      const key3 = pageItemKey2(e.target);
+      if (!key3) return;
       pending = {
         tile: null,
-        key: key2,
+        key: key3,
         from: { type: "page" },
         startX: e.clientX,
         startY: e.clientY,
@@ -14772,26 +14772,26 @@ Version: v${version}`;
       if (best) setFocus(best.cand);
       dirty = true;
     }
-    function tierIndexOf(tierId, key2) {
+    function tierIndexOf(tierId, key3) {
       const tier = getActiveList().tiers.find((t2) => t2.id === tierId);
       if (!tier) return -1;
-      return tier.items.filter((k) => k !== held.key).indexOf(key2);
+      return tier.items.filter((k) => k !== held.key).indexOf(key3);
     }
     function drop(it) {
-      const key2 = held.key;
+      const key3 = held.key;
       if (it.id.startsWith("t:")) {
         const tierId = it.el.closest(".wz-tl-row").dataset.tierId;
         const target = it.id.slice(2);
-        if (target !== key2) placeItem(key2, tierId, tierIndexOf(tierId, target));
+        if (target !== key3) placeItem(key3, tierId, tierIndexOf(tierId, target));
       } else if (it.id.startsWith("e:") || it.id.startsWith("l:")) {
-        placeItem(key2, it.id.slice(2));
+        placeItem(key3, it.id.slice(2));
       } else if (PANEL_AREA.test(it.id)) {
-        if (held.from === "tier") removeItem(key2);
+        if (held.from === "tier") removeItem(key3);
       } else {
         return false;
       }
       held = null;
-      if (isPlaced(key2) && (it.id.startsWith("t:") || it.id.startsWith("e:") || it.id.startsWith("l:"))) focusId = `t:${key2}`;
+      if (isPlaced(key3) && (it.id.startsWith("t:") || it.id.startsWith("e:") || it.id.startsWith("l:"))) focusId = `t:${key3}`;
       dirty = true;
       return true;
     }
@@ -14851,8 +14851,8 @@ Version: v${version}`;
         return;
       }
       const it = current();
-      const key2 = held ? held.key : it && it.el.classList.contains("wz-tl-tile") ? it.el.dataset.key : null;
-      if (!key2) return;
+      const key3 = held ? held.key : it && it.el.classList.contains("wz-tl-tile") ? it.el.dataset.key : null;
+      if (!key3) return;
       const list = getActiveList();
       const menu3 = document.createElement("div");
       menu3.className = "wz-tl-send";
@@ -14860,7 +14860,7 @@ Version: v${version}`;
       title.className = "wz-tl-send-title";
       title.textContent = "Send to tier";
       menu3.appendChild(title);
-      const currentTier = list.tiers.find((t2) => t2.items.includes(key2));
+      const currentTier = list.tiers.find((t2) => t2.items.includes(key3));
       list.tiers.forEach((t2) => {
         const b = document.createElement("button");
         b.type = "button";
@@ -14869,7 +14869,7 @@ Version: v${version}`;
         b.textContent = t2.label;
         if (currentTier && currentTier.id === t2.id) b.classList.add("wz-tl-active");
         b.addEventListener("click", () => {
-          placeItem(key2, t2.id);
+          placeItem(key3, t2.id);
           held = null;
           closeSendMenu();
         });
@@ -14881,7 +14881,7 @@ Version: v${version}`;
         b.className = "wz-tl-btn";
         b.textContent = "Unrank";
         b.addEventListener("click", () => {
-          removeItem(key2);
+          removeItem(key3);
           held = null;
           closeSendMenu();
         });
@@ -14896,7 +14896,7 @@ Version: v${version}`;
       if (top + menu3.offsetHeight > rr.height - 4) top = Math.max(4, rr.height - menu3.offsetHeight - 4);
       menu3.style.left = left + "px";
       menu3.style.top = Math.max(4, top) + "px";
-      sendMenu = { el: menu3, key: key2, returnTo: focusId, returnRect: lastRect };
+      sendMenu = { el: menu3, key: key3, returnTo: focusId, returnRect: lastRect };
       const buttons2 = [...menu3.querySelectorAll("button")];
       const start2 = Math.max(0, buttons2.findIndex((b) => b.classList.contains("wz-tl-active")));
       focusId = `qs:${start2}`;
@@ -15121,8 +15121,8 @@ Version: v${version}`;
     const v = settings2 ? settings2.value("cardSize") : "Medium";
     return CARD_SIZES[v] || CARD_SIZES.Medium;
   }
-  function setting2(key2, fallback) {
-    return settings2 ? settings2.value(key2) : fallback;
+  function setting2(key3, fallback) {
+    return settings2 ? settings2.value(key3) : fallback;
   }
   function blockedHere() {
     return !!setting2("hideInMatches", false) && matchesPage("/Game");
@@ -15385,17 +15385,17 @@ Version: v${version}`;
       root: win2.root,
       signal,
       pageItemKey,
-      buildGhost: (key2) => buildTile(key2),
+      buildGhost: (key3) => buildTile(key3),
       onDragStart: () => {
         if (preview2) preview2.hide();
         tiers.closeEditor();
         closeListsMenu();
       },
-      onDrop: ({ key: key2, from, target }) => {
+      onDrop: ({ key: key3, from, target }) => {
         if (target.type === "tier") {
-          placeItem(key2, target.tierId, target.index);
+          placeItem(key3, target.tierId, target.index);
         } else if ((target.type === "picker" || target.type === "outside") && from.type === "tier") {
-          removeItem(key2);
+          removeItem(key3);
         }
       }
     });
@@ -15633,9 +15633,9 @@ Version: v${version}`;
     const pick = document.createElement("select");
     pick.className = "wz-cm-pick";
     pick.title = "Which card editor to use";
-    Object.entries(editors).forEach(([key2, e]) => {
+    Object.entries(editors).forEach(([key3, e]) => {
       const o = document.createElement("option");
-      o.value = key2;
+      o.value = key3;
       o.textContent = e.label;
       pick.appendChild(o);
     });
@@ -16279,8 +16279,8 @@ Version: v${version}`;
   function fitCard(card) {
     const name = card.querySelector(".wz-gl-name"), text = card.querySelector(".wz-gl-text > div"), art = card.querySelector(".wz-gl-arttext");
     const isArt = card.classList.contains("wz-gl-artifact");
-    const key2 = card.className.replace(" wz-gl-wide", "") + "" + (name ? name.innerHTML : "") + "" + (text ? text.innerHTML : "") + "" + (art ? art.innerHTML : "");
-    let r = fitCache.get(key2);
+    const key3 = card.className.replace(" wz-gl-wide", "") + "" + (name ? name.innerHTML : "") + "" + (text ? text.innerHTML : "") + "" + (art ? art.innerHTML : "");
+    let r = fitCache.get(key3);
     if (!r) {
       const c = card.cloneNode(true);
       c.style.zoom = "1";
@@ -16306,7 +16306,7 @@ Version: v${version}`;
       c.remove();
       if (fontsReady) {
         if (fitCache.size > 2e3) fitCache.clear();
-        fitCache.set(key2, r);
+        fitCache.set(key3, r);
       }
     }
     if (name && r.name) name.style.fontSize = r.name + "px";
@@ -16842,30 +16842,32 @@ Version: v${version}`;
   var deleteOwnPost = (id) => authed("POST", "/v1/posts/delete", { id });
   var getTotals = () => call("GET", "/v1/totals");
   var getHealth = () => call("GET", "/v1/health");
-  var admin = (method, path, key2, body) => call(method, path, { body, adminKey: key2 });
-  var reviewWhoami = (key2) => admin("GET", "/v1/admin/whoami", key2);
-  var reviewLog = (key2, only) => admin("GET", "/v1/admin/log" + (only ? `?only=${encodeURIComponent(only)}` : ""), key2);
-  var reviewUndo = (key2, n) => admin("POST", "/v1/admin/undo", key2, { n });
-  var reviewContext = (key2, id) => admin("GET", `/v1/admin/context?id=${encodeURIComponent(id)}`, key2);
-  var reviewersList = (key2) => admin("GET", "/v1/admin/reviewers", key2);
-  var reviewerAdd = (key2, name) => admin("POST", "/v1/admin/reviewers/add", key2, { name });
-  var reviewerRevoke = (key2, id) => admin("POST", "/v1/admin/reviewers/revoke", key2, { id });
-  var reviewerAddJudge = (key2, name) => admin("POST", "/v1/admin/reviewers/add", key2, { name, role: "judge" });
-  var reviewContest = (key2, id) => admin("GET", `/v1/admin/contest?id=${encodeURIComponent(id)}`, key2);
-  var reviewScore = (key2, contest, post, score) => admin("POST", "/v1/admin/score", key2, { contest, post, score });
-  var manageContest = (key2, body) => admin("POST", "/v1/admin/contests", key2, body);
-  var pauseGet = (key2) => admin("GET", "/v1/admin/pause", key2);
-  var pauseSet = (key2, body) => admin("POST", "/v1/admin/pause", key2, body);
+  var admin = (method, path, key3, body) => call(method, path, { body, adminKey: key3 });
+  var reviewWhoami = (key3) => admin("GET", "/v1/admin/whoami", key3);
+  var reviewLog = (key3, only) => admin("GET", "/v1/admin/log" + (only ? `?only=${encodeURIComponent(only)}` : ""), key3);
+  var reviewUndo = (key3, n) => admin("POST", "/v1/admin/undo", key3, { n });
+  var reviewContext = (key3, id) => admin("GET", `/v1/admin/context?id=${encodeURIComponent(id)}`, key3);
+  var reviewersList = (key3) => admin("GET", "/v1/admin/reviewers", key3);
+  var reviewerAdd = (key3, name) => admin("POST", "/v1/admin/reviewers/add", key3, { name });
+  var reviewerRevoke = (key3, id) => admin("POST", "/v1/admin/reviewers/revoke", key3, { id });
+  var reviewerAddJudge = (key3, name) => admin("POST", "/v1/admin/reviewers/add", key3, { name, role: "judge" });
+  var reviewContest = (key3, id) => admin("GET", `/v1/admin/contest?id=${encodeURIComponent(id)}`, key3);
+  var reviewScore = (key3, contest, post, score) => admin("POST", "/v1/admin/score", key3, { contest, post, score });
+  var manageContest = (key3, body) => admin("POST", "/v1/admin/contests", key3, body);
+  var pauseGet = (key3) => admin("GET", "/v1/admin/pause", key3);
+  var pauseSet = (key3, body) => admin("POST", "/v1/admin/pause", key3, body);
+  var bossTags = (key3, full) => admin("GET", "/v1/admin/boss" + (full ? "?full=1" : ""), key3);
+  var bossTag = (key3, post, part, tag) => admin("POST", "/v1/admin/boss", key3, { post, part, tag: !!tag });
   var getContests = () => call("GET", "/v1/contests");
-  var reviewPending = (key2) => admin("GET", "/v1/admin/pending", key2);
-  var reviewPost = (key2, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key2);
-  var reviewDecide = (key2, id, approve, reason) => admin("POST", "/v1/admin/decide", key2, { id, approve: !!approve, reason: reason || "" });
-  var reviewRemove = (key2, id) => admin("POST", "/v1/admin/remove", key2, { id });
-  var notesList = (key2, closed) => admin("GET", "/v1/admin/threads" + (closed ? "?status=closed" : ""), key2);
-  var noteGet = (key2, id) => admin("GET", `/v1/admin/thread?id=${encodeURIComponent(id)}`, key2);
-  var noteOpen = (key2, post, text) => admin("POST", "/v1/admin/thread/open", key2, { post, text });
-  var noteReply = (key2, id, text) => admin("POST", "/v1/admin/thread/reply", key2, { id, text });
-  var noteClose = (key2, id) => admin("POST", "/v1/admin/thread/close", key2, { id });
+  var reviewPending = (key3) => admin("GET", "/v1/admin/pending", key3);
+  var reviewPost = (key3, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key3);
+  var reviewDecide = (key3, id, approve, reason) => admin("POST", "/v1/admin/decide", key3, { id, approve: !!approve, reason: reason || "" });
+  var reviewRemove = (key3, id) => admin("POST", "/v1/admin/remove", key3, { id });
+  var notesList = (key3, closed) => admin("GET", "/v1/admin/threads" + (closed ? "?status=closed" : ""), key3);
+  var noteGet = (key3, id) => admin("GET", `/v1/admin/thread?id=${encodeURIComponent(id)}`, key3);
+  var noteOpen = (key3, post, text) => admin("POST", "/v1/admin/thread/open", key3, { post, text });
+  var noteReply = (key3, id, text) => admin("POST", "/v1/admin/thread/reply", key3, { id, text });
+  var noteClose = (key3, id) => admin("POST", "/v1/admin/thread/close", key3, { id });
   var myNotes = () => authed("GET", "/v1/threads");
   var myNote = (id) => authed("GET", `/v1/thread?id=${encodeURIComponent(id)}`);
   var myNoteReply = (id, text) => authed("POST", "/v1/thread/reply", { id, text });
@@ -17077,11 +17079,11 @@ Version: v${version}`;
     let cur = null;
     let compose = null;
     async function refreshStaff(force) {
-      const key2 = ctx.reviewerKey();
-      if (!key2 || !ctx.isStaff() || staff.loading || !force && staff.at && Date.now() - staff.at < 3e4) return;
+      const key3 = ctx.reviewerKey();
+      if (!key3 || !ctx.isStaff() || staff.loading || !force && staff.at && Date.now() - staff.at < 3e4) return;
       staff.loading = true;
       try {
-        const [o, c] = await Promise.all([notesList(key2, false), staff.archive ? notesList(key2, true) : Promise.resolve(null)]);
+        const [o, c] = await Promise.all([notesList(key3, false), staff.archive ? notesList(key3, true) : Promise.resolve(null)]);
         staff.open = o.threads;
         if (c) staff.closed = c.threads;
         staff.error = "";
@@ -17479,9 +17481,9 @@ Version: v${version}`;
   function filtered(entries2, { mineOnly, likedOnly }) {
     return entries2.filter((e) => (!mineOnly || e.mine) && (!likedOnly || e.vote === 1));
   }
-  function listFor(entries2, key2) {
-    if (key2 === "new") return entries2.slice().sort((a, b) => a.days - b.days || b.score - a.score);
-    const max = key2 === "week" ? 7 : key2 === "month" ? 30 : Infinity;
+  function listFor(entries2, key3) {
+    if (key3 === "new") return entries2.slice().sort((a, b) => a.days - b.days || b.score - a.score);
+    const max = key3 === "week" ? 7 : key3 === "month" ? 30 : Infinity;
     return entries2.filter((e) => e.days < max).sort((a, b) => b.score - a.score);
   }
   function browseView(ctx) {
@@ -17582,17 +17584,17 @@ Version: v${version}`;
   }
   function filterButtons(ctx) {
     const { state: state4 } = ctx;
-    const toggle = (key2, label2, title) => h("button", {
+    const toggle = (key3, label2, title) => h("button", {
       type: "button",
-      class: `wz-gl-filter${state4[key2] ? " on" : ""}`,
+      class: `wz-gl-filter${state4[key3] ? " on" : ""}`,
       title,
-      "aria-pressed": state4[key2] ? "true" : "false",
+      "aria-pressed": state4[key3] ? "true" : "false",
       onclick: () => {
-        state4[key2] = !state4[key2];
+        state4[key3] = !state4[key3];
         state4.page = 0;
         ctx.rerender();
       }
-    }, h("span", { class: "box", text: state4[key2] ? "\u2713" : "" }), label2);
+    }, h("span", { class: "box", text: state4[key3] ? "\u2713" : "" }), label2);
     return h(
       "div",
       { class: "wz-gl-filters" },
@@ -17607,11 +17609,11 @@ Version: v${version}`;
     if (dir) requestAnimationFrame(() => requestAnimationFrame(() => {
       pill.style.left = i * 25 + "%";
     }));
-    const go = (key2) => {
-      if (key2 === state4.list) return;
-      const to = LISTS.findIndex((l) => l[0] === key2);
+    const go = (key3) => {
+      if (key3 === state4.list) return;
+      const to = LISTS.findIndex((l) => l[0] === key3);
       state4.dir = to > i ? "r" : "l";
-      state4.list = key2;
+      state4.list = key3;
       state4.page = 0;
       ctx.rerender();
     };
@@ -17973,9 +17975,9 @@ Version: v${version}`;
       );
     }
     let pagers = [];
-    const pageState = (key2) => cs.pages[key2] || (cs.pages[key2] = { page: 0 });
-    function paged(items, key2, empty) {
-      const g = pagedGrid(items, { state: pageState(key2), wheelPages: () => ctx.wheelPages(), onPage: ctx.hideHover, empty });
+    const pageState = (key3) => cs.pages[key3] || (cs.pages[key3] = { page: 0 });
+    function paged(items, key3, empty) {
+      const g = pagedGrid(items, { state: pageState(key3), wheelPages: () => ctx.wheelPages(), onPage: ctx.hideHover, empty });
       pagers.push(g);
       return g;
     }
@@ -18027,8 +18029,8 @@ Version: v${version}`;
     }
     const noneYet = (c) => h("p", { class: "wz-gl-note", text: c.entries ? "They'll show here in a few minutes." : "None yet. Be the first!" });
     const noVotes = h("p", { class: "wz-gl-note", text: "There's no voting on contest entries: the organizers judge them. They join the gallery once the results are out." });
-    function mainPart({ heading, extra, items, key: key2, empty, note }) {
-      const g = paged(items, key2, empty);
+    function mainPart({ heading, extra, items, key: key3, empty, note }) {
+      const g = paged(items, key3, empty);
       return h(
         "div",
         { class: "wz-gl-cmain" },
@@ -18248,8 +18250,8 @@ Version: v${version}`;
     function form(c) {
       if (c && cf.editFor !== c.id) Object.assign(cf, { editFor: c.id, title: c.title, rules: c.rules || "", closes: toLocalInput(c.closesAt), max: c.maxEntries });
       if (!c && cf.editFor) Object.assign(cf, { editFor: null, title: "", rules: "", closes: "", max: 3 });
-      const input = (key2, props) => h("input", { ...props, value: String(cf[key2]), oninput: (e) => {
-        cf[key2] = e.target.value;
+      const input = (key3, props) => h("input", { ...props, value: String(cf[key3]), oninput: (e) => {
+        cf[key3] = e.target.value;
       } });
       return h(
         "div",
@@ -18645,6 +18647,133 @@ Version: v${version}`;
 .wz-dev-carry { display: block; margin: 0 0 10px; font-size: 13px; cursor: pointer; }
 `;
 
+  // packages/card-maker/gallery/boss-pool.js
+  var BOSS_POOL_CSS = `
+.wz-gl-boss-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
+.wz-gl-boss-bar input[type=text] { width: 180px; }
+.wz-gl-boss-row { display: flex; gap: 8px; align-items: flex-start; border: 1px solid #333; background: #111; padding: 4px 6px; margin-bottom: 3px; }
+.wz-gl-boss-row.on { border-color: #b8860b; background: #1d1806; }
+.wz-gl-boss-row.off { opacity: .55; }
+.wz-gl-boss-row img { width: 36px; height: 36px; object-fit: cover; flex: none; image-rendering: pixelated; }
+.wz-gl-boss-row .t { flex: 1; min-width: 0; }
+.wz-gl-boss-row .d { color: #aaa; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wz-gl-boss-row input[type=checkbox] { margin-top: 10px; }
+`;
+  var USABLE = (p) => (p.type === "Monster" || p.type === "Spell") && !!p.art;
+  var key2 = (post, n) => `${post}:${n}`;
+  function createBossPool(ctx) {
+    const st = { tags: null, loading: false, error: "", filter: "", show: "all", busy: {} };
+    async function load4(force) {
+      if (st.loading || st.tags && !force) return;
+      st.loading = true;
+      st.error = "";
+      try {
+        const r = await bossTags(ctx.adminKey());
+        st.tags = new Set((r.tags || []).map((t2) => key2(t2.post, t2.part)));
+      } catch (e) {
+        st.error = ctx.errText(e);
+      }
+      st.loading = false;
+      ctx.render();
+    }
+    async function toggle(post, n, on) {
+      const k = key2(post.id, n);
+      if (st.busy[k]) return;
+      st.busy[k] = true;
+      on ? st.tags.add(k) : st.tags.delete(k);
+      ctx.render();
+      try {
+        await bossTag(ctx.adminKey(), post.id, n, on);
+      } catch (e) {
+        on ? st.tags.delete(k) : st.tags.add(k);
+        ctx.say(`Couldn't change it: ${ctx.errText(e)}`);
+      }
+      delete st.busy[k];
+      ctx.render();
+    }
+    async function download() {
+      try {
+        const r = await bossTags(ctx.adminKey(), true);
+        const text = JSON.stringify(r, null, 1);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+        a.download = `gallery-boss-pool-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
+        ctx.say(`Downloaded the list (${(r.posts || []).reduce((n, p) => n + (p.tagged || []).length, 0)} cards).`);
+      } catch (e) {
+        ctx.say(`Couldn't download it: ${ctx.errText(e)}`);
+      }
+    }
+    function view() {
+      if (st.error) return h("div", {}, h("div", { class: "wz-gl-issues", text: st.error }), button2("Try again", () => load4(true)));
+      if (!st.tags) {
+        load4();
+        return h("p", { class: "wz-gl-note", text: "Loading\u2026" });
+      }
+      if (ctx.ensureGallery) ctx.ensureGallery();
+      const q = st.filter.trim().toLowerCase();
+      const rows = [];
+      let total = 0;
+      for (const post of ctx.approved()) {
+        (post.parts || []).forEach((p, n) => {
+          var _a, _b, _c, _d;
+          if (p.type !== "Monster" && p.type !== "Spell") return;
+          total++;
+          const on = st.tags.has(key2(post.id, n));
+          if (st.show === "tagged" && !on) return;
+          if (st.show === "untagged" && on) return;
+          const hay = `${p.name} ${post.author} ${p.desc || ""}`.toLowerCase();
+          const usable = USABLE(p);
+          const stats = p.type === "Monster" ? `${(_a = p.cost) != null ? _a : "?"}G ${(_b = p.atk) != null ? _b : "?"}/${(_c = p.hp) != null ? _c : "?"}` : `${(_d = p.cost) != null ? _d : "?"}G spell`;
+          const rar = String(p.rarity || "").replace(/^[A-Z]+_/, "");
+          rows.push(h(
+            "label",
+            { class: `wz-gl-boss-row${on ? " on" : ""}${usable ? "" : " off"}`, "data-hay": hay, style: q && !hay.includes(q) ? { display: "none" } : null, title: usable ? "" : "Picture-only upload: it has no card data to build from." },
+            h("input", { type: "checkbox", checked: on, disabled: !usable || !!st.busy[key2(post.id, n)], onchange: (e) => toggle(post, n, e.target.checked) }),
+            usable ? h("img", { src: GALLERY_RAW + p.art, alt: "", loading: "lazy" }) : h("span", { style: { width: "36px", flex: "none" } }),
+            h(
+              "div",
+              { class: "t" },
+              h("div", {}, h("b", { text: p.name }), h("span", { class: "dim", text: ` \xB7 ${stats} \xB7 ${rar || "?"} \xB7 by ${post.author}` })),
+              h("div", { class: "d", text: p.desc || "" })
+            )
+          ));
+        });
+      }
+      const pick = (v, label2) => button2(label2, () => {
+        st.show = v;
+        ctx.render();
+      }, { primary: st.show === v, cls: "wz-gl-small" });
+      const filter = h("input", { type: "text", value: st.filter, placeholder: "Search name, author, text", oninput: (e) => {
+        st.filter = e.target.value;
+        const v = st.filter.trim().toLowerCase();
+        e.target.closest(".wz-gl-boss").querySelectorAll(".wz-gl-boss-row").forEach((r) => {
+          r.style.display = !v || r.dataset.hay.includes(v) ? "" : "none";
+        });
+      } });
+      return h(
+        "div",
+        { class: "wz-gl-boss" },
+        h("p", { class: "wz-gl-note", text: `Tick the cards a Boss Mode fight may use (${st.tags.size} ticked of ${total}). Only you see this. Ticking changes nothing in matches until the list is turned into cards and published.` }),
+        h(
+          "div",
+          { class: "wz-gl-boss-bar" },
+          filter,
+          pick("all", "All"),
+          pick("tagged", "Ticked"),
+          pick("untagged", "Not ticked"),
+          button2("Download list", download, { title: "The ticked cards with their posts, as a .json file to hand over" }),
+          button2("\u21BB", () => load4(true), { cls: "wz-gl-small", title: "Reload the ticks" })
+        ),
+        rows.length ? rows : h("p", { class: "dim", text: "Nothing here." })
+      );
+    }
+    return { view, load: load4 };
+  }
+
   // packages/card-maker/gallery/panel.js
   var STYLE_ID3 = "wizascript-cardgallery-style";
   var TYPES2 = ["Monster", "Spell", "Enchantment", "Artifact"];
@@ -18791,6 +18920,7 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
+${BOSS_POOL_CSS}
 ${NOTES_CSS}
 `;
   function injectStyle2() {
@@ -18849,6 +18979,9 @@ ${NOTES_CSS}
       }
     });
     const author = () => acct.account || "";
+    const bossPool = createBossPool({ adminKey: () => reviewerKey2(), approved: () => gal.approved, ensureGallery: () => {
+      if (!gal.at && !gal.loading) refreshGallery();
+    }, render: () => render3(), say: (t2) => say(t2), errText: (e) => errText(e) });
     const blankRev = () => ({
       list: [],
       posts: {},
@@ -18879,11 +19012,11 @@ ${NOTES_CSS}
     const isOwner = () => role() === "owner";
     const isJudge = () => role() === "judge";
     async function refreshReview(force) {
-      const key2 = reviewerKey2();
-      if (!key2 || rev.loading || !force && rev.at && Date.now() - rev.at < 3e4) return;
+      const key3 = reviewerKey2();
+      if (!key3 || rev.loading || !force && rev.at && Date.now() - rev.at < 3e4) return;
       rev.loading = true;
       try {
-        if (!rev.who) rev.who = await reviewWhoami(key2);
+        if (!rev.who) rev.who = await reviewWhoami(key3);
         if (force) rev.ctx = {};
         if (realRole() === "judge") {
           rev.at = Date.now();
@@ -18894,12 +19027,12 @@ ${NOTES_CSS}
         contests.refresh();
         notes.refreshStaff(force);
         if (realRole() === "owner" && !rev.health) rev.health = await getHealth().catch(() => null);
-        const r = await reviewPending(key2);
+        const r = await reviewPending(key3);
         rev.list = r && r.posts || [];
         rev.error = "";
         rev.at = Date.now();
         for (const p of rev.list) {
-          if (!rev.posts[p.id]) rev.posts[p.id] = await reviewPost(key2, p.id).catch(() => null);
+          if (!rev.posts[p.id]) rev.posts[p.id] = await reviewPost(key3, p.id).catch(() => null);
         }
       } catch (e) {
         if (e.code === "not_admin" || e.code === "key_expired") {
@@ -19058,13 +19191,13 @@ ${NOTES_CSS}
         if (staffNotes()) sections.push(["notes", "Notes", notes.staffUnread()]);
         sections.push(["log", "Log", 0]);
       }
-      if (isOwner()) sections.push(["contests", "Contests", 0], ["reviewers", "Reviewers", 0], ["switches", "Kill switches", 0]);
+      if (isOwner()) sections.push(["contests", "Contests", 0], ["reviewers", "Reviewers", 0], ["switches", "Kill switches", 0], ["boss", "Boss pool", 0]);
       if (!sections.some(([k]) => k === rev.section)) {
         rev.section = sections[0][0];
         if (rev.section === "judging") contests.loadJudging(true);
       }
       const who = rev.who ? `${isJudge() ? "Judging" : "Reviewing"} as ${rev.who.name}${realRole() === "owner" ? " (owner)" : ""}${viewAs ? `, previewing ${viewAs}` : ""}` : "";
-      const body = rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView() : rev.section === "contests" ? contests.manageView() : uploadsView();
+      const body = rev.section === "boss" ? bossPool.view() : rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView() : rev.section === "contests" ? contests.manageView() : uploadsView();
       const count = (n) => n ? h("span", { class: "n", text: String(n) }) : null;
       const menu3 = h(
         "div",
@@ -19095,6 +19228,7 @@ ${NOTES_CSS}
         contests.refresh();
       }
       if (k === "switches") loadPause();
+      if (k === "boss") bossPool.load(true);
       if (k === "judging") contests.loadJudging(true);
       if (k === "contests") contests.refresh(true);
       render3();
@@ -19648,12 +19782,12 @@ ${NOTES_CSS}
         "span",
         { class: "wz-gl-sizes", title: "Card size" },
         h("small", { text: "Size ", style: { opacity: ".7" } }),
-        SIZES.map(([key2, label2, , title]) => button2(label2, () => {
-          draft2.cardSize = key2;
+        SIZES.map(([key3, label2, , title]) => button2(label2, () => {
+          draft2.cardSize = key3;
           browse.page = 0;
           saveDraft();
           render3();
-        }, { title, cls: sizeOf()[0] === key2 ? "wz-gl-on" : "" }))
+        }, { title, cls: sizeOf()[0] === key3 ? "wz-gl-on" : "" }))
       );
     }
     function refit() {
@@ -20485,17 +20619,17 @@ ${NOTES_CSS}
       signal,
       icon: pack_default,
       editors: EDITORS,
-      onPick: (key2) => {
-        if (editorSetting && editorSetting.value() !== EDITORS[key2].label) editorSetting.set(EDITORS[key2].label);
-        showEditor(key2);
+      onPick: (key3) => {
+        if (editorSetting && editorSetting.value() !== EDITORS[key3].label) editorSetting.set(EDITORS[key3].label);
+        showEditor(key3);
       },
       onAction: (action) => {
-        const key2 = currentEditor();
+        const key3 = currentEditor();
         if (action === "close") hideCardMaker();
         else if (action === "minimised") {
           if (mounted2 && mounted2.gallery) mounted2.gallery.flush();
-        } else if (action === "reload") reloadEditor(key2);
-        else if (action === "site") window.open(EDITORS[key2].url, "_blank", "noopener");
+        } else if (action === "reload") reloadEditor(key3);
+        else if (action === "site") window.open(EDITORS[key3].url, "_blank", "noopener");
       }
     });
     document.body.appendChild(win2.root);
@@ -20503,14 +20637,14 @@ ${NOTES_CSS}
     if (!gallerySetting || gallerySetting.value()) {
       gallery = buildGalleryPanel({
         requestRead: () => {
-          const key2 = currentEditor();
-          const f = mounted2 && mounted2.frames[key2];
+          const key3 = currentEditor();
+          const f = mounted2 && mounted2.frames[key3];
           if (!f) return "Open an editor first.";
           if (f.status === "loading") return "The editor is still loading.";
-          f.el.contentWindow.postMessage({ tag: FRAME_MESSAGE, type: "read" }, EDITORS[key2].origin);
+          f.el.contentWindow.postMessage({ tag: FRAME_MESSAGE, type: "read" }, EDITORS[key3].origin);
           return null;
         },
-        editorLabel: (key2) => EDITORS[key2 || currentEditor()].label,
+        editorLabel: (key3) => EDITORS[key3 || currentEditor()].label,
         wheelPages: () => !wheelSetting || !!wheelSetting.value(),
         reviewerKey,
         onKeyRejected: (code) => forgetKey2(code === "key_expired" ? "Your gallery key has expired, so it was removed." : "Your gallery key was revoked, so it was removed.")
@@ -20544,57 +20678,57 @@ ${NOTES_CSS}
     signal.addEventListener("abort", () => layerWatch.disconnect());
     window.addEventListener("message", (e) => {
       if (!mounted2 || !e.data || e.data.tag !== FRAME_MESSAGE) return;
-      const key2 = Object.keys(mounted2.frames).find((k) => mounted2.frames[k].el.contentWindow === e.source);
-      if (!key2 || e.origin !== EDITORS[key2].origin) return;
-      const f = mounted2.frames[key2];
+      const key3 = Object.keys(mounted2.frames).find((k) => mounted2.frames[k].el.contentWindow === e.source);
+      if (!key3 || e.origin !== EDITORS[key3].origin) return;
+      const f = mounted2.frames[key3];
       if (e.data.type === "cards") {
-        log(`${EDITORS[key2].label}: read ${(e.data.groups || []).length} group(s) for the gallery`);
-        if (gallery) gallery.receiveCards({ ...e.data, source: key2 });
+        log(`${EDITORS[key3].label}: read ${(e.data.groups || []).length} group(s) for the gallery`);
+        if (gallery) gallery.receiveCards({ ...e.data, source: key3 });
         return;
       }
       if (!e.data.status) return;
       clearTimeout(f.noReport);
       f.status = e.data.status;
-      log(`${EDITORS[key2].label}: ${e.data.status}`);
+      log(`${EDITORS[key3].label}: ${e.data.status}`);
       updateNote();
     }, { signal });
     mounted2 = { controller, win: win2, frames: {}, syncLayer, gallery };
     syncLayer();
   }
-  function showEditor(key2) {
+  function showEditor(key3) {
     const { win: win2, frames } = mounted2;
-    win2.pick.value = key2;
+    win2.pick.value = key3;
     Object.keys(frames).forEach((k) => {
-      if (k === key2) return;
+      if (k === key3) return;
       clearTimeout(frames[k].noReport);
       frames[k].el.style.display = "none";
       unloadFrame(frames[k].el);
       delete frames[k];
     });
-    if (!frames[key2]) {
+    if (!frames[key3]) {
       const el4 = document.createElement("iframe");
-      el4.title = EDITORS[key2].label;
+      el4.title = EDITORS[key3].label;
       el4.allow = "clipboard-read; clipboard-write";
-      frames[key2] = { el: el4, status: "loading", noReport: null };
+      frames[key3] = { el: el4, status: "loading", noReport: null };
       win2.body.insertBefore(el4, win2.loading);
-      loadEditor(key2);
+      loadEditor(key3);
     }
     updateNote();
   }
-  function loadEditor(key2) {
-    const f = mounted2.frames[key2];
+  function loadEditor(key3) {
+    const f = mounted2.frames[key3];
     const { win: win2 } = mounted2;
     const started = performance.now();
     f.status = "loading";
     clearTimeout(f.noReport);
-    win2.loading.textContent = `Loading ${EDITORS[key2].label}\u2026`;
+    win2.loading.textContent = `Loading ${EDITORS[key3].label}\u2026`;
     win2.loading.style.display = "";
     f.el.onload = () => {
-      if (!mounted2 || mounted2.frames[key2] !== f) return;
-      if (f.status === "loading") f.status = key2 === "feildmaster" ? "waiting" : "ok";
+      if (!mounted2 || mounted2.frames[key3] !== f) return;
+      if (f.status === "loading") f.status = key3 === "feildmaster" ? "waiting" : "ok";
       win2.loading.style.display = "none";
-      log(`${EDITORS[key2].label} loaded in ${Math.round(performance.now() - started)} ms`);
-      if (key2 === "feildmaster") {
+      log(`${EDITORS[key3].label} loaded in ${Math.round(performance.now() - started)} ms`);
+      if (key3 === "feildmaster") {
         f.noReport = setTimeout(() => {
           if (f.status === "waiting") {
             f.status = "silent";
@@ -20604,27 +20738,27 @@ ${NOTES_CSS}
       }
       updateNote();
     };
-    f.el.src = EDITORS[key2].url;
+    f.el.src = EDITORS[key3].url;
   }
-  function reloadEditor(key2) {
-    if (mounted2 && mounted2.frames[key2]) loadEditor(key2);
+  function reloadEditor(key3) {
+    if (mounted2 && mounted2.frames[key3]) loadEditor(key3);
     updateNote();
   }
   function updateNote() {
     if (!mounted2) return;
     const { note } = mounted2.win;
-    const key2 = currentEditor();
-    const f = mounted2.frames[key2];
+    const key3 = currentEditor();
+    const f = mounted2.frames[key3];
     const status = f ? f.status : "";
     note.replaceChildren();
     note.hidden = true;
-    if (key2 !== "feildmaster" || !["broken", "silent"].includes(status)) return;
+    if (key3 !== "feildmaster" || !["broken", "silent"].includes(status)) return;
     const text = document.createElement("span");
     const site = document.createElement("button");
     site.type = "button";
     site.className = "wz-cm-btn";
     site.textContent = "Open its site \u2197";
-    site.addEventListener("click", () => window.open(EDITORS[key2].url, "_blank", "noopener"));
+    site.addEventListener("click", () => window.open(EDITORS[key3].url, "_blank", "noopener"));
     text.textContent = status === "silent" ? "If the editor stays black, open it on its own site instead." : "feildmaster's editor didn't start here. Try \u21BB, or open it on its own site.";
     note.append(text, site);
     note.hidden = false;
@@ -21282,9 +21416,9 @@ ${NOTES_CSS}
   var rulesState = "none";
   var chip = null;
   var lastPlayed = "";
-  function setting3(key2, fallback) {
+  function setting3(key3, fallback) {
     try {
-      return settings4 ? settings4.value(key2) : fallback;
+      return settings4 ? settings4.value(key3) : fallback;
     } catch (e) {
       return fallback;
     }
@@ -21440,9 +21574,9 @@ ${NOTES_CSS}
   var PCTS = [0, 1, 2, 5, 10, 15, 20, 25, 33, 50, 75, 100];
   var advancedSetting = null;
   var advancedRows = [];
-  function advancedPercent(key2) {
+  function advancedPercent(key3) {
     if (!advancedSetting || !advancedSetting.value()) return null;
-    const row2 = advancedRows.find((r) => r.key === key2);
+    const row2 = advancedRows.find((r) => r.key === key3);
     const v = row2 ? row2.setting.value() : "default";
     if (v == null || v === "default") return null;
     const n = Number(v);
@@ -21821,14 +21955,14 @@ ${NOTES_CSS}
   }
   function renderPassive(boss) {
     const $2 = getPageWindow().jQuery;
-    const key2 = `wz-boss-passive-${boss.id}`;
+    const key3 = `wz-boss-passive-${boss.id}`;
     try {
       if ($2 && $2.i18n) {
         const locales = [...new Set(["en", $2.i18n().locale].filter(Boolean))];
-        const entries2 = { ...BOSS_TEXT, [key2]: boss.passive };
+        const entries2 = { ...BOSS_TEXT, [key3]: boss.passive };
         $2.i18n().load(Object.fromEntries(locales.map((l) => [l, entries2])));
-        const html = $2.i18n(key2);
-        if (html && html !== key2) return html;
+        const html = $2.i18n(key3);
+        if (html && html !== key3) return html;
       }
     } catch (e) {
     }
@@ -21992,11 +22126,11 @@ ${html.replace(/<[^>]+>/g, "")}`);
   var log3 = (...a) => {
     if (debugLoggingSetting.value()) console.log("[Usage Statistics]", ...a);
   };
-  function t(key2, fallback, ...args) {
+  function t(key3, fallback, ...args) {
     try {
       const $2 = getPageWindow().$;
-      const v = $2 && $2.i18n ? $2.i18n(key2, ...args) : "";
-      return v && v !== key2 ? v : fallback;
+      const v = $2 && $2.i18n ? $2.i18n(key3, ...args) : "";
+      return v && v !== key3 ? v : fallback;
     } catch (e) {
       return fallback;
     }
@@ -22169,16 +22303,16 @@ ${html.replace(/<[^>]+>/g, "")}`);
   }
   async function myGames(season, { fresh = false, player = "" } = {}) {
     if (previewSource) return previewSource(season, player);
-    const key2 = `${season}|${player}`;
+    const key3 = `${season}|${player}`;
     const c = read(GAMES_CACHE, {});
-    const hit = c[key2];
+    const hit = c[key3];
     if (!fresh && hit && Date.now() - hit.at < GAMES_TTL) return hit.data;
     const data2 = await authed("GET", `/v1/games?season=${encodeURIComponent(season)}${player ? `&player=${encodeURIComponent(player)}` : ""}`);
     const keep = {};
     Object.entries(c).sort((a, b) => b[1].at - a[1].at).slice(0, 5).forEach(([k, v]) => {
       keep[k] = v;
     });
-    keep[key2] = { at: Date.now(), data: data2 };
+    keep[key3] = { at: Date.now(), data: data2 };
     write(GAMES_CACHE, keep);
     return data2;
   }
@@ -23372,10 +23506,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return artifactList;
   }
   var norm2 = (s) => String(s || "").toLowerCase().replace(/&amp;/g, "&").replace(/[^a-z0-9]/g, "");
-  function tr(key2, ...args) {
+  function tr(key3, ...args) {
     try {
-      const v = page$().i18n(key2, ...args);
-      if (!v || v === key2) return "";
+      const v = page$().i18n(key3, ...args);
+      if (!v || v === key3) return "";
       const d = document.createElement("div");
       d.innerHTML = v;
       return d.textContent.trim();
@@ -23385,10 +23519,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   }
   var INTERNAL_KEY = /\b(?:kw|rarity|tribe|soul|enchant|status)-([a-z0-9]+(?:-[a-z0-9]+)*)\b/g;
   var unkey = (html) => String(html).replace(/(^|>)([^<]*)/g, (m, gt, text) => gt + text.replace(INTERNAL_KEY, (k, id) => id.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())));
-  function trHtml(key2) {
+  function trHtml(key3) {
     try {
-      const v = page$().i18n(key2);
-      return v && v !== key2 ? unkey(v) : "";
+      const v = page$().i18n(key3);
+      return v && v !== key3 ? unkey(v) : "";
     } catch (e) {
       return "";
     }
@@ -23758,19 +23892,19 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var pct2 = (x) => `${(Math.round((x || 0) * 1e3) / 10).toFixed(1)}%`;
   var meter = (x, cls = "") => `<span class="uw-meter ${cls}"><i style="width:${Math.min(100, (x || 0) * 100)}%"></i></span><span class="uw-pct">${pct2(x)}</span>`;
   var rate2 = (w, n) => n ? `<span class="${w / n >= 0.5 ? "green" : "red"}">${pct2(w / n)}</span>` : "-";
-  function buttons(box, list, key2, labelFn, info = {}, extra) {
+  function buttons(box, list, key3, labelFn, info = {}, extra) {
     box.replaceChildren();
     for (const [id, text] of list) {
       const b = document.createElement("button");
       b.type = "button";
       const off = info[id] && info[id].off;
-      b.className = "uw-btn" + (state3[key2] === id ? " on" : "") + (id === "TRUEHUB" ? " th" : "") + (off ? " off" : "");
+      b.className = "uw-btn" + (state3[key3] === id ? " on" : "") + (id === "TRUEHUB" ? " th" : "") + (off ? " off" : "");
       b.innerHTML = labelFn ? labelFn(id) : esc3(text);
       b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : labelFn ? NAMES[id] : "";
       b.disabled = !!off;
       b.addEventListener("click", () => {
-        state3[key2] = id;
-        if (key2 === "time" && !files[id]) fetchWindow(id).then(render2);
+        state3[key3] = id;
+        if (key3 === "time" && !files[id]) fetchWindow(id).then(render2);
         render2();
       });
       box.appendChild(b);
@@ -23868,10 +24002,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const f = files.SEASON;
     return f && f.sel && f.sel.TOTAL ? f.sel.TOTAL.players : 0;
   }
-  function trendOf(s, key2, id, use, pp) {
+  function trendOf(s, key3, id, use, pp) {
     if (state3.time !== "WEEK" || !s.prev) return null;
     const p = s.prev;
-    const r = (p[key2] || []).find((x) => x[0] === id);
+    const r = (p[key3] || []).find((x) => x[0] === id);
     const was = r ? pp ? r[2] / (p.players || 1) : r[1] / (p.games || 1) : 0;
     return { was, d: use - was, isNew: !r };
   }
@@ -24316,20 +24450,20 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var PEN_COLOR_KEY = "wizascript.misc.notepad.penColor";
   var RECENT_COLORS_KEY = "wizascript.misc.notepad.recentColors";
   var TITLE_KEY = "wizascript.misc.notepad.title";
-  function readJSON2(key2, fallback) {
+  function readJSON2(key3, fallback) {
     try {
-      const raw = GM_getValue(key2, null);
+      const raw = GM_getValue(key3, null);
       return raw ? JSON.parse(raw) : fallback;
     } catch (e) {
-      console.warn("[Notepad] Failed to read storage key", key2, e);
+      console.warn("[Notepad] Failed to read storage key", key3, e);
       return fallback;
     }
   }
-  function writeJSON2(key2, value) {
+  function writeJSON2(key3, value) {
     try {
-      GM_setValue(key2, JSON.stringify(value));
+      GM_setValue(key3, JSON.stringify(value));
     } catch (e) {
-      console.warn("[Notepad] Failed to write storage key", key2, e);
+      console.warn("[Notepad] Failed to write storage key", key3, e);
     }
   }
   function getSavedPosition2() {
@@ -26259,9 +26393,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var STATE_KEY2 = "wizascript.wishlist.state";
   var OWNED_KEY = "wizascript.wishlist.owned";
   var listeners6 = /* @__PURE__ */ new Set();
-  function read2(key2, fallback) {
+  function read2(key3, fallback) {
     try {
-      const raw = GM_getValue(key2, null);
+      const raw = GM_getValue(key3, null);
       if (!raw) return fallback;
       const v = typeof raw === "string" ? JSON.parse(raw) : raw;
       return v && typeof v === "object" ? v : fallback;
@@ -26269,8 +26403,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       return fallback;
     }
   }
-  function write2(key2, value) {
-    GM_setValue(key2, JSON.stringify(value));
+  function write2(key3, value) {
+    GM_setValue(key3, JSON.stringify(value));
   }
   function emit() {
     listeners6.forEach((fn) => {
@@ -26284,13 +26418,13 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return read2(ITEMS_KEY, {});
   }
   function getItemList() {
-    return Object.entries(getItems()).map(([key2, v]) => ({ key: key2, ...v })).sort((a, b) => (a.added || 0) - (b.added || 0));
+    return Object.entries(getItems()).map(([key3, v]) => ({ key: key3, ...v })).sort((a, b) => (a.added || 0) - (b.added || 0));
   }
   function hasItems() {
     return Object.keys(getItems()).length > 0;
   }
-  function isKnownOwned(key2) {
-    return !!read2(OWNED_KEY, {})[key2];
+  function isKnownOwned(key3) {
+    return !!read2(OWNED_KEY, {})[key3];
   }
   function recordOwnership(shopItems, now = Date.now()) {
     const owned = read2(OWNED_KEY, {});
@@ -26306,20 +26440,20 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     });
     if (changed4) write2(OWNED_KEY, owned);
   }
-  function isPinned(key2) {
-    return !!getItems()[key2];
+  function isPinned(key3) {
+    return !!getItems()[key3];
   }
-  function addItem({ key: key2, type, file, name }) {
+  function addItem({ key: key3, type, file, name }) {
     const items = getItems();
-    if (items[key2]) return;
-    items[key2] = { type, file, name, added: Date.now() };
+    if (items[key3]) return;
+    items[key3] = { type, file, name, added: Date.now() };
     write2(ITEMS_KEY, items);
     emit();
   }
-  function removeItem2(key2) {
+  function removeItem2(key3) {
     const items = getItems();
-    if (!items[key2]) return;
-    delete items[key2];
+    if (!items[key3]) return;
+    delete items[key3];
     write2(ITEMS_KEY, items);
     emit();
   }
@@ -26499,8 +26633,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       return `<div class="wz-wl-toast-row"><img src="${esc4(imageUrl(m.type, m.file))}"${wide} alt=""><span><b>${esc4(m.name)}</b> <small>${TYPE_INFO[m.type].label}</small><br><small>${m.section === "Sale" ? "On sale" : m.section}${price ? ` \xB7 ${esc4(price)}` : ""}</small></span></div>`;
     }).join("");
   }
-  function goToShop(key2) {
-    location.href = "/CosmeticsShop" + (key2 ? `#wz=${encodeURIComponent(key2)}` : "");
+  function goToShop(key3) {
+    location.href = "/CosmeticsShop" + (key3 ? `#wz=${encodeURIComponent(key3)}` : "");
   }
   function toast2(plugin2, opts) {
     if (!plugin2 || typeof plugin2.toast !== "function") return null;
@@ -26603,9 +26737,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var BACKGROUND_DELAY_MS = 3e3;
   var settings5 = null;
   var pluginRef = null;
-  function setting4(key2, fallback) {
+  function setting4(key3, fallback) {
     try {
-      return settings5 ? settings5.value(key2) : fallback;
+      return settings5 ? settings5.value(key3) : fallback;
     } catch (e) {
       return fallback;
     }
@@ -26729,12 +26863,12 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     decorateShop(shop);
     const want = (location.hash.match(/wz=([^&]+)/) || [])[1];
     if (want) {
-      let key2 = want;
+      let key3 = want;
       try {
-        key2 = decodeURIComponent(want);
+        key3 = decodeURIComponent(want);
       } catch (e) {
       }
-      const hit = shop.items.find((i) => i.key === key2);
+      const hit = shop.items.find((i) => i.key === key3);
       if (hit && hit.img) {
         hit.img.scrollIntoView({ block: "center", behavior: "smooth" });
         hit.img.classList.add("wz-wl-shop-target");
@@ -26949,9 +27083,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (!cards2.length && !arts.length) return;
     const byName = /* @__PURE__ */ new Map();
     const byCode = /* @__PURE__ */ new Map();
-    const push = (map, key2, entry) => {
-      if (!map.has(key2)) map.set(key2, []);
-      map.get(key2).push(entry);
+    const push = (map, key3, entry) => {
+      if (!map.has(key3)) map.set(key3, []);
+      map.get(key3).push(entry);
     };
     const ok = (e) => e && typeof e.name === "string" && e.name.length >= 2 && Array.isArray(e.from);
     const era = (e) => ({ from: e.from, until: Array.isArray(e.until) ? e.until : null });
@@ -26976,11 +27110,11 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (!f.former || !Array.isArray(verKey)) return void 0;
     const c = code.match(/^\{\{(CARD|ARTIFACT):(\d+)(?:\|(\d+))?/);
     if (!c) return void 0;
-    const key2 = `${c[1] === "CARD" ? "c" : "a"}:${c[2]}`;
-    const e = (f.former.byCode.get(key2) || []).find(inEra(verKey));
+    const key3 = `${c[1] === "CARD" ? "c" : "a"}:${c[2]}`;
+    const e = (f.former.byCode.get(key3) || []).find(inEra(verKey));
     if (!e) return void 0;
     const plural2 = c[1] === "CARD" && c[3] === "2" && !/s$/i.test(e.name);
-    return { text: plural2 ? `${e.name}s` : e.name, swap: f.codeNames.get(key2) || [] };
+    return { text: plural2 ? `${e.name}s` : e.name, swap: f.codeNames.get(key3) || [] };
   }
   function withShownText(html, shown) {
     const d = document.createElement("div");
@@ -27139,16 +27273,16 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var isReported = (t2) => load3().some((r) => r.key === reportKey(t2));
   var unsentCount = () => load3().filter((r) => !r.sent).length;
   function toggleReport(t2) {
-    const key2 = reportKey(t2);
+    const key3 = reportKey(t2);
     const list = load3();
-    const i = list.findIndex((r) => r.key === key2);
+    const i = list.findIndex((r) => r.key === key3);
     if (i >= 0) list.splice(i, 1);
-    else list.push({ key: key2, kind: t2.kind, id: String(t2.id), name: t2.name, label: t2.label, shown: String(t2.shown || "").slice(0, 140), built: t2.built || "", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) });
+    else list.push({ key: key3, kind: t2.kind, id: String(t2.id), name: t2.name, label: t2.label, shown: String(t2.shown || "").slice(0, 140), built: t2.built || "", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) });
     save(list);
     return i < 0;
   }
-  function removeReport(key2) {
-    save(load3().filter((r) => r.key !== key2));
+  function removeReport(key3) {
+    save(load3().filter((r) => r.key !== key3));
   }
   var remote = null;
   async function remoteReports() {
@@ -28452,9 +28586,9 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       const flexRows = Array.from(root.querySelectorAll(".flex-start")).filter((row2) => row2.offsetParent !== null).map((row2) => Array.from(row2.querySelectorAll(MODAL_ITEM_SELECTOR)).filter((el4) => el4.offsetParent !== null)).filter((items) => items.length);
       const labelRows = /* @__PURE__ */ new Map();
       Array.from(root.querySelectorAll(".tabLabel")).filter((el4) => el4.offsetParent !== null && !(isTabArrow(el4) && el4.classList.contains("disabled"))).forEach((el4) => {
-        const key2 = el4.parentElement;
-        if (!labelRows.has(key2)) labelRows.set(key2, []);
-        labelRows.get(key2).push(el4);
+        const key3 = el4.parentElement;
+        if (!labelRows.has(key3)) labelRows.set(key3, []);
+        labelRows.get(key3).push(el4);
       });
       const bareLabels = Array.from(labelRows.values()).map((row2) => row2.sort((a, b) => {
         const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
@@ -29357,8 +29491,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
             keybindRelayHeld.controlDown = false;
           }
         } else if (wasCaptureActiveLastFrame && !captureActiveNow) {
-          Object.keys(HARDWARE_SHORTCUT_ACTIONS_BY_KEY).forEach((key2) => {
-            shortcutHeldByAction[key2] = isBoundInputDown(getBoundShortcutButton(key2), btn);
+          Object.keys(HARDWARE_SHORTCUT_ACTIONS_BY_KEY).forEach((key3) => {
+            shortcutHeldByAction[key3] = isBoundInputDown(getBoundShortcutButton(key3), btn);
           });
           shortcutBtnHeld = { 1: btn(1), 5: btn(5) };
           keybindRelayHeld.primary = isBoundInputDown(getControllerPrimaryButton(), btn) || oskOpen && oskPaused;
@@ -29392,10 +29526,10 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
           const primaryHeldForShortcuts = isBoundInputDown(primaryForShortcuts, btn) && !settingsTabsActive;
           const padForShortcuts = getTierListPad();
           const padButtons = padForShortcuts ? TIER_LIST_PAD_ACTIONS.map((a) => getBoundTierListButton(a.key)) : [];
-          const shortcutFires = (key2) => {
-            const pressed = shortcutJustPressed(btn, key2);
+          const shortcutFires = (key3) => {
+            const pressed = shortcutJustPressed(btn, key3);
             if (!pressed) return false;
-            const bound = getBoundShortcutButton(key2);
+            const bound = getBoundShortcutButton(key3);
             if (primaryHeldForShortcuts && !sameBound(bound, primaryForShortcuts)) return false;
             if (padButtons.some((b) => sameBound(b, bound))) return false;
             return true;
@@ -29439,8 +29573,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
             keybindRelayHeld.controlDown = false;
           }
           if (l1Down) {
-            const relaySecondary = (code, key2) => {
-              const opts = { key: key2, code, bubbles: true };
+            const relaySecondary = (code, key3) => {
+              const opts = { key: key3, code, bubbles: true };
               document.dispatchEvent(new KeyboardEvent("keydown", opts));
               document.dispatchEvent(new KeyboardEvent("keyup", opts));
             };
@@ -30187,7 +30321,7 @@ ${btnLabel(0)} activate   ${btnLabel(3)} alt-activate   ${btnLabel(1)} close`;
                 tlPad.nav(dir);
               }
             });
-            const edge = (key2) => tlDown[key2] && !tlHeld[key2];
+            const edge = (key3) => tlDown[key3] && !tlHeld[key3];
             if (edge("tlSelect")) {
               const result = tlPad.press();
               if (result && result.osk) {
@@ -30205,7 +30339,7 @@ ${btnLabel(0)} activate   ${btnLabel(3)} alt-activate   ${btnLabel(1)} close`;
           if (tlClaimed) {
             dpadHeld = { up, down, left, right };
             btnHeld = { 0: btn(0), 1: btn(1), 2: btn(2), 3: btn(3) };
-            const label2 = (key2) => bindingToDisplay(getBoundTierListButton(key2));
+            const label2 = (key3) => bindingToDisplay(getBoundTierListButton(key3));
             const state5 = tlPad.state();
             hud.textContent = state5 === "send" ? `tier list: send to tier
 d-pad pick   ${label2("tlSelect")} send   ${label2("tlBack")} cancel` : state5 === "holding" ? `tier list: holding an item

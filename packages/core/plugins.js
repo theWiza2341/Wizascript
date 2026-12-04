@@ -79,6 +79,13 @@ export const PLUGINS = [
     note: "Flowery's voice lines, even when Flowery isn't on the board."
   },
   {
+    id: "bossMode",
+    category: "Plugins",
+    name: "Boss Mode",
+    key: "bossMode.enabled",
+    note: "Fight UC's old monthly bosses again, with your own decks."
+  },
+  {
     id: "usageStats",
     category: "Plugins",
     name: "Usage Statistics",

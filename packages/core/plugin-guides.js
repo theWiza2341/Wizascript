@@ -147,6 +147,17 @@ const GUIDES = {
       '<b>Advanced Settings</b> sets each line\'s exact chance (its default is shown; <b>Restore Defaults</b> undoes it). <b>Flowery Gold Icon</b> turns your gold icon into a Flowery coin.'
     ]
   },
+  bossMode: {
+    tab: "Boss Mode",
+    pages: "the Boss Mode tab here (the match opens on its own page)",
+    summary: "Play UC's old monthly bosses (2020) against your own decks, on Normal or Bad Time. Nothing is sent to Undercards.",
+    points: () => [
+      'Pick a <b>Play deck</b> (a full 25-card deck with artifacts), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.',
+      'Click a boss\'s name to read its soul passive. Bad Time bosses have extra HP and a Bad Time effect.',
+      'The first match loads the game engine (about 30 MB, then cached). Press <b>Play</b> when the bar is done.',
+      'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.'
+    ]
+  },
   usageStats: {
     tab: "Usage Statistics",
     pages: "your Profile and History pages, every page's footer, and your matches",

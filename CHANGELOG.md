@@ -2,6 +2,19 @@
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
 
+## 1.9.0
+
+### Boss Mode (new plugin)
+- Fight UC's old monthly bosses again: **Sans**, **Toriel**, **Asgore**, **Jevil**, **Omega Flowey** and **Muffet**, each on **Normal** or **Bad Time**.
+- The **Boss Mode** tab: pick a **Play deck** (any full deck of yours), click a boss's name to read its soul passive, then press **Normal** or **Bad Time**.
+- The match loads on its own page with a progress bar. Press **Play** once it's ready. The first time downloads the game engine (about 30 MB); after that it's cached.
+- Matches run in your browser on the [Deltacards](https://github.com/rashidsh/deltacards) engine (GPL-3.0). Nothing is sent to Undercards, and they never count for quests, Elo or rewards.
+- **Settings:** **Disable Boss Animations** (Sans's blackout, Omega Flowey's save/load files) and **Enable Omega Flowey Debug UI** (the board points behind his Save and Load).
+
+### Other
+- Wizascript now starts as the page begins loading (so Boss Mode can set up its match). The rest of Wizascript still waits for the page, as before.
+- UC TV and Flowery Mode treat a Boss Mode match as your own match, not spectating.
+
 ## 1.8.3
 
 ### Usage Statistics

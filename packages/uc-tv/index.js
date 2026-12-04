@@ -19,6 +19,7 @@
 // else.
 
 import { matchesPage } from '../core/page-match.js';
+import { isBossPage } from '../core/boss-page.js';
 import { DIVISION_TIERS } from './divisions.js';
 import { registerUcTvSettings, setSettingsRef, dumpSettingsState, CONFIG, logDebug } from './settings.js';
 import { bindChannelKeybinds, goToNextMatch } from './channel-switch.js';
@@ -26,7 +27,8 @@ import { bindChannelGuideKeybinds } from './channel-guide.js';
 import { scopeActiveGames } from './debug.js';
 
 function isSpectatePage() {
-  return matchesPage({ prefix: '/Spectate' });
+  // Boss Mode's match page is on /Spectate too, but isn't someone else's match.
+  return matchesPage({ prefix: '/Spectate' }) && !isBossPage();
 }
 
 export function initUcTv(plugin) {

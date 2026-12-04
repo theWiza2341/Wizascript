@@ -1,0 +1,181 @@
+"""
+Secret boss: the Gallery (the Card Gallery's own boss), for Wizascript Boss Mode.
+
+Not on the Boss Mode tab: it's reached from one player's name (see secret.js). Its cards are the Card
+Gallery's tagged cards, built as Deltacards content on the `boss` branch (gallery-boss/cards.py, with the
+registry gallery-boss/pool.json); runtime.js fetches both at match start, plus each card's art from the
+gallery branch, and writes them next to this file:
+  /dc/custom_content/gallery_cards.py, /dc/custom_content/gallery_pool.json, /dc/custom_content/art/*.png
+
+Boss setup (match.py WZ_BOSSES): a placeholder deck of 25 Dummies, soul GALLERY, the hidden Balance
+artifact (the passive), plus gallery artifacts picked at match start (pick_artifacts). At game start the
+soul swaps the Dummies for a deck built from the pool (build_deck): 1 random DT card (with its quest),
+then random non-DT cards at their maximum legal copies until 25.
+
+Ids: 7_100_900+ (the gallery cards themselves use 7_100_001… and must stay below 900).
+Text uses UC's markup (claude/boss-text-format.md).
+"""
+import json as _json
+from deltacards.dsl.api import *
+
+GALLERY_ID = 7_100_900
+POOL_PATH = '/dc/custom_content/gallery_pool.json'
+DECK_SIZE = 25
+DUMMY = 1
+
+PASSIVE = (
+    "{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 Balance.<br>"
+    "Balance: {{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}. "
+    "A card at 0 {{COST}} is Balanced."
+)
+
+
+# ---------------------------------------------------------------- the pool and the deck
+
+def load_pool(path=POOL_PATH):
+    """The registry's entries (gallery-boss/pool.json), or [] when it isn't there."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            return list(_json.load(f).get('cards') or [])
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _is_dt(entry):
+    return str(entry.get('rarity') or '').endswith('DETERMINATION')
+
+
+def build_deck(cards, rng, size=DECK_SIZE):
+    """(card ids, quest artifact ids) for the boss's deck.
+
+    1 random DT card from the pool (its quest too), then random non-DT cards at their maximum legal
+    copies (pool.json "copies": Legendary 1, Epic 2, Rare/Common/Base 3) until `size`. A card whose
+    copies would overshoot is skipped for one that fits; the last slots are filled with fewer copies
+    when nothing fits. A pool too small for 25 repeats cards (and an empty one gives Dummies)."""
+    usable = [c for c in cards if c.get('deck') and c.get('id') and (c.get('copies') or 0) > 0]
+    dts = [c for c in usable if _is_dt(c)]
+    rest = [c for c in usable if not _is_dt(c)]
+    ids, quests = [], []
+
+    def take(c, n):
+        ids.extend([c['id']] * n)
+        if c.get('quest') and c['quest'] not in quests:
+            quests.append(c['quest'])
+
+    if dts:
+        take(rng.choice(dts), 1)
+    order = list(rest)
+    rng.shuffle(order)
+    skipped = []
+    for c in order:
+        room = size - len(ids)
+        if room <= 0:
+            break
+        if c['copies'] <= room:
+            take(c, c['copies'])
+        else:
+            skipped.append(c)
+    for c in skipped:
+        room = size - len(ids)
+        if room <= 0:
+            break
+        take(c, min(c['copies'], room))
+    while len(ids) < size and rest:
+        take(rng.choice(rest), 1)
+    while len(ids) < size:
+        ids.append(DUMMY)
+    return ids, quests
+
+
+def pick_artifacts(cards, rng):
+    """The boss's own artifacts from the tagged non-token gallery artifacts ("boss": true), by UC's
+    rule: one Legendary, or two others (one when only one is tagged)."""
+    arts = [c for c in cards if c.get('artifact') and c.get('boss')]
+    legs = [c['artifact'] for c in arts if str(c.get('rarity') or '').endswith('LEGENDARY')]
+    others = [c['artifact'] for c in arts if c['artifact'] not in legs]
+    options = [[a] for a in legs]
+    if len(others) >= 2:
+        options += [[a, b] for i, a in enumerate(others) for b in others[i + 1:]]
+    elif others:
+        options.append(list(others))
+    return list(rng.choice(options)) if options else []
+
+
+# ---------------------------------------------------------------- dialogue (portraits come later)
+# A line is a translation key (its text in wz_text.ENTRIES) and a portrait (/images/portraits/<avatar>.png).
+# say() queues it; match.py sends it to the page as UC's own getDialog right after that engine step.
+
+LINES = {}  # key -> (text, avatar); filled in when the portraits are there
+
+
+def say(game, key, *, force=False):
+    text, avatar = LINES.get(key, (None, None))
+    if text is None:
+        return
+    try:
+        import wz_text
+        wz_text.ENTRIES[key] = text
+    except ImportError:
+        pass
+    q = getattr(game, 'wz_dialogs', None)
+    if q is None:
+        q = game.wz_dialogs = []
+    q.append({'translationId': key, 'avatar': avatar, 'sound': None, 'force': bool(force)})
+
+
+# ---------------------------------------------------------------- soul
+
+@soul(
+    'GALLERY',
+    name="Gallery",
+    description=PASSIVE,
+    image=ExistingImage("Gallery"),
+)
+class GallerySoul(Soul):
+    def game_start(self, ctx):
+        # Swap the 25 placeholder Dummies for the gallery deck (only when hand + deck are exactly those
+        # placeholders, so a test can hand the boss a deck directly). Gallery artifacts' own game start
+        # (e.g. The SOUL's ACT Button) may already be in hand: only the Dummies go.
+        game = ctx.game
+        me = game.player(self.controller_id)
+        dummies = [c for c in list(me.hand.cards) + list(me.deck.cards) if c.template.id == DUMMY]
+        if len(dummies) != DECK_SIZE:
+            return
+        in_hand = sum(1 for c in me.hand.cards if c.template.id == DUMMY)
+        yield ((HAND | DECK) & (TEMPLATE_ID == DUMMY)).erase()
+        ids, quests = build_deck(load_pool(), game.rng)
+        game.rng.shuffle(ids)
+        game.wz_gallery_deck = list(ids)
+        game.wz_balance = {}
+        for tid in ids:
+            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
+        for _ in range(min(in_hand, len(me.deck.cards))):
+            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
+        # Cards added this way don't get their own game start: the quests are added here.
+        for qid in quests:
+            t = game.content.artifacts.get(qid)
+            if t is not None:
+                yield YOU.add_artifact(ARTIFACT_BY_NAME(t.name))
+
+
+# ---------------------------------------------------------------- the passive (hidden artifact)
+
+@artifact(
+    GALLERY_ID + 1,
+    name="Balance",
+    description=PASSIVE,
+    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary (gallery artifacts are extras)
+    image=ExistingImage("Doom"),
+)
+class Balance(Artifact):
+    def turn_end(self, ctx, **kwargs):
+        game = ctx.game
+        me = game.player(self.controller_id)
+        bal = getattr(game, 'wz_balance', None)
+        if bal is None:
+            bal = game.wz_balance = {}
+        for c in list(me.hand.cards):
+            if c.cost > 0:                      # not Balanced yet
+                bal[c.id] = bal.get(c.id, 0) + 1
+                if bal[c.id] >= 3:
+                    yield RESOLVE_ENTITY(c.id).buff(cost=-1, min_cost=0)

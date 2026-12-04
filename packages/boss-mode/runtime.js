@@ -21,6 +21,7 @@ import TORIEL_PY from './py/toriel.py';
 import JEVIL_PY from './py/jevil.py';
 import MUFFET_PY from './py/muffet.py';
 import OMEGA_PY from './py/omega.py';
+import GALLERY_PY from './py/gallery.py';
 import { bossById } from './bosses.js';
 
 const LS = 'underscript.plugin.Wizascript.';
@@ -35,10 +36,16 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     (p) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${DC_SHA}/${p}`,
   ];
   const DEFAULT_ART_BASE = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/';
-  const BOSS_FILES = { sans: SANS_PY, asgore: ASGORE_PY, toriel: TORIEL_PY, jevil: JEVIL_PY, muffet: MUFFET_PY, omega: OMEGA_PY };
-  const BOSS_SOULS = ['SANS', 'ASGORE', 'TORIEL', 'JEVIL', 'MUFFET', 'OMEGA_FLOWEY']; // they show UC's MONSTER soul icon
+  const BOSS_FILES = { sans: SANS_PY, asgore: ASGORE_PY, toriel: TORIEL_PY, jevil: JEVIL_PY, muffet: MUFFET_PY, omega: OMEGA_PY, gallery: GALLERY_PY };
+  const BOSS_SOULS = ['SANS', 'ASGORE', 'TORIEL', 'JEVIL', 'MUFFET', 'OMEGA_FLOWEY', 'GALLERY']; // they show UC's MONSTER soul icon
+  // The Gallery boss's cards live on the repo (boss branch, gallery-boss/), their art on the gallery branch.
+  const GALLERY_SRC = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/';
+  const GALLERY_ART = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/';
   const STORE = 'wzBossDev.'; // console-only overrides (e.g. wzBossDev.waits), as in the dev build
   const boss = bossById(bossId);
+  // A secret boss's shown name can come from the page that sent you here (secret.js), never from the URL.
+  let bossName = boss ? boss.name : 'Boss';
+  try { const n = sessionStorage.getItem('wzBoss.name.' + bossId); if (n) bossName = n.slice(0, 24); } catch {}
   // Boss Mode tab settings (read straight from storage: this runs before UnderScript/Wizascript start).
   const animationsOff = lsOn('bossMode.disableAnimations');
   const omegaDebug = lsOn('bossMode.omegaDebug');
@@ -55,6 +62,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   const api = {
     version: VERSION, log, debug: false,
     status: () => ({ stage, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
+    // Console/dev only: run Python in this match's engine (e.g. to try a boss dialogue line).
+    python: (code) => (py ? py.runPython(String(code)) : undefined),
   };
   W.wzBoss = api;
 
@@ -131,8 +140,14 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       avatar: { image: 'Flower_God', rarity: 'LEGENDARY' },
       profileSkin: { name: 'Flower God', image: 'Flower_God' },
     },
+    gallery: {
+      background: 'Vaporwave', customBackground: 'images/backgrounds/Boss_Gallery.png', // placeholder
+      music: '1', customMusic: 'musics/themes/Boss_Gallery.ogg', // placeholder
+    },
   };
   const HIDE_BOSS_ARTIFACTS = true; // until the artifacts have their own sprites
+  // Which boss artifacts to hide: all of them, or (bosses whose artifacts have art) only these ids.
+  const HIDDEN_ARTIFACTS = { gallery: [7100901] };
   // Custom files found at match start: { background: url | null, music: url | null }.
   let customLook = { background: null, music: null };
   async function resolveCustomLook(look, artBase) {
@@ -176,14 +191,15 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   // Boss artifacts have no final art yet (user, 2026-12-03): they still run in the engine (effects, battle
   // log), but the page never draws them; their effects are spelled out in the soul's text instead.
   // game.js copes with an artifact effect whose icon isn't there (it just finds nothing to highlight).
-  let hideBossArtifacts = false;
+  let hideBossArtifacts = false; // false, true (all) or a list of artifact ids
   function stripEnemyArtifacts(action, text) {
+    const keep = (list) => (Array.isArray(hideBossArtifacts) ? (list || []).filter((x) => !(x && hideBossArtifacts.includes(x.id))) : []);
     try {
       const m = JSON.parse(text);
-      if (action === 'connect' && m.enemyArtifacts) m.enemyArtifacts = '[]';
+      if (action === 'connect' && m.enemyArtifacts) m.enemyArtifacts = JSON.stringify(keep(JSON.parse(m.enemyArtifacts)));
       if (action === 'getPlayersStats' && m.artifacts) {
         const a = JSON.parse(m.artifacts);
-        for (const k of Object.keys(a)) if (String(k) === '2') a[k] = [];
+        for (const k of Object.keys(a)) if (String(k) === '2') a[k] = keep(a[k]);
         m.artifacts = JSON.stringify(a);
       }
       stats.hiddenArtifactMsgs = (stats.hiddenArtifactMsgs || 0) + 1;
@@ -268,6 +284,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     _deliver(text) {
       if (this.readyState !== 1) return;
       if (actionOf(text) === 'wzPoints') { showPoints(text); return; } // our debug overlay, not for game.js
+      if (actionOf(text) === 'wzText') { loadText(text); return; } // a dialogue line's text, for the getDialog after it
       if (bossLook && actionOf(text) === 'connect') text = dressConnect(text);
       if (api.debug) note('engine →', text.length > 300 ? text.slice(0, 300) + '…' : text);
       const action = actionOf(text);
@@ -455,7 +472,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     // Same look as UC's own green buttons (e.g. the Artifacts page's "Unlock").
     const go = el('input', { id: 'wzb-go', type: 'button', class: 'btn btn-sm btn-success', value: 'Play', disabled: '' });
     const box = el('div', { id: 'wzb-box' },
-      el('h2', {}, `${boss ? boss.name : 'Boss'} (${mt})`),
+      el('h2', {}, boss && boss.secret ? bossName : `${bossName} (${mt})`),
       el('div', { id: 'wzb-sub' }, `Your deck: ${deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : '?'}`),
       el('div', { id: 'wzb-row' }, el('div', { id: 'wzb-bar' }, el('div')), go),
       el('div', { id: 'wzb-stage' }, 'Starting…'),
@@ -581,7 +598,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       note('catalog ms', Math.round(performance.now() - tc));
 
       setStage('Loading the boss…', 0.9);
-      prepareBoss();
+      await prepareBoss();
       showCustomOnPage(JSON.parse(py.globals.get('wz_build')(true)));
 
       engineReady = true;
@@ -723,8 +740,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     return typeof n === 'string' && n ? n : 'You';
   }
 
-  // The boss's content file goes in as the only custom content.
-  function prepareBoss() {
+  // The boss's content file goes in as the only custom content (the Gallery adds its cards and art).
+  async function prepareBoss() {
     const wipe = (dir) => {
       for (const n of py.FS.readdir(dir)) {
         if (n === '.' || n === '..') continue;
@@ -734,6 +751,48 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     };
     wipe('/dc/custom_content');
     py.FS.writeFile(`/dc/custom_content/boss_${bossId}.py`, BOSS_FILES[bossId]);
+    if (bossId === 'gallery') await prepareGallery();
+  }
+
+  // gallery-boss/cards.py + pool.json from the boss branch (fresh each minute), and every card's art
+  // (art/<post>-<n>.png) from the gallery branch. Art that can't be fetched gets a blank stand-in, so
+  // one missing picture never stops the fight.
+  const BLANK_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  async function prepareGallery() {
+    const fresh = `?t=${Math.floor(Date.now() / 60000)}`;
+    const get = async (u) => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${r.status} for ${u}`); return r; };
+    let cardsPy, poolText;
+    try {
+      [cardsPy, poolText] = await Promise.all([get(GALLERY_SRC + 'cards.py' + fresh).then((r) => r.text()), get(GALLERY_SRC + 'pool.json' + fresh).then((r) => r.text())]);
+    } catch (e) { throw new Error(`Couldn't load the gallery cards (${e && e.message || e}).`); }
+    py.FS.writeFile('/dc/custom_content/gallery_cards.py', cardsPy);
+    py.FS.writeFile('/dc/custom_content/gallery_pool.json', poolText);
+    py.FS.mkdirTree('/dc/custom_content/art');
+    const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))];
+    const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
+    let i = 0, missing = 0;
+    const worker = async () => {
+      while (i < keys.length) {
+        const k = keys[i++];
+        let bytes = blank;
+        try { bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer()); } catch { missing++; }
+        py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes);
+      }
+    };
+    await Promise.all(Array.from({ length: 12 }, worker));
+    note('gallery loaded', { art: keys.length, missing });
+  }
+
+  // A boss's dialogue line text (sent by the engine just before UC's own getDialog event).
+  function loadText(text) {
+    try {
+      const $ = W.jQuery;
+      const entries = JSON.parse(text).entries || {};
+      if ($ && $.i18n) {
+        const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
+        $.i18n().load(Object.fromEntries(locales.map((l) => [l, entries])));
+      }
+    } catch (e) { note('dialogue text failed', String(e)); }
   }
 
   let starting = false;
@@ -748,14 +807,14 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     latencyMs = 150;
     bossLook = BOSS_LOOK[bossId] || null;
     customLook = await resolveCustomLook(bossLook, DEFAULT_ART_BASE);
-    hideBossArtifacts = HIDE_BOSS_ARTIFACTS;
+    hideBossArtifacts = HIDDEN_ARTIFACTS[bossId] || HIDE_BOSS_ARTIFACTS;
     waveCfg = BOSS_WAVES[bossId] || null;
     waveArmed = false; lastCounter = null;
     blackOutOn = !animationsOff;
     blackOutWait = (waits && waits.BLACK_OUT) || 0.7;
     let started_ = null;
     try {
-      started_ = JSON.parse(py.globals.get('wz_start')(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, 'none', true));
+      started_ = JSON.parse(py.globals.get('wz_start')(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, 'none', true, boss && boss.secret ? bossName : ''));
     } catch (e) {
       const msg = String(e && e.message || e);
       showError('The engine refused this match:\n' + (msg.split('\n').filter(Boolean).slice(-3).join('\n') || msg));
@@ -841,6 +900,10 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       }
     }
     for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
+    for (const en of v.enchantments || []) {
+      if (en.backgroundUrl && blobs[en.backgroundUrl]) registerArt(`/images/enchants/backgrounds/${en.name}.png`, blobs[en.backgroundUrl]);
+      if (en.overlayUrl && blobs[en.overlayUrl]) registerArt(`/images/enchants/overlays/${en.name}.png`, blobs[en.overlayUrl]);
+    }
     // Boss souls have no icon on UC's server: bosses use UC's standard MONSTER soul icon.
     for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, '/images/souls/MONSTER.png');
     note('custom art served', artMap.size);

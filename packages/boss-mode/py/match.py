@@ -88,6 +88,17 @@ def _wz_capture_call(self, update):
                 self._wz_pts[id(update)] = text
     except Exception as e:
         js.console.warn('[wzBoss] points: ' + repr(e))
+    # Story-mode dialogue lines a boss queued during this step (game.wz_dialogs, e.g. gallery.say()).
+    try:
+        game = self.adapter.game
+        lines = getattr(game, 'wz_dialogs', None)
+        if lines:
+            if not hasattr(self, '_wz_dlg'):
+                self._wz_dlg = {}
+            self._wz_dlg[id(update)] = list(lines)
+            lines.clear()
+    except Exception as e:
+        js.console.warn('[wzBoss] dialogue: ' + repr(e))
     try:
         game = self.adapter.game
         req = next((r for r in game.pending_requests.values()
@@ -109,12 +120,20 @@ _wz_orig_render = wz_adapter.FrontendUpdateCapture.render
 def _wz_render(self, final_update, *, synchronize):
     marks = getattr(self, '_wz_ready', None) or {}
     pts = getattr(self, '_wz_pts', None) or {}
-    if not marks and not pts:
+    dlg = getattr(self, '_wz_dlg', None) or {}
+    if not marks and not pts and not dlg:
         return _wz_orig_render(self, final_update, synchronize=synchronize)
     adapter = self.adapter
     orig_tu = adapter.translate_update
     def tu(update, **kw):
         ev, logs = orig_tu(update, **kw)
+        lines = dlg.get(id(update))
+        if lines:
+            import wz_text
+            for ln in lines:
+                # The line's text first (the page loads it into $.i18n), then UC's own dialogue event.
+                ev = list(ev) + [{'action': 'wzText', 'entries': {ln['translationId']: wz_text.ENTRIES.get(ln['translationId'], '')}},
+                                 dict(ln, action='getDialog')]
         p = pts.get(id(update))
         if p is not None:
             ev = list(ev) + [{'action': 'wzPoints', 'points': p}]
@@ -135,6 +154,7 @@ def _wz_render(self, final_update, *, synchronize):
         del adapter.translate_update
         marks.clear()
         pts.clear()
+        dlg.clear()
 wz_adapter.FrontendUpdateCapture.render = _wz_render
 
 # Bosses: soul, artifacts (+ the hard mode's extra), HP, name. The cards/soul/artifacts themselves
@@ -151,6 +171,9 @@ WZ_BOSSES = {
     'muffet': {'name': 'Muffet', 'soul': 'MUFFET', 'hp': 40, 'artifacts': [6400101], 'hard': [6400102]},
     # Omega Flowey: 100-card Plant deck; Your Best Nightmare hands him a Save and a Load each turn.
     'omega': {'name': 'Omega Flowey', 'soul': 'OMEGA_FLOWEY', 'hp': 30, 'artifacts': [6500101], 'hard': [6500102]},
+    # The Gallery (secret): Balance (the passive, hidden) + gallery artifacts picked per match (gallery.py
+    # pick_artifacts, added as extras); its soul swaps in a deck built from gallery-boss/pool.json.
+    'gallery': {'name': 'Gallery', 'soul': 'GALLERY', 'hp': 40, 'artifacts': [7100901], 'hard': [], 'gallery': True},
 }
 
 # Extra artifacts on top of the deck's own (e.g. add Croak without replacing anything): the deck
@@ -296,7 +319,11 @@ def wz_push(text):
     if WZ_SOCK is not None:
         WZ_SOCK.q.put_nowait(text)
 
-def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True):
+def _wz_gallery_module():
+    import sys
+    return next((m for m in list(sys.modules.values()) if hasattr(m, 'build_deck') and hasattr(m, 'pick_artifacts')), None)
+
+def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
     global WZ_SOCK, WZ_TASK, WZ_HOSTED
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
     human_json = json.dumps(deck)
@@ -308,6 +335,14 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         if mode == 'badtime':
             arts += boss['hard']
             WZ_EXTRA_ARTS.update(boss['hard'])
+        if boss.get('gallery'):
+            import random as _random
+            gm = _wz_gallery_module()
+            extra = gm.pick_artifacts(gm.load_pool(), _random.Random(int(seed))) if gm else []
+            arts += extra
+            WZ_EXTRA_ARTS.update(extra)
+        if boss_name:
+            boss['name'] = str(boss_name)[:24]
         # 25 placeholder Dummies: the engine needs a full deck; a boss soul can erase it at game start
         bot_spec = json.dumps({'soul': boss['soul'], 'cardIds': [1] * 25, 'artifactIds': arts})
         notes.append(f"boss {boss['name']} ({mode}), artifacts {arts}")

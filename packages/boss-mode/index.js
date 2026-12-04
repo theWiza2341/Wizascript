@@ -10,6 +10,7 @@ import { isPluginEnabled } from "../core/plugins.js";
 import { registerSettingWidget } from "../core/setting-widgets.js";
 import { getPageWindow } from "../core/page-window.js";
 import { BOSSES, BOSS_TEXT } from "./bosses.js";
+import { initSecretBoss } from "./secret.js";
 
 const TAB = "Boss Mode";
 const LAST_DECK = "underscript.plugin.Wizascript.bossMode.lastDeck";
@@ -153,6 +154,7 @@ function buildPicker(box) {
 }
 
 export function initBossMode(plugin) {
+  initSecretBoss(plugin);
   const settings = createFeatureSettings(plugin, "bossMode", {
     tab: TAB,
     visible: () => isPluginEnabled("bossMode")

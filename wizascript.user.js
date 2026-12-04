@@ -385,6 +385,17 @@ def _wz_capture_call(self, update):
                 self._wz_pts[id(update)] = text
     except Exception as e:
         js.console.warn('[wzBoss] points: ' + repr(e))
+    # Story-mode dialogue lines a boss queued during this step (game.wz_dialogs, e.g. gallery.say()).
+    try:
+        game = self.adapter.game
+        lines = getattr(game, 'wz_dialogs', None)
+        if lines:
+            if not hasattr(self, '_wz_dlg'):
+                self._wz_dlg = {}
+            self._wz_dlg[id(update)] = list(lines)
+            lines.clear()
+    except Exception as e:
+        js.console.warn('[wzBoss] dialogue: ' + repr(e))
     try:
         game = self.adapter.game
         req = next((r for r in game.pending_requests.values()
@@ -406,12 +417,20 @@ _wz_orig_render = wz_adapter.FrontendUpdateCapture.render
 def _wz_render(self, final_update, *, synchronize):
     marks = getattr(self, '_wz_ready', None) or {}
     pts = getattr(self, '_wz_pts', None) or {}
-    if not marks and not pts:
+    dlg = getattr(self, '_wz_dlg', None) or {}
+    if not marks and not pts and not dlg:
         return _wz_orig_render(self, final_update, synchronize=synchronize)
     adapter = self.adapter
     orig_tu = adapter.translate_update
     def tu(update, **kw):
         ev, logs = orig_tu(update, **kw)
+        lines = dlg.get(id(update))
+        if lines:
+            import wz_text
+            for ln in lines:
+                # The line's text first (the page loads it into $.i18n), then UC's own dialogue event.
+                ev = list(ev) + [{'action': 'wzText', 'entries': {ln['translationId']: wz_text.ENTRIES.get(ln['translationId'], '')}},
+                                 dict(ln, action='getDialog')]
         p = pts.get(id(update))
         if p is not None:
             ev = list(ev) + [{'action': 'wzPoints', 'points': p}]
@@ -432,6 +451,7 @@ def _wz_render(self, final_update, *, synchronize):
         del adapter.translate_update
         marks.clear()
         pts.clear()
+        dlg.clear()
 wz_adapter.FrontendUpdateCapture.render = _wz_render
 
 # Bosses: soul, artifacts (+ the hard mode's extra), HP, name. The cards/soul/artifacts themselves
@@ -448,6 +468,9 @@ WZ_BOSSES = {
     'muffet': {'name': 'Muffet', 'soul': 'MUFFET', 'hp': 40, 'artifacts': [6400101], 'hard': [6400102]},
     # Omega Flowey: 100-card Plant deck; Your Best Nightmare hands him a Save and a Load each turn.
     'omega': {'name': 'Omega Flowey', 'soul': 'OMEGA_FLOWEY', 'hp': 30, 'artifacts': [6500101], 'hard': [6500102]},
+    # The Gallery (secret): Balance (the passive, hidden) + gallery artifacts picked per match (gallery.py
+    # pick_artifacts, added as extras); its soul swaps in a deck built from gallery-boss/pool.json.
+    'gallery': {'name': 'Gallery', 'soul': 'GALLERY', 'hp': 40, 'artifacts': [7100901], 'hard': [], 'gallery': True},
 }
 
 # Extra artifacts on top of the deck's own (e.g. add Croak without replacing anything): the deck
@@ -593,7 +616,11 @@ def wz_push(text):
     if WZ_SOCK is not None:
         WZ_SOCK.q.put_nowait(text)
 
-def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True):
+def _wz_gallery_module():
+    import sys
+    return next((m for m in list(sys.modules.values()) if hasattr(m, 'build_deck') and hasattr(m, 'pick_artifacts')), None)
+
+def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
     global WZ_SOCK, WZ_TASK, WZ_HOSTED
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
     human_json = json.dumps(deck)
@@ -605,6 +632,14 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         if mode == 'badtime':
             arts += boss['hard']
             WZ_EXTRA_ARTS.update(boss['hard'])
+        if boss.get('gallery'):
+            import random as _random
+            gm = _wz_gallery_module()
+            extra = gm.pick_artifacts(gm.load_pool(), _random.Random(int(seed))) if gm else []
+            arts += extra
+            WZ_EXTRA_ARTS.update(extra)
+        if boss_name:
+            boss['name'] = str(boss_name)[:24]
         # 25 placeholder Dummies: the engine needs a full deck; a boss soul can erase it at game start
         bot_spec = json.dumps({'soul': boss['soul'], 'cardIds': [1] * 25, 'artifactIds': arts})
         notes.append(f"boss {boss['name']} ({mode}), artifacts {arts}")
@@ -2528,6 +2563,190 @@ def _patch_simple_ai():
 _patch_simple_ai()
 `;
 
+  // packages/boss-mode/py/gallery.py
+  var gallery_default = `"""
+Secret boss: the Gallery (the Card Gallery's own boss), for Wizascript Boss Mode.
+
+Not on the Boss Mode tab: it's reached from one player's name (see secret.js). Its cards are the Card
+Gallery's tagged cards, built as Deltacards content on the \`boss\` branch (gallery-boss/cards.py, with the
+registry gallery-boss/pool.json); runtime.js fetches both at match start, plus each card's art from the
+gallery branch, and writes them next to this file:
+  /dc/custom_content/gallery_cards.py, /dc/custom_content/gallery_pool.json, /dc/custom_content/art/*.png
+
+Boss setup (match.py WZ_BOSSES): a placeholder deck of 25 Dummies, soul GALLERY, the hidden Balance
+artifact (the passive), plus gallery artifacts picked at match start (pick_artifacts). At game start the
+soul swaps the Dummies for a deck built from the pool (build_deck): 1 random DT card (with its quest),
+then random non-DT cards at their maximum legal copies until 25.
+
+Ids: 7_100_900+ (the gallery cards themselves use 7_100_001\u2026 and must stay below 900).
+Text uses UC's markup (claude/boss-text-format.md).
+"""
+import json as _json
+from deltacards.dsl.api import *
+
+GALLERY_ID = 7_100_900
+POOL_PATH = '/dc/custom_content/gallery_pool.json'
+DECK_SIZE = 25
+DUMMY = 1
+
+PASSIVE = (
+    "{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 Balance.<br>"
+    "Balance: {{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}. "
+    "A card at 0 {{COST}} is Balanced."
+)
+
+
+# ---------------------------------------------------------------- the pool and the deck
+
+def load_pool(path=POOL_PATH):
+    """The registry's entries (gallery-boss/pool.json), or [] when it isn't there."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            return list(_json.load(f).get('cards') or [])
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _is_dt(entry):
+    return str(entry.get('rarity') or '').endswith('DETERMINATION')
+
+
+def build_deck(cards, rng, size=DECK_SIZE):
+    """(card ids, quest artifact ids) for the boss's deck.
+
+    1 random DT card from the pool (its quest too), then random non-DT cards at their maximum legal
+    copies (pool.json "copies": Legendary 1, Epic 2, Rare/Common/Base 3) until \`size\`. A card whose
+    copies would overshoot is skipped for one that fits; the last slots are filled with fewer copies
+    when nothing fits. A pool too small for 25 repeats cards (and an empty one gives Dummies)."""
+    usable = [c for c in cards if c.get('deck') and c.get('id') and (c.get('copies') or 0) > 0]
+    dts = [c for c in usable if _is_dt(c)]
+    rest = [c for c in usable if not _is_dt(c)]
+    ids, quests = [], []
+
+    def take(c, n):
+        ids.extend([c['id']] * n)
+        if c.get('quest') and c['quest'] not in quests:
+            quests.append(c['quest'])
+
+    if dts:
+        take(rng.choice(dts), 1)
+    order = list(rest)
+    rng.shuffle(order)
+    skipped = []
+    for c in order:
+        room = size - len(ids)
+        if room <= 0:
+            break
+        if c['copies'] <= room:
+            take(c, c['copies'])
+        else:
+            skipped.append(c)
+    for c in skipped:
+        room = size - len(ids)
+        if room <= 0:
+            break
+        take(c, min(c['copies'], room))
+    while len(ids) < size and rest:
+        take(rng.choice(rest), 1)
+    while len(ids) < size:
+        ids.append(DUMMY)
+    return ids, quests
+
+
+def pick_artifacts(cards, rng):
+    """The boss's own artifacts from the tagged non-token gallery artifacts ("boss": true), by UC's
+    rule: one Legendary, or two others (one when only one is tagged)."""
+    arts = [c for c in cards if c.get('artifact') and c.get('boss')]
+    legs = [c['artifact'] for c in arts if str(c.get('rarity') or '').endswith('LEGENDARY')]
+    others = [c['artifact'] for c in arts if c['artifact'] not in legs]
+    options = [[a] for a in legs]
+    if len(others) >= 2:
+        options += [[a, b] for i, a in enumerate(others) for b in others[i + 1:]]
+    elif others:
+        options.append(list(others))
+    return list(rng.choice(options)) if options else []
+
+
+# ---------------------------------------------------------------- dialogue (portraits come later)
+# A line is a translation key (its text in wz_text.ENTRIES) and a portrait (/images/portraits/<avatar>.png).
+# say() queues it; match.py sends it to the page as UC's own getDialog right after that engine step.
+
+LINES = {}  # key -> (text, avatar); filled in when the portraits are there
+
+
+def say(game, key, *, force=False):
+    text, avatar = LINES.get(key, (None, None))
+    if text is None:
+        return
+    try:
+        import wz_text
+        wz_text.ENTRIES[key] = text
+    except ImportError:
+        pass
+    q = getattr(game, 'wz_dialogs', None)
+    if q is None:
+        q = game.wz_dialogs = []
+    q.append({'translationId': key, 'avatar': avatar, 'sound': None, 'force': bool(force)})
+
+
+# ---------------------------------------------------------------- soul
+
+@soul(
+    'GALLERY',
+    name="Gallery",
+    description=PASSIVE,
+    image=ExistingImage("Gallery"),
+)
+class GallerySoul(Soul):
+    def game_start(self, ctx):
+        # Swap the 25 placeholder Dummies for the gallery deck (only when hand + deck are exactly those
+        # placeholders, so a test can hand the boss a deck directly). Gallery artifacts' own game start
+        # (e.g. The SOUL's ACT Button) may already be in hand: only the Dummies go.
+        game = ctx.game
+        me = game.player(self.controller_id)
+        dummies = [c for c in list(me.hand.cards) + list(me.deck.cards) if c.template.id == DUMMY]
+        if len(dummies) != DECK_SIZE:
+            return
+        in_hand = sum(1 for c in me.hand.cards if c.template.id == DUMMY)
+        yield ((HAND | DECK) & (TEMPLATE_ID == DUMMY)).erase()
+        ids, quests = build_deck(load_pool(), game.rng)
+        game.rng.shuffle(ids)
+        game.wz_gallery_deck = list(ids)
+        game.wz_balance = {}
+        for tid in ids:
+            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
+        for _ in range(min(in_hand, len(me.deck.cards))):
+            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
+        # Cards added this way don't get their own game start: the quests are added here.
+        for qid in quests:
+            t = game.content.artifacts.get(qid)
+            if t is not None:
+                yield YOU.add_artifact(ARTIFACT_BY_NAME(t.name))
+
+
+# ---------------------------------------------------------------- the passive (hidden artifact)
+
+@artifact(
+    GALLERY_ID + 1,
+    name="Balance",
+    description=PASSIVE,
+    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary (gallery artifacts are extras)
+    image=ExistingImage("Doom"),
+)
+class Balance(Artifact):
+    def turn_end(self, ctx, **kwargs):
+        game = ctx.game
+        me = game.player(self.controller_id)
+        bal = getattr(game, 'wz_balance', None)
+        if bal is None:
+            bal = game.wz_balance = {}
+        for c in list(me.hand.cards):
+            if c.cost > 0:                      # not Balanced yet
+                bal[c.id] = bal.get(c.id, 0) + 1
+                if bal[c.id] >= 3:
+                    yield RESOLVE_ENTITY(c.id).buff(cost=-1, min_cost=0)
+`;
+
   // packages/boss-mode/bosses.js
   var BOSSES = [
     {
@@ -2585,8 +2804,11 @@ _patch_simple_ai()
       passive: "Immune to {{KW:FATIGUE}}. Ally {{TRIBE:ARACHNID|2}} have {{STATS:+1|+1}} for each other {{TRIBE:ARACHNID|1}} on the board. {{KW:TURN_START}}: Add a {{CARD:115|1}} to both decks.<br>Bad Time Exclusive - Start with +20 {{HP}}. Ally {{TRIBE:ARACHNID|2}} have {{STATS:+2|+2}} instead."
     }
   ];
+  var SECRET_BOSSES = [
+    { id: "gallery", name: "Gallery", soul: "GALLERY", hp: 40, secret: true }
+  ];
   function bossById(id) {
-    return BOSSES.find((b) => b.id === id) || null;
+    return BOSSES.find((b) => b.id === id) || SECRET_BOSSES.find((b) => b.id === id) || null;
   }
 
   // packages/boss-mode/runtime.js
@@ -2604,10 +2826,18 @@ _patch_simple_ai()
       (p) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${DC_SHA}/${p}`
     ];
     const DEFAULT_ART_BASE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/";
-    const BOSS_FILES = { sans: sans_default, asgore: asgore_default, toriel: toriel_default, jevil: jevil_default, muffet: muffet_default, omega: omega_default };
-    const BOSS_SOULS = ["SANS", "ASGORE", "TORIEL", "JEVIL", "MUFFET", "OMEGA_FLOWEY"];
+    const BOSS_FILES = { sans: sans_default, asgore: asgore_default, toriel: toriel_default, jevil: jevil_default, muffet: muffet_default, omega: omega_default, gallery: gallery_default };
+    const BOSS_SOULS = ["SANS", "ASGORE", "TORIEL", "JEVIL", "MUFFET", "OMEGA_FLOWEY", "GALLERY"];
+    const GALLERY_SRC = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/";
+    const GALLERY_ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
     const STORE = "wzBossDev.";
     const boss = bossById(bossId);
+    let bossName = boss ? boss.name : "Boss";
+    try {
+      const n = sessionStorage.getItem("wzBoss.name." + bossId);
+      if (n) bossName = n.slice(0, 24);
+    } catch {
+    }
     const animationsOff = lsOn("bossMode.disableAnimations");
     const omegaDebug = lsOn("bossMode.omegaDebug");
     const t0 = performance.now();
@@ -2622,7 +2852,9 @@ _patch_simple_ai()
       version: VERSION,
       log,
       debug: false,
-      status: () => ({ stage, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) })
+      status: () => ({ stage, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
+      // Console/dev only: run Python in this match's engine (e.g. to try a boss dialogue line).
+      python: (code) => py ? py.runPython(String(code)) : void 0
     };
     W.wzBoss = api;
     let stage = "starting";
@@ -2704,9 +2936,18 @@ _patch_simple_ai()
         // placeholder
         avatar: { image: "Flower_God", rarity: "LEGENDARY" },
         profileSkin: { name: "Flower God", image: "Flower_God" }
+      },
+      gallery: {
+        background: "Vaporwave",
+        customBackground: "images/backgrounds/Boss_Gallery.png",
+        // placeholder
+        music: "1",
+        customMusic: "musics/themes/Boss_Gallery.ogg"
+        // placeholder
       }
     };
     const HIDE_BOSS_ARTIFACTS = true;
+    const HIDDEN_ARTIFACTS = { gallery: [7100901] };
     let customLook = { background: null, music: null };
     async function resolveCustomLook(look, artBase) {
       const out = { background: null, music: null };
@@ -2758,12 +2999,13 @@ _patch_simple_ai()
     let bossLook = null;
     let hideBossArtifacts = false;
     function stripEnemyArtifacts(action, text) {
+      const keep = (list) => Array.isArray(hideBossArtifacts) ? (list || []).filter((x) => !(x && hideBossArtifacts.includes(x.id))) : [];
       try {
         const m = JSON.parse(text);
-        if (action === "connect" && m.enemyArtifacts) m.enemyArtifacts = "[]";
+        if (action === "connect" && m.enemyArtifacts) m.enemyArtifacts = JSON.stringify(keep(JSON.parse(m.enemyArtifacts)));
         if (action === "getPlayersStats" && m.artifacts) {
           const a = JSON.parse(m.artifacts);
-          for (const k of Object.keys(a)) if (String(k) === "2") a[k] = [];
+          for (const k of Object.keys(a)) if (String(k) === "2") a[k] = keep(a[k]);
           m.artifacts = JSON.stringify(a);
         }
         stats.hiddenArtifactMsgs = (stats.hiddenArtifactMsgs || 0) + 1;
@@ -2857,6 +3099,10 @@ _patch_simple_ai()
         if (this.readyState !== 1) return;
         if (actionOf(text) === "wzPoints") {
           showPoints(text);
+          return;
+        }
+        if (actionOf(text) === "wzText") {
+          loadText(text);
           return;
         }
         if (bossLook && actionOf(text) === "connect") text = dressConnect(text);
@@ -3056,7 +3302,7 @@ _patch_simple_ai()
       const box = el(
         "div",
         { id: "wzb-box" },
-        el("h2", {}, `${boss ? boss.name : "Boss"} (${mt})`),
+        el("h2", {}, boss && boss.secret ? bossName : `${bossName} (${mt})`),
         el("div", { id: "wzb-sub" }, `Your deck: ${deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : "?"}`),
         el("div", { id: "wzb-row" }, el("div", { id: "wzb-bar" }, el("div")), go),
         el("div", { id: "wzb-stage" }, "Starting\u2026"),
@@ -3184,7 +3430,7 @@ _patch_simple_ai()
         implemented = new Set(py.globals.get("WZ_IMPLEMENTED").toJs());
         note("catalog ms", Math.round(performance.now() - tc));
         setStage("Loading the boss\u2026", 0.9);
-        prepareBoss();
+        await prepareBoss();
         showCustomOnPage(JSON.parse(py.globals.get("wz_build")(true)));
         engineReady = true;
         stats.times.engineReady = Math.round(performance.now() - t0);
@@ -3346,7 +3592,7 @@ _patch_simple_ai()
       const n = W.selfUsername;
       return typeof n === "string" && n ? n : "You";
     }
-    function prepareBoss() {
+    async function prepareBoss() {
       const wipe = (dir) => {
         for (const n of py.FS.readdir(dir)) {
           if (n === "." || n === "..") continue;
@@ -3359,6 +3605,54 @@ _patch_simple_ai()
       };
       wipe("/dc/custom_content");
       py.FS.writeFile(`/dc/custom_content/boss_${bossId}.py`, BOSS_FILES[bossId]);
+      if (bossId === "gallery") await prepareGallery();
+    }
+    const BLANK_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    async function prepareGallery() {
+      const fresh = `?t=${Math.floor(Date.now() / 6e4)}`;
+      const get = async (u) => {
+        const r = await fetch(u, { cache: "no-cache" });
+        if (!r.ok) throw new Error(`${r.status} for ${u}`);
+        return r;
+      };
+      let cardsPy, poolText;
+      try {
+        [cardsPy, poolText] = await Promise.all([get(GALLERY_SRC + "cards.py" + fresh).then((r) => r.text()), get(GALLERY_SRC + "pool.json" + fresh).then((r) => r.text())]);
+      } catch (e) {
+        throw new Error(`Couldn't load the gallery cards (${e && e.message || e}).`);
+      }
+      py.FS.writeFile("/dc/custom_content/gallery_cards.py", cardsPy);
+      py.FS.writeFile("/dc/custom_content/gallery_pool.json", poolText);
+      py.FS.mkdirTree("/dc/custom_content/art");
+      const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))];
+      const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
+      let i = 0, missing = 0;
+      const worker = async () => {
+        while (i < keys.length) {
+          const k = keys[i++];
+          let bytes = blank;
+          try {
+            bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer());
+          } catch {
+            missing++;
+          }
+          py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes);
+        }
+      };
+      await Promise.all(Array.from({ length: 12 }, worker));
+      note("gallery loaded", { art: keys.length, missing });
+    }
+    function loadText(text) {
+      try {
+        const $ = W.jQuery;
+        const entries = JSON.parse(text).entries || {};
+        if ($ && $.i18n) {
+          const locales = [...new Set(["en", $.i18n().locale].filter(Boolean))];
+          $.i18n().load(Object.fromEntries(locales.map((l) => [l, entries])));
+        }
+      } catch (e) {
+        note("dialogue text failed", String(e));
+      }
     }
     let starting = false;
     async function startMatch() {
@@ -3372,7 +3666,7 @@ _patch_simple_ai()
       latencyMs = 150;
       bossLook = BOSS_LOOK[bossId] || null;
       customLook = await resolveCustomLook(bossLook, DEFAULT_ART_BASE);
-      hideBossArtifacts = HIDE_BOSS_ARTIFACTS;
+      hideBossArtifacts = HIDDEN_ARTIFACTS[bossId] || HIDE_BOSS_ARTIFACTS;
       waveCfg = BOSS_WAVES[bossId] || null;
       waveArmed = false;
       lastCounter = null;
@@ -3380,7 +3674,7 @@ _patch_simple_ai()
       blackOutWait = waits && waits.BLACK_OUT || 0.7;
       let started_ = null;
       try {
-        started_ = JSON.parse(py.globals.get("wz_start")(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, "none", true));
+        started_ = JSON.parse(py.globals.get("wz_start")(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, "none", true, boss && boss.secret ? bossName : ""));
       } catch (e) {
         const msg = String(e && e.message || e);
         showError("The engine refused this match:\n" + (msg.split("\n").filter(Boolean).slice(-3).join("\n") || msg));
@@ -3484,6 +3778,10 @@ _patch_simple_ai()
         }
       }
       for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
+      for (const en of v.enchantments || []) {
+        if (en.backgroundUrl && blobs[en.backgroundUrl]) registerArt(`/images/enchants/backgrounds/${en.name}.png`, blobs[en.backgroundUrl]);
+        if (en.overlayUrl && blobs[en.overlayUrl]) registerArt(`/images/enchants/overlays/${en.name}.png`, blobs[en.overlayUrl]);
+      }
       for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
       note("custom art served", artMap.size);
       if (artMap.size) hookArt();
@@ -4212,8 +4510,8 @@ _patch_simple_ai()
     }
   }
   function flushKeybindRegistrations() {
-    const queued2 = pendingRegistrations.splice(0);
-    queued2.forEach(({ plugin: plugin2, config }) => registerKeybindNow(plugin2, config));
+    const queued3 = pendingRegistrations.splice(0);
+    queued3.forEach(({ plugin: plugin2, config }) => registerKeybindNow(plugin2, config));
   }
   function registerKeybindNow(plugin2, config) {
     const {
@@ -21303,7 +21601,7 @@ ${NOTES_CSS}
       return clip;
     }
     const find = (pred) => rules().rules.filter((m) => pred(m.rule));
-    const remember = (card) => {
+    const remember2 = (card) => {
       if (card && card.id != null && card.ownerId != null) owners.set(boardId(card.id), card.ownerId);
     };
     function onEvent(data2) {
@@ -21314,7 +21612,7 @@ ${NOTES_CSS}
         lastAt = now();
       } else if (a === "getMonsterPlayed" || a === "getSpellPlayed") {
         const card = parse(data2.card);
-        remember(card);
+        remember2(card);
         const loopCopy = isLoopCopy(card);
         noteStatuses(card);
         const pid = data2.idPlayer != null ? data2.idPlayer : card && card.ownerId;
@@ -21328,7 +21626,7 @@ ${NOTES_CSS}
         if (ok) played = fire(find((r) => r.on === "play" && (!fromEffect || r.summoned) && cardMatches(r, card) && typeOk(r, card) && buffOk(r, card) && wordOk(r, card) && costOk(r, card) && createdByOk(r, card) && (!r.loopCopy || loopCopy) && whoOk(r, pid)));
       } else if (a === "updateCard" || a === "updateMonster") {
         const c = parse(data2.monster || data2.card);
-        remember(c);
+        remember2(c);
         noteStatuses(c);
       } else if (a === "getUpdateHand") {
         const hand = parse(data2.hand);
@@ -21341,13 +21639,13 @@ ${NOTES_CSS}
         }
       } else if (a === "getUpdateBoard") {
         const board = parse(data2.board);
-        if (Array.isArray(board)) board.forEach(remember);
+        if (Array.isArray(board)) board.forEach(remember2);
       } else if (a === "getBattleLog") {
         const log4 = parse(data2.battleLog);
         if (log4 && log4.battleLogType) {
           const type = String(log4.battleLogType).toUpperCase();
           const actor = log4.cardActor;
-          remember(actor);
+          remember2(actor);
           noteStatuses(actor);
           const aKey = actor && actor.id != null ? boardId(actor.id) : null;
           const afterKill = aKey != null && deathSince.get(aKey) === true;
@@ -21958,10 +22256,152 @@ ${NOTES_CSS}
     "card-6500002": "Load the saved board."
   };
 
+  // packages/boss-mode/secret.js
+  var BOSS = "gallery";
+  var TAG2 = "45bad26f";
+  var LS = "underscript.plugin.Wizascript.bossMode.";
+  var MET = LS + "g1";
+  var NAMES = LS + "g2";
+  var LAST_DECK = LS + "lastDeck";
+  var SOULS2 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  function idTag(id) {
+    let h2 = 2166136261;
+    for (const ch of `wz-gallery:${id}`) {
+      h2 ^= ch.charCodeAt(0);
+      h2 = Math.imul(h2, 16777619) >>> 0;
+    }
+    return h2.toString(16).padStart(8, "0");
+  }
+  var queued = false;
+  function isBusy(loc = location, doc = document) {
+    if (isBossPage(loc)) return true;
+    if (matchesPage([{ prefix: "/Game" }, { prefix: "/Spectate" }, { prefix: "/Story" }, { prefix: "/Tutorial" }], loc.pathname)) return true;
+    if (matchesPage("/Play", loc.pathname) && queued) return true;
+    if (matchesPage("/GamesList", loc.pathname)) {
+      const lobby = doc.getElementById("state2");
+      if (lobby && lobby.offsetParent !== null) return true;
+    }
+    return false;
+  }
+  function knownNames() {
+    try {
+      return JSON.parse(localStorage.getItem(NAMES) || "[]");
+    } catch (e) {
+      return [];
+    }
+  }
+  function remember(name) {
+    if (!name) return;
+    try {
+      sessionStorage.setItem(`wzBoss.name.${BOSS}`, name);
+    } catch (e) {
+    }
+    const names = knownNames();
+    if (!names.includes(name)) localStorage.setItem(NAMES, JSON.stringify([...names, name].slice(-5)));
+  }
+  async function deckSoul() {
+    const last = localStorage.getItem(LAST_DECK);
+    if (SOULS2.includes(last)) return last;
+    try {
+      const decks = await getPageWindow().underscript.user.getDecks();
+      for (const soul of SOULS2) {
+        const d = decks && decks[soul];
+        const cards2 = d && (Array.isArray(d.cards) ? d.cards : JSON.parse(d.cards || "[]"));
+        if (cards2 && cards2.length === 25) return soul;
+      }
+    } catch (e) {
+    }
+    return null;
+  }
+  async function goFight(newTab) {
+    const soul = await deckSoul();
+    if (!soul) {
+      const W2 = getPageWindow();
+      if (W2.BootstrapDialog) W2.BootstrapDialog.alert("Build a complete deck first.");
+      return;
+    }
+    const url = `/Spectate?wzBoss=${BOSS}&mode=normal&deck=${encodeURIComponent(soul)}`;
+    if (newTab) getPageWindow().open(url, "_blank");
+    else location.href = url;
+  }
+  function addChallenge(tries = 0) {
+    const row2 = document.querySelector("#underscript-profile .us-profile-buttons");
+    if (!row2) {
+      if (tries < 15) setTimeout(() => addChallenge(tries + 1), 100);
+      return;
+    }
+    if (row2.querySelector(".wz-challenge")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.style.color = "#ff3c3c";
+    const icon = document.createElement("span");
+    icon.className = "us-profile-icon";
+    icon.textContent = "\u2694";
+    const label2 = document.createElement("span");
+    label2.className = "us-profile-label";
+    label2.textContent = "Challenge";
+    btn.append(icon, label2);
+    const wrap = document.createElement("div");
+    wrap.className = "us-profile-button wz-challenge";
+    wrap.append(btn);
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      goFight(isBusy());
+    });
+    row2.append(wrap);
+  }
+  function onChatClick(e) {
+    if (e.button !== 0 || !isPluginEnabled("bossMode")) return;
+    const el4 = e.target && e.target.closest && e.target.closest("[data-underscript-user]");
+    if (!el4 || idTag(el4.getAttribute("data-underscript-user")) !== TAG2) return;
+    remember((el4.textContent || "").trim());
+    if (!localStorage.getItem(MET) && !isBusy()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      localStorage.setItem(MET, "1");
+      goFight(false);
+      return;
+    }
+    setTimeout(() => addChallenge(), 0);
+  }
+  function hookStaffPage() {
+    const names = knownNames();
+    if (!names.length) return;
+    for (const li of document.querySelectorAll("li")) {
+      if (li.children.length || !names.includes((li.textContent || "").trim())) continue;
+      li.style.cursor = "pointer";
+      li.addEventListener("click", () => {
+        if (!isPluginEnabled("bossMode")) return;
+        remember((li.textContent || "").trim());
+        localStorage.setItem(MET, "1");
+        goFight(false);
+      });
+    }
+  }
+  function initSecretBoss(plugin2) {
+    if (isBossPage()) return;
+    document.addEventListener("click", onChatClick, true);
+    if (plugin2 && plugin2.events && matchesPage("/Play")) {
+      plugin2.events.on("getJoinedQueue", () => {
+        queued = true;
+      });
+      plugin2.events.on("getLeaveQueue", () => {
+        queued = false;
+      });
+      plugin2.events.on("getWaitingQueue", () => {
+        queued = true;
+      });
+    }
+    if (matchesPage("/Staff")) {
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hookStaffPage, { once: true });
+      else hookStaffPage();
+    }
+  }
+
   // packages/boss-mode/index.js
   var TAB3 = "Boss Mode";
-  var LAST_DECK = "underscript.plugin.Wizascript.bossMode.lastDeck";
-  var SOULS2 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  var LAST_DECK2 = "underscript.plugin.Wizascript.bossMode.lastDeck";
+  var SOULS3 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
   var styleAdded = false;
   function addStyle() {
     if (styleAdded) return;
@@ -22030,7 +22470,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     try {
       const decks = await us.user.getDecks();
       const valid = [];
-      for (const soul of SOULS2) {
+      for (const soul of SOULS3) {
         const d = decks && decks[soul];
         if (!d) continue;
         const cards2 = Array.isArray(d.cards) ? d.cards : JSON.parse(d.cards || "[]");
@@ -22043,7 +22483,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
   }
   function startMatch(bossId, mode, soul) {
-    localStorage.setItem(LAST_DECK, soul);
+    localStorage.setItem(LAST_DECK2, soul);
     location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&deck=${encodeURIComponent(soul)}`;
   }
   function buildPicker(box) {
@@ -22065,7 +22505,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     };
     select.addEventListener("change", () => {
       setSoulClass();
-      localStorage.setItem(LAST_DECK, select.value);
+      localStorage.setItem(LAST_DECK2, select.value);
       syncButtons();
     });
     box.append(el2("div", { class: "wz-boss-deck" }, el2("b", {}, "Play deck"), select, note));
@@ -22115,13 +22555,14 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }
       note.textContent = "";
       for (const soul of r.valid) select.append(el2("option", { class: soul, value: soul }, soulName2(soul)));
-      const last = localStorage.getItem(LAST_DECK);
+      const last = localStorage.getItem(LAST_DECK2);
       select.value = r.valid.includes(last) ? last : r.valid[0];
       setSoulClass();
       syncButtons();
     });
   }
   function initBossMode(plugin2) {
+    initSecretBoss(plugin2);
     const settings6 = createFeatureSettings(plugin2, "bossMode", {
       tab: TAB3,
       visible: () => isPluginEnabled("bossMode")
@@ -22156,7 +22597,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
 
   // packages/usage-stats/common.js
   var PLUGIN_ID = "usageStats";
-  var SOULS3 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS4 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var LADDER = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   var TRUE_HUB_ELO = 1820;
   var DIV_NAMES = { TOTAL: "Total", LEGEND: "LEGEND", ULTIMATE_MASTER: "Ultimate Master", HIGH_MASTER: "High Master", MASTER: "Master", UNRANKED: "Unranked", TRUEHUB: "True Hub" };
@@ -22262,7 +22703,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     } catch (e) {
     }
   };
-  var queued = () => read(QUEUE, []);
+  var queued2 = () => read(QUEUE, []);
   function rememberOpponent(gameId, name, at) {
     if (!gameId || !name) return;
     const cur = seasonOf(Date.now());
@@ -22287,7 +22728,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   };
   function enqueue(game) {
     const self = selfInfo();
-    const q = queued().filter((x) => x.game && Date.now() - x.game.at < MAX_AGE);
+    const q = queued2().filter((x) => x.game && Date.now() - x.game.at < MAX_AGE);
     if (q.some((x) => x.game.gameId === game.gameId)) return;
     q.push({ player: self.selfName, playerId: self.selfId, game });
     write(QUEUE, q.slice(-MAX_QUEUE));
@@ -22300,7 +22741,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     return flushing;
   }
   async function doFlush() {
-    let q = queued();
+    let q = queued2();
     if (!q.length) return 0;
     if (!await ensureAccount()) return 0;
     let sent = 0;
@@ -22323,7 +22764,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         }
       }
       const done = new Set(batch.map((x) => x.game.gameId));
-      q = queued().filter((x) => !done.has(x.game.gameId));
+      q = queued2().filter((x) => !done.has(x.game.gameId));
       write(QUEUE, q);
       batch.forEach((x) => dropGamesCache(seasonOf(x.game.at)));
     }
@@ -22374,7 +22815,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   };
   async function exportMine() {
     const server2 = await authed("GET", "/v1/me/export");
-    return { ...server2, thisDevice: { opponents: read(OPPONENTS, {}), waitingToSend: queued().map((x) => x.game) } };
+    return { ...server2, thisDevice: { opponents: read(OPPONENTS, {}), waitingToSend: queued2().map((x) => x.game) } };
   }
   var statsCache = {};
   function getStats(w) {
@@ -22389,7 +22830,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   }
 
   // packages/usage-stats/preview.js
-  var SOULS4 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS5 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var DIVS = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   function rng(seed) {
     let s = seed >>> 0;
@@ -22404,7 +22845,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const pickA = arts.slice(0, 40);
     const sel = (players, games, spread) => {
       const pg = players;
-      const souls = SOULS4.map((s, i) => {
+      const souls = SOULS5.map((s, i) => {
         const g = Math.round(games * [0.24, 0.18, 0.15, 0.14, 0.11, 0.1, 0.08][i]);
         const p = Math.max(1, Math.round(pg * g / games));
         const w = Math.round(g * (0.44 + r() * 0.12));
@@ -22479,7 +22920,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       elo += win2 ? 12 + Math.round(r() * 6) : -(10 + Math.round(r() * 6));
       const div = (e) => e >= 2e3 ? "LEGEND" : e >= 1800 ? "ULTIMATE_MASTER" : e >= 1650 ? "HIGH_MASTER" : "MASTER";
       at += (i % 6 === 0 ? 20 * 36e5 : 0) + 9 * 6e4 + Math.round(r() * 8 * 6e4);
-      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS4[Math.floor(r() * 7)], deck: d, arts: ar });
+      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS5[Math.floor(r() * 7)], deck: d, arts: ar });
     }
     return games;
   }
@@ -22916,7 +23357,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
       if (state4.season === current && state4.div === "TOTAL" && isSelf()) restoreRows();
       else {
-        const per = Object.fromEntries(SOULS3.map((s) => [s, { w: 0, l: 0 }]));
+        const per = Object.fromEntries(SOULS4.map((s) => [s, { w: 0, l: 0 }]));
         for (const g of games) if ((state4.div === "TOTAL" || bucketsOf(g).includes(state4.div)) && per[g.soul]) per[g.soul][g.win ? "w" : "l"]++;
         const all = Object.values(per).reduce((a, x) => ({ w: a.w + x.w, l: a.l + x.l }), { w: 0, l: 0 });
         setRow(0, all.w, all.l);
@@ -23627,7 +24068,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var TIMES = [["TODAY", "Today"], ["WEEK", "This Week"], ["SEASON", "This Season"], ["ALL", "All Time"]];
   var TIME_NAMES = Object.fromEntries(TIMES);
   var DIVS2 = ["TOTAL", ...LADDER, "UNRANKED", "TRUEHUB"];
-  var NAMES = { TOTAL: "Total", LEGEND: "LEGEND", ULTIMATE_MASTER: "Ultimate Master", HIGH_MASTER: "High Master", MASTER: "Master", UNRANKED: "Unranked", TRUEHUB: "True Hub+" };
+  var NAMES2 = { TOTAL: "Total", LEGEND: "LEGEND", ULTIMATE_MASTER: "Ultimate Master", HIGH_MASTER: "High Master", MASTER: "Master", UNRANKED: "Unranked", TRUEHUB: "True Hub+" };
   var VIEWS2 = [["MONSTERS", "Monsters"], ["SPELLS", "Spells"], ["ARTIFACTS", "Artifacts"], ["SOULS", "Souls"], ["COMBOS", "Soul + Artifact"]];
   var isSpell = (c) => Number(c && c.typeCard) === 1;
   var spellSoul = (c) => {
@@ -23732,9 +24173,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     esc: esc3,
     soulHtml,
     divHtml,
-    SOULS: SOULS3,
+    SOULS: SOULS4,
     LADDER,
-    NAMES,
+    NAMES: NAMES2,
     seasonLabel,
     current: seasonOf(Date.now()),
     cardLabel: (id) => cardLabel(catalog.cardById.get(id) || { name: `#${id}` }),
@@ -23941,7 +24382,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const off = info[id] && info[id].off;
       b.className = "uw-btn" + (state3[key3] === id ? " on" : "") + (id === "TRUEHUB" ? " th" : "") + (off ? " off" : "");
       b.innerHTML = labelFn ? labelFn(id) : esc3(text);
-      b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : labelFn ? NAMES[id] : "";
+      b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : labelFn ? NAMES2[id] : "";
       b.disabled = !!off;
       b.addEventListener("click", () => {
         state3[key3] = id;
@@ -23987,7 +24428,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     for (const d of DIVS2) di[d] = d === "TOTAL" || !f || f.sel && f.sel[d] && f.sel[d].games ? { off: false } : { off: true, why: "No games in this division for this time range" };
     if (di[state3.div].off) state3.div = "TOTAL";
     buttons(win.querySelector(".uw-time"), TIMES, "time", null, ti);
-    buttons(win.querySelector(".uw-div"), DIVS2.map((d) => [d]), "div", (d) => d === "TRUEHUB" ? NAMES[d] : divHtml(d), di);
+    buttons(win.querySelector(".uw-div"), DIVS2.map((d) => [d]), "div", (d) => d === "TRUEHUB" ? NAMES2[d] : divHtml(d), di);
     buttons(win.querySelector(".uw-view"), VIEWS2, "view", null, {}, () => {
       const sep = document.createElement("span");
       sep.className = "uw-sep";
@@ -24020,8 +24461,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const sbar = win.querySelector(".uw-sbar");
     sbar.style.display = state3.view === "SPELLS" ? "" : "none";
     if (state3.view === "SPELLS") {
-      if (!["ALL", ...SOULS3].includes(state3.spellSoul)) state3.spellSoul = "ALL";
-      buttons(sbar, [["ALL", "All spells"], ...SOULS3.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
+      if (!["ALL", ...SOULS4].includes(state3.spellSoul)) state3.spellSoul = "ALL";
+      buttons(sbar, [["ALL", "All spells"], ...SOULS4.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
       sbar.querySelectorAll(".uw-btn").forEach((b, i) => {
         b.title = i === 0 ? "Every spell" : "This soul's own spells, as a share of its decks";
       });
@@ -24070,7 +24511,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     countEl.textContent = `${s.games} game${s.games === 1 ? "" : "s"} \xB7 ${s.players} player${s.players === 1 ? "" : "s"}` + (built === null ? "" : ` \xB7 updated ${built < 1 ? "just now" : built < 60 ? `${built} min ago` : `${Math.round(built / 60)} h ago`}`);
     const notes = [];
     const others = (s.group || []).filter((d) => d !== state3.div);
-    if (others.length) notes.push(`Not enough players in ${NAMES[state3.div]} ${state3.time === "TODAY" ? "today" : state3.time === "ALL" ? "in some months" : "in this time"}, so this includes ${others.map((d) => NAMES[d]).join(" and ")}.`);
+    if (others.length) notes.push(`Not enough players in ${NAMES2[state3.div]} ${state3.time === "TODAY" ? "today" : state3.time === "ALL" ? "in some months" : "in this time"}, so this includes ${others.map((d) => NAMES2[d]).join(" and ")}.`);
     const nC = contributors();
     if (nC && !preview) notes.unshift(`Built from ${nC} players' games this month.`);
     if (state3.time === "WEEK") notes.push(s.prev ? "\u25B2\u25BC: change since the week before." : "No trend yet (not enough players the week before).");
@@ -24089,7 +24530,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const advHead = state3.adv ? "<th>Games</th><th>Players</th>" : "";
     if (state3.view === "SOULS") {
       const by = new Map(s.souls.map((r) => [r[0], r]));
-      const all = SOULS3.map((soul) => {
+      const all = SOULS4.map((soul) => {
         const r = by.get(soul) || [soul, 0, 0, 0, 0, 0];
         const use = (pp ? r[4] : r[1]) / total;
         return { soul, use, w: pp ? r[5] : r[2], n: pp ? r[4] : r[1], g: r[1], p: r[3], tr: trendOf(s, "souls", soul, use, pp) };
@@ -24123,7 +24564,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }
     const isCards = state3.view === "MONSTERS" || state3.view === "SPELLS";
     const spells = state3.view === "SPELLS";
-    const soulF = spells && SOULS3.includes(state3.spellSoul) ? state3.spellSoul : null;
+    const soulF = spells && SOULS4.includes(state3.spellSoul) ? state3.spellSoul : null;
     const fits = (c) => !spells ? !isSpell(c) : isSpell(c) && (!soulF || spellSoul(c) === soulF);
     const soulRow = soulF && (s.souls || []).find((x) => x[0] === soulF);
     const base = soulF ? soulRow ? pp ? soulRow[4] : soulRow[1] : 0 : total;
@@ -24170,7 +24611,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (q && !shown.length && !unusedShown.length) html += `<tr><td colspan="${ncols}" class="uw-hidden">Nothing matches \u201C${esc3(state3.q)}\u201D.</td></tr>`;
     if (unusedShown.length) {
       const open = state3.showUnused || q && !shown.length;
-      html += `<tr class="uw-unused-head"><td colspan="${ncols}">${open ? "\u25BE" : "\u25B8"} Not used ${TIME_NAMES[state3.time].toLowerCase()} in ${NAMES[state3.div]}${hiddenCount ? ` (or hidden)` : ""}: ${unusedShown.length} ${noun}${unusedShown.length === 1 ? "" : "s"}</td></tr>`;
+      html += `<tr class="uw-unused-head"><td colspan="${ncols}">${open ? "\u25BE" : "\u25B8"} Not used ${TIME_NAMES[state3.time].toLowerCase()} in ${NAMES2[state3.div]}${hiddenCount ? ` (or hidden)` : ""}: ${unusedShown.length} ${noun}${unusedShown.length === 1 ? "" : "s"}</td></tr>`;
       if (open) html += unusedShown.map((r) => `<tr class="uw-unused"><td class="uw-rank">\u2013</td><td>${nameCell(r)}</td><td>0.0%</td>${isCards ? "<td>\u2013</td>" : ""}<td>\u2013</td>${state3.adv ? "<td>0</td><td>0</td>" : ""}</tr>`).join("");
     }
     html += "</table>";
@@ -24460,7 +24901,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         log3("no linked account: Usage Statistics does nothing");
         return;
       }
-      if (queued().length) flush();
+      if (queued2().length) flush();
       if (onGame) return;
       log3(`linked as ${name}; page ${location.pathname}${location.search}`);
       if (matchesPage("/Profile")) startOnTable("Profile", findStatsTable, () => startProfile({ showGraph: () => !graphSetting || !!graphSetting.value() }));

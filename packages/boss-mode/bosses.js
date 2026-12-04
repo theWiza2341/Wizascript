@@ -74,6 +74,12 @@ export const BOSS_TEXT = {
   "card-6500002": "Load the saved board.",
 };
 
+// Bosses not on the tab: reached some other way (secret.js). Same fields; `secret` keeps the mode out of
+// the loading screen's title.
+export const SECRET_BOSSES = [
+  { id: "gallery", name: "Gallery", soul: "GALLERY", hp: 40, secret: true },
+];
+
 export function bossById(id) {
-  return BOSSES.find((b) => b.id === id) || null;
+  return BOSSES.find((b) => b.id === id) || SECRET_BOSSES.find((b) => b.id === id) || null;
 }

@@ -55,6 +55,19 @@ export const pauseSet = (key, body) => admin("POST", "/v1/admin/pause", key, bod
 // full: the ticked posts in full (the list handed over to be turned into cards).
 export const bossTags = (key, full) => admin("GET", "/v1/admin/boss" + (full ? "?full=1" : ""), key);
 export const bossTag = (key, post, part, tag) => admin("POST", "/v1/admin/boss", key, { post, part, tag: !!tag });
+// The cards already turned into working cards (boss branch, written by Claude, uploaded by the owner).
+export const BOSS_REGISTRY = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/pool.json";
+export async function getBossRegistry() {
+  const r = await request("GET", `${BOSS_REGISTRY}?t=${Math.floor(Date.now() / 60000)}`);
+  return r && Array.isArray(r.cards) ? r : { cards: [] };
+}
+// A card's fingerprint, the same as the registry's (gallery-boss/build.py): the first 12 hex digits of
+// SHA-256 over [type, name, cost, atk, hp, desc, rarity]. A changed card no longer matches.
+export async function bossSig(p) {
+  const text = JSON.stringify([p.type, p.name, p.cost ?? null, p.atk ?? null, p.hp ?? null, p.desc || "", p.rarity || ""]);
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+}
 // The contests, as the Worker has them now (status, deadline, entry counts).
 export const getContests = () => call("GET", "/v1/contests");
 export const reviewPending = (key) => admin("GET", "/v1/admin/pending", key);

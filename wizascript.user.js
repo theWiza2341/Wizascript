@@ -16858,6 +16858,17 @@ Version: v${version}`;
   var pauseSet = (key3, body) => admin("POST", "/v1/admin/pause", key3, body);
   var bossTags = (key3, full) => admin("GET", "/v1/admin/boss" + (full ? "?full=1" : ""), key3);
   var bossTag = (key3, post, part, tag) => admin("POST", "/v1/admin/boss", key3, { post, part, tag: !!tag });
+  var BOSS_REGISTRY = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/pool.json";
+  async function getBossRegistry() {
+    const r = await request("GET", `${BOSS_REGISTRY}?t=${Math.floor(Date.now() / 6e4)}`);
+    return r && Array.isArray(r.cards) ? r : { cards: [] };
+  }
+  async function bossSig(p) {
+    var _a, _b, _c;
+    const text = JSON.stringify([p.type, p.name, (_a = p.cost) != null ? _a : null, (_b = p.atk) != null ? _b : null, (_c = p.hp) != null ? _c : null, p.desc || "", p.rarity || ""]);
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+  }
   var getContests = () => call("GET", "/v1/contests");
   var reviewPending = (key3) => admin("GET", "/v1/admin/pending", key3);
   var reviewPost = (key3, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key3);
@@ -18658,18 +18669,24 @@ Version: v${version}`;
 .wz-gl-boss-row .t { flex: 1; min-width: 0; }
 .wz-gl-boss-row .d { color: #aaa; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wz-gl-boss-row input[type=checkbox] { margin-top: 10px; }
+.wz-gl-boss-row .b { flex: none; font-size: 11px; padding: 1px 5px; border-radius: 3px; margin-top: 9px; }
+.wz-gl-boss-row .b.built { background: #164d16; color: #9f9; }
+.wz-gl-boss-row .b.changed { background: #5a3d00; color: #fc6; }
+.wz-gl-boss-row .b.new { background: #333; color: #ccc; }
 `;
-  var USABLE = (p) => (p.type === "Monster" || p.type === "Spell") && !!p.art;
+  var TYPES2 = ["Monster", "Spell", "Artifact", "Enchantment"];
+  var USABLE = (p) => TYPES2.includes(p.type) && (!!p.art || p.type === "Enchantment");
   var key2 = (post, n) => `${post}:${n}`;
   function createBossPool(ctx) {
-    const st = { tags: null, loading: false, error: "", filter: "", show: "all", busy: {} };
+    const st = { tags: null, loading: false, error: "", filter: "", show: "all", busy: {}, built: null, sigs: {} };
     async function load4(force) {
       if (st.loading || st.tags && !force) return;
       st.loading = true;
       st.error = "";
       try {
-        const r = await bossTags(ctx.adminKey());
+        const [r, reg] = await Promise.all([bossTags(ctx.adminKey()), getBossRegistry().catch(() => ({ cards: [] }))]);
         st.tags = new Set((r.tags || []).map((t2) => key2(t2.post, t2.part)));
+        st.built = new Map(reg.cards.map((c) => [c.key, c.sig]));
       } catch (e) {
         st.error = ctx.errText(e);
       }
@@ -18707,6 +18724,23 @@ Version: v${version}`;
         ctx.say(`Couldn't download it: ${ctx.errText(e)}`);
       }
     }
+    let sigging = false;
+    async function fillSigs() {
+      if (sigging) return;
+      sigging = true;
+      let added = 0;
+      for (const post of ctx.approved()) {
+        for (const [n, p] of (post.parts || []).entries()) {
+          const k = key2(post.id, n);
+          if (TYPES2.includes(p.type) && !(k in st.sigs)) {
+            st.sigs[k] = await bossSig(p);
+            added++;
+          }
+        }
+      }
+      sigging = false;
+      if (added) ctx.render();
+    }
     function view() {
       if (st.error) return h("div", {}, h("div", { class: "wz-gl-issues", text: st.error }), button2("Try again", () => load4(true)));
       if (!st.tags) {
@@ -18720,26 +18754,32 @@ Version: v${version}`;
       for (const post of ctx.approved()) {
         (post.parts || []).forEach((p, n) => {
           var _a, _b, _c, _d;
-          if (p.type !== "Monster" && p.type !== "Spell") return;
+          if (!TYPES2.includes(p.type)) return;
           total++;
           const on = st.tags.has(key2(post.id, n));
           if (st.show === "tagged" && !on) return;
           if (st.show === "untagged" && on) return;
+          const k = key2(post.id, n);
+          const was = st.built && st.built.get(k);
+          if (!(k in st.sigs)) fillSigs();
+          const state4 = !was ? "new" : !(k in st.sigs) ? "new" : was === st.sigs[k] ? "built" : "changed";
+          if (st.show === "todo" && !(on && state4 !== "built")) return;
           const hay = `${p.name} ${post.author} ${p.desc || ""}`.toLowerCase();
           const usable = USABLE(p);
-          const stats = p.type === "Monster" ? `${(_a = p.cost) != null ? _a : "?"}G ${(_b = p.atk) != null ? _b : "?"}/${(_c = p.hp) != null ? _c : "?"}` : `${(_d = p.cost) != null ? _d : "?"}G spell`;
+          const stats = p.type === "Monster" ? `${(_a = p.cost) != null ? _a : "?"}G ${(_b = p.atk) != null ? _b : "?"}/${(_c = p.hp) != null ? _c : "?"}` : p.type === "Spell" ? `${(_d = p.cost) != null ? _d : "?"}G spell` : p.type.toLowerCase();
           const rar = String(p.rarity || "").replace(/^[A-Z]+_/, "");
           rows.push(h(
             "label",
             { class: `wz-gl-boss-row${on ? " on" : ""}${usable ? "" : " off"}`, "data-hay": hay, style: q && !hay.includes(q) ? { display: "none" } : null, title: usable ? "" : "Picture-only upload: it has no card data to build from." },
             h("input", { type: "checkbox", checked: on, disabled: !usable || !!st.busy[key2(post.id, n)], onchange: (e) => toggle(post, n, e.target.checked) }),
-            usable ? h("img", { src: GALLERY_RAW + p.art, alt: "", loading: "lazy" }) : h("span", { style: { width: "36px", flex: "none" } }),
+            usable && p.art ? h("img", { src: p.art, alt: "", loading: "lazy" }) : h("span", { style: { width: "36px", flex: "none" } }),
             h(
               "div",
               { class: "t" },
               h("div", {}, h("b", { text: p.name }), h("span", { class: "dim", text: ` \xB7 ${stats} \xB7 ${rar || "?"} \xB7 by ${post.author}` })),
               h("div", { class: "d", text: p.desc || "" })
-            )
+            ),
+            h("span", { class: `b ${state4}`, text: state4 === "built" ? "built" : state4 === "changed" ? "changed" : "not built", title: state4 === "built" ? "Already a working card." : state4 === "changed" ? "Built before, but the card has changed since: it gets built again." : "Not built yet." })
           ));
         });
       }
@@ -18757,7 +18797,7 @@ Version: v${version}`;
       return h(
         "div",
         { class: "wz-gl-boss" },
-        h("p", { class: "wz-gl-note", text: `Tick the cards a Boss Mode fight may use (${st.tags.size} ticked of ${total}). Only you see this. Ticking changes nothing in matches until the list is turned into cards and published.` }),
+        h("p", { class: "wz-gl-note", text: `Tick the cards a Boss Mode fight may use (${st.tags.size} ticked of ${total}; ${[...st.tags].filter((k) => st.built && st.built.get(k) === st.sigs[k]).length} built). Tick a DT card's quest and any enchantment or token it uses too. Only you see this; ticking changes nothing in matches until the cards are built and published.` }),
         h(
           "div",
           { class: "wz-gl-boss-bar" },
@@ -18765,6 +18805,7 @@ Version: v${version}`;
           pick("all", "All"),
           pick("tagged", "Ticked"),
           pick("untagged", "Not ticked"),
+          pick("todo", "To build"),
           button2("Download list", download, { title: "The ticked cards with their posts, as a .json file to hand over" }),
           button2("\u21BB", () => load4(true), { cls: "wz-gl-small", title: "Reload the ticks" })
         ),
@@ -18776,7 +18817,7 @@ Version: v${version}`;
 
   // packages/card-maker/gallery/panel.js
   var STYLE_ID3 = "wizascript-cardgallery-style";
-  var TYPES2 = ["Monster", "Spell", "Enchantment", "Artifact"];
+  var TYPES3 = ["Monster", "Spell", "Enchantment", "Artifact"];
   var COLORS = ["#e6b422", "#4aa3df", "#e05a5a", "#5cc46a", "#b07de0", "#e08a3c", "#3cc8c0", "#d65ca8"];
   var TYPE_COLOR = { Monster: "#f0003c", Spell: "#41fcff", Enchantment: "#fca500", Artifact: "gold" };
   var SOURCE_LABEL = { feildmaster: "feildmaster's editor", sernon: "UC Editor", picture: "picture" };
@@ -20157,7 +20198,7 @@ ${NOTES_CSS}
         const type = p.source === "picture" ? h("select", { onchange: (e) => {
           p.type = e.target.value;
           changed4();
-        } }, TYPES2.map((t2) => h("option", { selected: t2 === p.type }, t2))) : h("div", { style: { fontSize: "11px" }, text: p.type });
+        } }, TYPES3.map((t2) => h("option", { selected: t2 === p.type }, t2))) : h("div", { style: { fontSize: "11px" }, text: p.type });
         return h(
           "div",
           { class: `wz-gl-part${p.sel ? " sel" : ""}` },

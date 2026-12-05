@@ -148,6 +148,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       // The user's own icon (assets/), served at these names by serveCustomArt.
       avatar: { image: 'Wz_Wiza', rarity: 'DETERMINATION' },
       profileSkin: { name: 'Wiza', image: 'Wz_Wiza' },
+      fitSkin: true,
     },
   };
   const HIDE_BOSS_ARTIFACTS = true; // until the artifacts have their own sprites
@@ -218,8 +219,18 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       const m = JSON.parse(text);
       if (bossLook.avatar) m.enemyAvatar = JSON.stringify(bossLook.avatar);
       if (bossLook.profileSkin) m.enemyProfileSkin = JSON.stringify(bossLook.profileSkin);
+      if (bossLook.fitSkin) fitEnemyLook(JSON.parse(m.enemy).id);
       return JSON.stringify(m);
     } catch { return text; }
+  }
+
+  // A custom profile skin of any size fills the enemy's name bar (stretched), and a pixel-art avatar
+  // stays sharp. UC's own skins are drawn at their natural size.
+  function fitEnemyLook(enemyId) {
+    const st = document.createElement('style');
+    st.id = 'wzb-fit-look';
+    st.textContent = `#user${Number(enemyId)}{background-size:100% 100% !important;image-rendering:pixelated}#enemyAvatar{image-rendering:pixelated}`;
+    (document.head || document.documentElement).append(st);
   }
 
   function applyMatchLook() {
@@ -802,8 +813,17 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       style: 'position:fixed;left:8px;bottom:8px;z-index:1000;padding:6px 10px;background:#ff0;color:#000;border:0;font-weight:bold;cursor:pointer',
       title: 'Choose a gallery card for your hand (your turn only)',
     }, '+ Custom card');
-    b.addEventListener('click', () => { if (started && py) { holdReplies('deltacardsAddCard'); pushToEngine(JSON.stringify({ action: 'deltacardsAddCard' })); } });
-    document.body.append(b);
+    // Groups of 20 (the choice window can't take every card at once): pick a group, then the button.
+    const ids = ((customView && customView.cards) || []).map((c) => c.fixedId).filter((i) => i < 7100900).sort((x, y) => x - y);
+    const pick = el('select', { id: 'wzb-group', title: 'Which 20 gallery cards the button shows', style: 'position:fixed;left:8px;bottom:42px;z-index:1000;padding:4px;background:#222;color:#fff;border:1px solid #ff0' });
+    for (let g = 0; g * 20 < ids.length; g++) pick.append(el('option', { value: String(g) }, `Cards ${g * 20 + 1}–${Math.min(ids.length, g * 20 + 20)}`));
+    b.addEventListener('click', () => {
+      if (!started || !py) return;
+      try { py.globals.get('wz_gallery_group')(Number(pick.value) || 0); } catch (e) { note('card group failed', String(e)); }
+      holdReplies('deltacardsAddCard');
+      pushToEngine(JSON.stringify({ action: 'deltacardsAddCard' }));
+    });
+    document.body.append(pick, b);
   }
 
   // A boss's dialogue line text (sent by the engine just before UC's own getDialog event).

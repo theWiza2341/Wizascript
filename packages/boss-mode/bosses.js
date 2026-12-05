@@ -67,7 +67,7 @@ export const BOSS_TEXT = {
   "kw-boss-burn": "Burn",
   "kw-boss-burn-desc": "{{KW:TURN_START}}: Deal (x) {{DMG}} to this monster's owner.",
   "kw-balance": "Balance",
-  "kw-balance-desc": "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}.",
+  "kw-balance-desc": "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter.",
   "artifact-name-6000101": "Quick Step",
   "artifact-6000101": "Start with 10 counters. Before you are about to take {{DMG}} or lose {{HP}}, spend a counter to negate it and end the opponent's turn.",
   "card-name-6500001": "Save",
@@ -86,7 +86,7 @@ export const SECRET_BOSSES = [
     hp: "15+",
     secret: true,
     // Copied from py/gallery.py PASSIVE.
-    passive: "At the start of the game, gain +1 {{HP}} for every card in your deck.<br>{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 {{KW:BALANCE}}.<br>Bad Time Exclusive - Your deck is every card of the Card Gallery, and you have every gallery artifact.",
+    passive: "At the start of the game, gain {{HP}} equal to the number of cards in your deck.<br>{{KW:TURN_END}}: Give all cards without {{KW:BALANCE}} in your hand +1 {{KW:BALANCE}}.<br>Bad Time Exclusive - The Power of Cardifacts Shines within you!",
   },
   { id: "gallerytest", name: "Gallery card test", soul: "GALLERY", hp: 30, secret: true, test: true },
 ];

@@ -622,6 +622,13 @@ def _wz_gallery_module():
     import sys
     return next((m for m in list(sys.modules.values()) if hasattr(m, 'build_deck') and hasattr(m, 'pick_artifacts')), None)
 
+def wz_gallery_group(n):
+    # Card test: which group of 20 gallery cards the next Pick a Blueprint shows (the page's dropdown).
+    gm = _wz_gallery_module()
+    if gm is not None:
+        gm.BLUEPRINT_GROUP = max(0, int(n))
+    return True
+
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
     global WZ_SOCK, WZ_TASK, WZ_HOSTED
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
@@ -2609,15 +2616,15 @@ DUMMY = 1
 
 BASE_HP = 15
 PASSIVE = (
-    "At the start of the game, gain +1 {{HP}} for every card in your deck.<br>"
-    "{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 {{KW:BALANCE}}.<br>"
-    "Bad Time Exclusive - Your deck is every card of the Card Gallery, and you have every gallery artifact."
+    "At the start of the game, gain {{HP}} equal to the number of cards in your deck.<br>"
+    "{{KW:TURN_END}}: Give all cards without {{KW:BALANCE}} in your hand +1 {{KW:BALANCE}}.<br>"
+    "Bad Time Exclusive - The Power of Cardifacts Shines within you!"
 )
 END_LINE = ('gallery-end', "You Created This.")
 
 # Keywords UC doesn't have (kw-<id> = name, kw-<id>-desc = its description; underlined + clickable).
 WZ_KEYWORDS = {
-    'BALANCE': ("Balance", "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}."),
+    'BALANCE': ("Balance", "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter."),
 }
 try:
     import wz_text
@@ -2795,12 +2802,25 @@ class Balance(Artifact):
         bal = getattr(game, 'wz_balance', None)
         if bal is None:
             bal = game.wz_balance = {}
+        # Balance (X) on each card that already has it: in hand with 3+ counters, -1 cost (never below 0);
+        # otherwise +1 counter (wherever the card is). Then the passive: cards in hand without Balance get
+        # Balance (1) (so a card's own Balance first acts at the next turn end).
+        for cid in list(bal):
+            c = game.entity(cid)
+            if c is None or getattr(c, 'controller_id', None) != self.controller_id:
+                continue
+            if c.zone is CardZone.HAND and bal[cid] >= 3:
+                if c.cost > 0:
+                    yield RESOLVE_ENTITY(cid).buff(cost=-1, min_cost=0)
+            else:
+                bal[cid] += 1
         for c in list(me.hand.cards):
-            if c.cost > 0:                      # not Balanced yet
-                bal[c.id] = bal.get(c.id, 0) + 1
-                if bal[c.id] >= 3:
-                    yield RESOLVE_ENTITY(c.id).buff(cost=-1, min_cost=0)
+            if c.id not in bal:
+                bal[c.id] = 1
 
+
+BLUEPRINT_GROUP = 0   # card test: which 20 gallery cards Pick a Blueprint shows (set by the page's dropdown)
+GROUP_SIZE = 20
 
 # ---------------------------------------------------------------- card test mode (Boss Mode tab: Test gallery cards)
 # The "+ Custom card" button plays this (the engine's add-card command plays a card by this name): pick
@@ -2835,14 +2855,30 @@ def _script(fn):
 @card(
     GALLERY_ID + 50,
     name="Pick a Blueprint",
-    description="Look at all gallery cards. Choose one to add to your hand (its quest starts too). Earn {{GOLD}} equal to its {{COST}}.",
+    description="Look at the 20 gallery cards picked next to the button. Choose one to add to your hand (its quest starts too). Earn {{GOLD}} equal to its {{COST}}.",
     rarity=CardRarity.TOKEN,
     cost=0,
     image=ExistingImage("Create_a_Machine"),
 )
 class PickABlueprint(Spell):
-    magic = YOU.choose(
-        (CARD_LIBRARY & IS_CUSTOM_CONTENT & (TEMPLATE_ID < GALLERY_ID)) >> GENERATE_CARD()
+    magic = _script(lambda ctx: _blueprint_choice(ctx))
+
+
+def _group_ids():
+    """This group's 20 gallery card ids (in id order, the same order as the page's dropdown)."""
+    ids = sorted(c['id'] for c in load_pool() if c.get('id'))
+    if not ids:
+        return []
+    g = max(0, min(BLUEPRINT_GROUP, (len(ids) - 1) // GROUP_SIZE))
+    return ids[g * GROUP_SIZE:(g + 1) * GROUP_SIZE]
+
+
+def _blueprint_choice(ctx):
+    ids = _group_ids()
+    if not ids:
+        return None
+    return YOU.choose(
+        (CARD_LIBRARY & IS_CUSTOM_CONTENT & (TEMPLATE_ID >= ids[0]) & (TEMPLATE_ID <= ids[-1])) >> GENERATE_CARD()
     ).to(
         CHOICE_SELECTED.to_hand()
         >> YOU.earn_gold(CHOICE_SELECTED.cost)
@@ -2851,7 +2887,7 @@ class PickABlueprint(Spell):
 `;
 
   // packages/boss-mode/assets/wiza-avatar.png
-  var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAFYUlEQVR42u2d20+bZRzH+9JzCxtQGLQUyhhbZAznIWOQobtwh6iJGo278M5LE/0DvPHCGxMTZ+KVxt2ZzOzCGN1iTIyLQ9yi0RHGToxy2IBBoRx6pG9LW/+Bz3OxG2ni93v5aXlb+n2fp9/8nt/z1Jr6/vOqA+RzW4QdbmcdcpfLh7xaQezYKdrI7Xwa+VpiE/n49DLyq5MTyOfX+HWzhRJzm59vFcvIyxX+h70+P3L+NKX/TDJABsgASQb8f2WdOzVUZWf423xfUwPyowN9yE+feZHTToVTx2dfXEQ+evMm8v7ew8if6z2I/OTgAPKmUCPylRVOWQvLS8gn795DPjYxpRGgKUiSATJAkgG1JNfRfk4RuWwKeWtrC/JPvvwWee/IaeSpzDbySz//hvzCxx8if/Xtk/yfVfjeSs8nkK8trSH35gvIByIR5NFAgD+3UKdGgKYgSQbIAEkG1FQKevfNs/hAfYBXuHIZTkdbuSLyixe+Qt7Xxmmh3sP3RDjkQb5xdw55IsXv88ovvyK/NcHX6etuQ94fiyKPdXLa6YpoRUxTkCQDZIAkA2orBXn9nHZG/7iOfOza78jjefZysJ1rR57kI+Td7XuR//3XA+T3C2P8usMjyF85Now86m9Cni9kkc/GJ/mOrmSQe4ONGgGagiQZIAMkGVBTKejRw1l8oFLi7t/DR55GfvnSD8hP7eeaib3OfUFDsTDyn65dRX6kox55cDLo4BW015G3h/cgX5rjzyeTbkZeKOSR356Z0wjQFCTJABkgyYCaSkGxng58INLJNZyFLSfyra+/Qd7q5+cv7PAetGZXlVfKLE5l67YXecnJfGriH+SHnurltNPAK3Flw/u3ba5lfTc2qhGgKUiSATJAkgG1JCt17wrGjsU8f/u/de495J++/w6nhSne27W4wl3KpSqnoI2dsqH2ws+fnOe9XdHYfuTtPcyTCe6aXlzlPWKtjbzyNXxAfUGagiQZIAMkGVBbKejMiecxRrw09Az+wWsjvNPck+Vzfh6M30Een5019OFsG9IOc0M7ksPj5pWyxiCnuxfeeBl5dn0LuTNvOHcow31BuVxKI0BTkCQDZIAkA2pJrvMffYAPhHx8XpCd5G9zp4trHfUNfL5QeyRs2KHP3ciZTX7dzQTXfCwf14j2RGLIA4YaVMbm9FXMMa+Wik90r2sEaAqSAZIMkAHSbqUge4drONsFn2FvVJzTheFs5JXkKvLR67y3y+3iWk1XVzdyn4/f5+Dx48hbWjmV3b/Fe778Ae6yLuVyyAtFTkG24RRKjQBNQTJAkgEyQNolWTd+PI9FkLmJ2/gH0bZ9yFdnHnKK8LqQL69xv810fAZ5psDpwmNIQS6Lu5cD9QHDnjiuBe0NuJE3G65TZ3E3eNHh1AjQFCTJABkgyQBHTdWCDCs4wXqu7ZSr3A9TcXFtpFzHtZ2OTj6NMJFMIt/J8PXtEu+4r3CocZQN1ykauq/X03x2dPBAD3Kvk1NTOpXWCNAUJMkAGSDJgJpKQS4312qqDk47q4l1Qw2Er9Pg9TzRr7Ie6+d0sZXecPCeMl5pKht+HXU6voC8MRxC7vFzWvMHeWUtZehfyhpqWRoBmoJkgCQDZIC0WymobEgvdUE+RfBgC3c1W4bzc0JRPjUx/OwJQ9p5jHynyqnGscG1oztjNziVNfLvfzW38p6ygqFW9niJU1k6w93dRdPnrHtQU5AMkGSADJB2KQU5DN/OLe2cXtxFXiHy1/Ephck/+ZTC8ct8FnTRzht+fZV3rFs5rln5Qlyr6eo/hLxqcdqpVizDyh2noOw2vx+n360RoClIkgEyQJIBtaR/AYHklm1XZXIEAAAAAElFTkSuQmCC";
+  var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAEvUlEQVR42u2by28bVRSHPX6P7bROHDe283CaphVpGspDTRM10AV9CJAAgdpFdyyR2j+ADQs2SEgUiRWI7pCKukAIWiEkREVDaAWCRq77SuM82iRNnNhJ/Ixn/GLZ+e6i/4DP7D57PGP/fH/nnHvuHW3mxy+bNsvhdWlWtLkcdrDT6QU3G0BbzTTARjkP3khvgadnV8HXkwnw4gavV6xUyQbf18w6uN7gF/R4dTB/XQseIkCrC6CdPTHWpCL0zJ72NvDhkSHwyVOv0/MNevSLry6DJ2/fBg8PHgS/MrgffHx0BNweCoLX1hhDllZXwMn7D8BTiRkZASKACGBJ64eH6cFSMQcOhzvBn339PXhw4iQ4V9gBX/n1D/ClTz8Gv33mOL9Rg/9JfjHNOmJlg3m9XAGPxGLgHp+PvyfUKyNABBABLDHgw/dP44WAj7V+qcCYsF0ywZcvfQMe6qLnAm5qHA25wZv3F8DpHO937bffwXcSPH+ov4t1RbwHHO+l5/tiMhcQAUQAawzw6PT85F83WTvf+BOcKlOz0QjrBHfmCbg/shv87z+PwA8rU7ze+AT4rSPjzOt6O7hcKYLnU0n+w40C6wZ/UEaACCACWGLAk8fzLMWr7KkdPPQi+OqVn8An9jLvGln2A8biUfAvN66DD3UHwP6kX5krvAuORHeBVxb4/Qv5DnClUgbfnVuQESACiACWGBAf6MYLsV7m9aVtB+cC337H+bXO95dqXFfocDY5N9AYY7KGB1x1kGcS/4EPvDBIz7dxblFX7m8YrEN+mJqUESACiADPDi334BpMulympz44+xH48/Pn6LkZ9vmX19jDqzYZAzZrdSVP8/3kIvv8PfG9rAMGyJk0e4TL61wXCAdZ+4/vk36ACCACWGPAqWOvwoRvjL2EE96Z4Nqcu8j1/kfT99gvmJ9X5us7iufJSnvB5nZxbhD0Mya99t6b4GJ2G+woK/sJCuwHlEo5GQEigAhgmQtc/OQCXgh5uT/AyNAzDifzaKCN+wcisaiy1sieXWGL19tKM+9rXtYFu2JxsE+pKwoGY4pZIjer5nP/c7GACNDqMcCoMa/vVLxKnz1FTyr77NYy6+DJm+zzu5zM4319/WCvl/cbPXoU3BlmjHl4h31/3cceYrVUYt1hMgYYyh4osYAI0OpzgVs/X0RiXUjc5Xy8aw94fe4xPehxglc3OD+fTc0xb1foSbcSA5wae3q+gE9Zt2AdsNvnAnco59s19ixNm0NGgAggAljrAKVW9geY5+tNzq8bTubZup15vruXe3bSmQy4VuDnjSrXEhu0uK2unG8qPcVsnvsE/fsGwB4HY0Q+l5cRIAKIANZHgFzM400bPb+ezip5lee3edzPfcboyDA9uZ3fVNYNWJvXlWeCZlNL4GA0xDpCZ8zR/Zw75JT+Q1GpQ8QCIkCrx4C64mm7n3tw9neyx6cp6++hHu4Rir58TPH8U9YBTXrctsk64d7ULcaYIPf/d4S5blBR6pinK4wx+QJ7kqb6e8UCIkCLxwCb4onOCD3tMllr63bu4cn8zT0801e5D9A0ysozRVzL00qsO7wh5vG+4QOsUzRTeXZZU+YejAHFHV7fobtkBIgAIsCz43+G1JYtQGRe0AAAAABJRU5ErkJggg==";
 
   // packages/boss-mode/assets/wiza-profile.png
   var wiza_profile_default = "data:image/png;base64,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";
@@ -2921,7 +2957,7 @@ class PickABlueprint(Spell):
       hp: "15+",
       secret: true,
       // Copied from py/gallery.py PASSIVE.
-      passive: "At the start of the game, gain +1 {{HP}} for every card in your deck.<br>{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 {{KW:BALANCE}}.<br>Bad Time Exclusive - Your deck is every card of the Card Gallery, and you have every gallery artifact."
+      passive: "At the start of the game, gain {{HP}} equal to the number of cards in your deck.<br>{{KW:TURN_END}}: Give all cards without {{KW:BALANCE}} in your hand +1 {{KW:BALANCE}}.<br>Bad Time Exclusive - The Power of Cardifacts Shines within you!"
     },
     { id: "gallerytest", name: "Gallery card test", soul: "GALLERY", hp: 30, secret: true, test: true }
   ];
@@ -3060,7 +3096,8 @@ class PickABlueprint(Spell):
         // placeholder
         // The user's own icon (assets/), served at these names by serveCustomArt.
         avatar: { image: "Wz_Wiza", rarity: "DETERMINATION" },
-        profileSkin: { name: "Wiza", image: "Wz_Wiza" }
+        profileSkin: { name: "Wiza", image: "Wz_Wiza" },
+        fitSkin: true
       }
     };
     const HIDE_BOSS_ARTIFACTS = true;
@@ -3137,10 +3174,17 @@ class PickABlueprint(Spell):
         const m = JSON.parse(text);
         if (bossLook.avatar) m.enemyAvatar = JSON.stringify(bossLook.avatar);
         if (bossLook.profileSkin) m.enemyProfileSkin = JSON.stringify(bossLook.profileSkin);
+        if (bossLook.fitSkin) fitEnemyLook(JSON.parse(m.enemy).id);
         return JSON.stringify(m);
       } catch {
         return text;
       }
+    }
+    function fitEnemyLook(enemyId) {
+      const st = document.createElement("style");
+      st.id = "wzb-fit-look";
+      st.textContent = `#user${Number(enemyId)}{background-size:100% 100% !important;image-rendering:pixelated}#enemyAvatar{image-rendering:pixelated}`;
+      (document.head || document.documentElement).append(st);
     }
     function applyMatchLook() {
       try {
@@ -3771,13 +3815,20 @@ class PickABlueprint(Spell):
         style: "position:fixed;left:8px;bottom:8px;z-index:1000;padding:6px 10px;background:#ff0;color:#000;border:0;font-weight:bold;cursor:pointer",
         title: "Choose a gallery card for your hand (your turn only)"
       }, "+ Custom card");
+      const ids = (customView && customView.cards || []).map((c) => c.fixedId).filter((i) => i < 7100900).sort((x, y) => x - y);
+      const pick = el("select", { id: "wzb-group", title: "Which 20 gallery cards the button shows", style: "position:fixed;left:8px;bottom:42px;z-index:1000;padding:4px;background:#222;color:#fff;border:1px solid #ff0" });
+      for (let g = 0; g * 20 < ids.length; g++) pick.append(el("option", { value: String(g) }, `Cards ${g * 20 + 1}\u2013${Math.min(ids.length, g * 20 + 20)}`));
       b.addEventListener("click", () => {
-        if (started && py) {
-          holdReplies("deltacardsAddCard");
-          pushToEngine(JSON.stringify({ action: "deltacardsAddCard" }));
+        if (!started || !py) return;
+        try {
+          py.globals.get("wz_gallery_group")(Number(pick.value) || 0);
+        } catch (e) {
+          note("card group failed", String(e));
         }
+        holdReplies("deltacardsAddCard");
+        pushToEngine(JSON.stringify({ action: "deltacardsAddCard" }));
       });
-      document.body.append(b);
+      document.body.append(pick, b);
     }
     function loadText(text) {
       try {
@@ -22391,7 +22442,7 @@ ${NOTES_CSS}
     "kw-boss-burn": "Burn",
     "kw-boss-burn-desc": "{{KW:TURN_START}}: Deal (x) {{DMG}} to this monster's owner.",
     "kw-balance": "Balance",
-    "kw-balance-desc": "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}.",
+    "kw-balance-desc": "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter.",
     "artifact-name-6000101": "Quick Step",
     "artifact-6000101": "Start with 10 counters. Before you are about to take {{DMG}} or lose {{HP}}, spend a counter to negate it and end the opponent's turn.",
     "card-name-6500001": "Save",
@@ -22407,7 +22458,7 @@ ${NOTES_CSS}
       hp: "15+",
       secret: true,
       // Copied from py/gallery.py PASSIVE.
-      passive: "At the start of the game, gain +1 {{HP}} for every card in your deck.<br>{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 {{KW:BALANCE}}.<br>Bad Time Exclusive - Your deck is every card of the Card Gallery, and you have every gallery artifact."
+      passive: "At the start of the game, gain {{HP}} equal to the number of cards in your deck.<br>{{KW:TURN_END}}: Give all cards without {{KW:BALANCE}} in your hand +1 {{KW:BALANCE}}.<br>Bad Time Exclusive - The Power of Cardifacts Shines within you!"
     },
     { id: "gallerytest", name: "Gallery card test", soul: "GALLERY", hp: 30, secret: true, test: true }
   ];
@@ -22555,7 +22606,7 @@ ${NOTES_CSS}
   }
 
   // packages/boss-mode/assets/wiza-avatar.png
-  var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAFYUlEQVR42u2d20+bZRzH+9JzCxtQGLQUyhhbZAznIWOQobtwh6iJGo278M5LE/0DvPHCGxMTZ+KVxt2ZzOzCGN1iTIyLQ9yi0RHGToxy2IBBoRx6pG9LW/+Bz3OxG2ni93v5aXlb+n2fp9/8nt/z1Jr6/vOqA+RzW4QdbmcdcpfLh7xaQezYKdrI7Xwa+VpiE/n49DLyq5MTyOfX+HWzhRJzm59vFcvIyxX+h70+P3L+NKX/TDJABsgASQb8f2WdOzVUZWf423xfUwPyowN9yE+feZHTToVTx2dfXEQ+evMm8v7ew8if6z2I/OTgAPKmUCPylRVOWQvLS8gn795DPjYxpRGgKUiSATJAkgG1JNfRfk4RuWwKeWtrC/JPvvwWee/IaeSpzDbySz//hvzCxx8if/Xtk/yfVfjeSs8nkK8trSH35gvIByIR5NFAgD+3UKdGgKYgSQbIAEkG1FQKevfNs/hAfYBXuHIZTkdbuSLyixe+Qt7Xxmmh3sP3RDjkQb5xdw55IsXv88ovvyK/NcHX6etuQ94fiyKPdXLa6YpoRUxTkCQDZIAkA2orBXn9nHZG/7iOfOza78jjefZysJ1rR57kI+Td7XuR//3XA+T3C2P8usMjyF85Now86m9Cni9kkc/GJ/mOrmSQe4ONGgGagiQZIAMkGVBTKejRw1l8oFLi7t/DR55GfvnSD8hP7eeaib3OfUFDsTDyn65dRX6kox55cDLo4BW015G3h/cgX5rjzyeTbkZeKOSR356Z0wjQFCTJABkgyYCaSkGxng58INLJNZyFLSfyra+/Qd7q5+cv7PAetGZXlVfKLE5l67YXecnJfGriH+SHnurltNPAK3Flw/u3ba5lfTc2qhGgKUiSATJAkgG1JCt17wrGjsU8f/u/de495J++/w6nhSne27W4wl3KpSqnoI2dsqH2ws+fnOe9XdHYfuTtPcyTCe6aXlzlPWKtjbzyNXxAfUGagiQZIAMkGVBbKejMiecxRrw09Az+wWsjvNPck+Vzfh6M30Een5019OFsG9IOc0M7ksPj5pWyxiCnuxfeeBl5dn0LuTNvOHcow31BuVxKI0BTkCQDZIAkA2pJrvMffYAPhHx8XpCd5G9zp4trHfUNfL5QeyRs2KHP3ciZTX7dzQTXfCwf14j2RGLIA4YaVMbm9FXMMa+Wik90r2sEaAqSAZIMkAHSbqUge4drONsFn2FvVJzTheFs5JXkKvLR67y3y+3iWk1XVzdyn4/f5+Dx48hbWjmV3b/Fe778Ae6yLuVyyAtFTkG24RRKjQBNQTJAkgEyQNolWTd+PI9FkLmJ2/gH0bZ9yFdnHnKK8LqQL69xv810fAZ5psDpwmNIQS6Lu5cD9QHDnjiuBe0NuJE3G65TZ3E3eNHh1AjQFCTJABkgyQBHTdWCDCs4wXqu7ZSr3A9TcXFtpFzHtZ2OTj6NMJFMIt/J8PXtEu+4r3CocZQN1ykauq/X03x2dPBAD3Kvk1NTOpXWCNAUJMkAGSDJgJpKQS4312qqDk47q4l1Qw2Er9Pg9TzRr7Ie6+d0sZXecPCeMl5pKht+HXU6voC8MRxC7vFzWvMHeWUtZehfyhpqWRoBmoJkgCQDZIC0WymobEgvdUE+RfBgC3c1W4bzc0JRPjUx/OwJQ9p5jHynyqnGscG1oztjNziVNfLvfzW38p6ygqFW9niJU1k6w93dRdPnrHtQU5AMkGSADJB2KQU5DN/OLe2cXtxFXiHy1/Ephck/+ZTC8ct8FnTRzht+fZV3rFs5rln5Qlyr6eo/hLxqcdqpVizDyh2noOw2vx+n360RoClIkgEyQJIBtaR/AYHklm1XZXIEAAAAAElFTkSuQmCC";
+  var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAEvUlEQVR42u2by28bVRSHPX6P7bROHDe283CaphVpGspDTRM10AV9CJAAgdpFdyyR2j+ADQs2SEgUiRWI7pCKukAIWiEkREVDaAWCRq77SuM82iRNnNhJ/Ixn/GLZ+e6i/4DP7D57PGP/fH/nnHvuHW3mxy+bNsvhdWlWtLkcdrDT6QU3G0BbzTTARjkP3khvgadnV8HXkwnw4gavV6xUyQbf18w6uN7gF/R4dTB/XQseIkCrC6CdPTHWpCL0zJ72NvDhkSHwyVOv0/MNevSLry6DJ2/fBg8PHgS/MrgffHx0BNweCoLX1hhDllZXwMn7D8BTiRkZASKACGBJ64eH6cFSMQcOhzvBn339PXhw4iQ4V9gBX/n1D/ClTz8Gv33mOL9Rg/9JfjHNOmJlg3m9XAGPxGLgHp+PvyfUKyNABBABLDHgw/dP44WAj7V+qcCYsF0ywZcvfQMe6qLnAm5qHA25wZv3F8DpHO937bffwXcSPH+ov4t1RbwHHO+l5/tiMhcQAUQAawzw6PT85F83WTvf+BOcKlOz0QjrBHfmCbg/shv87z+PwA8rU7ze+AT4rSPjzOt6O7hcKYLnU0n+w40C6wZ/UEaACCACWGLAk8fzLMWr7KkdPPQi+OqVn8An9jLvGln2A8biUfAvN66DD3UHwP6kX5krvAuORHeBVxb4/Qv5DnClUgbfnVuQESACiACWGBAf6MYLsV7m9aVtB+cC337H+bXO95dqXFfocDY5N9AYY7KGB1x1kGcS/4EPvDBIz7dxblFX7m8YrEN+mJqUESACiADPDi334BpMulympz44+xH48/Pn6LkZ9vmX19jDqzYZAzZrdSVP8/3kIvv8PfG9rAMGyJk0e4TL61wXCAdZ+4/vk36ACCACWGPAqWOvwoRvjL2EE96Z4Nqcu8j1/kfT99gvmJ9X5us7iufJSnvB5nZxbhD0Mya99t6b4GJ2G+woK/sJCuwHlEo5GQEigAhgmQtc/OQCXgh5uT/AyNAzDifzaKCN+wcisaiy1sieXWGL19tKM+9rXtYFu2JxsE+pKwoGY4pZIjer5nP/c7GACNDqMcCoMa/vVLxKnz1FTyr77NYy6+DJm+zzu5zM4319/WCvl/cbPXoU3BlmjHl4h31/3cceYrVUYt1hMgYYyh4osYAI0OpzgVs/X0RiXUjc5Xy8aw94fe4xPehxglc3OD+fTc0xb1foSbcSA5wae3q+gE9Zt2AdsNvnAnco59s19ixNm0NGgAggAljrAKVW9geY5+tNzq8bTubZup15vruXe3bSmQy4VuDnjSrXEhu0uK2unG8qPcVsnvsE/fsGwB4HY0Q+l5cRIAKIANZHgFzM400bPb+ezip5lee3edzPfcboyDA9uZ3fVNYNWJvXlWeCZlNL4GA0xDpCZ8zR/Zw75JT+Q1GpQ8QCIkCrx4C64mm7n3tw9neyx6cp6++hHu4Rir58TPH8U9YBTXrctsk64d7ULcaYIPf/d4S5blBR6pinK4wx+QJ7kqb6e8UCIkCLxwCb4onOCD3tMllr63bu4cn8zT0801e5D9A0ysozRVzL00qsO7wh5vG+4QOsUzRTeXZZU+YejAHFHV7fobtkBIgAIsCz43+G1JYtQGRe0AAAAABJRU5ErkJggg==";
 
   // packages/boss-mode/index.js
   var TAB3 = "Boss Mode";

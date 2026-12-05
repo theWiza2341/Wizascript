@@ -325,6 +325,13 @@ def _wz_gallery_module():
     import sys
     return next((m for m in list(sys.modules.values()) if hasattr(m, 'build_deck') and hasattr(m, 'pick_artifacts')), None)
 
+def wz_gallery_group(n):
+    # Card test: which group of 20 gallery cards the next Pick a Blueprint shows (the page's dropdown).
+    gm = _wz_gallery_module()
+    if gm is not None:
+        gm.BLUEPRINT_GROUP = max(0, int(n))
+    return True
+
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
     global WZ_SOCK, WZ_TASK, WZ_HOSTED
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))

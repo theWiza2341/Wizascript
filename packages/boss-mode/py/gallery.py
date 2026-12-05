@@ -25,15 +25,15 @@ DUMMY = 1
 
 BASE_HP = 15
 PASSIVE = (
-    "At the start of the game, gain +1 {{HP}} for every card in your deck.<br>"
-    "{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 {{KW:BALANCE}}.<br>"
-    "Bad Time Exclusive - Your deck is every card of the Card Gallery, and you have every gallery artifact."
+    "At the start of the game, gain {{HP}} equal to the number of cards in your deck.<br>"
+    "{{KW:TURN_END}}: Give all cards without {{KW:BALANCE}} in your hand +1 {{KW:BALANCE}}.<br>"
+    "Bad Time Exclusive - The Power of Cardifacts Shines within you!"
 )
 END_LINE = ('gallery-end', "You Created This.")
 
 # Keywords UC doesn't have (kw-<id> = name, kw-<id>-desc = its description; underlined + clickable).
 WZ_KEYWORDS = {
-    'BALANCE': ("Balance", "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}."),
+    'BALANCE': ("Balance", "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter."),
 }
 try:
     import wz_text
@@ -211,12 +211,25 @@ class Balance(Artifact):
         bal = getattr(game, 'wz_balance', None)
         if bal is None:
             bal = game.wz_balance = {}
+        # Balance (X) on each card that already has it: in hand with 3+ counters, -1 cost (never below 0);
+        # otherwise +1 counter (wherever the card is). Then the passive: cards in hand without Balance get
+        # Balance (1) (so a card's own Balance first acts at the next turn end).
+        for cid in list(bal):
+            c = game.entity(cid)
+            if c is None or getattr(c, 'controller_id', None) != self.controller_id:
+                continue
+            if c.zone is CardZone.HAND and bal[cid] >= 3:
+                if c.cost > 0:
+                    yield RESOLVE_ENTITY(cid).buff(cost=-1, min_cost=0)
+            else:
+                bal[cid] += 1
         for c in list(me.hand.cards):
-            if c.cost > 0:                      # not Balanced yet
-                bal[c.id] = bal.get(c.id, 0) + 1
-                if bal[c.id] >= 3:
-                    yield RESOLVE_ENTITY(c.id).buff(cost=-1, min_cost=0)
+            if c.id not in bal:
+                bal[c.id] = 1
 
+
+BLUEPRINT_GROUP = 0   # card test: which 20 gallery cards Pick a Blueprint shows (set by the page's dropdown)
+GROUP_SIZE = 20
 
 # ---------------------------------------------------------------- card test mode (Boss Mode tab: Test gallery cards)
 # The "+ Custom card" button plays this (the engine's add-card command plays a card by this name): pick
@@ -251,14 +264,30 @@ def _script(fn):
 @card(
     GALLERY_ID + 50,
     name="Pick a Blueprint",
-    description="Look at all gallery cards. Choose one to add to your hand (its quest starts too). Earn {{GOLD}} equal to its {{COST}}.",
+    description="Look at the 20 gallery cards picked next to the button. Choose one to add to your hand (its quest starts too). Earn {{GOLD}} equal to its {{COST}}.",
     rarity=CardRarity.TOKEN,
     cost=0,
     image=ExistingImage("Create_a_Machine"),
 )
 class PickABlueprint(Spell):
-    magic = YOU.choose(
-        (CARD_LIBRARY & IS_CUSTOM_CONTENT & (TEMPLATE_ID < GALLERY_ID)) >> GENERATE_CARD()
+    magic = _script(lambda ctx: _blueprint_choice(ctx))
+
+
+def _group_ids():
+    """This group's 20 gallery card ids (in id order, the same order as the page's dropdown)."""
+    ids = sorted(c['id'] for c in load_pool() if c.get('id'))
+    if not ids:
+        return []
+    g = max(0, min(BLUEPRINT_GROUP, (len(ids) - 1) // GROUP_SIZE))
+    return ids[g * GROUP_SIZE:(g + 1) * GROUP_SIZE]
+
+
+def _blueprint_choice(ctx):
+    ids = _group_ids()
+    if not ids:
+        return None
+    return YOU.choose(
+        (CARD_LIBRARY & IS_CUSTOM_CONTENT & (TEMPLATE_ID >= ids[0]) & (TEMPLATE_ID <= ids[-1])) >> GENERATE_CARD()
     ).to(
         CHOICE_SELECTED.to_hand()
         >> YOU.earn_gold(CHOICE_SELECTED.cost)

@@ -3833,7 +3833,7 @@ def _blueprint_choice(ctx):
     function loadText(text) {
       try {
         const $ = W.jQuery;
-        const entries = JSON.parse(text).entries || {};
+        const entries = Object.fromEntries(Object.entries(JSON.parse(text).entries || {}).map(([k, v]) => [k, String(v).replace(/\$/g, "\uFF04")]));
         if ($ && $.i18n) {
           const locales = [...new Set(["en", $.i18n().locale].filter(Boolean))];
           $.i18n().load(Object.fromEntries(locales.map((l) => [l, entries])));
@@ -3984,7 +3984,7 @@ def _blueprint_choice(ctx):
       serveCustomArt(built);
       const $ = W.jQuery;
       if ($ && $.i18n) {
-        const tr = built.translations || {};
+        const tr = Object.fromEntries(Object.entries(built.translations || {}).map(([k, v]) => [k, typeof v === "string" ? v.replace(/\$/g, "\uFF04") : v]));
         const locales = [...new Set(["en", $.i18n().locale].filter(Boolean))];
         $.i18n().load(Object.fromEntries(locales.map((l) => [l, tr])));
       }

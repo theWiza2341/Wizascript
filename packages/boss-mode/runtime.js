@@ -830,7 +830,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   function loadText(text) {
     try {
       const $ = W.jQuery;
-      const entries = JSON.parse(text).entries || {};
+      const entries = Object.fromEntries(Object.entries(JSON.parse(text).entries || {}).map(([k, v]) => [k, String(v).replace(/\$/g, '＄')]));
       if ($ && $.i18n) {
         const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
         $.i18n().load(Object.fromEntries(locales.map((l) => [l, entries])));
@@ -963,7 +963,9 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     serveCustomArt(built);
     const $ = W.jQuery;
     if ($ && $.i18n) {
-      const tr = built.translations || {};
+      // UC's translation parser (jquery.i18n) reads "$" as a placeholder ($1…), so a text like
+      // "Fluffy $$$$ing Tail" throws while a card is drawn and freezes the game: show "＄" instead.
+      const tr = Object.fromEntries(Object.entries(built.translations || {}).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/\$/g, '＄') : v]));
       const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
       $.i18n().load(Object.fromEntries(locales.map((l) => [l, tr])));
     }

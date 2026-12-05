@@ -470,7 +470,9 @@ WZ_BOSSES = {
     'omega': {'name': 'Omega Flowey', 'soul': 'OMEGA_FLOWEY', 'hp': 30, 'artifacts': [6500101], 'hard': [6500102]},
     # The Gallery (secret): Balance (the passive, hidden) + gallery artifacts picked per match (gallery.py
     # pick_artifacts, added as extras); its soul swaps in a deck built from gallery-boss/pool.json.
-    'gallery': {'name': 'Gallery', 'soul': 'GALLERY', 'hp': 40, 'artifacts': [7100901], 'hard': [], 'gallery': True},
+    # Wiza (secret, the Card Gallery's boss): 15 HP + 1 per card in its deck (gallery.py). Balance (the
+    # passive, hidden) + gallery artifacts as extras: a legal random pick, or all of them on Bad Time.
+    'gallery': {'name': 'Wiza', 'soul': 'GALLERY', 'hp': 15, 'artifacts': [7100901], 'hard': [], 'gallery': True},
 }
 
 # Extra artifacts on top of the deck's own (e.g. add Croak without replacing anything): the deck
@@ -623,8 +625,18 @@ def _wz_gallery_module():
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
     global WZ_SOCK, WZ_TASK, WZ_HOSTED
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
-    human_json = json.dumps(deck)
     boss = None
+    if bot_spec == 'gallerytest':
+        # Card test: a normal CPU (a random starter deck), and you get every tagged gallery artifact on
+        # top of your deck's own; the page's "+ Custom card" button plays Pick a Blueprint (gallery.py).
+        import random as _random
+        bot_spec = _random.Random(int(seed)).choice(['determination', 'bravery', 'justice', 'kindness', 'patience', 'integrity', 'perseverance'])
+        gm = _wz_gallery_module()
+        extra = [a for a in (gm.all_artifacts(gm.load_pool()) if gm else []) if a not in deck['artifactIds']]
+        deck['artifactIds'] = list(deck['artifactIds']) + extra
+        WZ_EXTRA_ARTS.update(extra)
+        notes.append(f'card test vs {bot_spec}, gallery artifacts {extra}')
+    human_json = json.dumps(deck)
     if bot_spec and bot_spec.startswith('boss:'):
         _, boss_id, mode = bot_spec.split(':')
         boss = dict(WZ_BOSSES[boss_id], mode=mode)
@@ -635,7 +647,12 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         if boss.get('gallery'):
             import random as _random
             gm = _wz_gallery_module()
-            extra = gm.pick_artifacts(gm.load_pool(), _random.Random(int(seed))) if gm else []
+            if gm is None:
+                extra = []
+            elif mode == 'badtime':
+                extra = gm.all_artifacts(gm.load_pool())
+            else:
+                extra = gm.pick_artifacts(gm.load_pool(), _random.Random(int(seed)))
             arts += extra
             WZ_EXTRA_ARTS.update(extra)
         if boss_name:
@@ -661,6 +678,7 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         hosted.game.wz_double_deck = bool(double_deck)
         # Quick Step restores this max HP if something lowered it (e.g. Ceroba's -2 HP).
         hosted.game.wz_boss_max_hp = boss['hp']
+        hosted.game.wz_boss_mode = boss['mode']
         if boss.get('doubleDeck') and double_deck:
             notes.append('your deck is doubled (50 cards)')
     WZ_SOCK = WzSocket()
@@ -2589,11 +2607,27 @@ POOL_PATH = '/dc/custom_content/gallery_pool.json'
 DECK_SIZE = 25
 DUMMY = 1
 
+BASE_HP = 15
 PASSIVE = (
-    "{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 Balance.<br>"
-    "Balance: {{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}. "
-    "A card at 0 {{COST}} is Balanced."
+    "At the start of the game, gain +1 {{HP}} for every card in your deck.<br>"
+    "{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 {{KW:BALANCE}}.<br>"
+    "Bad Time Exclusive - Your deck is every card of the Card Gallery, and you have every gallery artifact."
 )
+END_LINE = ('gallery-end', "You Created This.")
+
+# Keywords UC doesn't have (kw-<id> = name, kw-<id>-desc = its description; underlined + clickable).
+WZ_KEYWORDS = {
+    'BALANCE': ("Balance", "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}."),
+}
+try:
+    import wz_text
+    for _id, (_name, _desc) in WZ_KEYWORDS.items():
+        _k = 'kw-' + _id.lower().replace('_', '-')
+        wz_text.ENTRIES[_k] = _name
+        wz_text.ENTRIES[_k + '-desc'] = _desc
+    wz_text.ENTRIES[END_LINE[0]] = END_LINE[1]
+except ImportError:
+    pass
 
 
 # ---------------------------------------------------------------- the pool and the deck
@@ -2653,6 +2687,22 @@ def build_deck(cards, rng, size=DECK_SIZE):
     return ids, quests
 
 
+def build_all(cards):
+    """Bad Time: every deck card of the pool once (DTs included), and every quest they start."""
+    ids, quests = [], []
+    for c in cards:
+        if c.get('deck') and c.get('id') and (c.get('copies') or 0) > 0:
+            ids.append(c['id'])
+            if c.get('quest') and c['quest'] not in quests:
+                quests.append(c['quest'])
+    return (ids or [DUMMY] * DECK_SIZE), quests
+
+
+def all_artifacts(cards):
+    """Bad Time: every tagged non-token gallery artifact."""
+    return [c['artifact'] for c in cards if c.get('artifact') and c.get('boss')]
+
+
 def pick_artifacts(cards, rng):
     """The boss's own artifacts from the tagged non-token gallery artifacts ("boss": true), by UC's
     rule: one Legendary, or two others (one when only one is tagged)."""
@@ -2709,7 +2759,8 @@ class GallerySoul(Soul):
             return
         in_hand = sum(1 for c in me.hand.cards if c.template.id == DUMMY)
         yield ((HAND | DECK) & (TEMPLATE_ID == DUMMY)).erase()
-        ids, quests = build_deck(load_pool(), game.rng)
+        hard = getattr(game, 'wz_boss_mode', 'normal') == 'badtime'
+        ids, quests = build_all(load_pool()) if hard else build_deck(load_pool(), game.rng)
         game.rng.shuffle(ids)
         game.wz_gallery_deck = list(ids)
         game.wz_balance = {}
@@ -2717,6 +2768,10 @@ class GallerySoul(Soul):
             me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
         for _ in range(min(in_hand, len(me.deck.cards))):
             game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
+        # +1 HP for every card in the deck (the whole new deck, the opening hand included).
+        me.max_hp += len(ids)
+        me.hp += len(ids)
+        game.wz_boss_max_hp = me.max_hp
         # Cards added this way don't get their own game start: the quests are added here.
         for qid in quests:
             t = game.content.artifacts.get(qid)
@@ -2745,7 +2800,61 @@ class Balance(Artifact):
                 bal[c.id] = bal.get(c.id, 0) + 1
                 if bal[c.id] >= 3:
                     yield RESOLVE_ENTITY(c.id).buff(cost=-1, min_cost=0)
+
+
+# ---------------------------------------------------------------- card test mode (Boss Mode tab: Test gallery cards)
+# The "+ Custom card" button plays this (the engine's add-card command plays a card by this name): pick
+# any gallery card for your hand; a card with a quest also starts that quest, as it would from the deck.
+
+def _start_quest_for(ctx):
+    picked = CHOICE_SELECTED.eval_optional_one(ctx=ctx)
+    if picked is None:
+        return None
+    entry = next((c for c in load_pool() if c.get('id') == picked.template.id), None)
+    qid = entry and entry.get('quest')
+    me = ctx.game.player(ctx.source.controller_id)
+    if not qid or any(getattr(a, 'definition_id', None) == qid for a in me.artifacts):
+        return None
+    t = ctx.game.content.artifacts.get(qid)
+    return YOU.add_artifact(ARTIFACT_BY_NAME(t.name)) if t is not None else None
+
+
+def _script(fn):
+    from deltacards.engine.effects import EffectBase, EffectResult, effectify
+
+    class Script(EffectBase):
+        def __call__(self, *, ctx, **kwargs):
+            out = fn(ctx)
+            if out is not None:
+                return (yield from effectify(out)(ctx=ctx, **kwargs))
+            return EffectResult(success=True)
+            yield  # noqa (a generator)
+    return Script()
+
+
+@card(
+    GALLERY_ID + 50,
+    name="Pick a Blueprint",
+    description="Look at all gallery cards. Choose one to add to your hand (its quest starts too). Earn {{GOLD}} equal to its {{COST}}.",
+    rarity=CardRarity.TOKEN,
+    cost=0,
+    image=ExistingImage("Create_a_Machine"),
+)
+class PickABlueprint(Spell):
+    magic = YOU.choose(
+        (CARD_LIBRARY & IS_CUSTOM_CONTENT & (TEMPLATE_ID < GALLERY_ID)) >> GENERATE_CARD()
+    ).to(
+        CHOICE_SELECTED.to_hand()
+        >> YOU.earn_gold(CHOICE_SELECTED.cost)
+        >> _script(_start_quest_for)
+    )
 `;
+
+  // packages/boss-mode/assets/wiza-avatar.png
+  var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAFYUlEQVR42u2d20+bZRzH+9JzCxtQGLQUyhhbZAznIWOQobtwh6iJGo278M5LE/0DvPHCGxMTZ+KVxt2ZzOzCGN1iTIyLQ9yi0RHGToxy2IBBoRx6pG9LW/+Bz3OxG2ni93v5aXlb+n2fp9/8nt/z1Jr6/vOqA+RzW4QdbmcdcpfLh7xaQezYKdrI7Xwa+VpiE/n49DLyq5MTyOfX+HWzhRJzm59vFcvIyxX+h70+P3L+NKX/TDJABsgASQb8f2WdOzVUZWf423xfUwPyowN9yE+feZHTToVTx2dfXEQ+evMm8v7ew8if6z2I/OTgAPKmUCPylRVOWQvLS8gn795DPjYxpRGgKUiSATJAkgG1JNfRfk4RuWwKeWtrC/JPvvwWee/IaeSpzDbySz//hvzCxx8if/Xtk/yfVfjeSs8nkK8trSH35gvIByIR5NFAgD+3UKdGgKYgSQbIAEkG1FQKevfNs/hAfYBXuHIZTkdbuSLyixe+Qt7Xxmmh3sP3RDjkQb5xdw55IsXv88ovvyK/NcHX6etuQ94fiyKPdXLa6YpoRUxTkCQDZIAkA2orBXn9nHZG/7iOfOza78jjefZysJ1rR57kI+Td7XuR//3XA+T3C2P8usMjyF85Now86m9Cni9kkc/GJ/mOrmSQe4ONGgGagiQZIAMkGVBTKejRw1l8oFLi7t/DR55GfvnSD8hP7eeaib3OfUFDsTDyn65dRX6kox55cDLo4BW015G3h/cgX5rjzyeTbkZeKOSR356Z0wjQFCTJABkgyYCaSkGxng58INLJNZyFLSfyra+/Qd7q5+cv7PAetGZXlVfKLE5l67YXecnJfGriH+SHnurltNPAK3Flw/u3ba5lfTc2qhGgKUiSATJAkgG1JCt17wrGjsU8f/u/de495J++/w6nhSne27W4wl3KpSqnoI2dsqH2ws+fnOe9XdHYfuTtPcyTCe6aXlzlPWKtjbzyNXxAfUGagiQZIAMkGVBbKejMiecxRrw09Az+wWsjvNPck+Vzfh6M30Een5019OFsG9IOc0M7ksPj5pWyxiCnuxfeeBl5dn0LuTNvOHcow31BuVxKI0BTkCQDZIAkA2pJrvMffYAPhHx8XpCd5G9zp4trHfUNfL5QeyRs2KHP3ciZTX7dzQTXfCwf14j2RGLIA4YaVMbm9FXMMa+Wik90r2sEaAqSAZIMkAHSbqUge4drONsFn2FvVJzTheFs5JXkKvLR67y3y+3iWk1XVzdyn4/f5+Dx48hbWjmV3b/Fe778Ae6yLuVyyAtFTkG24RRKjQBNQTJAkgEyQNolWTd+PI9FkLmJ2/gH0bZ9yFdnHnKK8LqQL69xv810fAZ5psDpwmNIQS6Lu5cD9QHDnjiuBe0NuJE3G65TZ3E3eNHh1AjQFCTJABkgyQBHTdWCDCs4wXqu7ZSr3A9TcXFtpFzHtZ2OTj6NMJFMIt/J8PXtEu+4r3CocZQN1ykauq/X03x2dPBAD3Kvk1NTOpXWCNAUJMkAGSDJgJpKQS4312qqDk47q4l1Qw2Er9Pg9TzRr7Ie6+d0sZXecPCeMl5pKht+HXU6voC8MRxC7vFzWvMHeWUtZehfyhpqWRoBmoJkgCQDZIC0WymobEgvdUE+RfBgC3c1W4bzc0JRPjUx/OwJQ9p5jHynyqnGscG1oztjNziVNfLvfzW38p6ygqFW9niJU1k6w93dRdPnrHtQU5AMkGSADJB2KQU5DN/OLe2cXtxFXiHy1/Ephck/+ZTC8ct8FnTRzht+fZV3rFs5rln5Qlyr6eo/hLxqcdqpVizDyh2noOw2vx+n360RoClIkgEyQJIBtaR/AYHklm1XZXIEAAAAAElFTkSuQmCC";
+
+  // packages/boss-mode/assets/wiza-profile.png
+  var wiza_profile_default = "data:image/png;base64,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";
 
   // packages/boss-mode/bosses.js
   var BOSSES = [
@@ -2805,7 +2914,16 @@ class Balance(Artifact):
     }
   ];
   var SECRET_BOSSES = [
-    { id: "gallery", name: "Gallery", soul: "GALLERY", hp: 40, secret: true }
+    {
+      id: "gallery",
+      name: "Wiza",
+      soul: "GALLERY",
+      hp: "15+",
+      secret: true,
+      // Copied from py/gallery.py PASSIVE.
+      passive: "At the start of the game, gain +1 {{HP}} for every card in your deck.<br>{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 {{KW:BALANCE}}.<br>Bad Time Exclusive - Your deck is every card of the Card Gallery, and you have every gallery artifact."
+    },
+    { id: "gallerytest", name: "Gallery card test", soul: "GALLERY", hp: 30, secret: true, test: true }
   ];
   function bossById(id) {
     return BOSSES.find((b) => b.id === id) || SECRET_BOSSES.find((b) => b.id === id) || null;
@@ -2826,18 +2944,14 @@ class Balance(Artifact):
       (p) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${DC_SHA}/${p}`
     ];
     const DEFAULT_ART_BASE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/";
-    const BOSS_FILES = { sans: sans_default, asgore: asgore_default, toriel: toriel_default, jevil: jevil_default, muffet: muffet_default, omega: omega_default, gallery: gallery_default };
+    const BOSS_FILES = { sans: sans_default, asgore: asgore_default, toriel: toriel_default, jevil: jevil_default, muffet: muffet_default, omega: omega_default, gallery: gallery_default, gallerytest: gallery_default };
     const BOSS_SOULS = ["SANS", "ASGORE", "TORIEL", "JEVIL", "MUFFET", "OMEGA_FLOWEY", "GALLERY"];
     const GALLERY_SRC = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/";
     const GALLERY_ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
     const STORE = "wzBossDev.";
     const boss = bossById(bossId);
-    let bossName = boss ? boss.name : "Boss";
-    try {
-      const n = sessionStorage.getItem("wzBoss.name." + bossId);
-      if (n) bossName = n.slice(0, 24);
-    } catch {
-    }
+    const bossName = boss ? boss.name : "Boss";
+    const isGallery = bossId === "gallery" || bossId === "gallerytest";
     const animationsOff = lsOn("bossMode.disableAnimations");
     const omegaDebug = lsOn("bossMode.omegaDebug");
     const t0 = performance.now();
@@ -2942,8 +3056,11 @@ class Balance(Artifact):
         customBackground: "images/backgrounds/Boss_Gallery.png",
         // placeholder
         music: "1",
-        customMusic: "musics/themes/Boss_Gallery.ogg"
+        customMusic: "musics/themes/Boss_Gallery.ogg",
         // placeholder
+        // The user's own icon (assets/), served at these names by serveCustomArt.
+        avatar: { image: "Wz_Wiza", rarity: "DETERMINATION" },
+        profileSkin: { name: "Wiza", image: "Wz_Wiza" }
       }
     };
     const HIDE_BOSS_ARTIFACTS = true;
@@ -3106,6 +3223,11 @@ class Balance(Artifact):
           return;
         }
         if (bossLook && actionOf(text) === "connect") text = dressConnect(text);
+        if (bossId === "gallery" && actionOf(text) === "getDefeat" && !this._wzEndSaid) {
+          this._wzEndSaid = true;
+          loadText(JSON.stringify({ entries: { "gallery-end": "You Created This." } }));
+          this._emit("message", new MessageEvent("message", { data: JSON.stringify({ action: "getDialog", translationId: "gallery-end", force: true }) }));
+        }
         if (api.debug) note("engine \u2192", text.length > 300 ? text.slice(0, 300) + "\u2026" : text);
         const action = actionOf(text);
         trackWaveCounter(action, text);
@@ -3302,7 +3424,7 @@ class Balance(Artifact):
       const box = el(
         "div",
         { id: "wzb-box" },
-        el("h2", {}, boss && boss.secret ? bossName : `${bossName} (${mt})`),
+        el("h2", {}, boss && boss.test ? bossName : `${bossName} (${mt})`),
         el("div", { id: "wzb-sub" }, `Your deck: ${deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : "?"}`),
         el("div", { id: "wzb-row" }, el("div", { id: "wzb-bar" }, el("div")), go),
         el("div", { id: "wzb-stage" }, "Starting\u2026"),
@@ -3605,7 +3727,7 @@ class Balance(Artifact):
       };
       wipe("/dc/custom_content");
       py.FS.writeFile(`/dc/custom_content/boss_${bossId}.py`, BOSS_FILES[bossId]);
-      if (bossId === "gallery") await prepareGallery();
+      if (isGallery) await prepareGallery();
     }
     const BLANK_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
     async function prepareGallery() {
@@ -3642,6 +3764,21 @@ class Balance(Artifact):
       await Promise.all(Array.from({ length: 12 }, worker));
       note("gallery loaded", { art: keys.length, missing });
     }
+    function addCustomButton() {
+      if (!document.body) return;
+      const b = el("button", {
+        id: "wzb-add",
+        style: "position:fixed;left:8px;bottom:8px;z-index:1000;padding:6px 10px;background:#ff0;color:#000;border:0;font-weight:bold;cursor:pointer",
+        title: "Choose a gallery card for your hand (your turn only)"
+      }, "+ Custom card");
+      b.addEventListener("click", () => {
+        if (started && py) {
+          holdReplies("deltacardsAddCard");
+          pushToEngine(JSON.stringify({ action: "deltacardsAddCard" }));
+        }
+      });
+      document.body.append(b);
+    }
     function loadText(text) {
       try {
         const $ = W.jQuery;
@@ -3659,14 +3796,14 @@ class Balance(Artifact):
       if (!engineReady || !myDeck || started || starting) return;
       starting = true;
       updateGo();
-      const botSpec = `boss:${bossId}:${mode}`;
+      const botSpec = bossId === "gallerytest" ? "gallerytest" : `boss:${bossId}:${mode}`;
       const seed = Math.floor(Math.random() * 1e9);
       const waits = matchWaits("uc");
       thinkRange = THINK.uc;
       latencyMs = 150;
       bossLook = BOSS_LOOK[bossId] || null;
       customLook = await resolveCustomLook(bossLook, DEFAULT_ART_BASE);
-      hideBossArtifacts = HIDDEN_ARTIFACTS[bossId] || HIDE_BOSS_ARTIFACTS;
+      hideBossArtifacts = bossId === "gallerytest" ? false : HIDDEN_ARTIFACTS[bossId] || HIDE_BOSS_ARTIFACTS;
       waveCfg = BOSS_WAVES[bossId] || null;
       waveArmed = false;
       lastCounter = null;
@@ -3674,7 +3811,7 @@ class Balance(Artifact):
       blackOutWait = waits && waits.BLACK_OUT || 0.7;
       let started_ = null;
       try {
-        started_ = JSON.parse(py.globals.get("wz_start")(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, "none", true, boss && boss.secret ? bossName : ""));
+        started_ = JSON.parse(py.globals.get("wz_start")(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, "none", true));
       } catch (e) {
         const msg = String(e && e.message || e);
         showError("The engine refused this match:\n" + (msg.split("\n").filter(Boolean).slice(-3).join("\n") || msg));
@@ -3688,6 +3825,7 @@ class Balance(Artifact):
       stats.match = { you: myDeck.soul, cpu: botSpec, notes: started_.notes };
       ui.ov.remove();
       if (bossId === "omega" && omegaDebug) startPointsOverlay();
+      if (bossId === "gallerytest") addCustomButton();
       for (const text of outbox.splice(0)) pushToEngine(text);
       if (fake) fake._open();
     }
@@ -3781,6 +3919,10 @@ class Balance(Artifact):
       for (const en of v.enchantments || []) {
         if (en.backgroundUrl && blobs[en.backgroundUrl]) registerArt(`/images/enchants/backgrounds/${en.name}.png`, blobs[en.backgroundUrl]);
         if (en.overlayUrl && blobs[en.overlayUrl]) registerArt(`/images/enchants/overlays/${en.name}.png`, blobs[en.overlayUrl]);
+      }
+      if (bossId === "gallery") {
+        registerArt("/images/avatars/Wz_Wiza.png", wiza_avatar_default);
+        registerArt("/images/profiles/Wz_Wiza.png", wiza_profile_default);
       }
       for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
       note("custom art served", artMap.size);
@@ -22248,6 +22390,8 @@ ${NOTES_CSS}
   var BOSS_TEXT = {
     "kw-boss-burn": "Burn",
     "kw-boss-burn-desc": "{{KW:TURN_START}}: Deal (x) {{DMG}} to this monster's owner.",
+    "kw-balance": "Balance",
+    "kw-balance-desc": "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}.",
     "artifact-name-6000101": "Quick Step",
     "artifact-6000101": "Start with 10 counters. Before you are about to take {{DMG}} or lose {{HP}}, spend a counter to negate it and end the opponent's turn.",
     "card-name-6500001": "Save",
@@ -22255,6 +22399,18 @@ ${NOTES_CSS}
     "card-name-6500002": "Load",
     "card-6500002": "Load the saved board."
   };
+  var SECRET_BOSSES = [
+    {
+      id: "gallery",
+      name: "Wiza",
+      soul: "GALLERY",
+      hp: "15+",
+      secret: true,
+      // Copied from py/gallery.py PASSIVE.
+      passive: "At the start of the game, gain +1 {{HP}} for every card in your deck.<br>{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 {{KW:BALANCE}}.<br>Bad Time Exclusive - Your deck is every card of the Card Gallery, and you have every gallery artifact."
+    },
+    { id: "gallerytest", name: "Gallery card test", soul: "GALLERY", hp: 30, secret: true, test: true }
+  ];
 
   // packages/boss-mode/secret.js
   var BOSS = "gallery";
@@ -22275,7 +22431,7 @@ ${NOTES_CSS}
   var queued = false;
   function isBusy(loc = location, doc = document) {
     if (isBossPage(loc)) return true;
-    if (matchesPage([{ prefix: "/Game" }, { prefix: "/Spectate" }, { prefix: "/Story" }, { prefix: "/Tutorial" }], loc.pathname)) return true;
+    if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }], loc.pathname)) return true;
     if (matchesPage("/Play", loc.pathname) && queued) return true;
     if (matchesPage("/GamesList", loc.pathname)) {
       const lobby = doc.getElementById("state2");
@@ -22290,12 +22446,11 @@ ${NOTES_CSS}
       return [];
     }
   }
+  function isUnlocked() {
+    return !!localStorage.getItem(MET);
+  }
   function remember(name) {
     if (!name) return;
-    try {
-      sessionStorage.setItem(`wzBoss.name.${BOSS}`, name);
-    } catch (e) {
-    }
     const names = knownNames();
     if (!names.includes(name)) localStorage.setItem(NAMES, JSON.stringify([...names, name].slice(-5)));
   }
@@ -22346,6 +22501,7 @@ ${NOTES_CSS}
     wrap.append(btn);
     btn.addEventListener("click", (e) => {
       e.preventDefault();
+      localStorage.setItem(MET, "1");
       goFight(isBusy());
     });
     row2.append(wrap);
@@ -22397,6 +22553,9 @@ ${NOTES_CSS}
       else hookStaffPage();
     }
   }
+
+  // packages/boss-mode/assets/wiza-avatar.png
+  var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAFYUlEQVR42u2d20+bZRzH+9JzCxtQGLQUyhhbZAznIWOQobtwh6iJGo278M5LE/0DvPHCGxMTZ+KVxt2ZzOzCGN1iTIyLQ9yi0RHGToxy2IBBoRx6pG9LW/+Bz3OxG2ni93v5aXlb+n2fp9/8nt/z1Jr6/vOqA+RzW4QdbmcdcpfLh7xaQezYKdrI7Xwa+VpiE/n49DLyq5MTyOfX+HWzhRJzm59vFcvIyxX+h70+P3L+NKX/TDJABsgASQb8f2WdOzVUZWf423xfUwPyowN9yE+feZHTToVTx2dfXEQ+evMm8v7ew8if6z2I/OTgAPKmUCPylRVOWQvLS8gn795DPjYxpRGgKUiSATJAkgG1JNfRfk4RuWwKeWtrC/JPvvwWee/IaeSpzDbySz//hvzCxx8if/Xtk/yfVfjeSs8nkK8trSH35gvIByIR5NFAgD+3UKdGgKYgSQbIAEkG1FQKevfNs/hAfYBXuHIZTkdbuSLyixe+Qt7Xxmmh3sP3RDjkQb5xdw55IsXv88ovvyK/NcHX6etuQ94fiyKPdXLa6YpoRUxTkCQDZIAkA2orBXn9nHZG/7iOfOza78jjefZysJ1rR57kI+Td7XuR//3XA+T3C2P8usMjyF85Now86m9Cni9kkc/GJ/mOrmSQe4ONGgGagiQZIAMkGVBTKejRw1l8oFLi7t/DR55GfvnSD8hP7eeaib3OfUFDsTDyn65dRX6kox55cDLo4BW015G3h/cgX5rjzyeTbkZeKOSR356Z0wjQFCTJABkgyYCaSkGxng58INLJNZyFLSfyra+/Qd7q5+cv7PAetGZXlVfKLE5l67YXecnJfGriH+SHnurltNPAK3Flw/u3ba5lfTc2qhGgKUiSATJAkgG1JCt17wrGjsU8f/u/de495J++/w6nhSne27W4wl3KpSqnoI2dsqH2ws+fnOe9XdHYfuTtPcyTCe6aXlzlPWKtjbzyNXxAfUGagiQZIAMkGVBbKejMiecxRrw09Az+wWsjvNPck+Vzfh6M30Een5019OFsG9IOc0M7ksPj5pWyxiCnuxfeeBl5dn0LuTNvOHcow31BuVxKI0BTkCQDZIAkA2pJrvMffYAPhHx8XpCd5G9zp4trHfUNfL5QeyRs2KHP3ciZTX7dzQTXfCwf14j2RGLIA4YaVMbm9FXMMa+Wik90r2sEaAqSAZIMkAHSbqUge4drONsFn2FvVJzTheFs5JXkKvLR67y3y+3iWk1XVzdyn4/f5+Dx48hbWjmV3b/Fe778Ae6yLuVyyAtFTkG24RRKjQBNQTJAkgEyQNolWTd+PI9FkLmJ2/gH0bZ9yFdnHnKK8LqQL69xv810fAZ5psDpwmNIQS6Lu5cD9QHDnjiuBe0NuJE3G65TZ3E3eNHh1AjQFCTJABkgyQBHTdWCDCs4wXqu7ZSr3A9TcXFtpFzHtZ2OTj6NMJFMIt/J8PXtEu+4r3CocZQN1ykauq/X03x2dPBAD3Kvk1NTOpXWCNAUJMkAGSDJgJpKQS4312qqDk47q4l1Qw2Er9Pg9TzRr7Ie6+d0sZXecPCeMl5pKht+HXU6voC8MRxC7vFzWvMHeWUtZehfyhpqWRoBmoJkgCQDZIC0WymobEgvdUE+RfBgC3c1W4bzc0JRPjUx/OwJQ9p5jHynyqnGscG1oztjNziVNfLvfzW38p6ygqFW9niJU1k6w93dRdPnrHtQU5AMkGSADJB2KQU5DN/OLe2cXtxFXiHy1/Ephck/+ZTC8ct8FnTRzht+fZV3rFs5rln5Qlyr6eo/hLxqcdqpVizDyh2noOw2vx+n360RoClIkgEyQJIBtaR/AYHklm1XZXIEAAAAAElFTkSuQmCC";
 
   // packages/boss-mode/index.js
   var TAB3 = "Boss Mode";
@@ -22513,7 +22672,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const syncButtons = () => buttons2.forEach((b) => {
       b.disabled = !select.value;
     });
-    for (const boss of BOSSES) {
+    const addRow = (boss, avatarSrc) => {
       const normal = el2("input", { type: "button", class: "btn btn-sm btn-success", value: "Normal", title: `Fight ${boss.name}` });
       const bad = el2("input", { type: "button", class: "btn btn-sm btn-danger", value: "Bad Time", title: `Fight ${boss.name} on Bad Time` });
       normal.addEventListener("click", () => select.value && startMatch(boss.id, "normal", select.value));
@@ -22536,10 +22695,28 @@ ${html.replace(/<[^>]+>/g, "")}`);
       box.append(el2(
         "div",
         { class: "wz-boss-row", "data-boss": boss.id },
-        el2("img", { class: "wz-boss-avatar", src: `/images/avatars/${boss.avatar}.png`, alt: boss.name }),
+        el2("img", { class: "wz-boss-avatar", src: avatarSrc, alt: boss.name }),
         who,
         normal,
         bad
+      ));
+    };
+    for (const boss of BOSSES) addRow(boss, `/images/avatars/${boss.avatar}.png`);
+    if (isUnlocked()) {
+      addRow(SECRET_BOSSES.find((b) => b.id === "gallery"), wiza_avatar_default);
+      const play = el2("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match with a button to add any gallery card" });
+      play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value));
+      buttons2.push(play);
+      box.append(el2(
+        "div",
+        { class: "wz-boss-row", "data-boss": "gallerytest" },
+        el2(
+          "div",
+          { class: "wz-boss-who", style: "cursor:default" },
+          el2("span", { style: "text-decoration:none" }, "Test gallery cards"),
+          el2("em", { class: "wz-boss-hp" }, " vs a normal CPU, + Custom card")
+        ),
+        play
       ));
     }
     box.append(el2("div", { class: "wz-boss-settings" }, "Settings"));

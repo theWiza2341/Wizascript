@@ -32,7 +32,8 @@ let queued = false;
 // In any match (playing, spectating, story, a boss match) or a queue / custom lobby.
 export function isBusy(loc = location, doc = document) {
   if (isBossPage(loc)) return true;
-  if (matchesPage([{ prefix: "/Game" }, { prefix: "/Spectate" }, { prefix: "/Story" }, { prefix: "/Tutorial" }], loc.pathname)) return true;
+  // "/Game" exactly: a prefix would also catch /GamesList (the custom lobby, checked below).
+  if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }], loc.pathname)) return true;
   if (matchesPage("/Play", loc.pathname) && queued) return true;
   if (matchesPage("/GamesList", loc.pathname)) {
     const lobby = doc.getElementById("state2");
@@ -44,9 +45,13 @@ export function isBusy(loc = location, doc = document) {
 function knownNames() {
   try { return JSON.parse(localStorage.getItem(NAMES) || "[]"); } catch (e) { return []; }
 }
+// Once pulled in (or challenged), Wiza stays on the Boss Mode tab (index.js).
+export function isUnlocked() {
+  return !!localStorage.getItem(MET);
+}
+
 function remember(name) {
   if (!name) return;
-  try { sessionStorage.setItem(`wzBoss.name.${BOSS}`, name); } catch (e) { /* private mode */ }
   const names = knownNames();
   if (!names.includes(name)) localStorage.setItem(NAMES, JSON.stringify([...names, name].slice(-5)));
 }
@@ -98,7 +103,7 @@ function addChallenge(tries = 0) {
   const wrap = document.createElement("div");
   wrap.className = "us-profile-button wz-challenge";
   wrap.append(btn);
-  btn.addEventListener("click", (e) => { e.preventDefault(); goFight(isBusy()); });
+  btn.addEventListener("click", (e) => { e.preventDefault(); localStorage.setItem(MET, "1"); goFight(isBusy()); });
   row.append(wrap);
 }
 

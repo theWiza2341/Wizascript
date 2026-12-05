@@ -173,7 +173,9 @@ WZ_BOSSES = {
     'omega': {'name': 'Omega Flowey', 'soul': 'OMEGA_FLOWEY', 'hp': 30, 'artifacts': [6500101], 'hard': [6500102]},
     # The Gallery (secret): Balance (the passive, hidden) + gallery artifacts picked per match (gallery.py
     # pick_artifacts, added as extras); its soul swaps in a deck built from gallery-boss/pool.json.
-    'gallery': {'name': 'Gallery', 'soul': 'GALLERY', 'hp': 40, 'artifacts': [7100901], 'hard': [], 'gallery': True},
+    # Wiza (secret, the Card Gallery's boss): 15 HP + 1 per card in its deck (gallery.py). Balance (the
+    # passive, hidden) + gallery artifacts as extras: a legal random pick, or all of them on Bad Time.
+    'gallery': {'name': 'Wiza', 'soul': 'GALLERY', 'hp': 15, 'artifacts': [7100901], 'hard': [], 'gallery': True},
 }
 
 # Extra artifacts on top of the deck's own (e.g. add Croak without replacing anything): the deck
@@ -326,8 +328,18 @@ def _wz_gallery_module():
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
     global WZ_SOCK, WZ_TASK, WZ_HOSTED
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
-    human_json = json.dumps(deck)
     boss = None
+    if bot_spec == 'gallerytest':
+        # Card test: a normal CPU (a random starter deck), and you get every tagged gallery artifact on
+        # top of your deck's own; the page's "+ Custom card" button plays Pick a Blueprint (gallery.py).
+        import random as _random
+        bot_spec = _random.Random(int(seed)).choice(['determination', 'bravery', 'justice', 'kindness', 'patience', 'integrity', 'perseverance'])
+        gm = _wz_gallery_module()
+        extra = [a for a in (gm.all_artifacts(gm.load_pool()) if gm else []) if a not in deck['artifactIds']]
+        deck['artifactIds'] = list(deck['artifactIds']) + extra
+        WZ_EXTRA_ARTS.update(extra)
+        notes.append(f'card test vs {bot_spec}, gallery artifacts {extra}')
+    human_json = json.dumps(deck)
     if bot_spec and bot_spec.startswith('boss:'):
         _, boss_id, mode = bot_spec.split(':')
         boss = dict(WZ_BOSSES[boss_id], mode=mode)
@@ -338,7 +350,12 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         if boss.get('gallery'):
             import random as _random
             gm = _wz_gallery_module()
-            extra = gm.pick_artifacts(gm.load_pool(), _random.Random(int(seed))) if gm else []
+            if gm is None:
+                extra = []
+            elif mode == 'badtime':
+                extra = gm.all_artifacts(gm.load_pool())
+            else:
+                extra = gm.pick_artifacts(gm.load_pool(), _random.Random(int(seed)))
             arts += extra
             WZ_EXTRA_ARTS.update(extra)
         if boss_name:
@@ -364,6 +381,7 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         hosted.game.wz_double_deck = bool(double_deck)
         # Quick Step restores this max HP if something lowered it (e.g. Ceroba's -2 HP).
         hosted.game.wz_boss_max_hp = boss['hp']
+        hosted.game.wz_boss_mode = boss['mode']
         if boss.get('doubleDeck') and double_deck:
             notes.append('your deck is doubled (50 cards)')
     WZ_SOCK = WzSocket()

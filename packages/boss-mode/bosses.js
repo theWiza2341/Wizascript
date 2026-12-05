@@ -66,6 +66,8 @@ export const BOSSES = [
 export const BOSS_TEXT = {
   "kw-boss-burn": "Burn",
   "kw-boss-burn-desc": "{{KW:TURN_START}}: Deal (x) {{DMG}} to this monster's owner.",
+  "kw-balance": "Balance",
+  "kw-balance-desc": "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give this card -1 {{COST}}.",
   "artifact-name-6000101": "Quick Step",
   "artifact-6000101": "Start with 10 counters. Before you are about to take {{DMG}} or lose {{HP}}, spend a counter to negate it and end the opponent's turn.",
   "card-name-6500001": "Save",
@@ -74,10 +76,19 @@ export const BOSS_TEXT = {
   "card-6500002": "Load the saved board.",
 };
 
-// Bosses not on the tab: reached some other way (secret.js). Same fields; `secret` keeps the mode out of
-// the loading screen's title.
+// Bosses not on the regular list. Wiza (the Card Gallery's boss) shows at the bottom of the tab once it's
+// been unlocked from chat (secret.js); "gallerytest" is the card test match (a normal CPU, + Custom card).
 export const SECRET_BOSSES = [
-  { id: "gallery", name: "Gallery", soul: "GALLERY", hp: 40, secret: true },
+  {
+    id: "gallery",
+    name: "Wiza",
+    soul: "GALLERY",
+    hp: "15+",
+    secret: true,
+    // Copied from py/gallery.py PASSIVE.
+    passive: "At the start of the game, gain +1 {{HP}} for every card in your deck.<br>{{KW:TURN_END}}: Give all non-Balanced cards in your hand +1 {{KW:BALANCE}}.<br>Bad Time Exclusive - Your deck is every card of the Card Gallery, and you have every gallery artifact.",
+  },
+  { id: "gallerytest", name: "Gallery card test", soul: "GALLERY", hp: 30, secret: true, test: true },
 ];
 
 export function bossById(id) {

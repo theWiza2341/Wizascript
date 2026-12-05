@@ -9,8 +9,9 @@ import { createFeatureSettings } from "../core/settings.js";
 import { isPluginEnabled } from "../core/plugins.js";
 import { registerSettingWidget } from "../core/setting-widgets.js";
 import { getPageWindow } from "../core/page-window.js";
-import { BOSSES, BOSS_TEXT } from "./bosses.js";
-import { initSecretBoss } from "./secret.js";
+import { BOSSES, BOSS_TEXT, SECRET_BOSSES } from "./bosses.js";
+import { initSecretBoss, isUnlocked } from "./secret.js";
+import WIZA_AVATAR from "./assets/wiza-avatar.png";
 
 const TAB = "Boss Mode";
 const LAST_DECK = "underscript.plugin.Wizascript.bossMode.lastDeck";
@@ -122,7 +123,7 @@ function buildPicker(box) {
 
   const buttons = [];
   const syncButtons = () => buttons.forEach((b) => { b.disabled = !select.value; });
-  for (const boss of BOSSES) {
+  const addRow = (boss, avatarSrc) => {
     const normal = el("input", { type: "button", class: "btn btn-sm btn-success", value: "Normal", title: `Fight ${boss.name}` });
     const bad = el("input", { type: "button", class: "btn btn-sm btn-danger", value: "Bad Time", title: `Fight ${boss.name} on Bad Time` });
     normal.addEventListener("click", () => select.value && startMatch(boss.id, "normal", select.value));
@@ -135,8 +136,20 @@ function buildPicker(box) {
     who.addEventListener("click", () => showPassive(boss));
     who.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showPassive(boss); } });
     box.append(el("div", { class: "wz-boss-row", "data-boss": boss.id },
-      el("img", { class: "wz-boss-avatar", src: `/images/avatars/${boss.avatar}.png`, alt: boss.name }),
+      el("img", { class: "wz-boss-avatar", src: avatarSrc, alt: boss.name }),
       who, normal, bad));
+  };
+  for (const boss of BOSSES) addRow(boss, `/images/avatars/${boss.avatar}.png`);
+  if (isUnlocked()) {
+    // Wiza, once unlocked from chat; then the card test (a normal CPU match with + Custom card).
+    addRow(SECRET_BOSSES.find((b) => b.id === "gallery"), WIZA_AVATAR);
+    const play = el("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match with a button to add any gallery card" });
+    play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value));
+    buttons.push(play);
+    box.append(el("div", { class: "wz-boss-row", "data-boss": "gallerytest" },
+      el("div", { class: "wz-boss-who", style: "cursor:default" }, el("span", { style: "text-decoration:none" }, "Test gallery cards"),
+        el("em", { class: "wz-boss-hp" }, " vs a normal CPU, + Custom card")),
+      play));
   }
   box.append(el("div", { class: "wz-boss-settings" }, "Settings"));
   syncButtons();

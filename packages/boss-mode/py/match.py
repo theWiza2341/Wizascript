@@ -372,7 +372,10 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         notes.append(f"boss {boss['name']} ({mode}), artifacts {arts}")
     waits = dict(WAIT_TIMES)
     waits.update({k: float(v) for k, v in json.loads(waits_json).items()})
-    config = ServerConfig(game_seed_base=int(seed), presentation=PresentationConfig(wait_times=waits))
+    # 10,000 steps per command (Deltacards: 1,000): Undercards' action limit (cards_live.py) stops an
+    # endless combo after 50 repeats, which can take ~1,000 steps; this cap is only the last resort.
+    config = ServerConfig(game_seed_base=int(seed), presentation=PresentationConfig(wait_times=waits),
+                          max_resolution_steps_per_command=10_000)
     hosted = HostedGame.create(
         game_id=1, human_player_id=PlayerId.P1, config=config, content=CATALOG,
         human_deck_spec=human_json, bot_deck_spec=(bot_spec or None),

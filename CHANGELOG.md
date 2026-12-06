@@ -9,6 +9,11 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - The **Boss Mode** tab: pick a **Play deck** (any full deck of yours), click a boss's name to read its soul passive, then press **Normal** or **Bad Time**.
 - The match loads on its own page with a progress bar. Press **Play** once it's ready. The first time downloads the game engine (about 30 MB); after that it's cached.
 - Matches run in your browser on the [Deltacards](https://github.com/rashidsh/deltacards) engine (GPL-3.0). Nothing is sent to Undercards, and they never count for quests, Elo or rewards.
+- Cards Deltacards doesn't have yet (Beta 123: 20 new cards, 25 updated ones) work in Boss Mode matches, and so do the newest quests (The Dragon, the four Prophecy Murals), The Final Tragedy, Gerson's Hammer and Purple Tile.
+- Fixed three engine crashes: Pollutant Gas, Zenith Martlet re-triggering certain Dust effects, and Pixel Lizard after paying for a Program.
+- Undercards' action limit: an endless card combo stops after 50 repeats instead of ending the match.
+- Cards Deltacards left unfinished now work: Omega Flowey and Load (save and load both boards, with the FILE SAVED / FILE LOADED animations), Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue and The Manual.
+- The "Not supported yet" warning no longer lists cards that are only keywords (e.g. Dummy, Spider).
 - **Settings:** **Disable Boss Animations** (Sans's blackout, Omega Flowey's save/load files) and **Enable Omega Flowey Debug UI** (the board points behind his Save and Load).
 
 ### Other

@@ -22,6 +22,7 @@ import JEVIL_PY from './py/jevil.py';
 import MUFFET_PY from './py/muffet.py';
 import OMEGA_PY from './py/omega.py';
 import GALLERY_PY from './py/gallery.py';
+import CARDS_LIVE_PY from './py/cards_live.py';
 import WIZA_AVATAR from './assets/wiza-avatar.png';
 import WIZA_PROFILE from './assets/wiza-profile.png';
 import { bossById } from './bosses.js';
@@ -372,11 +373,12 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
 
   // ---------- Save / Load (Omega Flowey) ----------
   // UC still has the "FILE SAVED" / "FILE LOADED" animations and the load sound; the engine doesn't send
-  // them, so they are slipped in right after one of Omega Flowey's Save / Load spells is shown.
-  const SAVE_LOAD = { 6500001: 'SAVE', 6500002: 'LOAD' };
+  // them, so they are slipped in right after one of Omega Flowey's Save / Load spells is shown, or the
+  // Omega Flowey card (117, its Magic saves) / Load (358) from the Deltacards fixes (py/cards_live.py).
+  const SAVE_LOAD = { 6500001: 'SAVE', 6500002: 'LOAD', 117: 'SAVE', 358: 'LOAD' };
   function saveLoadAfter(text) {
     const a = actionOf(text);
-    if (animationsOff || !fake || (a !== 'getSpellPlayed' && a !== 'getShowCard')) return;
+    if (animationsOff || !fake || (a !== 'getSpellPlayed' && a !== 'getShowCard' && a !== 'getMonsterPlayed')) return;
     let anim;
     try { const m = JSON.parse(text); anim = SAVE_LOAD[JSON.parse(m.card).fixedId]; } catch { return; }
     if (!anim) return;
@@ -612,6 +614,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       }
       py.FS.writeFile('/dc/AllCards.json', JSON.stringify(cards));
       py.FS.mkdirTree('/dc/custom_content');
+      py.FS.writeFile('/dc/deltacards/content/cards/cards_live.py', CARDS_LIVE_PY);
       await sleep(30);
       const tc = performance.now();
       await py.runPythonAsync(SETUP_PY);
@@ -649,14 +652,25 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     const c = (W.allCards || []).find((x) => x.fixedId === id || x.id === id);
     return c ? c.name : `#${id}`;
   }
+  // Cards with no effect or flavour text only (the engine needs no code for them).
+  const NO_CODE = new Set([2, 4, 15, 187, 270, 370, 553, 571, 602, 616, 688, 778, 913]);
+  const norm = (s) => String(s).toLowerCase().replace(/[^a-z]/g, '');
+  // True when the text is only keywords the card data already has (e.g. "Taunt.", "Dodge (1).").
+  function dataOnly(id, text) {
+    const c = (W.allCards || []).find((x) => x.fixedId === id || x.id === id);
+    if (!c) return false;
+    const have = new Set([...(c.statuses || []).map((x) => norm(x.name)), ...(c.tribes || []).map(norm)]);
+    const parts = text.split(/[.\n]+/).map((x) => x.trim()).filter(Boolean);
+    return parts.every((x) => have.has(norm(x.replace(/\s*\(\d+\)$/, ''))));
+  }
   function unsupported(ids) {
     if (!implemented) return [];
     const seen = new Set(), out = [];
     for (const id of ids) {
-      if (seen.has(id) || implemented.has(id)) continue;
+      if (seen.has(id) || implemented.has(id) || NO_CODE.has(id)) continue;
       seen.add(id);
       const text = cardText(id);
-      if (text === '') continue; // a card with no text needs no code
+      if (text === '' || (text && dataOnly(id, text))) continue;
       out.push(cardName(id));
     }
     return out;

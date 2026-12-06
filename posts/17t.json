@@ -1,0 +1,18 @@
+{
+  "id": "17t",
+  "kind": "single",
+  "title": "Mail whale card",
+  "author": "ElPapaFrita19",
+  "postedAt": 1796496143554,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Mail whale card",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/17t-0-pic.png"
+    }
+  ]
+}

@@ -240,6 +240,17 @@ def _():
     act(r, Heal(target=c, amount=3))
     check("Bubble Lad: healing at full HP becomes +3 HP", c.max_hp == mh + 3 and c.hp == c.max_hp, (mh, c.max_hp, c.hp))
 
+@T("Bubble Lad + Candy")
+def _():
+    r = new_game()
+    c = give(r, PlayerId.P1, ID["134:0"]); r.p1.play_monster(c)
+    mh = c.max_hp
+    r.p1.end_turn()
+    check("Bubble Lad: Candy's turn-end heal (3) at full HP becomes +3 HP", c.max_hp == mh + 3 and c.hp == c.max_hp, (mh, c.max_hp, c.hp))
+    act(r, Hit(target=c, damage=1)); mh = c.max_hp
+    r.p2.end_turn(); r.p1.end_turn()
+    check("Bubble Lad: 1 missing, Candy heals 3 -> healed 1, +2 HP", c.max_hp == mh + 2 and c.hp == c.max_hp, (mh, c.max_hp, c.hp))
+
 @T("Jail Handcuff Dust")
 def _():
     r = new_game()

@@ -1426,21 +1426,23 @@ if not getattr(_tw.run_player_start_turn_window, '_wz_giant_hand', False):
     _wz_start_turn_window._wz_giant_hand = True
     _tw.run_player_start_turn_window = _wz_start_turn_window
 
-# Bubble Lad: healing beyond full HP becomes +HP (a buff, like any HP buff).
-import deltacards.actions.standard as _std
-if not getattr(_std.Heal, '_wz_bubble', False):
-    _wz_orig_heal_exec = _std.Heal.execute
+# Bubble Lad: healing beyond full HP becomes +HP (a buff, like any HP buff). Hooked on the monster's own
+# heal(), which every heal ends in: the Heal action (spells, Magic…) and Candy's turn-end heal, which
+# the engine runs directly on the card without a Heal action.
+from deltacards.model.cards import Monster as _Monster
+if not getattr(_Monster.heal, '_wz_bubble', False):
+    _wz_orig_heal = _Monster.heal
 
-    def _wz_heal_execute(self, target, amount, *, ctx, **kwargs):
-        bubble = (isinstance(target, Monster) and target.zone is CardZone.BOARD
-                  and target.template_id == _id("134:0") and not getattr(target, 'silenced', False))
-        missing = (target.max_hp - target.hp) if bubble else 0
-        out = _wz_orig_heal_exec(self, target, amount, ctx=ctx, **kwargs)
-        if bubble and target.zone is CardZone.BOARD:
+    def _wz_heal(self, amount):
+        bubble = (self.zone is CardZone.BOARD and self.template_id == _id("134:0")
+                  and not getattr(self, 'silenced', False))
+        missing = self.hp_missing if bubble else 0
+        out = _wz_orig_heal(self, amount)
+        if bubble:
             extra = int(amount) - missing
             if extra > 0:
-                target.buff(0, 0, extra, None, None, None)
+                self.buff(0, 0, extra, None, None, None)
         return out
 
-    _std.Heal.execute = _wz_heal_execute
-    _std.Heal._wz_bubble = True
+    _wz_heal._wz_bubble = True
+    _Monster.heal = _wz_heal

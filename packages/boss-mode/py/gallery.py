@@ -41,6 +41,7 @@ try:
         _k = 'kw-' + _id.lower().replace('_', '-')
         wz_text.ENTRIES[_k] = _name
         wz_text.ENTRIES[_k + '-desc'] = _desc
+        wz_text.ENTRIES['status-' + _id.lower().replace('_', '-')] = _desc   # hover text of the card icon (images/powers/Balance.png)
     wz_text.ENTRIES[END_LINE[0]] = END_LINE[1]
 except ImportError:
     pass

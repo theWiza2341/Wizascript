@@ -55,6 +55,13 @@ def _wz_card_view(self, card):
         zone = getattr(card, 'zone', None)
         if n > 0 and (zone is None or getattr(zone, 'name', '') == 'BOARD'):
             r['statuses'] = [st for st in r['statuses'] if st.get('name') != 'Burn'] + [{'name': 'Burn', 'counter': n, 'displayCounter': True}]
+    # Balance (the Gallery boss's keyword): UC draws images/powers/Balance.png with the counter;
+    # hover = status-balance. Shown wherever the card is visible (the boss's hand stays hidden).
+    balance = getattr(getattr(self, 'game', None), 'wz_balance', None)
+    if balance and isinstance(r.get('statuses'), list):
+        n = balance.get(card.id, 0)
+        if n > 0:
+            r['statuses'] = [st for st in r['statuses'] if st.get('name') != 'Balance'] + [{'name': 'Balance', 'counter': n, 'displayCounter': True}]
     if isinstance(r.get('name'), str) and _WZ_TAG.search(r['name']):
         r['name'] = wz_display_name(r['name'])
     return r

@@ -1,0 +1,18 @@
+{
+  "id": "17u",
+  "kind": "single",
+  "title": "Titan eye card",
+  "author": "ElPapaFrita19",
+  "postedAt": 1796496143554,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Titan eye card",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/17u-0-pic.png"
+    }
+  ]
+}

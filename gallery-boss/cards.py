@@ -401,9 +401,9 @@ class OldMan(Monster):
         >> SetEntityState(state_var=chosen, value=CHOICE_SELECTED.id)
         >> SELF.schedule_delay_effect()
     )
-    delay = Check(RESOLVE_ENTITY(chosen) & HAND).to(
+    delay = Check(chosen != 0).to(Check(RESOLVE_ENTITY(chosen) & HAND).to(
         (ADJACENT_IN_HAND(RESOLVE_ENTITY(chosen)) & IS_MONSTER).buff(cost=+1, attack=+3, hp=+2)
-    )
+    ))
 
 
 @gcard("135:0", cost=4, attack=5, hp=5, rarity="UTY_COMMON",
@@ -703,9 +703,9 @@ class MTTChainsaw(Monster):
     victim: StateVar[int] = StateVar(default=0)
     program: StateVar[int] = StateVar(default=3)
     magic = SetEntityState(state_var=victim, value=TARGET.id) >> SELF.schedule_delay_effect()
-    delay = Check(RESOLVE_ENTITY(victim) & ALL_MONSTERS).to(
+    delay = Check(victim != 0).to(Check(RESOLVE_ENTITY(victim) & ALL_MONSTERS).to(
         SpendGold(player=YOU, amount=program, reason='program').to(RESOLVE_ENTITY(victim).kill())
-    )
+    ))
     support = SetEntityState(state_var=program, value=GREATEST(0, program - 1))
 
 
@@ -773,7 +773,7 @@ class ShamblingMiner(Monster):
 class TwirlFlower(Monster):
     _drawn: Var[Card] = Var(Card)
     magic = For(2, SetVar(var=_drawn, value=DECK.first()) >> YOU.draw(_drawn) >> _drawn.buff(cost=-1))
-    dust = (HAND >> RIGHTMOST).erase()
+    dust = HAND.last().erase()   # the rightmost card in hand (RIGHTMOST only works on the board)
 
 
 @gcard("171:0", cost=4, attack=4, hp=3, rarity="DELTARUNE_RARE",
@@ -812,7 +812,8 @@ class JailHandcuff(Monster):
     targets = ENEMY_MONSTERS
     jailed: StateVar[int] = StateVar(default=0)
     magic = SetEntityState(state_var=jailed, value=TARGET.id) >> TARGET.paralyze()
-    dust = Check(RESOLVE_ENTITY(jailed) & ALL_MONSTERS).to(RESOLVE_ENTITY(jailed).silence())
+    # Nothing jailed (no enemy monster when it was played): nothing to Silence.
+    dust = Check(jailed != 0).to(Check(RESOLVE_ENTITY(jailed) & ALL_MONSTERS).to(RESOLVE_ENTITY(jailed).silence()))
 
 
 @gcard("10n:0", cost=3, attack=4, hp=3, rarity="UTY_RARE",

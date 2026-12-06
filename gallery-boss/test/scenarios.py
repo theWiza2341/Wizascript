@@ -512,11 +512,31 @@ def _():
     new = [x for x in hand(r, PlayerId.P1) if id(x) not in before]
     check("Twirl Flower: draws 2 at -1 cost", len(new) == 2 and all(x.cost == x.template.cost - 1 or x.cost == 0 for x in new), [(x.template_name, x.cost) for x in new])
 
+@T("Twirl Flower Dust")
+def _():
+    r = new_game()
+    c = give(r, PlayerId.P1, ID["170:0"]); r.p1.play_monster(c, slot=0)
+    last = hand(r, PlayerId.P1)[-1]; n = len(hand(r, PlayerId.P1))
+    act(r, Kill(target=c))
+    check("Twirl Flower Dust: Erases the rightmost card in your hand", last.zone is CardZone.ERASED and len(hand(r, PlayerId.P1)) == n - 1, (last.zone, n, len(hand(r, PlayerId.P1))))
+    r2 = new_game()
+    c = give(r2, PlayerId.P1, ID["170:0"]); r2.p1.play_monster(c, slot=0)
+    for x in list(hand(r2, PlayerId.P1)): act(r2, x.actions.erase())
+    act(r2, Kill(target=c))
+    check("Twirl Flower Dust with an empty hand: nothing (no crash)", c.zone is not CardZone.BOARD)
+
 @T("Chef Ralsei")
 def _():
     r = new_game()
     c = give(r, PlayerId.P1, ID["171:0"]); r.p1.play_monster(c)
     check("Chef Ralsei: a Pie in hand", 'Pie' in names(hand(r, PlayerId.P1)), names(hand(r, PlayerId.P1)))
+
+@T("Jail Handcuff with nothing jailed")
+def _():
+    r = new_game()
+    c = give(r, PlayerId.P1, ID["10m:0"]); act(r, c.actions.summon())
+    act(r, Kill(target=c))
+    check("Jail Handcuff summoned without its Magic: Dust does nothing (no crash)", c.zone is not CardZone.BOARD)
 
 @T("Jail Handcuff")
 def _():

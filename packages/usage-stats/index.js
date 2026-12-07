@@ -37,7 +37,7 @@ import { startNudge } from "./nudge.js";
 import { registerKeybind } from "../core/keybinds.js";
 
 let graphSetting = null;
-let wheelSetting = null;
+let wheelSetting, pageOneSetting = null;
 
 function dialog(title, html, buttons) {
   const BD = getPageWindow().BootstrapDialog;
@@ -99,7 +99,7 @@ function startPagePreview() {
   // Above the season bar (Profile) or the pager (History), once they're drawn.
   const place = (ok, anchorId) => { const a = document.getElementById(anchorId); if (a) a.before(bar); else document.body.prepend(bar); return ok; };
   if (onProfile) startOnTable("Profile (preview)", findStatsTable, () => place(startProfile({ showGraph: () => true }), "wz-season-bar"));
-  else startOnTable("History (preview)", findHistoryTable, () => place(startHistory({ wheelPaging: () => !wheelSetting || !!wheelSetting.value() }), "wz-hist-pager"));
+  else startOnTable("History (preview)", findHistoryTable, () => place(startHistory({ wheelPaging: () => !wheelSetting || !!wheelSetting.value(), mergePageOne: () => !pageOneSetting || !!pageOneSetting.value() }), "wz-hist-pager"));
   return true;
 }
 
@@ -161,6 +161,12 @@ export function initUsageStats(p) {
     type: "boolean",
     default: true
   });
+  pageOneSetting = settings.add("historyPageOne", {
+    name: "History: Wizascript Games on Page 1",
+    note: "Off: page 1 is the site's own 20 games, as before.",
+    type: "boolean",
+    default: true
+  });
   wheelSetting = settings.add("historyWheel", {
     name: "History: Scroll Wheel Pages",
     note: "Scroll the mouse wheel over your History to turn its pages.",
@@ -205,7 +211,7 @@ export function initUsageStats(p) {
     if (onGame) return;
     log(`linked as ${name}; page ${location.pathname}${location.search}`);
     if (matchesPage("/Profile")) startOnTable("Profile", findStatsTable, () => startProfile({ showGraph: () => !graphSetting || !!graphSetting.value() }));
-    if (matchesPage("/History")) startOnTable("History", findHistoryTable, () => startHistory({ wheelPaging: () => !wheelSetting || !!wheelSetting.value() }));
+    if (matchesPage("/History")) startOnTable("History", findHistoryTable, () => startHistory({ wheelPaging: () => !wheelSetting || !!wheelSetting.value(), mergePageOne: () => !pageOneSetting || !!pageOneSetting.value() }));
     if (!addUsageButton()) {
       const watch = new MutationObserver(() => { if (addUsageButton()) watch.disconnect(); });
       watch.observe(document.documentElement, { childList: true, subtree: true });

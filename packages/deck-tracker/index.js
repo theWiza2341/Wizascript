@@ -85,10 +85,11 @@ export function initDeckTracker(plugin) {
 
   function handleCreateAdHoc() {
     openCustomTrackerBuilder({
-      onCreate: ({ name, sprite }) => {
+      onCreate: ({ name, sprite, sprites }) => {
         spawnAdHocCustomTracker({
           name,
           sprite,
+          sprites,
           onRequestSaveAsPreset: (defaultName, _spriteArg, onSaved) => {
             openSaveAsPresetPrompt(defaultName, (savedName, description) => {
               onSaved(savedName, description);

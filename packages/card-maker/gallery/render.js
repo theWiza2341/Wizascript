@@ -10,11 +10,11 @@
 // copies of the same files (sernon158.github.io/uc-editor/images/...);
 // without either, frames are drawn with CSS lines.
 //
-// Text uses the union of both editors' markup: _x_ underline, {x}
-// highlight, {colour;text}, [[x]], {{stats:a|b|c}}; keywords underlined,
-// cost/ATK/HP/DMG/KR/G, souls, rarities and TOKEN coloured.
+// Text: format.js (both editors' markup, read the way Patch Maker reads
+// patch notes; names of the post's other parts highlighted).
 
 import { h, esc } from "./dom.js";
+import { formatText } from "./format.js";
 import { artPicTile, onArtPicsChange } from "./artpic.js";
 export { onArtPicsChange };
 
@@ -33,25 +33,9 @@ const ASSET_BASES = [`${UC}/images/`, `${UCE}images/`];
 let assetBase = null; // set by checkFrameImages()
 export const FRAME = (kind) => `${assetBase || ASSET_BASES[0]}frameSkins/Undertale/frame_${kind}.png`;
 
-const KEYWORDS = ["Flowery Power", "Turn start", "Turn end", "Magic", "Dust", "Charge", "Haste", "Armor", "Disarmed", "Candy", "Fatigue", "Turbo", "Support", "Paralyze", "Silence", "Transparency", "Invulnerable", "Taunt", "Dodge", "Burn", "Synergy", "Shock", "Delay", "Generated", "Need", "Loop", "Program", "Switch", "Catch", "Bullseye", "Wanted", "Erase", "Darkspawn", "Goal", "Reward", "Quest"];
 export const SPECIAL = { cost: "#00d0ff", ATK: "#f0003c", HP: "#0dd000", DMG: "gold", G: "gold", KR: "#d535d9", KINDNESS: "#00c000", DETERMINATION: "red", DT: "red", PATIENCE: "#41fcff", BRAVERY: "#fca500", INTEGRITY: "#0064ff", PERSEVERANCE: "#d535d9", JUSTICE: "#ffff00", TOKEN: "#00c800", BASE: "gray", COMMON: "#fff", RARE: "#00b8ff", EPIC: "#d535d9", LEGENDARY: "gold" };
-
-const kwRe = new RegExp(`(^|[^\\w])(${KEYWORDS.map((k) => k.replace(/ /g, "\\s")).join("|")})(?=[^\\w]|$)`, "g");
-const spRe = new RegExp(`(^|[^\\w{"#])(${Object.keys(SPECIAL).join("|")})(?![\\w}])`, "g");
-
-export function formatText(desc) {
-  const t = esc(desc)
-    .replace(/\{\{stats:([^}]*)\}\}/gi, (_, a) => a.split("|").join("/"))
-    .replace(/\{\{[^}]*\}\}/g, "")
-    .replace(/\[\[([^\]]*)\]\]/g, "$1")
-    .replace(/(?<!\\)_([^_]+)_/g, "<u>$1</u>")
-    .replace(/\{(#?[\w]+)[;|]([^}]*)\}/g, '<span style="color:$1">$2</span>')
-    .replace(/\{([^{}]+)\}/g, '<span style="color:#41fcff">$1</span>')
-    .replace(/\\/g, "")
-    .replace(/\n/g, "<br>");
-  return t.split(/(<[^>]+>)/).map((seg, i) => (i % 2 ? seg
-    : seg.replace(kwRe, "$1<u>$2</u>").replace(spRe, (_, pre, k) => `${pre}<span style="color:${SPECIAL[k]}">${k}</span>`))).join("");
-}
+// Card text: format.js (1.9.0, built on Patch Maker's formatter).
+export { formatText };
 
 export const rarityColor = (r) => SPECIAL[(r || "").split("_").pop()] || "#fff";
 const soulColor = (s) => SPECIAL[s] || (/^#[0-9a-f]{3,8}$/i.test(s || "") ? s : "");
@@ -83,7 +67,9 @@ function rarityImage(name) {
   return img;
 }
 
-export function tile(p) {
+// parts: the post's parts (optional), so a card's text can highlight the others' names.
+export function tile(p, parts = null) {
+  const names = (parts || []).filter((x) => x !== p && x && x.name).map((x) => String(x.name));
   if (p.picture && p.type === "Artifact") return artPicTile(h, p.picture); // redrawn card-shaped, see artpic.js
   if (p.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, h("img", { src: p.picture, alt: "" }));
   if (p.type === "Artifact") {
@@ -97,7 +83,7 @@ export function tile(p) {
         icon,
         h("div", { class: "wz-gl-artname", style: { color: colour } }, h("span", { text: p.name || "(no name)" }))),
       h("div", { class: "wz-gl-rarity", text: (p.rarity || "").split("_").pop(), style: { color: colour } }),
-      h("div", { class: "wz-gl-arttext" }, h("div", { html: formatText(p.desc) })));
+      h("div", { class: "wz-gl-arttext" }, h("div", { html: formatText(p.desc, names) })));
   }
   const kind = p.type === "Enchantment" ? "enchant" : p.type.toLowerCase();
   const name = h("div", { class: "wz-gl-name" }, h("span", { text: p.name || "(no name)", style: { color: p.type === "Spell" ? soulColor(p.soul) : "" } }));
@@ -121,7 +107,7 @@ export function tile(p) {
     name,
     h("div", { class: "wz-gl-cost", text: p.type === "Enchantment" ? "" : String(p.cost ?? "") }),
     tribes,
-    h("div", { class: "wz-gl-text" }, h("div", { html: formatText(p.desc) })),
+    h("div", { class: "wz-gl-text" }, h("div", { html: formatText(p.desc, names) })),
     p.type === "Monster" ? h("div", { class: "wz-gl-atk", text: String(p.atk ?? "") }) : null,
     rarity,
     p.type === "Monster" ? h("div", { class: "wz-gl-hp", text: String(p.hp ?? "") }) : null);

@@ -29,7 +29,7 @@ import { attachDrag } from "./drag.js";
 import { attachPreview } from "./preview.js";
 import { createPad } from "./pad.js";
 import { buildTile } from "./tiers-view.js";
-import { getCard, loadArtifacts, hasArtifacts } from "./items.js";
+import { getCard, loadArtifacts, hasArtifacts, loadSkins, hasSkins } from "./items.js";
 import { encodeCode, decodeCode, showExportDialog, showImportDialog } from "../../core/share-code.js";
 import { matchesPage } from "../../core/page-match.js";
 import { tagObjectsForCard } from "../card-tags/storage.js";
@@ -254,8 +254,13 @@ export function showTierList() {
 
   // Artifact tiles need the artifact list for their pictures/names.
   // Tried at most once per opening, so an offline page doesn't refetch on every change.
-  let artifactsTried = false;
+  let artifactsTried = false, skinsTried = false;
   function ensureArtifacts() {
+    // Skin tiles (1.9.0) need the skin list the same way.
+    if (!skinsTried && !hasSkins() && model.listUsesKind("skin")) {
+      skinsTried = true;
+      loadSkins().then((ok) => { if (ok) renderAll(); });
+    }
     if (artifactsTried || hasArtifacts() || !model.listUsesKind("artifact")) return;
     artifactsTried = true;
     loadArtifacts().then((ok) => { if (ok) renderAll(); });

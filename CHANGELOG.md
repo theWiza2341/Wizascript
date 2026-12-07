@@ -31,6 +31,14 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - The "Not supported yet" warning no longer lists cards that are only keywords (e.g. Dummy, Spider).
 - **Settings:** **Disable Boss Animations** (Sans's blackout, Omega Flowey's save/load files) and **Enable Omega Flowey Debug UI** (the board points behind his Save and Load).
 
+### Community suggestions
+- **Usage Statistics:** your History's first page now shows Wizascript's games too (Elo, opponent colours), mixed in with the site's own rows. **History: Wizascript Games on Page 1** turns it off.
+- **Card Tracker:** a tracker's picture can step through several cards as you click. New built-in **Lost Souls** preset (Alphys, Papyrus, Undyne, Toriel, Asgore, Sans). In **Custom Tracker**, pick more than one card to make your own.
+- **Card Gallery:** card text reads like Patch Maker's: Switch text in blue and red, stats like +1/+1 coloured, tribes underlined, and names of the post's other cards (like an enchantment its cards use) highlighted.
+- **Card Gallery (website):** on phones and touch screens the lists scroll instead of using pages, so large posts are never cut off.
+- **Tier List Maker:** a **Skins** tab with every card skin, and **Owned only** for yours.
+- **Miscellaneous:** **Click here to Bog**.
+
 ### Other
 - Wizascript now starts as the page begins loading (so Boss Mode can set up its match). The rest of Wizascript still waits for the page, as before.
 - UC TV and Flowery Mode treat a Boss Mode match as your own match, not spectating.

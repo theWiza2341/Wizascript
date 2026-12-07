@@ -7,9 +7,16 @@
 // as many items as fit in the window, worked out from the items' real
 // sizes, so it never needs the scroll bar; ‹ › at the bottom right (or the
 // scroll wheel, a setting) turns the page.
+// Phones and touch screens (1.9.0): no pages; the list scrolls, so a large set
+// post is never cut off at the bottom of a short screen.
 
 import { h } from "./dom.js";
 import { tile, fitCard } from "./render.js";
+
+// Narrow or touch screens get one scrolling list instead of pages.
+export function scrollMode() {
+  try { return window.matchMedia("(max-width: 700px), (pointer: coarse)").matches; } catch (e) { return false; }
+}
 
 export const LISTS = [["new", "Newest"], ["week", "This Week"], ["month", "This Month"], ["all", "All Time"]];
 const DT = `"DTM-Mono", "DTM Mono", "WZ DTM Mono", monospace`;
@@ -20,6 +27,9 @@ export const BROWSE_CSS = `
 .wz-gl-empty { opacity: .7; padding: 20px 0; text-align: center; }
 .wz-gl-pagearea { flex: 1 1 auto; min-height: 0; overflow: hidden; position: relative; }
 .wz-gl-pagearea .wz-gl-grid { align-content: flex-start; padding-top: 4px; }
+.wz-gl-pagearea.wz-gl-scroll { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.wz-gl-pagearea.wz-gl-scroll .wz-gl-grid { justify-content: center; padding-bottom: 48px; }
+.wz-gl-pagearea.wz-gl-scroll .wz-gl-item { max-width: 100%; }
 .wz-gl-foot { display: flex; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid #2a2a2a; min-height: 30px; }
 .wz-gl-foot .note { opacity: .5; font-size: 11px; }
 .wz-gl-foot .grow { flex: 1; }
@@ -119,12 +129,13 @@ export function browseView(ctx) {
   const count = h("span", { class: "n" });
   const prev = h("button", { title: "Previous page", text: "‹", onclick: () => turn(-1) });
   const next = h("button", { title: "Next page", text: "›", onclick: () => turn(1) });
+  const pagerEl = h("div", { class: "wz-gl-pager" }, prev, count, next);
   // ↻ sits by the pager (1.8.2): the bottom left belongs to the ⚿ / 📱 buttons.
   const foot = h("div", { class: "wz-gl-foot" },
     h("span", { class: "note", text: ctx.note || "" }),
     h("span", { class: "grow" }),
     ctx.onRefresh ? h("button", { type: "button", class: "wz-gl-refresh", title: "Load the latest posts and votes", text: "↻", onclick: () => ctx.onRefresh() }) : null,
-    h("div", { class: "wz-gl-pager" }, prev, count, next));
+    pagerEl);
   const el = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), area, foot);
 
   const items = list.map((e, i) => item(ctx, e, i + 1, state.list));
@@ -135,6 +146,9 @@ export function browseView(ctx) {
     // Lay every item out once in the real width, read the rows, then cut
     // the rows into pages that fit the height.
     const H = area.clientHeight;
+    const scrolling = scrollMode();
+    area.classList.toggle("wz-gl-scroll", scrolling);
+    pagerEl.style.display = scrolling ? "none" : "";
     const grid = h("div", { class: "wz-gl-grid" });
     area.replaceChildren(grid);
     if (!items.length) {
@@ -163,6 +177,7 @@ export function browseView(ctx) {
       if (!page || r.bottom - pageTop > H) { page = []; pages.push(page); pageTop = r.top; }
       for (let i = r.start; i <= r.end; i++) page.push(i);
     });
+    if (scrolling) { pages = [items.map((_, i) => i)]; state.page = 0; }
     state.page = Math.max(0, Math.min(state.page || 0, pages.length - 1));
     show();
   }
@@ -193,7 +208,7 @@ export function browseView(ctx) {
   // One page per wheel gesture (trackpads send many small events).
   let wheelLock = 0;
   area.addEventListener("wheel", (e) => {
-    if (!ctx.wheelPages()) return;
+    if (!ctx.wheelPages() || scrollMode()) return;
     e.preventDefault();
     const now = Date.now();
     if (now < wheelLock || Math.abs(e.deltaY) < 4) return;
@@ -258,7 +273,7 @@ function item(ctx, e, rank, listKey) {
   const canVote = e.status === "approved";
   return h("div", { class: `wz-gl-item${isSet ? " set" : ""}`, "data-key": e.key },
     isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" }), tag) : null,
-    h("div", { class: "wz-gl-row" }, e.parts.map((p) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p)), p, e))),
+    h("div", { class: "wz-gl-row" }, e.parts.map((p) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e))),
     h("div", { class: "wz-gl-votes" },
       listKey !== "new" ? h("span", { class: "wz-gl-rank", title: "Rank", text: "# " + rank }) : null,
       isSet ? null : tag,
@@ -305,10 +320,14 @@ export function pagedGrid(items, { state, wheelPages = () => true, onPage, empty
   const prev = h("button", { type: "button", title: "Previous page", text: "‹", onclick: () => turn(-1) });
   const next = h("button", { type: "button", title: "Next page", text: "›", onclick: () => turn(1) });
   const pager = h("div", { class: "wz-gl-pager" }, prev, count, next);
+  const pagerEl = pager;
   let pages = [[]];
   let animate = null;
   function layout() {
     const H = area.clientHeight;
+    const scrolling = scrollMode();
+    area.classList.toggle("wz-gl-scroll", scrolling);
+    pagerEl.style.display = scrolling ? "none" : "";
     const grid = h("div", { class: "wz-gl-grid" });
     area.replaceChildren(grid);
     if (!items.length) {
@@ -335,6 +354,7 @@ export function pagedGrid(items, { state, wheelPages = () => true, onPage, empty
       if (!page || r.bottom - pageTop > H) { page = []; pages.push(page); pageTop = r.top; }
       for (let i = r.start; i <= r.end; i++) page.push(i);
     });
+    if (scrolling) { pages = [items.map((_, i) => i)]; state.page = 0; }
     state.page = Math.max(0, Math.min(state.page || 0, pages.length - 1));
     show();
   }
@@ -361,7 +381,7 @@ export function pagedGrid(items, { state, wheelPages = () => true, onPage, empty
   }
   let wheelLock = 0;
   area.addEventListener("wheel", (e) => {
-    if (!wheelPages()) return;
+    if (!wheelPages() || scrollMode()) return;
     e.preventDefault();
     const now = Date.now();
     if (now < wheelLock || Math.abs(e.deltaY) < 4) return;

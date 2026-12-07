@@ -22,6 +22,7 @@ import { initUsageStats } from "./packages/usage-stats/index.js";
 import { initMisc } from "./packages/misc/index.js";
 import { initWishlist } from "./packages/misc/wishlist/index.js";
 import { initCardHistory } from "./packages/misc/card-history/index.js";
+import { initBog } from "./packages/misc/bog.js";
 import { initController } from "./packages/controller/index.js";
 
 // NOTE: Doom Reminder (both "Classic" chat-ping and "Evil" clickbait-
@@ -68,6 +69,7 @@ bootstrap(plugin => {
   const miscSettings = initMisc(plugin);
   initWishlist(plugin); // Miscellaneous, but with its own tab
   initCardHistory(plugin); // Miscellaneous, no tab
+  initBog(); // Miscellaneous joke toggle, live
   initKeybinds(plugin); // creates the Keybinds tab ahead of Controller Support's
   initController(plugin, miscSettings.enableController);
   // Last on each plugin's tab: the "How to use" box (plus the "?" links).

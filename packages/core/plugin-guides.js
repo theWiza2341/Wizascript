@@ -76,6 +76,7 @@ const GUIDES = {
     points: () => [
       'Click the <b>+</b> next to your avatar to add a tracker: a built-in one, or your own with <b>Custom Tracker</b>. The picker\'s <b>Help</b> button explains the icons.',
       'On a tracker: <b>left-click</b> +1, <b>right-click</b> −1, <b>middle-click</b> resets to 0. Drag it to move it, drag its corner to resize, <b>×</b> closes it.',
+      'Pick several cards in <b>Custom Tracker</b> and the picture steps through them as you click (like <b>Lost Souls</b>).',
       '<b>♥</b> a tracker in the picker to have it load automatically every match.',
       'Drag the <b>+</b> itself to move it; middle-click it to put it back.'
     ]
@@ -188,7 +189,7 @@ const GUIDES = {
     summary: "Rank cards, souls and artifacts in your own tier lists.",
     points: () => [
       `${key("toggleTierList", "KeyL")} shows/hides the window. Drag its title bar to move it, its edges to resize it; <b>□</b> fills the screen.`,
-      'Pick <b>Cards</b>, <b>Souls</b>, <b>Artifacts</b> or <b>Text</b> in the bottom panel, then drag items into a tier. With Card Tags on, the card search also finds your tags. On Crafting/Decks you can drag cards straight from the page.',
+      'Pick <b>Cards</b>, <b>Souls</b>, <b>Artifacts</b>, <b>Skins</b> (<b>Owned only</b> for yours) or <b>Text</b> in the bottom panel, then drag items into a tier. With Card Tags on, the card search also finds your tags. On Crafting/Decks you can drag cards straight from the page.',
       'Click a tier\'s label (or <b>⚙</b>) to edit it. Drag an item back to the panel to unrank it. Rest the mouse on a card to see it in full.',
       '<b>Lists ▾</b> switches or adds lists, and <b>Share…</b> / <b>Import…</b> swaps them with friends as codes. Saves automatically; <b>↶</b> undoes.'
     ].concat(isPluginEnabled("controller") ? [

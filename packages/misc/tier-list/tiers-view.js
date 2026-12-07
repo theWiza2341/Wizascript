@@ -23,6 +23,7 @@ export function buildTile(key, { placed = false } = {}) {
     tile.classList.add("wz-tl-text");
     tile.title = "Double-click to edit";
   }
+  if (item.title && !item.text) tile.title = item.title;
   if (placed) tile.classList.add("wz-tl-placed");
   const name = document.createElement("div");
   name.className = "wz-tl-tile-name";

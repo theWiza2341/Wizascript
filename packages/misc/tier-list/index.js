@@ -29,7 +29,7 @@ import { attachDrag } from "./drag.js";
 import { attachPreview } from "./preview.js";
 import { createPad } from "./pad.js";
 import { buildTile } from "./tiers-view.js";
-import { getCard, loadArtifacts, hasArtifacts, loadSkins, hasSkins } from "./items.js";
+import { getCard, loadArtifacts, hasArtifacts, loadSkins, hasSkins, skinKeyAt } from "./items.js";
 import { encodeCode, decodeCode, showExportDialog, showImportDialog } from "../../core/share-code.js";
 import { matchesPage } from "../../core/page-match.js";
 import { tagObjectsForCard } from "../card-tags/storage.js";
@@ -38,9 +38,13 @@ import { tagObjectsForCard } from "../card-tags/storage.js";
 // class="card">). In matches/Spectate the ids are per-match instances,
 // so dragging in from the page is limited to these.
 const CARD_PAGES = ["/Crafting", "/Decks"];
+// The skin pages (1.9.0): the shop's All Skins list and your own skins.
+const SKIN_PAGES = ["/CardSkinsShop", "/CardSkins"];
 
 function pageItemKey(target) {
-  if (!setting("pageDrag", true) || !matchesPage(CARD_PAGES)) return null;
+  if (!setting("pageDrag", true)) return null;
+  if (matchesPage(SKIN_PAGES)) return skinKeyAt(target);
+  if (!matchesPage(CARD_PAGES)) return null;
   const el = target.closest && target.closest(".card[id]");
   if (!el || !getCard(el.id)) return null;
   return `card:${el.id}`;
@@ -257,7 +261,7 @@ export function showTierList() {
   let artifactsTried = false, skinsTried = false;
   function ensureArtifacts() {
     // Skin tiles (1.9.0) need the skin list the same way.
-    if (!skinsTried && !hasSkins() && model.listUsesKind("skin")) {
+    if (!skinsTried && !hasSkins() && (model.listUsesKind("skin") || (setting("pageDrag", true) && matchesPage(SKIN_PAGES)))) {
       skinsTried = true;
       loadSkins().then((ok) => { if (ok) renderAll(); });
     }
@@ -452,8 +456,8 @@ export function initTierList(plugin) {
   });
 
   settings.add("pageDrag", {
-    name: "Drag Cards In From Crafting/Decks",
-    note: "Hold and drag a card on those pages into the open tier list.",
+    name: "Drag In From Crafting/Decks/Skins",
+    note: "Hold and drag a card or skin on those pages into the open tier list.",
     type: "boolean",
     default: true
   });

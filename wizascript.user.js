@@ -6946,9 +6946,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ### Community suggestions
 - **Usage Statistics:** your History's first page now shows Wizascript's games too (Elo, opponent colours), mixed in with the site's own rows. **History: Wizascript Games on Page 1** turns it off.
 - **Card Tracker:** a tracker's picture can step through several cards as you click. New built-in **Lost Souls** preset (Alphys, Papyrus, Undyne, Toriel, Asgore, Sans). In **Custom Tracker**, pick more than one card to make your own.
-- **Card Gallery:** card text reads like Patch Maker's: Switch text in blue and red, stats like +1/+1 coloured, tribes underlined, and names of the post's other cards (like an enchantment its cards use) highlighted.
+- **Card Gallery:** card text reads like Patch Maker's: Switch text in blue and red, stats like +1/+1 coloured, tribes underlined, and names of the post's other cards (like an enchantment its cards use) highlighted. Quests and artifacts are underlined, cards blue, never both. Monsters show their power icons (Haste, Taunt, KR...) read from their text.
 - **Card Gallery (website):** on phones and touch screens the lists scroll instead of using pages, so large posts are never cut off.
-- **Tier List Maker:** a **Skins** tab with every card skin, and **Owned only** for yours.
+- **Tier List Maker:** a **Skins** tab with every card skin, and **Owned only** for yours. Skins can also be dragged in straight from the Card Skins pages.
 - **Miscellaneous:** **Click here to Bog**.
 
 ### Other
@@ -9647,7 +9647,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       summary: "Rank cards, souls and artifacts in your own tier lists.",
       points: () => [
         `${key("toggleTierList", "KeyL")} shows/hides the window. Drag its title bar to move it, its edges to resize it; <b>\u25A1</b> fills the screen.`,
-        "Pick <b>Cards</b>, <b>Souls</b>, <b>Artifacts</b>, <b>Skins</b> (<b>Owned only</b> for yours) or <b>Text</b> in the bottom panel, then drag items into a tier. With Card Tags on, the card search also finds your tags. On Crafting/Decks you can drag cards straight from the page.",
+        "Pick <b>Cards</b>, <b>Souls</b>, <b>Artifacts</b>, <b>Skins</b> (<b>Owned only</b> for yours) or <b>Text</b> in the bottom panel, then drag items into a tier. With Card Tags on, the card search also finds your tags. You can also drag cards straight from Crafting/Decks, and skins from the Card Skins pages.",
         "Click a tier's label (or <b>\u2699</b>) to edit it. Drag an item back to the panel to unrank it. Rest the mouse on a card to see it in full.",
         "<b>Lists \u25BE</b> switches or adds lists, and <b>Share\u2026</b> / <b>Import\u2026</b> swaps them with friends as codes. Saves automatically; <b>\u21B6</b> undoes."
       ].concat(isPluginEnabled("controller") ? [
@@ -16259,6 +16259,7 @@ Version: v${version}`;
   var SKIN_CACHE_MS = 24 * 60 * 60 * 1e3;
   var skins = [];
   var skinsById = /* @__PURE__ */ new Map();
+  var skinsByImage = /* @__PURE__ */ new Map();
   var skinLoad = null;
   var owned = null;
   var ownedLoad = null;
@@ -16267,6 +16268,7 @@ Version: v${version}`;
     if (!Array.isArray(list) || !list.length) return false;
     skins = list.filter((k) => k && k.id !== void 0 && k.id !== null && k.image).map((k) => ({ id: k.id, name: k.name, cardName: k.cardName, image: k.image, author: k.authorName || k.author || "", unavailable: !!k.unavailable }));
     skinsById = new Map(skins.map((k) => [String(k.id), k]));
+    skinsByImage = new Map(skins.map((k) => [String(k.image).toLowerCase(), k]));
     return true;
   }
   function readSkinCache() {
@@ -16395,6 +16397,46 @@ Version: v${version}`;
     });
     matches.sort((a, b) => Number(a.cost) - Number(b.cost) || cardName(a).localeCompare(cardName(b)));
     return { results: matches.slice(0, limit), total: matches.length, tagHits };
+  }
+  var IMAGE_NAME = /\/([^/?#"')]+)\.(?:png|gif|jpe?g|webp)(?:[?#][^"')]*)?/gi;
+  function imageNamesIn(el4) {
+    const names = /* @__PURE__ */ new Set();
+    const take = (text) => {
+      if (!text) return;
+      for (const m of String(text).matchAll(IMAGE_NAME)) {
+        let n = m[1];
+        try {
+          n = decodeURIComponent(n);
+        } catch (e) {
+        }
+        const k = skinsByImage.get(n.toLowerCase());
+        if (k) names.add(String(k.id));
+      }
+    };
+    const nodes = [el4, ...el4.querySelectorAll("img, [style*='url('], .cardImage")];
+    if (nodes.length > 400) return null;
+    for (const n of nodes) {
+      if (n.tagName === "IMG") take(n.currentSrc || n.getAttribute("src"));
+      take(n.getAttribute && n.getAttribute("style"));
+      if (n.classList && n.classList.contains("cardImage")) {
+        try {
+          take(getComputedStyle(n).backgroundImage);
+        } catch (e) {
+        }
+      }
+    }
+    return names;
+  }
+  function skinKeyAt(target) {
+    if (!skins.length || !target || !target.closest) return null;
+    let el4 = target;
+    for (let depth = 0; el4 && el4 !== document.body && depth < 8; depth++, el4 = el4.parentElement) {
+      const ids = imageNamesIn(el4);
+      if (!ids) return null;
+      if (ids.size === 1) return `skin:${[...ids][0]}`;
+      if (ids.size > 1) return null;
+    }
+    return null;
   }
 
   // packages/misc/tier-list/window.js
@@ -17854,8 +17896,11 @@ Version: v${version}`;
 
   // packages/misc/tier-list/index.js
   var CARD_PAGES = ["/Crafting", "/Decks"];
+  var SKIN_PAGES = ["/CardSkinsShop", "/CardSkins"];
   function pageItemKey(target) {
-    if (!setting2("pageDrag", true) || !matchesPage(CARD_PAGES)) return null;
+    if (!setting2("pageDrag", true)) return null;
+    if (matchesPage(SKIN_PAGES)) return skinKeyAt(target);
+    if (!matchesPage(CARD_PAGES)) return null;
     const el4 = target.closest && target.closest(".card[id]");
     if (!el4 || !getCard(el4.id)) return null;
     return `card:${el4.id}`;
@@ -18047,7 +18092,7 @@ Version: v${version}`;
     }
     let artifactsTried = false, skinsTried = false;
     function ensureArtifacts() {
-      if (!skinsTried && !hasSkins() && listUsesKind("skin")) {
+      if (!skinsTried && !hasSkins() && (listUsesKind("skin") || setting2("pageDrag", true) && matchesPage(SKIN_PAGES))) {
         skinsTried = true;
         loadSkins().then((ok) => {
           if (ok) renderAll();
@@ -18234,8 +18279,8 @@ Version: v${version}`;
       }
     });
     settings2.add("pageDrag", {
-      name: "Drag Cards In From Crafting/Decks",
-      note: "Hold and drag a card on those pages into the open tier list.",
+      name: "Drag In From Crafting/Decks/Skins",
+      note: "Hold and drag a card or skin on those pages into the open tier list.",
       type: "boolean",
       default: true
     });
@@ -18605,22 +18650,35 @@ Version: v${version}`;
     gameNames = [...new Set(list.map((c) => String(c && c.name || "").replace(/[​-‍⁠﻿]/g, "").trim()).filter((n) => /\S\s+\S/.test(n) && n.length >= 5 && !/[<>{}[\]_\\]/.test(n)))];
     return gameNames;
   }
-  function highlightNames(seg, names) {
-    if (!names.length) return seg;
-    const sorted = [...new Set(names)].sort((a, b) => b.length - a.length);
+  var refHtml = (text, underline) => underline ? `<span class="uc-card-ref" style="text-decoration:underline;">${text}</span>` : `<span class="uc-card-ref" style="color:${REF};">${text}</span>`;
+  var nameOf = (n) => typeof n === "string" ? n : n && n.name ? String(n.name) : "";
+  function highlightNames(seg, names, put) {
+    const list = names.map((n) => ({ name: nameOf(n), underline: typeof n === "object" && !!n.underline })).filter((n) => n.name);
+    if (!list.length) return seg;
+    const byName = /* @__PURE__ */ new Map();
+    for (const n of list) {
+      const k = escapeHtml2(n.name).toLowerCase();
+      if (!byName.has(k)) byName.set(k, n);
+    }
+    const sorted = [...byName.values()].map((n) => n.name).sort((a, b) => b.length - a.length);
     const re = new RegExp(`(^|[^\\p{L}\\p{N}_])(${sorted.map((n) => escapeRegExp(escapeHtml2(n))).join("|")})(s?)(?=[^\\p{L}\\p{N}_]|$)`, "gu");
-    return seg.replace(re, (m, pre, name, plural2) => `${pre}<span class="uc-card-ref" style="color:${REF};">${name}${plural2}</span>`);
+    return seg.replace(re, (m, pre, name, plural2) => {
+      const n = byName.get(name.toLowerCase());
+      return pre + put(refHtml(name + plural2, n && n.underline));
+    });
   }
-  function plain(text, names) {
+  function plain(text, names, opts = {}) {
+    const hold = [];
+    const put = (html) => `<wzh ${hold.push(html) - 1}>`;
     let seg = escapeHtml2(text);
     const steps = [
-      (s) => highlightNames(s, names),
-      (s) => s.replace(UNDERLINE_RE, (m, pre, w) => pre + U(w)),
+      (s) => opts.refs === false ? s : highlightNames(s, names, put),
+      (s) => opts.underline === false ? s : s.replace(UNDERLINE_RE, (m, pre, w) => pre + U(w)),
       (s) => applyColorWords(s, COLORS),
       (s) => applyStatFormatting(s, COLORS)
     ];
     for (const step of steps) seg = seg.split(/(<[^>]+>)/).map((part, i) => i % 2 ? part : step(part)).join("");
-    return seg;
+    return seg.replace(/<wzh (\d+)>/g, (m, i) => hold[Number(i)] || "");
   }
   function inline(text, names) {
     const out = [];
@@ -18628,8 +18686,8 @@ Version: v${version}`;
     let last = 0, m;
     while ((m = re.exec(text)) !== null) {
       if (m.index > last) out.push(plain(text.slice(last, m.index), names));
-      if (m[1] !== void 0) out.push(`<span class="uc-card-ref" style="color:${REF};">${escapeHtml2(m[1].trim())}</span>`);
-      else out.push(U(plain(m[2], names)));
+      if (m[1] !== void 0) out.push(refHtml(escapeHtml2(m[1].trim()), false));
+      else out.push(U(plain(m[2], names, { refs: false, underline: false })));
       last = m.index + m[0].length;
     }
     if (last < text.length) out.push(plain(text.slice(last), names));
@@ -18640,7 +18698,7 @@ Version: v${version}`;
     const hold = [];
     const put = (html2) => `\0${hold.push(html2) - 1}`;
     let t2 = String(desc).replace(/\\([A-Za-z0-9-]+|[^\sA-Za-z0-9])/g, (m, w) => put(escapeHtml2(w))).replace(/\{\{stats:([^}]*)\}\}/gi, (m, a) => a.split("|").join("/")).replace(/\{\{[^}]*\}\}/g, "");
-    const refs = names.filter(Boolean).concat(gameCardNames());
+    const refs = names.filter((n) => nameOf(n)).concat(gameCardNames());
     t2 = t2.replace(/\{(#?[A-Za-z0-9]+)[;|]([^{}]*)\}/g, (m, c, inner) => put(`<span style="color:${/^#?[A-Za-z0-9]+$/.test(c) ? c : "inherit"}">${inline(inner, refs)}</span>`));
     let sw = 0;
     t2 = t2.replace(/\[\[([^\]]+)\]\]/g, (m, inner) => put(`<span style="background-color:${SWITCH_BG[sw++ % 2]};">${inline(inner, refs)}</span>`));
@@ -18649,6 +18707,77 @@ Version: v${version}`;
       return parts.map((p, i) => i % 2 ? p : inline(p, refs)).join("");
     }).join("<br>");
     return html.replace(/\u0000(\d+)\u0001/g, (m, i) => hold[Number(i)] || "");
+  }
+
+  // packages/card-maker/gallery/powers.js
+  var POWERS = [
+    { word: "Charge", icon: "charge" },
+    { word: "Haste", icon: "haste" },
+    { word: "Armor", icon: "armor" },
+    { word: "Disarmed", icon: "disarmed", game: "Disarmed" },
+    { word: "Candy", icon: "candy" },
+    { word: "Transparency", icon: "transparency" },
+    { word: "Invulnerable", icon: "invulnerable" },
+    { word: "Taunt", icon: "taunt" },
+    { word: "Dodge", icon: "dodge", counter: true },
+    { word: "Loop", icon: "loop", counter: true },
+    { word: "Program", icon: "program", counter: true },
+    { word: "Wanted", icon: "wanted" },
+    { word: "Darkspawn", icon: "darkspawn" },
+    { word: "KR", icon: "kr", game: "KR" }
+  ];
+  var TRIGGERS = [
+    { word: "Support", icon: "support" },
+    { word: "Shock", icon: "shock" },
+    { word: "Bullseye", icon: "bullseye" }
+  ];
+  var BY_WORD = new Map(POWERS.map((p) => [p.word.toLowerCase(), p]));
+  function plainText(desc) {
+    return String(desc || "").replace(/\{\{stats:([^}]*)\}\}/gi, (m, a) => a.split("|").join("/")).replace(/\{\{[^}]*\}\}/g, "").replace(/\{#?[A-Za-z0-9]+[;|]([^{}]*)\}/g, "$1").replace(/\{([^{}]+)\}/g, "$1").replace(/\[\[([^\]]+)\]\]/g, "$1").replace(/_(.+?)_/g, "$1").replace(/\\(.)/g, "$1");
+  }
+  function sentencePowers(sentence) {
+    const s = sentence.trim();
+    if (!s) return [];
+    if (/^can[’']?t attack$/i.test(s)) return [{ ...BY_WORD.get("disarmed") }];
+    const out = [];
+    for (const piece of s.split(/\s*(?:,|\band\b)\s*/)) {
+      if (!piece) continue;
+      const m = /^([A-Z][A-Za-z]*)(?:\s*\((\d+)\))?$/.exec(piece.trim());
+      const p = m && BY_WORD.get(m[1].toLowerCase());
+      if (!p || m[1][0] !== p.word[0]) return null;
+      out.push({ ...p, count: p.counter && m[2] ? Number(m[2]) : null });
+    }
+    return out;
+  }
+  function powersFor(part) {
+    if (!part || part.type !== "Monster" || part.picture) return [];
+    const text = plainText(part.desc);
+    const found = [];
+    const seen2 = /* @__PURE__ */ new Set();
+    const add = (p) => {
+      if (!seen2.has(p.icon)) {
+        seen2.add(p.icon);
+        found.push(p);
+      }
+    };
+    if (/DETERMINATION$/i.test(part.rarity || "")) add({ icon: "determination", game: "Determination" });
+    const head = text.split(":")[0];
+    const hasColon = text.includes(":");
+    const sentences = head.split(/[.\n]/);
+    if (hasColon) sentences.pop();
+    for (const s of sentences) {
+      const ps = sentencePowers(s);
+      if (ps === null) break;
+      ps.forEach(add);
+    }
+    for (const t2 of TRIGGERS) {
+      if (new RegExp(`(^|[.\\n]\\s*)${t2.word}\\s*:`).test(text)) add({ ...t2 });
+    }
+    return found;
+  }
+  function powerSources(p, { uce, uc }) {
+    const game = p.game || p.icon.charAt(0).toUpperCase() + p.icon.slice(1);
+    return [`${uce}images/powers/${p.icon}.png`, `${uc}/images/powers/${game}.png`];
   }
 
   // packages/card-maker/gallery/artpic.js
@@ -18994,6 +19123,23 @@ Version: v${version}`;
     checking2 = tryBase(0).then((found) => frameImages = found);
     return checking2;
   }
+  function powerIcons(p) {
+    const list = powersFor(p);
+    if (!list.length) return null;
+    return h("div", { class: "wz-gl-powers" }, list.map((pw, i) => {
+      const tries = powerSources(pw, { uce: UCE, uc: UC });
+      if (!UC) tries.reverse();
+      const img = h("img", { alt: "", title: pw.word || "" });
+      let n = 0;
+      const box = h("span", { style: { right: i * 20 + "px" } }, img, pw.count ? h("b", { text: String(pw.count) }) : null);
+      img.addEventListener("error", () => {
+        if (++n < tries.length) img.src = tries[n];
+        else box.remove();
+      });
+      img.src = tries[0];
+      return box;
+    }));
+  }
   function rarityImage(name) {
     if (!/^[A-Za-z0-9_]{1,40}$/.test(String(name || ""))) return null;
     const tries = [assetBase, ...ASSET_BASES.filter((b) => b !== assetBase)].filter(Boolean).map((b) => `${b}rarity/${name}.png`);
@@ -19008,7 +19154,7 @@ Version: v${version}`;
   }
   function tile(p, parts = null) {
     var _a, _b, _c;
-    const names = (parts || []).filter((x) => x !== p && x && x.name).map((x) => String(x.name));
+    const names = (parts || []).filter((x) => x !== p && x && x.name).map((x) => x.type === "Artifact" ? { name: String(x.name), underline: true } : String(x.name));
     if (p.picture && p.type === "Artifact") return artPicTile(h, p.picture);
     if (p.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, h("img", { src: p.picture, alt: "" }));
     if (p.type === "Artifact") {
@@ -19052,6 +19198,7 @@ Version: v${version}`;
       name,
       h("div", { class: "wz-gl-cost", text: p.type === "Enchantment" ? "" : String((_a = p.cost) != null ? _a : "") }),
       tribes,
+      p.type === "Monster" ? powerIcons(p) : null,
       h("div", { class: "wz-gl-text" }, h("div", { html: formatText(p.desc, names) })),
       p.type === "Monster" ? h("div", { class: "wz-gl-atk", text: String((_b = p.atk) != null ? _b : "") }) : null,
       rarity,
@@ -19181,6 +19328,10 @@ Version: v${version}`;
 .wz-gl-cost { left: 128px; top: 9px; width: 40px; height: 24px; line-height: 24px; font-size: 20px; color: #00d0ff; z-index: 5; }
 .wz-gl-tribes { right: 12px; top: 106px; height: 16px; width: 80px; z-index: 6; }
 .wz-gl-tribes img { position: absolute; top: 0; max-width: 16px; max-height: 16px; }
+.wz-gl-powers { left: 164px; top: 40px; width: 0; height: 16px; z-index: 6; }
+.wz-gl-powers > span { position: absolute; top: 0; width: 16px; height: 16px; }
+.wz-gl-powers img { position: absolute; top: 0; right: 0; max-width: 16px; max-height: 16px; image-rendering: pixelated; }
+.wz-gl-powers b { position: absolute; right: -3px; top: 8px; width: 10px; height: 10px; font: 10px/10px "Segoe UI", sans-serif; text-align: center; background: rgba(0, 0, 0, .5); border-radius: 5px; color: #fff; }
 .wz-gl-text { left: 8px; top: 129px; width: 160px; height: 80px; display: table; z-index: 5; font-size: 12px; }
 .t-enchant .wz-gl-text { top: 54px; height: 183px; }
 .wz-gl-text > div { display: table-cell; vertical-align: middle; }
@@ -25517,7 +25668,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   }
 
   // packages/usage-stats/recorder.js
-  var nameOf = (s) => {
+  var nameOf2 = (s) => {
     if (typeof s === "string" && s.trim().startsWith("{")) {
       try {
         s = JSON.parse(s);
@@ -25544,13 +25695,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
           return;
         }
         const enemy = parse2(data2.enemy), you = parse2(data2.you);
-        const soul = nameOf(w.yourSoul) || nameOf(data2.yourSoul) || nameOf(you.soul);
+        const soul = nameOf2(w.yourSoul) || nameOf2(data2.yourSoul) || nameOf2(you.soul);
         const prev = match && match.gameId === data2.gameId ? match : null;
         match = {
           gameId: data2.gameId !== void 0 && data2.gameId !== null ? String(data2.gameId) : null,
           soul,
           enemyName: enemy.username || null,
-          enemySoul: nameOf(w.enemySoul) || nameOf(data2.enemySoul) || nameOf(enemy.soul),
+          enemySoul: nameOf2(w.enemySoul) || nameOf2(data2.enemySoul) || nameOf2(enemy.soul),
           deck: prev ? prev.deck : null,
           artifacts: prev ? prev.artifacts : null
         };
@@ -31184,7 +31335,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     const d = document.createElement("div");
     d.id = ID;
     d.setAttribute("aria-hidden", "true");
-    d.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:rgba(70,150,30,0.3);mix-blend-mode:multiply";
+    d.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:rgba(60,160,20,0.45);mix-blend-mode:multiply";
     document.body.appendChild(d);
   }
   function initBog() {

@@ -15,6 +15,7 @@
 
 import { h, esc } from "./dom.js";
 import { formatText } from "./format.js";
+import { powersFor, powerSources } from "./powers.js";
 import { artPicTile, onArtPicsChange } from "./artpic.js";
 export { onArtPicsChange };
 
@@ -56,6 +57,24 @@ export function checkFrameImages() {
   return checking;
 }
 
+// Power icons along the top right of the art, as the game draws them (its .cardStatus:
+// x 164, y 40, one every 20px leftwards). Read from the card's text (powers.js).
+// Wizascript uses the game's own images first; the website, UC Editor's copies.
+function powerIcons(p) {
+  const list = powersFor(p);
+  if (!list.length) return null;
+  return h("div", { class: "wz-gl-powers" }, list.map((pw, i) => {
+    const tries = powerSources(pw, { uce: UCE, uc: UC });
+    if (!UC) tries.reverse(); // Wizascript (on the game's own site): the game's image first
+    const img = h("img", { alt: "", title: pw.word || "" });
+    let n = 0;
+    const box = h("span", { style: { right: i * 20 + "px" } }, img, pw.count ? h("b", { text: String(pw.count) }) : null);
+    img.addEventListener("error", () => { if (++n < tries.length) img.src = tries[n]; else box.remove(); });
+    img.src = tries[0];
+    return box;
+  }));
+}
+
 // A rarity icon: the game's, then UC Editor's copy, then nothing (no broken image).
 function rarityImage(name) {
   if (!/^[A-Za-z0-9_]{1,40}$/.test(String(name || ""))) return null;
@@ -69,7 +88,8 @@ function rarityImage(name) {
 
 // parts: the post's parts (optional), so a card's text can highlight the others' names.
 export function tile(p, parts = null) {
-  const names = (parts || []).filter((x) => x !== p && x && x.name).map((x) => String(x.name));
+  // Artifacts (and quests) are referenced underlined, cards in blue.
+  const names = (parts || []).filter((x) => x !== p && x && x.name).map((x) => (x.type === "Artifact" ? { name: String(x.name), underline: true } : String(x.name)));
   if (p.picture && p.type === "Artifact") return artPicTile(h, p.picture); // redrawn card-shaped, see artpic.js
   if (p.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, h("img", { src: p.picture, alt: "" }));
   if (p.type === "Artifact") {
@@ -107,6 +127,7 @@ export function tile(p, parts = null) {
     name,
     h("div", { class: "wz-gl-cost", text: p.type === "Enchantment" ? "" : String(p.cost ?? "") }),
     tribes,
+    p.type === "Monster" ? powerIcons(p) : null,
     h("div", { class: "wz-gl-text" }, h("div", { html: formatText(p.desc, names) })),
     p.type === "Monster" ? h("div", { class: "wz-gl-atk", text: String(p.atk ?? "") }) : null,
     rarity,
@@ -234,6 +255,10 @@ export const TILE_CSS = `
 .wz-gl-cost { left: 128px; top: 9px; width: 40px; height: 24px; line-height: 24px; font-size: 20px; color: #00d0ff; z-index: 5; }
 .wz-gl-tribes { right: 12px; top: 106px; height: 16px; width: 80px; z-index: 6; }
 .wz-gl-tribes img { position: absolute; top: 0; max-width: 16px; max-height: 16px; }
+.wz-gl-powers { left: 164px; top: 40px; width: 0; height: 16px; z-index: 6; }
+.wz-gl-powers > span { position: absolute; top: 0; width: 16px; height: 16px; }
+.wz-gl-powers img { position: absolute; top: 0; right: 0; max-width: 16px; max-height: 16px; image-rendering: pixelated; }
+.wz-gl-powers b { position: absolute; right: -3px; top: 8px; width: 10px; height: 10px; font: 10px/10px "Segoe UI", sans-serif; text-align: center; background: rgba(0, 0, 0, .5); border-radius: 5px; color: #fff; }
 .wz-gl-text { left: 8px; top: 129px; width: 160px; height: 80px; display: table; z-index: 5; font-size: 12px; }
 .t-enchant .wz-gl-text { top: 54px; height: 183px; }
 .wz-gl-text > div { display: table-cell; vertical-align: middle; }

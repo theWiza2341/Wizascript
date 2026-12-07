@@ -40,26 +40,44 @@ function gameCardNames() {
   return gameNames;
 }
 
-// Wrap names (whole words, not already in a reference) in a reference span.
-function highlightNames(seg, names) {
-  if (!names.length) return seg;
-  const sorted = [...new Set(names)].sort((a, b) => b.length - a.length);
+// A name is a string (a card: blue) or { name, underline } (an artifact or quest:
+// underlined, as the game does). Each mention gets one style, never both.
+const refHtml = (text, underline) => (underline
+  ? `<span class="uc-card-ref" style="text-decoration:underline;">${text}</span>`
+  : `<span class="uc-card-ref" style="color:${REF};">${text}</span>`);
+const nameOf = (n) => (typeof n === "string" ? n : n && n.name ? String(n.name) : "");
+
+// Wrap names (whole words) in a reference; put() keeps the result away from the
+// later steps, so a reference never also gets keyword underlines or colours.
+function highlightNames(seg, names, put) {
+  const list = names.map((n) => ({ name: nameOf(n), underline: typeof n === "object" && !!n.underline })).filter((n) => n.name);
+  if (!list.length) return seg;
+  const byName = new Map();
+  for (const n of list) { const k = escapeHtml(n.name).toLowerCase(); if (!byName.has(k)) byName.set(k, n); }
+  const sorted = [...byName.values()].map((n) => n.name).sort((a, b) => b.length - a.length);
   const re = new RegExp(`(^|[^\\p{L}\\p{N}_])(${sorted.map((n) => escapeRegExp(escapeHtml(n))).join("|")})(s?)(?=[^\\p{L}\\p{N}_]|$)`, "gu");
-  return seg.replace(re, (m, pre, name, plural) => `${pre}<span class="uc-card-ref" style="color:${REF};">${name}${plural}</span>`);
+  return seg.replace(re, (m, pre, name, plural) => {
+    const n = byName.get(name.toLowerCase());
+    return pre + put(refHtml(name + plural, n && n.underline));
+  });
 }
 
 // Plain text (no markup left) → HTML: names, keywords/tribes, colour words, stats.
-function plain(text, names) {
+// opts.refs: false inside text the author already marked (_underlined_), which is
+// already its reference.
+function plain(text, names, opts = {}) {
+  const hold = [];
+  const put = (html) => `<wzh ${hold.push(html) - 1}>`; // tag-shaped, so later steps skip it
   let seg = escapeHtml(text);
   // Done piece by piece on the text between tags, so nothing lands inside a span's attributes.
   const steps = [
-    (s) => highlightNames(s, names),
-    (s) => s.replace(UNDERLINE_RE, (m, pre, w) => pre + U(w)),
+    (s) => (opts.refs === false ? s : highlightNames(s, names, put)),
+    (s) => (opts.underline === false ? s : s.replace(UNDERLINE_RE, (m, pre, w) => pre + U(w))),
     (s) => applyColorWords(s, COLORS),
     (s) => applyStatFormatting(s, COLORS)
   ];
   for (const step of steps) seg = seg.split(/(<[^>]+>)/).map((part, i) => (i % 2 ? part : step(part))).join("");
-  return seg;
+  return seg.replace(/<wzh (\d+)>/g, (m, i) => hold[Number(i)] || "");
 }
 
 // Text that may hold {refs} and _underlines_ → HTML.
@@ -69,15 +87,18 @@ function inline(text, names) {
   let last = 0, m;
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) out.push(plain(text.slice(last, m.index), names));
-    if (m[1] !== undefined) out.push(`<span class="uc-card-ref" style="color:${REF};">${escapeHtml(m[1].trim())}</span>`);
-    else out.push(U(plain(m[2], names)));
+    if (m[1] !== undefined) out.push(refHtml(escapeHtml(m[1].trim()), false));
+    // _text_: the author's own underline (often a quest or artifact): no other
+    // reference or keyword underline inside it.
+    else out.push(U(plain(m[2], names, { refs: false, underline: false })));
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push(plain(text.slice(last), names));
   return out.join("");
 }
 
-// desc: the part's text. names: other parts' names in the same post (highlighted as references).
+// desc: the part's text. names: other parts' names in the same post (highlighted as
+// references): strings, or { name, underline } for artifacts and quests.
 export function formatText(desc, names = []) {
   if (!desc) return "";
   const hold = [];
@@ -88,7 +109,7 @@ export function formatText(desc, names = []) {
     // feildmaster: {{stats:a|b|c}} → a/b/c (coloured below); other {{…}} codes are dropped
     .replace(/\{\{stats:([^}]*)\}\}/gi, (m, a) => a.split("|").join("/"))
     .replace(/\{\{[^}]*\}\}/g, "");
-  const refs = names.filter(Boolean).concat(gameCardNames());
+  const refs = names.filter((n) => nameOf(n)).concat(gameCardNames());
   // feildmaster: {colour;text}
   t = t.replace(/\{(#?[A-Za-z0-9]+)[;|]([^{}]*)\}/g, (m, c, inner) => put(`<span style="color:${/^#?[A-Za-z0-9]+$/.test(c) ? c : "inherit"}">${inline(inner, refs)}</span>`));
   // [[Switch]] text: alternating blue / red

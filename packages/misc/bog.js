@@ -14,7 +14,7 @@ function setBog(on) {
   const d = document.createElement("div");
   d.id = ID;
   d.setAttribute("aria-hidden", "true");
-  d.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:rgba(70,150,30,0.3);mix-blend-mode:multiply";
+  d.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:rgba(60,160,20,0.45);mix-blend-mode:multiply";
   document.body.appendChild(d);
 }
 

@@ -34,9 +34,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ### Community suggestions
 - **Usage Statistics:** your History's first page now shows Wizascript's games too (Elo, opponent colours), mixed in with the site's own rows. **History: Wizascript Games on Page 1** turns it off.
 - **Card Tracker:** a tracker's picture can step through several cards as you click. New built-in **Lost Souls** preset (Alphys, Papyrus, Undyne, Toriel, Asgore, Sans). In **Custom Tracker**, pick more than one card to make your own.
-- **Card Gallery:** card text reads like Patch Maker's: Switch text in blue and red, stats like +1/+1 coloured, tribes underlined, and names of the post's other cards (like an enchantment its cards use) highlighted.
+- **Card Gallery:** card text reads like Patch Maker's: Switch text in blue and red, stats like +1/+1 coloured, tribes underlined, and names of the post's other cards (like an enchantment its cards use) highlighted. Quests and artifacts are underlined, cards blue, never both. Monsters show their power icons (Haste, Taunt, KR...) read from their text.
 - **Card Gallery (website):** on phones and touch screens the lists scroll instead of using pages, so large posts are never cut off.
-- **Tier List Maker:** a **Skins** tab with every card skin, and **Owned only** for yours.
+- **Tier List Maker:** a **Skins** tab with every card skin, and **Owned only** for yours. Skins can also be dragged in straight from the Card Skins pages.
 - **Miscellaneous:** **Click here to Bog**.
 
 ### Other

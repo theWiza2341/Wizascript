@@ -199,6 +199,7 @@ const SKIN_CACHE_KEY = "wizascript.tierlist.skins";
 const SKIN_CACHE_MS = 24 * 60 * 60 * 1000;
 let skins = [];
 let skinsById = new Map();
+let skinsByImage = new Map();
 let skinLoad = null;
 let owned = null; // { images: Set, names: Set } once loaded
 let ownedLoad = null;
@@ -210,6 +211,7 @@ function setSkins(list) {
   skins = list.filter((k) => k && k.id !== undefined && k.id !== null && k.image)
     .map((k) => ({ id: k.id, name: k.name, cardName: k.cardName, image: k.image, author: k.authorName || k.author || "", unavailable: !!k.unavailable }));
   skinsById = new Map(skins.map((k) => [String(k.id), k]));
+  skinsByImage = new Map(skins.map((k) => [String(k.image).toLowerCase(), k]));
   return true;
 }
 
@@ -379,4 +381,45 @@ export function searchCards(f, limit = 150, opts = {}) {
   });
   matches.sort((a, b) => (Number(a.cost) - Number(b.cost)) || cardName(a).localeCompare(cardName(b)));
   return { results: matches.slice(0, limit), total: matches.length, tagHits };
+}
+
+// ---------- dragging skins in from the skin pages (1.9.0) ----------
+// The skin pages draw each skin with its picture (/images/cards/<image>.png, as an
+// <img> or a CSS background). From the pressed element outwards, the first box that
+// shows exactly one known skin picture is that skin; a box with several is a list,
+// so the search stops there.
+const IMAGE_NAME = /\/([^/?#"')]+)\.(?:png|gif|jpe?g|webp)(?:[?#][^"')]*)?/gi;
+function imageNamesIn(el) {
+  const names = new Set();
+  const take = (text) => {
+    if (!text) return;
+    for (const m of String(text).matchAll(IMAGE_NAME)) {
+      let n = m[1];
+      try { n = decodeURIComponent(n); } catch (e) { /* keep as is */ }
+      const k = skinsByImage.get(n.toLowerCase());
+      if (k) names.add(String(k.id));
+    }
+  };
+  const nodes = [el, ...el.querySelectorAll("img, [style*='url('], .cardImage")];
+  if (nodes.length > 400) return null;
+  for (const n of nodes) {
+    if (n.tagName === "IMG") take(n.currentSrc || n.getAttribute("src"));
+    take(n.getAttribute && n.getAttribute("style"));
+    if (n.classList && n.classList.contains("cardImage")) {
+      try { take(getComputedStyle(n).backgroundImage); } catch (e) { /* ignore */ }
+    }
+  }
+  return names;
+}
+
+export function skinKeyAt(target) {
+  if (!skins.length || !target || !target.closest) return null;
+  let el = target;
+  for (let depth = 0; el && el !== document.body && depth < 8; depth++, el = el.parentElement) {
+    const ids = imageNamesIn(el);
+    if (!ids) return null;
+    if (ids.size === 1) return `skin:${[...ids][0]}`;
+    if (ids.size > 1) return null;
+  }
+  return null;
 }

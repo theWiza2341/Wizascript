@@ -13,8 +13,11 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - Fixed three engine crashes: Pollutant Gas, Zenith Martlet re-triggering certain Dust effects, and Pixel Lizard after paying for a Program.
 - Undercards' action limit: an endless card combo stops after 50 repeats instead of ending the match.
 - Cards Deltacards left unfinished now work: Omega Flowey and Load (save and load both boards, with the FILE SAVED / FILE LOADED animations), Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue and The Manual.
-- **Smarter bosses:** every boss now plays out dozens of versions of its turn before each move and picks the best one, like UC's own CPUs. It can't see your hand or either deck's order. Expect a short pause while the boss thinks.
-- **Wiza:** cards with Balance show a green check icon with their Balance counter (hover for the rule).
+- **Smarter bosses:** every boss now plays out up to 100 versions of its turn and picks the best one, like UC's own CPUs. It can't see your hand or either deck's order. Expect a short pause while the boss thinks.
+  - It values kills and face DMG, avoids overdrawing and plays that can't work, draws on a low hand, and weighs the board: behind, it fights for the board; ahead, it goes face.
+  - It answers Timer and Titan Spawn first, and always takes Spamton NEO's Irresistible Deal.
+  - Each boss plays to its gimmick: Sans saves Gaster Blasters for real threats and avoids even trades, Toriel and Muffet spend their gold, Asgore chips your monsters for his turn-start kill, Jevil sets up his board for the next Chaos Weapon, Muffet fills her board with Arachnids, and Wiza waits on cards until they can work.
+- **Wiza:** cards with Balance show a green check icon with their Balance counter (hover for the rule). Balance counters stop at 3.
 - The "Not supported yet" warning no longer lists cards that are only keywords (e.g. Dummy, Spider).
 - **Settings:** **Disable Boss Animations** (Sans's blackout, Omega Flowey's save/load files) and **Enable Omega Flowey Debug UI** (the board points behind his Save and Load).
 

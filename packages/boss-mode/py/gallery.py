@@ -33,7 +33,7 @@ END_LINE = ('gallery-end', "You Created This.")
 
 # Keywords UC doesn't have (kw-<id> = name, kw-<id>-desc = its description; underlined + clickable).
 WZ_KEYWORDS = {
-    'BALANCE': ("Balance", "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter."),
+    'BALANCE': ("Balance", "Balanced. {{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter (max 3)."),
 }
 try:
     import wz_text
@@ -213,7 +213,7 @@ class Balance(Artifact):
         if bal is None:
             bal = game.wz_balance = {}
         # Balance (X) on each card that already has it: in hand with 3+ counters, -1 cost (never below 0);
-        # otherwise +1 counter (wherever the card is). Then the passive: cards in hand without Balance get
+        # otherwise +1 counter, max 3 (wherever the card is). Then the passive: cards in hand without Balance get
         # Balance (1) (so a card's own Balance first acts at the next turn end).
         for cid in list(bal):
             c = game.entity(cid)
@@ -223,7 +223,7 @@ class Balance(Artifact):
                 if c.cost > 0:
                     yield RESOLVE_ENTITY(cid).buff(cost=-1, min_cost=0)
             else:
-                bal[cid] += 1
+                bal[cid] = min(bal[cid] + 1, 3)     # "(max 3)" (user, 2026-12-06)
         for c in list(me.hand.cards):
             if c.id not in bal:
                 bal[c.id] = 1

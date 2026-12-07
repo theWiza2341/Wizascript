@@ -2661,7 +2661,7 @@ END_LINE = ('gallery-end', "You Created This.")
 
 # Keywords UC doesn't have (kw-<id> = name, kw-<id>-desc = its description; underlined + clickable).
 WZ_KEYWORDS = {
-    'BALANCE': ("Balance", "{{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter."),
+    'BALANCE': ("Balance", "Balanced. {{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter (max 3)."),
 }
 try:
     import wz_text
@@ -2841,7 +2841,7 @@ class Balance(Artifact):
         if bal is None:
             bal = game.wz_balance = {}
         # Balance (X) on each card that already has it: in hand with 3+ counters, -1 cost (never below 0);
-        # otherwise +1 counter (wherever the card is). Then the passive: cards in hand without Balance get
+        # otherwise +1 counter, max 3 (wherever the card is). Then the passive: cards in hand without Balance get
         # Balance (1) (so a card's own Balance first acts at the next turn end).
         for cid in list(bal):
             c = game.entity(cid)
@@ -2851,7 +2851,7 @@ class Balance(Artifact):
                 if c.cost > 0:
                     yield RESOLVE_ENTITY(cid).buff(cost=-1, min_cost=0)
             else:
-                bal[cid] += 1
+                bal[cid] = min(bal[cid] + 1, 3)     # "(max 3)" (user, 2026-12-06)
         for c in list(me.hand.cards):
             if c.id not in bal:
                 bal[c.id] = 1
@@ -4291,19 +4291,41 @@ from deltacards.model.requests import (
     PlayMonster, PlaySpell, PlayerActionResponse,
 )
 
-SIMS = 150                 # turn simulations per plan
-TIME_BUDGET = 2.5          # seconds per plan, browser default (None = no limit; SIMS still caps it)
+SIMS_PER_TURN = 100        # turn simulations per boss turn, shared by its plan and any replans
+MIN_SIMS = 12              # a replan always gets at least this many
+TIME_BUDGET = 2.5          # seconds per plan, browser default (None = no limit)
 HIDE_PLAYER_INFO = True    # shuffle the player's hand + deck and the boss's deck in every copy
 W_PLAY, W_ATTACK, W_END = 4.0, 2.0, 0.25    # rollout policy weights
+W_MUST = 50.0              # rollout weight of plays/attacks the boss must not skip (MUST_PLAY, PRIORITY_TARGETS)
 
-STATS = {'plans': 0, 'sims': 0, 'plan_s': [], 'followed': 0, 'replans': 0, 'fail': 0}
+STATS = {'plans': 0, 'sims': 0, 'plan_s': [], 'followed': 0, 'replans': 0, 'fail': 0, 'skipped': 0}
 
 # ---------------------------------------------------------------- scoring
+# A line is scored once, after the boss's whole turn (end-of-turn effects included), so a line can take
+# a "bad" step (e.g. a weak trade, a cheap spell first) when it leads somewhere better: only where the
+# turn ends up counts. Events of the turn (kills, overdraws) are read from the game's log.
 
 KW_BONUS = {
     CardKeyword.TAUNT: 2.0, CardKeyword.ARMOR: 2.0, CardKeyword.INVULNERABLE: 4.0,
     CardKeyword.TRANSPARENCY: 1.0, CardKeyword.CANDY: 1.0, CardKeyword.KR: 1.0, CardKeyword.CHARGE: 0.5,
 }
+W_MY_HP, W_THEIR_HP = 1.2, 1.5
+KILL_W = 1.0               # per enemy monster killed this turn (on top of its board value)
+OVERDRAW_W = 3.0           # per card the boss burned (drawn into a full hand) this turn
+# Hand: what each extra card is worth (1st, 2nd, ...): drawing on a low hand is worth a lot, on a full one little.
+HAND_MARGINAL = (2.5, 2.0, 1.5, 1.0, 0.6, 0.3, 0.1)
+EXTRA_DRAW_SOULS = {'TORIEL': 1, 'ASGORE': 1}   # souls that draw extra each turn (cards in hand count as worth less)
+QUEST_W = 4.0              # a quest of the boss's, all the way done (scaled by progress)
+# Board margin (boss board value - player's, at the start of his turn) decides where resources go.
+MARGIN_SCALE = 15.0        # a margin this big counts as fully winning / losing
+SAFE_LEAD = 10.0           # winning: board lead past this counts half, so spare resources go face
+# Player cards that must be answered (user, 2026-12-06).
+TIMER_W = 8.0              # per Timer on the player's board (it skips the boss's turns)
+DARKNESS_W = 4.0           # per counter on the player's Constricting Darkness (Titan; 7 = The Roaring)
+ROARING_W = 40.0           # the player has The Roaring (Titan every turn): close to a lost game
+MUST_PLAY = {'Irresistible Deal'}      # in hand at turn end = BIG SHOT!!! on himself (FREE KROMER)
+PRIORITY_TARGETS = {'Timer', 'Titan Spawn'}
+FIZZLE_W = 3.0             # per card played whose Magic can't work (no target for it, or its Need not met)
 
 
 def monster_value(m):
@@ -4325,18 +4347,59 @@ def _board(pl):
     return [c for c in pl.board.cards if c is not None]
 
 
-def score(game, me):
-    """Board value for player \`me\`, after his turn (higher = better for him)."""
+def board_margin(game, me):
+    return sum(monster_value(m) for m in _board(game.player(me))) - \\
+        sum(monster_value(m) for m in _board(game.player(me.opponent())))
+
+
+def hand_value(n, extra=0):
+    return sum(HAND_MARGINAL[k] for k in range(extra, min(n + extra, len(HAND_MARGINAL))))
+
+
+def _artifact(pl, name):
+    for a in pl.artifacts or ():
+        if getattr(a, 'active', True) and getattr(a, 'name', None) == name:
+            return a
+    return None
+
+
+def score(game, me, ctx=None):
+    """How good the game is for \`me\` after his turn (higher = better). ctx: margin at his turn start and
+    where this turn's part of the log starts."""
+    ctx = ctx or {}
     P = game.player(me)
     O = game.player(me.opponent())
     if game.game_over or P.hp <= 0 or O.hp <= 0:
         w = game.winner_id()
         return 1e6 if w == me else (-1e6 if w is not None else -5e5)
+    m0 = ctx.get('margin', 0.0)
+    losing = min(max(-m0 / MARGIN_SCALE, 0.0), 1.0)
+    winning = min(max(m0 / MARGIN_SCALE, 0.0), 1.0)
     mine, theirs = _board(P), _board(O)
     s = 0.0
-    s += 1.2 * P.hp - 1.5 * O.hp
-    s += sum(monster_value(m) for m in mine) - sum(monster_value(m) for m in theirs)
-    s += 1.0 * min(len(P.hand.cards), 7) - 0.5 * min(len(O.hand.cards), 7)
+    # Board: losing -> board counts more; winning -> past a safe lead it counts half (go face instead).
+    board = sum(monster_value(m) for m in mine) - sum(monster_value(m) for m in theirs)
+    if winning > 0 and board > SAFE_LEAD:
+        board = SAFE_LEAD + 0.5 * (board - SAFE_LEAD)
+    s += (1.0 + 0.5 * losing) * board
+    s += W_MY_HP * P.hp - (W_THEIR_HP * (1 - 0.4 * losing) + 1.0 * winning) * O.hp
+    # Hand and quests.
+    s += hand_value(len(P.hand.cards), EXTRA_DRAW_SOULS.get(getattr(P, 'starting_soul_id', None), 0))
+    s -= 0.5 * min(len(O.hand.cards), 7)
+    for a in P.artifacts or ():
+        goal = getattr(a, 'quest_goal', None)
+        if goal and getattr(a, 'active', True):
+            s += QUEST_W * min(max(a.counter, 0) / goal, 1.0)
+    # This turn's events.
+    s -= FIZZLE_W * ctx.get('fizzles', 0)
+    for r in game.log[ctx.get('log_start', len(game.log)):]:
+        t = type(r).__name__
+        if t == 'CardOverdrawnResult' and r.player_id == me:
+            s -= OVERDRAW_W
+        elif t == 'MonsterKilledResult' and getattr(r.monster, 'controller_id', None) == O.id:
+            s += KILL_W
+        elif t == 'CardPlayedResult' and r.player_id == me and r.has_need_condition and not r.need_fulfilled:
+            s -= FIZZLE_W
     # Threats: what can hit a face next turn, if no Taunt is in the way.
     my_atk = sum(max(m.attack, 0) for m in mine if not m.has_keyword(CardKeyword.DISARMED))
     their_atk = sum(max(m.attack, 0) for m in theirs if not m.has_keyword(CardKeyword.DISARMED))
@@ -4344,20 +4407,108 @@ def score(game, me):
         s += 10
     if not any(m.has_keyword(CardKeyword.TAUNT) for m in mine) and their_atk >= P.hp:
         s -= 30
+    # Player cards that must be answered.
+    s -= TIMER_W * sum(1 for m in theirs if m.template_name == 'Timer')
+    dark = _artifact(O, 'Constricting Darkness')
+    if dark is not None:
+        s -= DARKNESS_W * max(dark.counter, 0)
+    if _artifact(O, 'The Roaring') is not None:
+        s -= ROARING_W
     for term in BOSS_TERMS.get(getattr(game, 'wz_ai', {}).get(me, {}).get('boss'), ()):
-        s += term(game, me)
+        s += term(game, me, ctx)
     return s
 
 
-# Boss-specific incentives: boss id -> functions (game, me) -> bonus. Kept small; the general score
-# above does most of the work.
-def _muffet_arachnids(game, me):
+# Boss-specific incentives (user, 2026-12-06): boss id -> functions (game, me, ctx) -> bonus, added to the
+# general score. ctx: 'gold_end' (his gold when he ended the turn), 'fizzles', 'turn', 'log_start'.
+GOLD_W = 0.7               # Toriel, Muffet: per G left at turn end (they want to play as much as possible)
+
+
+def _gold_left(game, me, ctx):
+    g = ctx.get('gold_end')
+    return -GOLD_W * g if g is not None else 0.0
+
+
+def _died_this_turn(game, me, ctx):
+    """His own monsters that died during his turn (snapshots)."""
+    return [r.monster for r in game.log[ctx.get('log_start', len(game.log)):]
+            if type(r).__name__ == 'MonsterKilledResult' and getattr(r.monster, 'controller_id', None) == me]
+
+
+SANS_BLASTER_HOLD = 3.0    # per Gaster Blaster kept in hand: spend one only for a play worth more
+SANS_TRADE_W = 0.5         # extra cost of losing his own monster (x its ATK + max HP): trade only well ahead
+SANS_OVERKILL_W = 0.5      # per point of spell DMG past what the target had (an 8-DMG Blaster on a 3 HP monster)
+
+
+def _sans(game, me, ctx):
+    s = SANS_BLASTER_HOLD * sum(1 for c in game.player(me).hand.cards if c.template_name == 'Gaster Blaster')
+    s -= SANS_TRADE_W * sum(max(m.attack, 0) + max(m.max_hp, 0) for m in _died_this_turn(game, me, ctx))
+    for r in game.log[ctx.get('log_start', len(game.log)):]:
+        if type(r).__name__ == 'EntityDamagedResult' and getattr(r.kind, 'name', '') == 'SPELL' \\
+                and getattr(r.target, 'controller_id', None) == me.opponent():
+            s -= SANS_OVERKILL_W * max(getattr(r, 'excess_damage', 0) or 0, 0)
+    return s
+
+
+ASGORE_TAG_W = 1.0         # per damaged enemy monster (his turn start kills a random damaged one)
+
+
+def _asgore(game, me, ctx):
+    hurt = [m for m in _board(game.player(me.opponent())) if m.hp < m.max_hp]
+    if not hurt:
+        return 0.0
+    # The kill is random: worth about the average damaged monster, plus a bit per tagged monster.
+    return ASGORE_TAG_W * len(hurt) + sum(monster_value(m) for m in hurt) / len(hurt)
+
+
+JEVIL_SLOT_W = 1.0         # Spade Chaos cast this turn: per empty ally slot; any other weapon: per filled slot
+SPADE_CHAOS = 449
+
+
+def _jevil(game, me, ctx):
+    P = game.player(me)
+    cast = []
+    for a in P.artifacts or ():
+        if getattr(a, 'wz_cast_turn', None) == ctx.get('turn'):
+            cast.append(getattr(a, 'wz_cast_id', None))
+            bt = next((b for b in P.artifacts if type(b).__name__ == 'JevilBadTime'), None)
+            if bt is not None:
+                cast.append(getattr(bt, 'wz_cast_id', None))
+    filled = len(_board(P))
+    empty = P.board.MAX_CARDS - filled
+    return JEVIL_SLOT_W * (empty if SPADE_CHAOS in cast else filled)
+
+
+MUFFET_ARACHNID_W = 2.0    # per Arachnid on her board
+MUFFET_FULL_W = 3.0        # her board full of Arachnids
+
+
+def _muffet(game, me, ctx):
     from deltacards.model.enums import Tribe
-    return 1.5 * sum(1 for m in _board(game.player(me)) if m.has_tribe(Tribe.ARACHNID))
+    P = game.player(me)
+    board = _board(P)
+    n = sum(1 for m in board if m.has_tribe(Tribe.ARACHNID))
+    return MUFFET_ARACHNID_W * n + (MUFFET_FULL_W if n == P.board.MAX_CARDS else 0.0)
+
+
+WIZA_HOLD_W = 0.5          # per Balance counter (max 3) on each card he keeps in hand: it gets cheaper
+WIZA_FIZZLE_W = 3.0        # on top of FIZZLE_W: his cards differ wildly, so wait until one can work
+
+
+def _wiza(game, me, ctx):
+    bal = getattr(game, 'wz_balance', None) or {}
+    s = WIZA_HOLD_W * sum(min(bal.get(c.id, 0), 3) for c in game.player(me).hand.cards)
+    return s - WIZA_FIZZLE_W * ctx.get('fizzles', 0)
 
 
 BOSS_TERMS = {
-    'muffet': (_muffet_arachnids,),
+    'sans': (_sans,),
+    'toriel': (_gold_left,),
+    'asgore': (_asgore,),
+    'jevil': (_jevil,),
+    'muffet': (_muffet, _gold_left),
+    'gallery': (_wiza,),
+    # 'omega': his own Save/Load scoring (omega.py)
 }
 
 # ---------------------------------------------------------------- copies
@@ -4381,11 +4532,13 @@ def _template_memo(content):
 
 
 def _shared(game):
-    """Objects every copy can share: the catalog and card templates (never change), and the action log's
-    records (only ever appended, never edited; each copy still gets its own list)."""
+    """Objects every copy can share: the catalog and card templates (never change), the action log's
+    records and the results log (only ever appended, never edited; each copy still gets its own lists)."""
     memo = dict(_template_memo(game.content))
     for rec in game.action_log:
         memo[id(rec)] = rec
+    for r in game.log:          # results: stamped once when recorded, never edited after
+        memo[id(r)] = r
     return memo
 
 
@@ -4413,20 +4566,46 @@ def _hide(game, me, rng):
 # ---------------------------------------------------------------- rollouts
 
 
+def _must(game, a):
+    """Plays/attacks a line should almost never skip: casting a MUST_PLAY card, attacking a PRIORITY_TARGET."""
+    try:
+        if isinstance(a, PlaySpell) or isinstance(a, PlayMonster):
+            return game.card(a.card_id).template_name in MUST_PLAY
+        if isinstance(a, Attack) and not isinstance(a.defender_id, PlayerId):
+            return game.card(a.defender_id).template_name in PRIORITY_TARGETS
+    except Exception:
+        pass
+    return False
+
+
+def _fizzles(game, pid, a):
+    """A play whose card needs a target and has none: it gets played but its Magic is skipped."""
+    try:
+        if not isinstance(a, (PlaySpell, PlayMonster)):
+            return False
+        card = game.card(a.card_id)
+        if card.targets is None:
+            return False
+        pos = getattr(a, 'board_slot', None)
+        return len(game.play_target_options(card=card, player=game.player(pid), pos=pos)) == 0
+    except Exception:
+        return False
+
+
 def _policy_action(game, legal, rng):
     acts = [a for a in legal if not isinstance(a, EndTurn)]
     if not acts:
         return EndTurn()
-    weights = [W_PLAY if isinstance(a, (PlayMonster, PlaySpell)) else W_ATTACK for a in acts]
+    weights = [W_MUST if _must(game, a) else (W_PLAY if isinstance(a, (PlayMonster, PlaySpell)) else W_ATTACK)
+               for a in acts]
     acts.append(EndTurn())
     weights.append(W_END)
     return rng.choices(acts, weights)[0]
 
 
-def _rollout(runner, me, rng, first=None):
-    """Play out the rest of \`me\`'s turn in this copy. Returns (score, steps)."""
+def _rollout(runner, me, ctx):
+    """Play out the rest of \`me\`'s turn in this copy (its first step is already in). Returns (score, steps)."""
     game = runner.game
-    game.wz_ai_roll = {'rng': rng, 'steps': [], 'first': first}
     ai = SimpleAI()
     for _ in range(200):
         up = runner.resolve_until_blocked(step_limit=runner.MAX_STEPS, terminate_on_step_limit=True)
@@ -4437,20 +4616,33 @@ def _rollout(runner, me, rng, first=None):
             ok, _ = runner.provide_input(resp)
             if not ok:
                 raise RuntimeError('rollout input rejected')
-    steps = game.wz_ai_roll['steps']
-    return score(game, me), steps
+    roll = game.wz_ai_roll
+    ctx = dict(ctx, gold_end=roll.get('gold_end'), fizzles=roll.get('fizzles', 0))
+    return score(game, me, ctx), roll['steps']
+
+
+def _turn_ctx(game, me):
+    """Per boss turn: the board margin at its start, and simulations used so far."""
+    tc = getattr(game, 'wz_ai_turn', None)
+    if not tc or tc['turn'] != game.turn or tc['pid'] != me:
+        tc = game.wz_ai_turn = {'turn': game.turn, 'pid': me, 'used': 0, 'margin': board_margin(game, me)}
+    return tc
 
 
 def plan(runner, request):
     me = request.player_id
     game = runner.game
     cfg = game.wz_ai.get(me, {})
-    sims = int(cfg.get('sims', SIMS))
+    tc = _turn_ctx(game, me)
+    per_turn = int(cfg.get('sims', SIMS_PER_TURN))
+    sims = max(MIN_SIMS, per_turn - tc['used'])
     budget = cfg.get('time', TIME_BUDGET)
+    ctx = {'margin': tc['margin'], 'log_start': len(game.log), 'turn': game.turn}
     seed_rng = random.Random(hash((game.turn, request.request_id, len(game.player(me).hand.cards))))
     legal = runner.legal_player_actions(me)
     t0 = time.perf_counter()
     best = None
+    done = 0
     for i in range(sims):
         if budget is not None and i >= len(legal) and time.perf_counter() - t0 > budget:
             break
@@ -4462,21 +4654,22 @@ def plan(runner, request):
             if cfg.get('hide', HIDE_PLAYER_INFO):
                 _hide(g2, me, rng)
             first = legal[i] if i < len(legal) else None     # every first action gets tried once
-            ai = SimpleAI()
             g2.wz_ai_roll = {'rng': rng, 'steps': [], 'first': first}
-            ok, _ = r2.provide_input(ai.choose_response(r2, request))
+            ok, _ = r2.provide_input(SimpleAI().choose_response(r2, request))
             if not ok:
                 continue
-            s, steps = _rollout(r2, me, rng)
-        except Exception as e:  # a broken copy never stops the real game
+            s, steps = _rollout(r2, me, ctx)
+        except Exception:  # a broken copy never stops the real game
             STATS['fail'] += 1
             continue
-        STATS['sims'] += 1
+        done += 1
         if best is None or s > best[0] or (s == best[0] and len(steps) < len(best[1])):
             best = (s, steps)
+    tc['used'] += done
+    STATS['sims'] += done
     STATS['plans'] += 1
     STATS['plan_s'].append(time.perf_counter() - t0)
-    game.wz_ai_plan = {'turn': game.turn, 'steps': list(best[1]) if best else [], 'score': best[0] if best else None}
+    game.wz_ai_plan = {'turn': game.turn, 'pid': me, 'steps': list(best[1]) if best else [], 'score': best[0] if best else None}
     return game.wz_ai_plan
 
 
@@ -4509,14 +4702,21 @@ def install():
             else:
                 act = _policy_action(game, legal, roll['rng'])
             roll['first'] = None
+            if isinstance(act, EndTurn):
+                roll['gold_end'] = game.player(pid).gold
+            elif _fizzles(game, pid, act):
+                roll['fizzles'] = roll.get('fizzles', 0) + 1
             roll['steps'].append(('act', act))
             return PlayerActionResponse(request_id=request.request_id, player_id=pid, action=act)
+        if all(isinstance(a, EndTurn) for a in legal):
+            STATS['skipped'] += 1
+            return PlayerActionResponse(request_id=request.request_id, player_id=pid, action=EndTurn())
         p = getattr(game, 'wz_ai_plan', None)
-        if p and p['turn'] == game.turn and p['steps'] and p['steps'][0][0] == 'act' and p['steps'][0][1] in legal:
+        if p and p['turn'] == game.turn and p.get('pid') == pid and p['steps'] and p['steps'][0][0] == 'act' and p['steps'][0][1] in legal:
             STATS['followed'] += 1
             act = p['steps'].pop(0)[1]
         else:
-            if p and p['turn'] == game.turn:
+            if p and p['turn'] == game.turn and p.get('pid') == pid:
                 STATS['replans'] += 1
             try:
                 p = plan(runner, request)
@@ -4542,12 +4742,12 @@ def install():
             roll['steps'].append(('choice', pick))
             return ChoiceResponse(request_id=request.request_id, player_id=pid, selected_option_ids=pick)
         p = getattr(game, 'wz_ai_plan', None)
-        if p and p['turn'] == game.turn and p['steps'] and p['steps'][0][0] == 'choice' \\
+        if p and p['turn'] == game.turn and p.get('pid') == pid and p['steps'] and p['steps'][0][0] == 'choice' \\
                 and all(i in ids for i in p['steps'][0][1]):
             STATS['followed'] += 1
             return ChoiceResponse(request_id=request.request_id, player_id=pid,
                                   selected_option_ids=p['steps'].pop(0)[1])
-        if p and p['turn'] == game.turn:
+        if p and p['turn'] == game.turn and p.get('pid') == pid:
             p['steps'] = []          # off the plan: plan again at the next action prompt
         return ChoiceResponse(request_id=request.request_id, player_id=pid,
                               selected_option_ids=(random.choice(ids),))
@@ -4564,7 +4764,7 @@ def install():
   var wiza_profile_default = "data:image/png;base64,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";
 
   // packages/boss-mode/assets/balance-icon.png
-  var balance_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA0UlEQVR4AZzQsQ3CMBQEUJOaklEYiSGYBDEDJaJgAgrEIBQooqCHPEsfGZTgBKTD5/Pd+cdN+uM3Xy6egckFgu5cH1eWNKmgDO8up2kFfWENoyboC7fnVr7+CUPh+/5aL6iFH5fbrGEqkWu7P1q3JK8dD2bsuFnYeX4DJiAIAk77FebJBdvNITEKEAGn4X030yEXGItJQBBwBrpzPMbGA02ITMyCwGBPx8OHl8gTxCGzEIPVHo9z/Bu5gBgmobFhuXeBTVlS7vEhfBQwKQnY1/ACAAD//3OJ2TkAAAAGSURBVAMA1Y67IQcbc2IAAAAASUVORK5CYII=";
+  var balance_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAs0lEQVR4XmNkIAPwmIj8h2ljIlU/THPFjhSwVpIMQNa86swx0gzApploF2DT/O7UO+IMwKX5w6YXhA0gpPnLmTeMjMhRAgIgQRBNjGaQOrABsCjp8JiDEqsgcVhog/wMczbMEnggzpi2BawQZhAIEKMZ7gIQQ8BPgkHITIghzMQKLEHIZhhA8S/MEBjA5WxkAE6JMD+B/AiLX2I0g72AbBos5EEuwRZg2ACKAcjRh+wymgIA3meRzSmzf8oAAAAASUVORK5CYII=";
 
   // packages/boss-mode/bosses.js
   var BOSSES = [
@@ -6538,8 +6738,11 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - Fixed three engine crashes: Pollutant Gas, Zenith Martlet re-triggering certain Dust effects, and Pixel Lizard after paying for a Program.
 - Undercards' action limit: an endless card combo stops after 50 repeats instead of ending the match.
 - Cards Deltacards left unfinished now work: Omega Flowey and Load (save and load both boards, with the FILE SAVED / FILE LOADED animations), Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue and The Manual.
-- **Smarter bosses:** every boss now plays out dozens of versions of its turn before each move and picks the best one, like UC's own CPUs. It can't see your hand or either deck's order. Expect a short pause while the boss thinks.
-- **Wiza:** cards with Balance show a green check icon with their Balance counter (hover for the rule).
+- **Smarter bosses:** every boss now plays out up to 100 versions of its turn and picks the best one, like UC's own CPUs. It can't see your hand or either deck's order. Expect a short pause while the boss thinks.
+  - It values kills and face DMG, avoids overdrawing and plays that can't work, draws on a low hand, and weighs the board: behind, it fights for the board; ahead, it goes face.
+  - It answers Timer and Titan Spawn first, and always takes Spamton NEO's Irresistible Deal.
+  - Each boss plays to its gimmick: Sans saves Gaster Blasters for real threats and avoids even trades, Toriel and Muffet spend their gold, Asgore chips your monsters for his turn-start kill, Jevil sets up his board for the next Chaos Weapon, Muffet fills her board with Arachnids, and Wiza waits on cards until they can work.
+- **Wiza:** cards with Balance show a green check icon with their Balance counter (hover for the rule). Balance counters stop at 3.
 - The "Not supported yet" warning no longer lists cards that are only keywords (e.g. Dummy, Spider).
 - **Settings:** **Disable Boss Animations** (Sans's blackout, Omega Flowey's save/load files) and **Enable Omega Flowey Debug UI** (the board points behind his Save and Load).
 

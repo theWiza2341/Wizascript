@@ -1,0 +1,19 @@
+{
+  "id": "17y",
+  "kind": "single",
+  "title": "Ruins Door",
+  "author": "Legacy_03",
+  "postedAt": 1796681491925,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Ruins Door",
+      "desc": "Magic: Catch an enemy monster and Paralyze the monster to its left. Dust: Release it. If it has full HP, Paralyze it.",
+      "cost": 9,
+      "atk": 6,
+      "hp": 8,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/17y-0.png"
+    }
+  ]
+}

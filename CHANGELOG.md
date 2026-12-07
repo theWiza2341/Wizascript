@@ -10,7 +10,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - The match loads on its own page with a progress bar. Press **Play** once it's ready. The first time downloads the game engine (about 30 MB); after that it's cached.
 - Matches run in your browser on the [Deltacards](https://github.com/rashidsh/deltacards) engine (GPL-3.0). Nothing is sent to Undercards, and they never count for quests, Elo or rewards.
 - Cards Deltacards doesn't have yet (Beta 123: 20 new cards, 25 updated ones) work in Boss Mode matches, and so do the newest quests (The Dragon, the four Prophecy Murals), The Final Tragedy, Gerson's Hammer and Purple Tile.
-- **Smarter bosses:** every boss now plays like UC's own CPUs. Expect a brief pause while the boss thinks (I'm good at coding I swear).
+- **Smarter bosses:** every boss now plays closer to UC's own CPUs. Expect a brief pause while the boss thinks (I'm good at coding I swear).
   - **Lobotomize CPUs** (Boss Mode tab, off by default) puts bosses back on Deltacards' original random AI.
 
 ### Community suggestions

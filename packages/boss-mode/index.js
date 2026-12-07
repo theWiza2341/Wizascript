@@ -103,7 +103,7 @@ async function readDecks() {
 
 function startMatch(bossId, mode, soul) {
   localStorage.setItem(LAST_DECK, soul);
-  location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&deck=${encodeURIComponent(soul)}`;
+  location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(soul)}`;
 }
 
 function buildPicker(box) {
@@ -176,6 +176,12 @@ export function initBossMode(plugin) {
   settings.add("disableAnimations", {
     name: "Disable Boss Animations",
     note: "Sans's wave blackout and Omega Flowey's file save/load animations.",
+    type: "boolean",
+    default: false
+  });
+  settings.add("lobotomizeCpus", {
+    name: "Lobotomize CPUs",
+    note: "Bosses go back to Deltacards' original AI (random plays) instead of planning their turns.",
     type: "boolean",
     default: false
   });

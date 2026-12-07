@@ -1,6 +1,7 @@
 // packages/boss-mode/runtime.js
 //
-// The match side of Boss Mode: runs on /Spectate?wzBoss=<boss>&mode=<normal|badtime>&deck=<SOUL>.
+// The match side of Boss Mode: runs on /Spectate?wzBoss=<boss>&mode=<normal|badtime>&wzDeck=<SOUL>.
+// (Not "deck=": UnderScript reads ?deck= as a deck code to import and errors on this page.)
 // Ported from the private dev companion script (claude/tools/boss-dev.user.js, 0.26.x); see
 // claude/boss-mode-devlog.md for how each piece came about.
 //
@@ -170,7 +171,17 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       try { const r = await fetch(u, { method: 'HEAD', cache: 'no-cache' }); return r.ok && !/text\/html/i.test(r.headers.get('content-type') || '') ? u : null; } catch { return null; }
     };
     [out.background, out.music] = await Promise.all([check(look.customBackground), check(look.customMusic)]);
-    note('custom look', { background: out.background || 'placeholder', music: out.music || 'placeholder' });
+    // UC's audio player routes music through Web Audio: a file from another site (GitHub) plays as silence
+    // ("MediaElementAudioSource outputs zeroes due to CORS"). A blob: URL of a downloaded copy counts as
+    // this page's own, so the music is fetched once here and played from that.
+    if (out.music) {
+      try {
+        const r = await fetch(out.music, { cache: 'no-cache' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        out.music = URL.createObjectURL(await r.blob());
+      } catch (e) { note('custom music download failed', String(e)); out.music = null; }
+    }
+    note('custom look', { background: out.background || 'placeholder', music: out.music ? 'custom' : 'placeholder' });
     return out;
   }
   // Custom music plays through game.js's own playBackgroundMusic (so its music toggle and volume work):

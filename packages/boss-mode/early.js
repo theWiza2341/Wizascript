@@ -18,7 +18,7 @@ export function earlyBossMode() {
   startBossRuntime(getPageWindow(), {
     bossId: params.get("wzBoss"),
     mode,
-    deckSoul: (params.get("deck") || "").toUpperCase(),
+    deckSoul: (params.get("wzDeck") || params.get("deck") || "").toUpperCase(), // "deck" = links from before 1.9.0-dev17
     version: __WIZASCRIPT_VERSION__
   });
 }

@@ -4992,7 +4992,17 @@ def install():
         }
       };
       [out.background, out.music] = await Promise.all([check(look.customBackground), check(look.customMusic)]);
-      note("custom look", { background: out.background || "placeholder", music: out.music || "placeholder" });
+      if (out.music) {
+        try {
+          const r = await fetch(out.music, { cache: "no-cache" });
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          out.music = URL.createObjectURL(await r.blob());
+        } catch (e) {
+          note("custom music download failed", String(e));
+          out.music = null;
+        }
+      }
+      note("custom look", { background: out.background || "placeholder", music: out.music ? "custom" : "placeholder" });
       return out;
     }
     const CUSTOM_THEME = "wz:custom-theme";
@@ -5939,7 +5949,8 @@ def install():
     startBossRuntime(getPageWindow(), {
       bossId: params.get("wzBoss"),
       mode,
-      deckSoul: (params.get("deck") || "").toUpperCase(),
+      deckSoul: (params.get("wzDeck") || params.get("deck") || "").toUpperCase(),
+      // "deck" = links from before 1.9.0-dev17
       version: "1.9.0"
     });
   }
@@ -6739,6 +6750,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - Fixed three engine crashes: Pollutant Gas, Zenith Martlet re-triggering certain Dust effects, and Pixel Lizard after paying for a Program.
 - Undercards' action limit: an endless card combo stops after 50 repeats instead of ending the match.
 - Cards Deltacards left unfinished now work: Omega Flowey and Load (save and load both boards, with the FILE SAVED / FILE LOADED animations), Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue and The Manual.
+- **Fixed:** boss music from Wizascript's own files played silently.
+- **Fixed:** an UnderScript "loadDeckCode" console error when a boss match opens.
 - **Boss backgrounds:** Asgore, Omega Flowey and Wiza get their own backgrounds (centered on any window size).
 - **Smarter bosses:** every boss now plays out up to 100 versions of its turn and picks the best one, like UC's own CPUs. It can't see your hand or either deck's order. Expect a short pause while the boss thinks.
   - It values kills and face DMG, avoids overdrawing and plays that can't work, draws on a low hand, and weighs the board: behind, it fights for the board; ahead, it goes face.
@@ -24425,7 +24438,7 @@ ${NOTES_CSS}
       if (W2.BootstrapDialog) W2.BootstrapDialog.alert("Build a complete deck first.");
       return;
     }
-    const url = `/Spectate?wzBoss=${BOSS}&mode=normal&deck=${encodeURIComponent(soul)}`;
+    const url = `/Spectate?wzBoss=${BOSS}&mode=normal&wzDeck=${encodeURIComponent(soul)}`;
     if (newTab) getPageWindow().open(url, "_blank");
     else location.href = url;
   }
@@ -24593,7 +24606,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   }
   function startMatch(bossId, mode, soul) {
     localStorage.setItem(LAST_DECK2, soul);
-    location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&deck=${encodeURIComponent(soul)}`;
+    location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(soul)}`;
   }
   function buildPicker(box) {
     addStyle();

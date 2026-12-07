@@ -77,7 +77,7 @@ async function goFight(newTab) {
     if (W.BootstrapDialog) W.BootstrapDialog.alert("Build a complete deck first.");
     return;
   }
-  const url = `/Spectate?wzBoss=${BOSS}&mode=normal&deck=${encodeURIComponent(soul)}`;
+  const url = `/Spectate?wzBoss=${BOSS}&mode=normal&wzDeck=${encodeURIComponent(soul)}`;
   if (newTab) getPageWindow().open(url, "_blank");
   else location.href = url;
 }

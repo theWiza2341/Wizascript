@@ -4965,10 +4965,9 @@ def install():
       gallery: {
         background: "Vaporwave",
         customBackground: "images/backgrounds/Boss_Gallery.png",
-        // placeholder
-        music: "1",
-        customMusic: "musics/themes/Boss_Gallery.ogg",
-        // placeholder
+        // Vaporwave until the file is up
+        music: "26",
+        // UC theme 26 (user, 2026-12-07)
         // The user's own icon (assets/), served at these names by serveCustomArt.
         avatar: { image: "Wz_Wiza", rarity: "DETERMINATION" },
         profileSkin: { name: "Wiza", image: "Wz_Wiza" },

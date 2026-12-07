@@ -1,0 +1,19 @@
+{
+  "id": "17v",
+  "kind": "single",
+  "title": "Ferroll",
+  "author": "Legacy_03",
+  "postedAt": 1796671606581,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Ferroll",
+      "desc": "Taunt. In your hand, after you summon a monster, deal 1 DMG to it to give it +1 ATK. If it died, give this +1/+2 instead.",
+      "cost": 5,
+      "atk": 4,
+      "hp": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/17v-0.png"
+    }
+  ]
+}

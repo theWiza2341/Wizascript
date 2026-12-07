@@ -14,6 +14,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - Undercards' action limit: an endless card combo stops after 50 repeats instead of ending the match.
 - Cards Deltacards left unfinished now work: Omega Flowey and Load (save and load both boards, with the FILE SAVED / FILE LOADED animations), Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue and The Manual.
 - **Fixed:** boss music from Wizascript's own files played silently.
+- **Fixed:** custom card, enchantment and avatar art no longer logs 404s before it shows; gallery enchantments have battle-log icons.
+- **Sans:** the wave blink also hides the Card Tracker's button and trackers.
+- **Asgore:** his own music and a closer, sharper throne background.
 - **Fixed:** an UnderScript "loadDeckCode" console error when a boss match opens.
 - **Boss backgrounds:** Asgore, Omega Flowey and Wiza get their own backgrounds (centered on any window size).
 - **Smarter bosses:** every boss now plays out up to 100 versions of its turn and picks the best one, like UC's own CPUs. It can't see your hand or either deck's order. Expect a short pause while the boss thinks.

@@ -4764,7 +4764,7 @@ def install():
   var wiza_profile_default = "data:image/png;base64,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";
 
   // packages/boss-mode/assets/balance-icon.png
-  var balance_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA0UlEQVR4AZzQsQ3CMBQEUJOaklEYiSGYBDEDJaJgAgrEIBQooqCHPEsfGZTgBKTD5/Pd+cdN+uM3Xy6egckFgu5cH1eWNKmgDO8up2kFfWENoyboC7fnVr7+CUPh+/5aL6iFH5fbrGEqkWu7P1q3JK8dD2bsuFnYeX4DJiAIAk77FebJBdvNITEKEAGn4X030yEXGItJQBBwBrpzPMbGA02ITMyCwGBPx8OHl8gTxCGzEIPVHo9z/Bu5gBgmobFhuXeBTVlS7vEhfBQwKQnY1/ACAAD//3OJ2TkAAAAGSURBVAMA1Y67IQcbc2IAAAAASUVORK5CYII=";
+  var balance_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAs0lEQVR4XmNkIAPwmIj8h2ljIlU/THPFjhSwVpIMQNa86swx0gzApploF2DT/O7UO+IMwKX5w6YXhA0gpPnLmTeMjMhRAgIgQRBNjGaQOrABsCjp8JiDEqsgcVhog/wMczbMEnggzpi2BawQZhAIEKMZ7gIQQ8BPgkHITIghzMQKLEHIZhhA8S/MEBjA5WxkAE6JMD+B/AiLX2I0g72AbBos5EEuwRZg2ACKAcjRh+wymgIA3meRzSmzf8oAAAAASUVORK5CYII=";
 
   // packages/boss-mode/bosses.js
   var BOSSES = [
@@ -4927,7 +4927,8 @@ def install():
         customBackground: "images/backgrounds/Boss_Asgore.png",
         // placeholder background
         music: "9",
-        // locked
+        customMusic: "musics/themes/Boss_Asgore.ogg",
+        // his own track (user, 2026-12-07); UC 9 only if the file is missing
         avatar: { image: "Souls_Collection", rarity: "LEGENDARY" },
         profileSkin: { name: "Souls Collection", image: "Souls_Collection" }
       },
@@ -5263,6 +5264,20 @@ def install():
       stats.blackOuts = (stats.blackOuts || 0) + 1;
       note("wave blackout");
       if (fake) fake._deliver(JSON.stringify({ action: "getAnimation", animation: "BLACK_OUT", waitTime: blackOutWait }));
+      hideOverlaysForBlink(blackOutWait);
+    }
+    let blinkTimer = null;
+    function hideOverlaysForBlink(seconds) {
+      let st = document.getElementById("wzb-blink-hide");
+      if (!st) {
+        st = el("style", { id: "wzb-blink-hide" }, "#dt-add-tracker-button, .dt-tracker-widget { visibility: hidden !important; }");
+        (document.head || document.documentElement).append(st);
+      }
+      st.disabled = false;
+      clearTimeout(blinkTimer);
+      blinkTimer = setTimeout(() => {
+        st.disabled = true;
+      }, Math.max(0, seconds) * 1e3);
     }
     let choiceHold = null;
     const TEMP_OF = { getSpellPlayed: ["getSpellTemp", "spell"], getMonsterPlayed: ["getMonsterTemp", "monster"] };
@@ -5686,13 +5701,29 @@ def install():
       py.FS.writeFile("/dc/custom_content/gallery_pool.json", poolText);
       py.FS.mkdirTree("/dc/custom_content/art");
       const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))];
+      let noArt = 0;
+      const skip = /* @__PURE__ */ new Set();
+      try {
+        const index = await (await get(GALLERY_ART + "index.json" + fresh)).json();
+        const hasArt = /* @__PURE__ */ new Set();
+        for (const p of index.posts || []) (p.parts || []).forEach((pt, n) => {
+          if (pt.art || pt.picture) hasArt.add(`${p.id}-${n}`);
+        });
+        const known = new Set((index.posts || []).flatMap((p) => (p.parts || []).map((pt, n) => `${p.id}-${n}`)));
+        for (const k of keys) if (known.has(k) && !hasArt.has(k)) {
+          skip.add(k);
+          noArt++;
+        }
+      } catch (e) {
+        note("gallery index not read", String(e));
+      }
       const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
       let i = 0, missing = 0;
       const worker = async () => {
         while (i < keys.length) {
           const k = keys[i++];
           let bytes = blank;
-          try {
+          if (!skip.has(k)) try {
             bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer());
           } catch {
             missing++;
@@ -5701,7 +5732,7 @@ def install():
         }
       };
       await Promise.all(Array.from({ length: 12 }, worker));
-      note("gallery loaded", { art: keys.length, missing });
+      note("gallery loaded", { art: keys.length, missing, noArt });
     }
     function addCustomButton() {
       if (!document.body) return;
@@ -5777,6 +5808,7 @@ def install():
       if (fake) fake._open();
     }
     const artMap = /* @__PURE__ */ new Map();
+    const MISSING_GIF = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
     function registerArt(path, blobUrl) {
       try {
         artMap.set(new URL(path, location.origin + "/").href, blobUrl);
@@ -5835,6 +5867,37 @@ def install():
           return origAttr.call(this, el2, name, value, ...rest);
         };
       }
+      try {
+        const imgProto = W.HTMLImageElement.prototype;
+        const srcDesc = Object.getOwnPropertyDescriptor(imgProto, "src");
+        if (srcDesc && srcDesc.set) {
+          Object.defineProperty(imgProto, "src", { ...srcDesc, set(v) {
+            srcDesc.set.call(this, swapUrl(v));
+          } });
+        }
+        const elProto = W.Element.prototype;
+        const setAttr = elProto.setAttribute;
+        elProto.setAttribute = function(name, value) {
+          const n = String(name).toLowerCase();
+          if (n === "src") value = swapUrl(value);
+          else if (n === "style" && typeof value === "string" && value.includes("images/")) value = swapHtml(value);
+          return setAttr.call(this, name, value);
+        };
+        const cssProto = W.CSSStyleDeclaration.prototype;
+        for (const prop of ["background", "backgroundImage", "cssText"]) {
+          const d = Object.getOwnPropertyDescriptor(cssProto, prop);
+          if (!d || !d.set) continue;
+          Object.defineProperty(cssProto, prop, { ...d, set(v) {
+            d.set.call(this, typeof v === "string" && v.includes("images/") ? swapHtml(v) : v);
+          } });
+        }
+        const setProp = cssProto.setProperty;
+        cssProto.setProperty = function(name, value, ...rest) {
+          return setProp.call(this, name, typeof value === "string" && value.includes("images/") ? swapHtml(value) : value, ...rest);
+        };
+      } catch (e) {
+        note("art hooks failed", String(e));
+      }
       new MutationObserver((recs) => {
         for (const r of recs) {
           if (r.type === "attributes") swapElement(r.target);
@@ -5864,8 +5927,10 @@ def install():
       }
       for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
       for (const en of v.enchantments || []) {
-        if (en.backgroundUrl && blobs[en.backgroundUrl]) registerArt(`/images/enchants/backgrounds/${en.name}.png`, blobs[en.backgroundUrl]);
-        if (en.overlayUrl && blobs[en.overlayUrl]) registerArt(`/images/enchants/overlays/${en.name}.png`, blobs[en.overlayUrl]);
+        const bg = blobs[en.backgroundUrl], ov = blobs[en.overlayUrl];
+        registerArt(`/images/enchants/backgrounds/${en.name}.png`, bg || MISSING_GIF);
+        registerArt(`/images/enchants/overlays/${en.name}.png`, ov || MISSING_GIF);
+        registerArt(`/images/enchants/logs/${en.name}.png`, bg || ov || MISSING_GIF);
       }
       if (bossId === "gallery") {
         registerArt("/images/avatars/Wz_Wiza.png", wiza_avatar_default);
@@ -6751,6 +6816,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - Undercards' action limit: an endless card combo stops after 50 repeats instead of ending the match.
 - Cards Deltacards left unfinished now work: Omega Flowey and Load (save and load both boards, with the FILE SAVED / FILE LOADED animations), Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue and The Manual.
 - **Fixed:** boss music from Wizascript's own files played silently.
+- **Fixed:** custom card, enchantment and avatar art no longer logs 404s before it shows; gallery enchantments have battle-log icons.
+- **Sans:** the wave blink also hides the Card Tracker's button and trackers.
+- **Asgore:** his own music and a closer, sharper throne background.
 - **Fixed:** an UnderScript "loadDeckCode" console error when a boss match opens.
 - **Boss backgrounds:** Asgore, Omega Flowey and Wiza get their own backgrounds (centered on any window size).
 - **Smarter bosses:** every boss now plays out up to 100 versions of its turn and picks the best one, like UC's own CPUs. It can't see your hand or either deck's order. Expect a short pause while the boss thinks.

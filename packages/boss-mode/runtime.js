@@ -122,7 +122,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     },
     asgore: {
       background: 'Vaporwave', customBackground: 'images/backgrounds/Boss_Asgore.png', // placeholder background
-      music: '9', // locked
+      music: '9', customMusic: 'musics/themes/Boss_Asgore.ogg', // his own track (user, 2026-12-07); UC 9 only if the file is missing
       avatar: { image: 'Souls_Collection', rarity: 'LEGENDARY' },
       profileSkin: { name: 'Souls Collection', image: 'Souls_Collection' },
     },
@@ -428,6 +428,20 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     stats.blackOuts = (stats.blackOuts || 0) + 1;
     note('wave blackout');
     if (fake) fake._deliver(JSON.stringify({ action: 'getAnimation', animation: 'BLACK_OUT', waitTime: blackOutWait }));
+    hideOverlaysForBlink(blackOutWait);
+  }
+  // game.js's blackout doesn't know about Wizascript's own on-screen parts (the Card Tracker's "+" button and
+  // its tracker widgets), so they're hidden for the length of the blink too.
+  let blinkTimer = null;
+  function hideOverlaysForBlink(seconds) {
+    let st = document.getElementById('wzb-blink-hide');
+    if (!st) {
+      st = el('style', { id: 'wzb-blink-hide' }, '#dt-add-tracker-button, .dt-tracker-widget { visibility: hidden !important; }');
+      (document.head || document.documentElement).append(st);
+    }
+    st.disabled = false;
+    clearTimeout(blinkTimer);
+    blinkTimer = setTimeout(() => { st.disabled = true; }, Math.max(0, seconds) * 1000);
   }
 
   // ---------- choose-a-card menus (Discover etc.) like UC ----------
@@ -821,18 +835,28 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     py.FS.writeFile('/dc/custom_content/gallery_pool.json', poolText);
     py.FS.mkdirTree('/dc/custom_content/art');
     const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))];
+    // Parts posted without art (e.g. Honey, 10k:0) would 404: the gallery's index says which parts have art.
+    let noArt = 0;
+    const skip = new Set();   // written as a blank picture, not fetched
+    try {
+      const index = await (await get(GALLERY_ART + 'index.json' + fresh)).json();
+      const hasArt = new Set();
+      for (const p of index.posts || []) (p.parts || []).forEach((pt, n) => { if (pt.art || pt.picture) hasArt.add(`${p.id}-${n}`); });
+      const known = new Set((index.posts || []).flatMap((p) => (p.parts || []).map((pt, n) => `${p.id}-${n}`)));
+      for (const k of keys) if (known.has(k) && !hasArt.has(k)) { skip.add(k); noArt++; }
+    } catch (e) { note('gallery index not read', String(e)); }
     const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
     let i = 0, missing = 0;
     const worker = async () => {
       while (i < keys.length) {
         const k = keys[i++];
         let bytes = blank;
-        try { bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer()); } catch { missing++; }
+        if (!skip.has(k)) try { bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer()); } catch { missing++; }
         py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes);
       }
     };
     await Promise.all(Array.from({ length: 12 }, worker));
-    note('gallery loaded', { art: keys.length, missing });
+    note('gallery loaded', { art: keys.length, missing, noArt });
   }
 
   // Card test mode: plays Pick a Blueprint (gallery.py) on your turn: choose any gallery card for your hand.
@@ -909,6 +933,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
 
   // ---------- custom art on the page: the game asks for images/cards/<name>.png ----------
   const artMap = new Map(); // absolute URL of the image the game asks for → blob URL
+  const MISSING_GIF = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
   function registerArt(path, blobUrl) {
     try { artMap.set(new URL(path, location.origin + '/').href, blobUrl); } catch {}
   }
@@ -947,6 +972,33 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
         return origAttr.call(this, el, name, value, ...rest);
       };
     }
+    // Catch URLs as they're set (img.src, setAttribute, inline CSS): an <img> starts loading the moment
+    // its src is set, before a MutationObserver sees it, which showed up as 404s for custom art.
+    try {
+      const imgProto = W.HTMLImageElement.prototype;
+      const srcDesc = Object.getOwnPropertyDescriptor(imgProto, 'src');
+      if (srcDesc && srcDesc.set) {
+        Object.defineProperty(imgProto, 'src', { ...srcDesc, set(v) { srcDesc.set.call(this, swapUrl(v)); } });
+      }
+      const elProto = W.Element.prototype;
+      const setAttr = elProto.setAttribute;
+      elProto.setAttribute = function (name, value) {
+        const n = String(name).toLowerCase();
+        if (n === 'src') value = swapUrl(value);
+        else if (n === 'style' && typeof value === 'string' && value.includes('images/')) value = swapHtml(value);
+        return setAttr.call(this, name, value);
+      };
+      const cssProto = W.CSSStyleDeclaration.prototype;
+      for (const prop of ['background', 'backgroundImage', 'cssText']) {
+        const d = Object.getOwnPropertyDescriptor(cssProto, prop);
+        if (!d || !d.set) continue;
+        Object.defineProperty(cssProto, prop, { ...d, set(v) { d.set.call(this, typeof v === 'string' && v.includes('images/') ? swapHtml(v) : v); } });
+      }
+      const setProp = cssProto.setProperty;
+      cssProto.setProperty = function (name, value, ...rest) {
+        return setProp.call(this, name, typeof value === 'string' && value.includes('images/') ? swapHtml(value) : value, ...rest);
+      };
+    } catch (e) { note('art hooks failed', String(e)); }
     new MutationObserver((recs) => {
       for (const r of recs) {
         if (r.type === 'attributes') swapElement(r.target);
@@ -975,9 +1027,13 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       }
     }
     for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
+    // Enchantments: slot background, overlay and battle-log icon (the log uses the background, as in
+    // Deltacards' own bridge). Missing art gets a transparent pixel instead of a 404.
     for (const en of v.enchantments || []) {
-      if (en.backgroundUrl && blobs[en.backgroundUrl]) registerArt(`/images/enchants/backgrounds/${en.name}.png`, blobs[en.backgroundUrl]);
-      if (en.overlayUrl && blobs[en.overlayUrl]) registerArt(`/images/enchants/overlays/${en.name}.png`, blobs[en.overlayUrl]);
+      const bg = blobs[en.backgroundUrl], ov = blobs[en.overlayUrl];
+      registerArt(`/images/enchants/backgrounds/${en.name}.png`, bg || MISSING_GIF);
+      registerArt(`/images/enchants/overlays/${en.name}.png`, ov || MISSING_GIF);
+      registerArt(`/images/enchants/logs/${en.name}.png`, bg || ov || MISSING_GIF);
     }
     if (bossId === 'gallery') {
       registerArt('/images/avatars/Wz_Wiza.png', WIZA_AVATAR);

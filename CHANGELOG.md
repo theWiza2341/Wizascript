@@ -15,7 +15,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - Cards Deltacards left unfinished now work: Omega Flowey and Load (save and load both boards, with the FILE SAVED / FILE LOADED animations), Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue and The Manual.
 - **Fixed:** boss music from Wizascript's own files played silently.
 - **Fixed:** custom card, enchantment and avatar art no longer logs 404s before it shows; gallery enchantments have battle-log icons.
-- **Sans:** the wave blink also hides the Card Tracker's button and trackers.
+- **Sans:** the wave blink also hides the Card Tracker's button and trackers, in time with the blink.
+- **Fixed:** a Wizascript Legendary/DT card no longer pauses the boss music (it has no theme of its own).
+- **Game end:** "Return Home" next to "Play again".
 - **Asgore:** his own music and a closer, sharper throne background.
 - **Fixed:** an UnderScript "loadDeckCode" console error when a boss match opens.
 - **Boss backgrounds:** Asgore, Omega Flowey and Wiza get their own backgrounds (centered on any window size).

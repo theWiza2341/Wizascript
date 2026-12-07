@@ -81,6 +81,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   let fake = null;
   let implemented = null; // Set of card ids with an implementation
   let customView = null;  // Deltacards' frontend view of the boss content in this match
+  const customJingles = new Set(); // jingle names of Wizascript's own Legendary/DT cards (no file on UC's server)
+  const jingleKey = (n) => String(n).replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim().replace(/\s+/g, '_').toLowerCase();
   let myDeck = null;      // { soul, cardIds, artifactIds }
 
   // ---------- fake game server socket ----------
@@ -208,6 +210,35 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     wrapped.__wz = true;
     W.playBackgroundMusic = wrapped;
   }
+  // End screen: "Play again" (this fight) and UC's usual "Return Home" next to it. Plain DOM, separate from the
+  // look, so nothing here can stop the background or music from being set.
+  function setEndLinks() {
+    try {
+      for (const again of document.querySelectorAll('.returnLink:not(.wzReturnHome)')) {
+        again.textContent = 'Play again';
+        again.setAttribute('href', location.pathname + location.search);
+        let home = again.nextElementSibling;
+        if (!home || !home.classList.contains('wzReturnHome')) {
+          home = again.cloneNode(false);
+          home.classList.add('wzReturnHome');
+          home.style.marginLeft = '12px';
+          again.after(home);
+        }
+        home.textContent = 'Return Home';
+        home.setAttribute('href', '/');
+      }
+    } catch (e) { note('end links failed', String(e)); }
+  }
+  function hookJingles() {
+    const orig = W.playJingle;
+    if (typeof orig !== 'function' || orig.__wz) return;
+    const wrapped = function (name) {
+      if (customJingles.has(jingleKey(name))) { note('jingle skipped (no file)', String(name)); return; }
+      return orig.apply(this, arguments);
+    };
+    wrapped.__wz = true;
+    W.playJingle = wrapped;
+  }
   let bossLook = null;
   // Boss artifacts have no final art yet (user, 2026-12-03): they still run in the engine (effects, battle
   // log), but the page never draws them; their effects are spelled out in the soul's text instead.
@@ -256,15 +287,17 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       const bg = bossLook && bossLook.background != null ? bossLook.background : 1 + Math.floor(Math.random() * 85);
       let music = bossLook && bossLook.music != null ? bossLook.music : bg;
       if (customLook.music) { hookCustomTheme(); music = CUSTOM_THEME; }
+      hookJingles();
+      if (waveCfg) hookBlackOut();
       W.numBackground = music; // game.js's own variable (its music toggle replays this theme)
       const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
       if ($) {
         // Custom backgrounds are centered (UC's own stay top-left), so a window that isn't 16:9 crops both sides evenly.
         $('body').css('background', `#000 url('${bgUrl}') no-repeat${customLook.background ? ' center' : ''}`).css('background-size', 'cover');
-        $('.returnLink').text('Play again').attr('href', location.pathname + location.search);
       }
       if (typeof W.playBackgroundMusic === 'function') W.playBackgroundMusic(music);
       note('match look', { background: customLook.background || bg, music: customLook.music || music });
+      setEndLinks();
     } catch (e) { note('match look failed', String(e)); }
   }
 
@@ -428,7 +461,20 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     stats.blackOuts = (stats.blackOuts || 0) + 1;
     note('wave blackout');
     if (fake) fake._deliver(JSON.stringify({ action: 'getAnimation', animation: 'BLACK_OUT', waitTime: blackOutWait }));
-    hideOverlaysForBlink(blackOutWait);
+  }
+  // game.js plays its events from a queue, so the blink happens when it reaches the BLACK_OUT (often well after
+  // it was queued here): the hide runs from game.js's own blackOut(), for the BLACK_OUT's wait.
+  function hookBlackOut() {
+    const tryHook = () => {
+      const orig = W.blackOut;
+      if (typeof orig !== 'function') return false;
+      if (orig.__wz) return true;
+      const wrapped = function () { hideOverlaysForBlink(blackOutWait); return orig.apply(this, arguments); };
+      wrapped.__wz = true;
+      W.blackOut = wrapped;
+      return true;
+    };
+    if (!tryHook()) { const t = setInterval(() => { if (tryHook()) clearInterval(t); }, 200); setTimeout(() => clearInterval(t), 60000); }
   }
   // game.js's blackout doesn't know about Wizascript's own on-screen parts (the Card Tracker's "+" button and
   // its tracker widgets), so they're hidden for the length of the blink too.
@@ -960,18 +1006,23 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   function hookArt() {
     if (artHooked || !artMap.size) return;
     artHooked = true;
-    const $ = W.jQuery;
-    if ($ && typeof $.htmlPrefilter === 'function') {
+    // jQuery may not be on the page yet (Wizascript starts at document-start): hook it once it is.
+    const hookJq = () => {
+      const $ = W.jQuery;
+      if (!$ || $.__wzArt || typeof $.htmlPrefilter !== 'function') return false;
+      $.__wzArt = true;
       const orig = $.htmlPrefilter;
       $.htmlPrefilter = function (html) { return orig.call(this, swapHtml(html)); };
-    }
-    if ($ && typeof $.attr === 'function') {
-      const origAttr = $.attr;
-      $.attr = function (el, name, value, ...rest) {
-        if (typeof value === 'string' && String(name).toLowerCase() === 'src') value = swapUrl(value);
-        return origAttr.call(this, el, name, value, ...rest);
-      };
-    }
+      if (typeof $.attr === 'function') {
+        const origAttr = $.attr;
+        $.attr = function (el, name, value, ...rest) {
+          if (typeof value === 'string' && String(name).toLowerCase() === 'src') value = swapUrl(value);
+          return origAttr.call(this, el, name, value, ...rest);
+        };
+      }
+      return true;
+    };
+    if (!hookJq()) { const t = setInterval(() => { if (hookJq()) clearInterval(t); }, 50); setTimeout(() => clearInterval(t), 60000); }
     // Catch URLs as they're set (img.src, setAttribute, inline CSS): an <img> starts loading the moment
     // its src is set, before a MutationObserver sees it, which showed up as 404s for custom art.
     try {
@@ -981,6 +1032,14 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
         Object.defineProperty(imgProto, 'src', { ...srcDesc, set(v) { srcDesc.set.call(this, swapUrl(v)); } });
       }
       const elProto = W.Element.prototype;
+      // HTML strings (jQuery's .html()/.append() end up here; game.js draws card art this way).
+      for (const prop of ['innerHTML', 'outerHTML']) {
+        const d = Object.getOwnPropertyDescriptor(elProto, prop);
+        if (!d || !d.set) continue;
+        Object.defineProperty(elProto, prop, { ...d, set(v) { d.set.call(this, typeof v === 'string' && v.includes('images/') ? swapHtml(v) : v); } });
+      }
+      const insAdj = elProto.insertAdjacentHTML;
+      elProto.insertAdjacentHTML = function (pos, html) { return insAdj.call(this, pos, typeof html === 'string' && html.includes('images/') ? swapHtml(html) : html); };
       const setAttr = elProto.setAttribute;
       elProto.setAttribute = function (name, value) {
         const n = String(name).toLowerCase();
@@ -1057,6 +1116,10 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       const tr = Object.fromEntries(Object.entries(built.translations || {}).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/\$/g, '＄') : v]));
       const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
       $.i18n().load(Object.fromEntries(locales.map((l) => [l, tr])));
+    }
+    // game.js plays a Legendary/DT card's own theme as /musics/cards/<Name>.ogg; Wizascript's cards have none.
+    for (const c of customView.cards || []) {
+      for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n) customJingles.add(jingleKey(n));
     }
     const cards = (customView.cards || []).map((c) => ({ ...c, quantity: 0, selectCards: [], ownerId: 0, playedTurn: -1, drawnTurn: -1 }));
     if (Array.isArray(W.allCards)) {

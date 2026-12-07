@@ -17,7 +17,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Fixed:** custom card, enchantment and avatar art no longer logs 404s before it shows; gallery enchantments have battle-log icons.
 - **Sans:** the wave blink also hides the Card Tracker's button and trackers, in time with the blink.
 - **Fixed:** a Wizascript Legendary/DT card no longer pauses the boss music (it has no theme of its own).
-- **Game end:** "Return Home" next to "Play again".
+- **Game end:** "Return Home" under "Play again".
+- **Fixed:** the background turned black for the rest of the fight after Sans's blink.
 - **Asgore:** his own music and a closer, sharper throne background.
 - **Fixed:** an UnderScript "loadDeckCode" console error when a boss match opens.
 - **Boss backgrounds:** Asgore, Omega Flowey and Wiza get their own backgrounds (centered on any window size).

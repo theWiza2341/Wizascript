@@ -4764,7 +4764,7 @@ def install():
   var wiza_profile_default = "data:image/png;base64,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";
 
   // packages/boss-mode/assets/balance-icon.png
-  var balance_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA0UlEQVR4AZzQsQ3CMBQEUJOaklEYiSGYBDEDJaJgAgrEIBQooqCHPEsfGZTgBKTD5/Pd+cdN+uM3Xy6egckFgu5cH1eWNKmgDO8up2kFfWENoyboC7fnVr7+CUPh+/5aL6iFH5fbrGEqkWu7P1q3JK8dD2bsuFnYeX4DJiAIAk77FebJBdvNITEKEAGn4X030yEXGItJQBBwBrpzPMbGA02ITMyCwGBPx8OHl8gTxCGzEIPVHo9z/Bu5gBgmobFhuXeBTVlS7vEhfBQwKQnY1/ACAAD//3OJ2TkAAAAGSURBVAMA1Y67IQcbc2IAAAAASUVORK5CYII=";
+  var balance_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAs0lEQVR4XmNkIAPwmIj8h2ljIlU/THPFjhSwVpIMQNa86swx0gzApploF2DT/O7UO+IMwKX5w6YXhA0gpPnLmTeMjMhRAgIgQRBNjGaQOrABsCjp8JiDEqsgcVhog/wMczbMEnggzpi2BawQZhAIEKMZ7gIQQ8BPgkHITIghzMQKLEHIZhhA8S/MEBjA5WxkAE6JMD+B/AiLX2I0g72AbBos5EEuwRZg2ACKAcjRh+wymgIA3meRzSmzf8oAAAAASUVORK5CYII=";
 
   // packages/boss-mode/bosses.js
   var BOSSES = [
@@ -5043,11 +5043,14 @@ def install():
           again.textContent = "Play again";
           again.setAttribute("href", location.pathname + location.search);
           let home = again.nextElementSibling;
+          if (home && home.tagName === "BR") home = home.nextElementSibling;
           if (!home || !home.classList.contains("wzReturnHome")) {
             home = again.cloneNode(false);
             home.classList.add("wzReturnHome");
-            home.style.marginLeft = "12px";
+            home.style.display = "inline-block";
+            home.style.marginTop = "6px";
             again.after(home);
+            again.after(document.createElement("br"));
           }
           home.textContent = "Return Home";
           home.setAttribute("href", "/");
@@ -5119,7 +5122,9 @@ def install():
         W.numBackground = music;
         const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
         if ($) {
-          $("body").css("background", `#000 url('${bgUrl}') no-repeat${customLook.background ? " center" : ""}`).css("background-size", "cover");
+          lookBg = { css: `#000 url('${bgUrl}') no-repeat${customLook.background ? " center" : ""}`, file: String(bgUrl).split("/").pop() };
+          applyBackground();
+          keepBackground();
         }
         if (typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
         note("match look", { background: customLook.background || bg, music: customLook.music || music });
@@ -5321,6 +5326,20 @@ def install():
         setTimeout(() => clearInterval(t), 6e4);
       }
     }
+    let lookBg = null, inBlink = false, bgKept = false;
+    function applyBackground() {
+      if (!lookBg || !document.body) return;
+      document.body.style.background = lookBg.css;
+      document.body.style.backgroundSize = "cover";
+    }
+    function keepBackground() {
+      if (bgKept || !document.body) return;
+      bgKept = true;
+      new MutationObserver(() => {
+        if (inBlink || !lookBg) return;
+        if (!document.body.style.backgroundImage.includes(lookBg.file)) applyBackground();
+      }).observe(document.body, { attributes: true, attributeFilter: ["style"] });
+    }
     let blinkTimer = null;
     function hideOverlaysForBlink(seconds) {
       let st = document.getElementById("wzb-blink-hide");
@@ -5329,9 +5348,12 @@ def install():
         (document.head || document.documentElement).append(st);
       }
       st.disabled = false;
+      inBlink = true;
       clearTimeout(blinkTimer);
       blinkTimer = setTimeout(() => {
         st.disabled = true;
+        inBlink = false;
+        applyBackground();
       }, Math.max(0, seconds) * 1e3);
     }
     let choiceHold = null;
@@ -6897,7 +6919,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Fixed:** custom card, enchantment and avatar art no longer logs 404s before it shows; gallery enchantments have battle-log icons.
 - **Sans:** the wave blink also hides the Card Tracker's button and trackers, in time with the blink.
 - **Fixed:** a Wizascript Legendary/DT card no longer pauses the boss music (it has no theme of its own).
-- **Game end:** "Return Home" next to "Play again".
+- **Game end:** "Return Home" under "Play again".
+- **Fixed:** the background turned black for the rest of the fight after Sans's blink.
 - **Asgore:** his own music and a closer, sharper throne background.
 - **Fixed:** an UnderScript "loadDeckCode" console error when a boss match opens.
 - **Boss backgrounds:** Asgore, Omega Flowey and Wiza get their own backgrounds (centered on any window size).

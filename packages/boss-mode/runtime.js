@@ -218,11 +218,14 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
         again.textContent = 'Play again';
         again.setAttribute('href', location.pathname + location.search);
         let home = again.nextElementSibling;
+        if (home && home.tagName === 'BR') home = home.nextElementSibling;
         if (!home || !home.classList.contains('wzReturnHome')) {
           home = again.cloneNode(false);
           home.classList.add('wzReturnHome');
-          home.style.marginLeft = '12px';
+          home.style.display = 'inline-block';
+          home.style.marginTop = '6px';
           again.after(home);
+          again.after(document.createElement('br'));   // on its own line, under "Play again"
         }
         home.textContent = 'Return Home';
         home.setAttribute('href', '/');
@@ -293,7 +296,9 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
       if ($) {
         // Custom backgrounds are centered (UC's own stay top-left), so a window that isn't 16:9 crops both sides evenly.
-        $('body').css('background', `#000 url('${bgUrl}') no-repeat${customLook.background ? ' center' : ''}`).css('background-size', 'cover');
+        lookBg = { css: `#000 url('${bgUrl}') no-repeat${customLook.background ? ' center' : ''}`, file: String(bgUrl).split('/').pop() };
+        applyBackground();
+        keepBackground();
       }
       if (typeof W.playBackgroundMusic === 'function') W.playBackgroundMusic(music);
       note('match look', { background: customLook.background || bg, music: customLook.music || music });
@@ -478,6 +483,22 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   }
   // game.js's blackout doesn't know about Wizascript's own on-screen parts (the Card Tracker's "+" button and
   // its tracker widgets), so they're hidden for the length of the blink too.
+  // The boss's background is put back whenever something else replaces it outside a blink (game.js restores
+  // its own background after blackOut(), from numBackground, which holds the boss's music name: black).
+  let lookBg = null, inBlink = false, bgKept = false;
+  function applyBackground() {
+    if (!lookBg || !document.body) return;
+    document.body.style.background = lookBg.css;
+    document.body.style.backgroundSize = 'cover';
+  }
+  function keepBackground() {
+    if (bgKept || !document.body) return;
+    bgKept = true;
+    new MutationObserver(() => {
+      if (inBlink || !lookBg) return;
+      if (!document.body.style.backgroundImage.includes(lookBg.file)) applyBackground();
+    }).observe(document.body, { attributes: true, attributeFilter: ['style'] });
+  }
   let blinkTimer = null;
   function hideOverlaysForBlink(seconds) {
     let st = document.getElementById('wzb-blink-hide');
@@ -486,8 +507,9 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       (document.head || document.documentElement).append(st);
     }
     st.disabled = false;
+    inBlink = true;
     clearTimeout(blinkTimer);
-    blinkTimer = setTimeout(() => { st.disabled = true; }, Math.max(0, seconds) * 1000);
+    blinkTimer = setTimeout(() => { st.disabled = true; inBlink = false; applyBackground(); }, Math.max(0, seconds) * 1000);
   }
 
   // ---------- choose-a-card menus (Discover etc.) like UC ----------

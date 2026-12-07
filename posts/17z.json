@@ -1,0 +1,19 @@
+{
+  "id": "17z",
+  "kind": "single",
+  "title": "Agile Water",
+  "author": "Legacy_03",
+  "postedAt": 1796681491925,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Agile Water",
+      "desc": "Haste. Dodge (2). Turn start: Give this cards Dodge to a random ally monster.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "BASE_EPIC",
+      "art": "art/17z-0.png"
+    }
+  ]
+}

@@ -371,6 +371,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       stats.in[action] = (stats.in[action] || 0) + 1;
       seqPush(action, text);
       if (/Error/.test(action)) note('engine error message', text.slice(0, 500));
+      // Match over: stop keeping the boss background, so game.js's game over screen can go black.
+      if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') lookBg = null;
       this._emit('message', new MessageEvent('message', { data: text }));
       if (action === 'connect') applyMatchLook();
       if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') { stats.result = action; stats.endedAt = Math.round(performance.now() - t0); }

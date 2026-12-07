@@ -18,7 +18,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Sans:** the wave blink also hides the Card Tracker's button and trackers, in time with the blink.
 - **Fixed:** a Wizascript Legendary/DT card no longer pauses the boss music (it has no theme of its own).
 - **Game end:** "Return Home" under "Play again".
-- **Fixed:** the background turned black for the rest of the fight after Sans's blink.
+- **Fixed:** the background turned black for the rest of the fight after Sans's blink (the game over screen still goes black).
 - **Asgore:** his own music and a closer, sharper throne background.
 - **Fixed:** an UnderScript "loadDeckCode" console error when a boss match opens.
 - **Boss backgrounds:** Asgore, Omega Flowey and Wiza get their own backgrounds (centered on any window size).
@@ -27,7 +27,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
   - It answers Timer and Titan Spawn first, and always takes Spamton NEO's Irresistible Deal.
   - Each boss plays to its gimmick: Sans saves Gaster Blasters for real threats and avoids even trades, Toriel and Muffet spend their gold, Asgore chips your monsters for his turn-start kill, Jevil sets up his board for the next Chaos Weapon, Muffet fills her board with Arachnids, and Wiza waits on cards until they can work.
   - **Lobotomize CPUs** (Boss Mode tab, off by default) puts bosses back on Deltacards' original random AI.
-- **Wiza:** cards with Balance show a green check icon with their Balance counter (hover for the rule). Balance counters stop at 3.
+- **Wiza:** cards with Balance show a green check icon with their Balance counter (hover for the rule). Balance counters stop at 3, and Balance's text says what it does.
 - The "Not supported yet" warning no longer lists cards that are only keywords (e.g. Dummy, Spider).
 - **Settings:** **Disable Boss Animations** (Sans's blackout, Omega Flowey's save/load files) and **Enable Omega Flowey Debug UI** (the board points behind his Save and Load).
 

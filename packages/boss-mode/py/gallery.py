@@ -33,7 +33,7 @@ END_LINE = ('gallery-end', "You Created This.")
 
 # Keywords UC doesn't have (kw-<id> = name, kw-<id>-desc = its description; underlined + clickable).
 WZ_KEYWORDS = {
-    'BALANCE': ("Balance", "Balanced. {{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter (max 3)."),
+    'BALANCE': ("Balance", "Balance. {{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter (max 3)."),
 }
 try:
     import wz_text

@@ -1,0 +1,19 @@
+{
+  "id": "17w",
+  "kind": "single",
+  "title": "Yelloriel",
+  "author": "Legacy_03",
+  "postedAt": 1796681491925,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Yelloriel",
+      "desc": "Transparency. Taunt. After an ally monster dies, this gains HP equal to excess DMG it took.",
+      "cost": 8,
+      "atk": 5,
+      "hp": 6,
+      "rarity": "UTY_EPIC",
+      "art": "art/17w-0.png"
+    }
+  ]
+}

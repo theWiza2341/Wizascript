@@ -219,6 +219,30 @@ class WzSocket:
     async def close(self, *, code, reason):
         js.wzBossClosed_(code)
 
+# Boss AI (py/ai.py): on for every boss, both modes. 'sims' caps the turn simulations per decision,
+# 'time' the seconds spent planning one (the page waits while the boss plans). Console:
+# wzBoss.python("wz_ai_set(False)") turns it off for the next fight (random AI, as before).
+WZ_AI = {'on': True, 'sims': 150, 'time': 2.5}
+
+def wz_ai_set(on=True, sims=None, secs=None):
+    WZ_AI['on'] = bool(on)
+    if sims is not None:
+        WZ_AI['sims'] = int(sims)
+    if secs is not None:
+        WZ_AI['time'] = float(secs)
+    return json.dumps(WZ_AI)
+
+def wz_ai_stats():
+    import wz_ai
+    st = dict(wz_ai.STATS)
+    ps = st.pop('plan_s')
+    st['plan_s_avg'] = round(sum(ps) / len(ps), 2) if ps else None
+    st['plan_s_max'] = round(max(ps), 2) if ps else None
+    g = WZ_HOSTED.game if WZ_HOSTED else None
+    st['error'] = getattr(g, 'wz_ai_error', None)
+    st['plan'] = getattr(g, 'wz_ai_plan', None) and {k: str(v) for k, v in g.wz_ai_plan.items()}
+    return json.dumps(st)
+
 WZ_SOCK = None
 WZ_TASK = None
 WZ_HOSTED = None
@@ -399,6 +423,9 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         # Quick Step restores this max HP if something lowered it (e.g. Ceroba's -2 HP).
         hosted.game.wz_boss_max_hp = boss['hp']
         hosted.game.wz_boss_mode = boss['mode']
+        if WZ_AI['on']:
+            hosted.game.wz_ai = {PlayerId.P2: {'boss': boss_id, 'mode': mode, 'sims': WZ_AI['sims'], 'time': WZ_AI['time']}}
+            notes.append(f"boss AI: turn simulation ({WZ_AI['sims']} sims, {WZ_AI['time']} s)")
         if boss.get('doubleDeck') and double_deck:
             notes.append('your deck is doubled (50 cards)')
     WZ_SOCK = WzSocket()

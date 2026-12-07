@@ -23,6 +23,7 @@ import MUFFET_PY from './py/muffet.py';
 import OMEGA_PY from './py/omega.py';
 import GALLERY_PY from './py/gallery.py';
 import CARDS_LIVE_PY from './py/cards_live.py';
+import AI_PY from './py/ai.py';
 import WIZA_AVATAR from './assets/wiza-avatar.png';
 import WIZA_PROFILE from './assets/wiza-profile.png';
 import BALANCE_ICON from './assets/balance-icon.png';
@@ -616,6 +617,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       py.FS.writeFile('/dc/AllCards.json', JSON.stringify(cards));
       py.FS.mkdirTree('/dc/custom_content');
       py.FS.writeFile('/dc/deltacards/content/cards/cards_live.py', CARDS_LIVE_PY);
+      py.FS.writeFile('/dc/wz_ai.py', AI_PY);   // boss AI (turn simulation), installed by setup.py
       await sleep(30);
       const tc = performance.now();
       await py.runPythonAsync(SETUP_PY);

@@ -8,6 +8,10 @@ stw.WebSocket = _WS; stw.WebSocketDisconnect = _WSD; st.websockets = stw
 sys.modules.setdefault('starlette', st); sys.modules.setdefault('starlette.websockets', stw)
 # Extra text for the page from boss/custom files (e.g. keywords UC doesn't have: kw-<id>, kw-<id>-desc).
 wz_text = types.ModuleType('wz_text'); wz_text.ENTRIES = {}; sys.modules['wz_text'] = wz_text
+# Boss AI (py/ai.py, written to /dc/wz_ai.py): turn simulation for bosses. Installed first, so boss files
+# that patch SimpleAI (Omega Flowey's Save/Load rule) run before it and fall through to it.
+import wz_ai
+wz_ai.install()
 import deltacards.content.loader as _dc_loader
 from deltacards.content.loader import load_standard_catalog, _import_standard_modules
 from deltacards.content.registration import registrations_from_module, registration_of

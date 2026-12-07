@@ -292,7 +292,7 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
   }
 
   // packages/boss-mode/py/setup.py
-  var setup_default = "\nimport sys, types, asyncio, json\nsys.path.insert(0, '/dc')\nst = types.ModuleType('starlette'); stw = types.ModuleType('starlette.websockets')\nclass _WS: pass\nclass _WSD(Exception): pass\nstw.WebSocket = _WS; stw.WebSocketDisconnect = _WSD; st.websockets = stw\nsys.modules.setdefault('starlette', st); sys.modules.setdefault('starlette.websockets', stw)\n# Extra text for the page from boss/custom files (e.g. keywords UC doesn't have: kw-<id>, kw-<id>-desc).\nwz_text = types.ModuleType('wz_text'); wz_text.ENTRIES = {}; sys.modules['wz_text'] = wz_text\nimport deltacards.content.loader as _dc_loader\nfrom deltacards.content.loader import load_standard_catalog, _import_standard_modules\nfrom deltacards.content.registration import registrations_from_module, registration_of\nfrom importlib import import_module\n\n# Deltacards fixes for the live game, in Deltacards' own style (py/cards_live.py, the same classes as\n# the pull request to rashidsh/deltacards), written to content/cards/ by runtime.js. Anything it redoes\n# loses its upstream class first: the catalog rejects duplicate ids. Runtime only; the engine's files\n# stay untouched. Skipped when the file is gone (e.g. after the pull request is merged upstream).\nimport os as _os\nWZ_CARD_PATCHES = tuple(m for m in ('deltacards.content.cards.cards_live',)\n                        if _os.path.exists('/dc/' + m.replace('.', '/') + '.py'))\ndef _wz_patch_cards():\n    patched = {(r.kind, r.content_id) for m in WZ_CARD_PATCHES for r in registrations_from_module(import_module(m))}\n    for name in _dc_loader.CONTENT_MODULES:\n        mod = import_module(name)\n        for attr, value in list(mod.__dict__.items()):\n            if isinstance(value, type) and value.__module__ == mod.__name__:\n                r = registration_of(value)\n                if r is not None and (r.kind, r.content_id) in patched:\n                    delattr(mod, attr)\n    _dc_loader.CONTENT_MODULES = tuple(_dc_loader.CONTENT_MODULES) + WZ_CARD_PATCHES\n_wz_patch_cards()\nCATALOG = load_standard_catalog()\nWZ_STANDARD = CATALOG\nWZ_IMPLEMENTED = sorted({r.content_id for m in _import_standard_modules() for r in registrations_from_module(m) if r.kind == 'card'})\n";
+  var setup_default = "\nimport sys, types, asyncio, json\nsys.path.insert(0, '/dc')\nst = types.ModuleType('starlette'); stw = types.ModuleType('starlette.websockets')\nclass _WS: pass\nclass _WSD(Exception): pass\nstw.WebSocket = _WS; stw.WebSocketDisconnect = _WSD; st.websockets = stw\nsys.modules.setdefault('starlette', st); sys.modules.setdefault('starlette.websockets', stw)\n# Extra text for the page from boss/custom files (e.g. keywords UC doesn't have: kw-<id>, kw-<id>-desc).\nwz_text = types.ModuleType('wz_text'); wz_text.ENTRIES = {}; sys.modules['wz_text'] = wz_text\n# Boss AI (py/ai.py, written to /dc/wz_ai.py): turn simulation for bosses. Installed first, so boss files\n# that patch SimpleAI (Omega Flowey's Save/Load rule) run before it and fall through to it.\nimport wz_ai\nwz_ai.install()\nimport deltacards.content.loader as _dc_loader\nfrom deltacards.content.loader import load_standard_catalog, _import_standard_modules\nfrom deltacards.content.registration import registrations_from_module, registration_of\nfrom importlib import import_module\n\n# Deltacards fixes for the live game, in Deltacards' own style (py/cards_live.py, the same classes as\n# the pull request to rashidsh/deltacards), written to content/cards/ by runtime.js. Anything it redoes\n# loses its upstream class first: the catalog rejects duplicate ids. Runtime only; the engine's files\n# stay untouched. Skipped when the file is gone (e.g. after the pull request is merged upstream).\nimport os as _os\nWZ_CARD_PATCHES = tuple(m for m in ('deltacards.content.cards.cards_live',)\n                        if _os.path.exists('/dc/' + m.replace('.', '/') + '.py'))\ndef _wz_patch_cards():\n    patched = {(r.kind, r.content_id) for m in WZ_CARD_PATCHES for r in registrations_from_module(import_module(m))}\n    for name in _dc_loader.CONTENT_MODULES:\n        mod = import_module(name)\n        for attr, value in list(mod.__dict__.items()):\n            if isinstance(value, type) and value.__module__ == mod.__name__:\n                r = registration_of(value)\n                if r is not None and (r.kind, r.content_id) in patched:\n                    delattr(mod, attr)\n    _dc_loader.CONTENT_MODULES = tuple(_dc_loader.CONTENT_MODULES) + WZ_CARD_PATCHES\n_wz_patch_cards()\nCATALOG = load_standard_catalog()\nWZ_STANDARD = CATALOG\nWZ_IMPLEMENTED = sorted({r.content_id for m in _import_standard_modules() for r in registrations_from_module(m) if r.kind == 'card'})\n";
 
   // packages/boss-mode/py/match.py
   var match_default = `
@@ -516,6 +516,30 @@ class WzSocket:
     async def close(self, *, code, reason):
         js.wzBossClosed_(code)
 
+# Boss AI (py/ai.py): on for every boss, both modes. 'sims' caps the turn simulations per decision,
+# 'time' the seconds spent planning one (the page waits while the boss plans). Console:
+# wzBoss.python("wz_ai_set(False)") turns it off for the next fight (random AI, as before).
+WZ_AI = {'on': True, 'sims': 150, 'time': 2.5}
+
+def wz_ai_set(on=True, sims=None, secs=None):
+    WZ_AI['on'] = bool(on)
+    if sims is not None:
+        WZ_AI['sims'] = int(sims)
+    if secs is not None:
+        WZ_AI['time'] = float(secs)
+    return json.dumps(WZ_AI)
+
+def wz_ai_stats():
+    import wz_ai
+    st = dict(wz_ai.STATS)
+    ps = st.pop('plan_s')
+    st['plan_s_avg'] = round(sum(ps) / len(ps), 2) if ps else None
+    st['plan_s_max'] = round(max(ps), 2) if ps else None
+    g = WZ_HOSTED.game if WZ_HOSTED else None
+    st['error'] = getattr(g, 'wz_ai_error', None)
+    st['plan'] = getattr(g, 'wz_ai_plan', None) and {k: str(v) for k, v in g.wz_ai_plan.items()}
+    return json.dumps(st)
+
 WZ_SOCK = None
 WZ_TASK = None
 WZ_HOSTED = None
@@ -696,6 +720,9 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         # Quick Step restores this max HP if something lowered it (e.g. Ceroba's -2 HP).
         hosted.game.wz_boss_max_hp = boss['hp']
         hosted.game.wz_boss_mode = boss['mode']
+        if WZ_AI['on']:
+            hosted.game.wz_ai = {PlayerId.P2: {'boss': boss_id, 'mode': mode, 'sims': WZ_AI['sims'], 'time': WZ_AI['time']}}
+            notes.append(f"boss AI: turn simulation ({WZ_AI['sims']} sims, {WZ_AI['time']} s)")
         if boss.get('doubleDeck') and double_deck:
             notes.append('your deck is doubled (50 cards)')
     WZ_SOCK = WzSocket()
@@ -4229,6 +4256,307 @@ class TheManual(Monster):
     )
 `;
 
+  // packages/boss-mode/py/ai.py
+  var ai_default = `"""Wizascript boss AI: turn simulation ("lookahead"), like Undercards' own CPUs.
+
+How it decides (at the boss's player-action prompts):
+1. Copy the game many times (SIMS). In each copy, play out the rest of the boss's turn with a quick,
+   weighted-random policy (plays > attacks > ending the turn early), answering target/option prompts
+   at random. The copy stops when the turn passes to the player (end-of-turn effects included).
+2. Score the board at that point (score()): HP, monsters (stats + keywords), hand size, lethal threats,
+   plus any boss-specific terms (BOSS_TERMS).
+3. Keep the best-scoring line and follow it step by step, targets and options included. If the real
+   game stops matching the plan (a step isn't legal, or the prompt type differs), plan again.
+
+Hidden info: inside every copy, the player's hand and deck are shuffled together and re-dealt (same
+hand size), and the boss's own deck is shuffled too, so lines can't use the player's hand or either
+deck order. RNG is NOT hidden: like UC's CPUs, a copy rolls the same dice the real game will
+(the policy uses its own random generator, so the game's RNG stream stays in step).
+
+Choices can't be copied mid-prompt (their callbacks point at the live game), so the planner works at
+action prompts and replays the choices it planned. A choice with no plan is answered at random.
+
+Installed as a patch of SimpleAI (before any boss file patches it), so boss rules such as Omega
+Flowey's Save/Load run first and fall through to the planner. Only players listed in
+game.wz_ai (pid -> settings dict) use it; everyone else keeps the engine's random AI.
+"""
+import copy
+import random
+import time
+
+from deltacards.ai.simple import SimpleAI
+from deltacards.model.enums import CardKeyword, CardStatusId, PlayerId
+from deltacards.model.requests import (
+    Attack, ChoiceResponse, EndTurn, PendingChoiceRequest, PendingPlayerActionRequest,
+    PlayMonster, PlaySpell, PlayerActionResponse,
+)
+
+SIMS = 150                 # turn simulations per plan
+TIME_BUDGET = 2.5          # seconds per plan, browser default (None = no limit; SIMS still caps it)
+HIDE_PLAYER_INFO = True    # shuffle the player's hand + deck and the boss's deck in every copy
+W_PLAY, W_ATTACK, W_END = 4.0, 2.0, 0.25    # rollout policy weights
+
+STATS = {'plans': 0, 'sims': 0, 'plan_s': [], 'followed': 0, 'replans': 0, 'fail': 0}
+
+# ---------------------------------------------------------------- scoring
+
+KW_BONUS = {
+    CardKeyword.TAUNT: 2.0, CardKeyword.ARMOR: 2.0, CardKeyword.INVULNERABLE: 4.0,
+    CardKeyword.TRANSPARENCY: 1.0, CardKeyword.CANDY: 1.0, CardKeyword.KR: 1.0, CardKeyword.CHARGE: 0.5,
+}
+
+
+def monster_value(m):
+    a, h = max(m.attack, 0), max(m.hp, 0)
+    v = a + h + 0.3 * max(m.cost, 0)          # cost: a rough stand-in for abilities we don't model
+    for kw, b in KW_BONUS.items():
+        if m.has_keyword(kw):
+            v += b
+    if m.has_keyword(CardKeyword.DISARMED):
+        v -= 0.7 * a
+    if m.has_status(CardStatusId.PARALYZED):
+        v -= 0.5 * a
+    if m.has_status(CardStatusId.DODGE):
+        v += 1.0
+    return v
+
+
+def _board(pl):
+    return [c for c in pl.board.cards if c is not None]
+
+
+def score(game, me):
+    """Board value for player \`me\`, after his turn (higher = better for him)."""
+    P = game.player(me)
+    O = game.player(me.opponent())
+    if game.game_over or P.hp <= 0 or O.hp <= 0:
+        w = game.winner_id()
+        return 1e6 if w == me else (-1e6 if w is not None else -5e5)
+    mine, theirs = _board(P), _board(O)
+    s = 0.0
+    s += 1.2 * P.hp - 1.5 * O.hp
+    s += sum(monster_value(m) for m in mine) - sum(monster_value(m) for m in theirs)
+    s += 1.0 * min(len(P.hand.cards), 7) - 0.5 * min(len(O.hand.cards), 7)
+    # Threats: what can hit a face next turn, if no Taunt is in the way.
+    my_atk = sum(max(m.attack, 0) for m in mine if not m.has_keyword(CardKeyword.DISARMED))
+    their_atk = sum(max(m.attack, 0) for m in theirs if not m.has_keyword(CardKeyword.DISARMED))
+    if not any(m.has_keyword(CardKeyword.TAUNT) for m in theirs) and my_atk >= O.hp:
+        s += 10
+    if not any(m.has_keyword(CardKeyword.TAUNT) for m in mine) and their_atk >= P.hp:
+        s -= 30
+    for term in BOSS_TERMS.get(getattr(game, 'wz_ai', {}).get(me, {}).get('boss'), ()):
+        s += term(game, me)
+    return s
+
+
+# Boss-specific incentives: boss id -> functions (game, me) -> bonus. Kept small; the general score
+# above does most of the work.
+def _muffet_arachnids(game, me):
+    from deltacards.model.enums import Tribe
+    return 1.5 * sum(1 for m in _board(game.player(me)) if m.has_tribe(Tribe.ARACHNID))
+
+
+BOSS_TERMS = {
+    'muffet': (_muffet_arachnids,),
+}
+
+# ---------------------------------------------------------------- copies
+
+
+_TEMPLATES = {}
+
+
+def _template_memo(content):
+    key = id(content)
+    if key not in _TEMPLATES:
+        memo = {id(content): content}
+        for coll in (getattr(content, 'cards', None), getattr(content, 'artifacts', None),
+                     getattr(content, 'enchantments', None), getattr(content, 'souls', None)):
+            ts = getattr(coll, 'templates', coll)
+            for t in (ts.values() if isinstance(ts, dict) else ts or ()):
+                if not isinstance(t, (int, str)):
+                    memo[id(t)] = t
+        _TEMPLATES[key] = memo
+    return _TEMPLATES[key]
+
+
+def _shared(game):
+    """Objects every copy can share: the catalog and card templates (never change), and the action log's
+    records (only ever appended, never edited; each copy still gets its own list)."""
+    memo = dict(_template_memo(game.content))
+    for rec in game.action_log:
+        memo[id(rec)] = rec
+    return memo
+
+
+def _clone(runner):
+    return copy.deepcopy(runner, _shared(runner.game))
+
+
+def _hide(game, me, rng):
+    """Re-deal what the boss can't know: the player's hand + deck, and both deck orders."""
+    from deltacards.model.enums import CardZone
+    O = game.player(me.opponent())
+    n = len(O.hand.cards)
+    pool = list(O.hand.cards) + list(O.deck.cards)
+    rng.shuffle(pool)
+    O.hand._cards = pool[:n]
+    O.deck._cards = pool[n:]
+    for c in O.hand._cards:
+        c._zone = CardZone.HAND
+    for c in O.deck._cards:
+        c._zone = CardZone.DECK
+    rng.shuffle(game.player(me).deck._cards)
+    game.rules.invalidate()
+
+
+# ---------------------------------------------------------------- rollouts
+
+
+def _policy_action(game, legal, rng):
+    acts = [a for a in legal if not isinstance(a, EndTurn)]
+    if not acts:
+        return EndTurn()
+    weights = [W_PLAY if isinstance(a, (PlayMonster, PlaySpell)) else W_ATTACK for a in acts]
+    acts.append(EndTurn())
+    weights.append(W_END)
+    return rng.choices(acts, weights)[0]
+
+
+def _rollout(runner, me, rng, first=None):
+    """Play out the rest of \`me\`'s turn in this copy. Returns (score, steps)."""
+    game = runner.game
+    game.wz_ai_roll = {'rng': rng, 'steps': [], 'first': first}
+    ai = SimpleAI()
+    for _ in range(200):
+        up = runner.resolve_until_blocked(step_limit=runner.MAX_STEPS, terminate_on_step_limit=True)
+        if up.game_over or game.game_over or game.turn_player.id != me or not up.pending:
+            break
+        for req in up.pending:
+            resp = ai.choose_response(runner, req)
+            ok, _ = runner.provide_input(resp)
+            if not ok:
+                raise RuntimeError('rollout input rejected')
+    steps = game.wz_ai_roll['steps']
+    return score(game, me), steps
+
+
+def plan(runner, request):
+    me = request.player_id
+    game = runner.game
+    cfg = game.wz_ai.get(me, {})
+    sims = int(cfg.get('sims', SIMS))
+    budget = cfg.get('time', TIME_BUDGET)
+    seed_rng = random.Random(hash((game.turn, request.request_id, len(game.player(me).hand.cards))))
+    legal = runner.legal_player_actions(me)
+    t0 = time.perf_counter()
+    best = None
+    for i in range(sims):
+        if budget is not None and i >= len(legal) and time.perf_counter() - t0 > budget:
+            break
+        try:
+            r2 = _clone(runner)
+            g2 = r2.game
+            g2.wz_ai_mode = 'rollout'
+            rng = random.Random(seed_rng.getrandbits(32))
+            if cfg.get('hide', HIDE_PLAYER_INFO):
+                _hide(g2, me, rng)
+            first = legal[i] if i < len(legal) else None     # every first action gets tried once
+            ai = SimpleAI()
+            g2.wz_ai_roll = {'rng': rng, 'steps': [], 'first': first}
+            ok, _ = r2.provide_input(ai.choose_response(r2, request))
+            if not ok:
+                continue
+            s, steps = _rollout(r2, me, rng)
+        except Exception as e:  # a broken copy never stops the real game
+            STATS['fail'] += 1
+            continue
+        STATS['sims'] += 1
+        if best is None or s > best[0] or (s == best[0] and len(steps) < len(best[1])):
+            best = (s, steps)
+    STATS['plans'] += 1
+    STATS['plan_s'].append(time.perf_counter() - t0)
+    game.wz_ai_plan = {'turn': game.turn, 'steps': list(best[1]) if best else [], 'score': best[0] if best else None}
+    return game.wz_ai_plan
+
+
+# ---------------------------------------------------------------- the SimpleAI patch
+
+
+def _cfg(game, pid):
+    table = getattr(game, 'wz_ai', None)
+    return table.get(pid) if table else None
+
+
+def install():
+    if getattr(SimpleAI, '_wz_ai_patched', False):
+        return
+    orig_act = SimpleAI.choose_player_action_response
+    orig_choice = SimpleAI.choose_choice_response
+
+    def choose_action(self, runner, request):
+        game = runner.game
+        pid = request.player_id
+        if _cfg(game, pid) is None:
+            return orig_act(self, runner, request)
+        legal = runner.legal_player_actions(pid)
+        roll = getattr(game, 'wz_ai_roll', None)
+        if getattr(game, 'wz_ai_mode', None) == 'rollout' and roll is not None:
+            # Inside a copy: the policy picks (or the forced first action), and the step is recorded.
+            first = roll.get('first')
+            if first is not None and first in legal:
+                act = first
+            else:
+                act = _policy_action(game, legal, roll['rng'])
+            roll['first'] = None
+            roll['steps'].append(('act', act))
+            return PlayerActionResponse(request_id=request.request_id, player_id=pid, action=act)
+        p = getattr(game, 'wz_ai_plan', None)
+        if p and p['turn'] == game.turn and p['steps'] and p['steps'][0][0] == 'act' and p['steps'][0][1] in legal:
+            STATS['followed'] += 1
+            act = p['steps'].pop(0)[1]
+        else:
+            if p and p['turn'] == game.turn:
+                STATS['replans'] += 1
+            try:
+                p = plan(runner, request)
+            except Exception as e:      # never let the planner stop a real match
+                STATS['fail'] += 1
+                game.wz_ai_error = repr(e)[:300]
+                return orig_act(self, runner, request)
+            if p['steps'] and p['steps'][0][0] == 'act' and p['steps'][0][1] in legal:
+                act = p['steps'].pop(0)[1]
+            else:
+                return orig_act(self, runner, request)
+        return PlayerActionResponse(request_id=request.request_id, player_id=pid, action=act)
+
+    def choose_choice(self, runner, request):
+        game = runner.game
+        pid = request.player_id
+        if _cfg(game, pid) is None:
+            return orig_choice(self, runner, request)
+        ids = [o.id for o in request.prompt.options]
+        roll = getattr(game, 'wz_ai_roll', None)
+        if getattr(game, 'wz_ai_mode', None) == 'rollout' and roll is not None:
+            pick = (roll['rng'].choice(ids),)
+            roll['steps'].append(('choice', pick))
+            return ChoiceResponse(request_id=request.request_id, player_id=pid, selected_option_ids=pick)
+        p = getattr(game, 'wz_ai_plan', None)
+        if p and p['turn'] == game.turn and p['steps'] and p['steps'][0][0] == 'choice' \\
+                and all(i in ids for i in p['steps'][0][1]):
+            STATS['followed'] += 1
+            return ChoiceResponse(request_id=request.request_id, player_id=pid,
+                                  selected_option_ids=p['steps'].pop(0)[1])
+        if p and p['turn'] == game.turn:
+            p['steps'] = []          # off the plan: plan again at the next action prompt
+        return ChoiceResponse(request_id=request.request_id, player_id=pid,
+                              selected_option_ids=(random.choice(ids),))
+
+    SimpleAI.choose_player_action_response = choose_action
+    SimpleAI.choose_choice_response = choose_choice
+    SimpleAI._wz_ai_patched = True
+`;
+
   // packages/boss-mode/assets/wiza-avatar.png
   var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAEvUlEQVR42u2by28bVRSHPX6P7bROHDe283CaphVpGspDTRM10AV9CJAAgdpFdyyR2j+ADQs2SEgUiRWI7pCKukAIWiEkREVDaAWCRq77SuM82iRNnNhJ/Ixn/GLZ+e6i/4DP7D57PGP/fH/nnHvuHW3mxy+bNsvhdWlWtLkcdrDT6QU3G0BbzTTARjkP3khvgadnV8HXkwnw4gavV6xUyQbf18w6uN7gF/R4dTB/XQseIkCrC6CdPTHWpCL0zJ72NvDhkSHwyVOv0/MNevSLry6DJ2/fBg8PHgS/MrgffHx0BNweCoLX1hhDllZXwMn7D8BTiRkZASKACGBJ64eH6cFSMQcOhzvBn339PXhw4iQ4V9gBX/n1D/ClTz8Gv33mOL9Rg/9JfjHNOmJlg3m9XAGPxGLgHp+PvyfUKyNABBABLDHgw/dP44WAj7V+qcCYsF0ywZcvfQMe6qLnAm5qHA25wZv3F8DpHO937bffwXcSPH+ov4t1RbwHHO+l5/tiMhcQAUQAawzw6PT85F83WTvf+BOcKlOz0QjrBHfmCbg/shv87z+PwA8rU7ze+AT4rSPjzOt6O7hcKYLnU0n+w40C6wZ/UEaACCACWGLAk8fzLMWr7KkdPPQi+OqVn8An9jLvGln2A8biUfAvN66DD3UHwP6kX5krvAuORHeBVxb4/Qv5DnClUgbfnVuQESACiACWGBAf6MYLsV7m9aVtB+cC337H+bXO95dqXFfocDY5N9AYY7KGB1x1kGcS/4EPvDBIz7dxblFX7m8YrEN+mJqUESACiADPDi334BpMulympz44+xH48/Pn6LkZ9vmX19jDqzYZAzZrdSVP8/3kIvv8PfG9rAMGyJk0e4TL61wXCAdZ+4/vk36ACCACWGPAqWOvwoRvjL2EE96Z4Nqcu8j1/kfT99gvmJ9X5us7iufJSnvB5nZxbhD0Mya99t6b4GJ2G+woK/sJCuwHlEo5GQEigAhgmQtc/OQCXgh5uT/AyNAzDifzaKCN+wcisaiy1sieXWGL19tKM+9rXtYFu2JxsE+pKwoGY4pZIjer5nP/c7GACNDqMcCoMa/vVLxKnz1FTyr77NYy6+DJm+zzu5zM4319/WCvl/cbPXoU3BlmjHl4h31/3cceYrVUYt1hMgYYyh4osYAI0OpzgVs/X0RiXUjc5Xy8aw94fe4xPehxglc3OD+fTc0xb1foSbcSA5wae3q+gE9Zt2AdsNvnAnco59s19ixNm0NGgAggAljrAKVW9geY5+tNzq8bTubZup15vruXe3bSmQy4VuDnjSrXEhu0uK2unG8qPcVsnvsE/fsGwB4HY0Q+l5cRIAKIANZHgFzM400bPb+ezip5lee3edzPfcboyDA9uZ3fVNYNWJvXlWeCZlNL4GA0xDpCZ8zR/Zw75JT+Q1GpQ8QCIkCrx4C64mm7n3tw9neyx6cp6++hHu4Rir58TPH8U9YBTXrctsk64d7ULcaYIPf/d4S5blBR6pinK4wx+QJ7kqb6e8UCIkCLxwCb4onOCD3tMllr63bu4cn8zT0801e5D9A0ysozRVzL00qsO7wh5vG+4QOsUzRTeXZZU+YejAHFHV7fobtkBIgAIsCz43+G1JYtQGRe0AAAAABJRU5ErkJggg==";
 
@@ -4236,7 +4564,7 @@ class TheManual(Monster):
   var wiza_profile_default = "data:image/png;base64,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";
 
   // packages/boss-mode/assets/balance-icon.png
-  var balance_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA0UlEQVR4AZzQsQ3CMBQEUJOaklEYiSGYBDEDJaJgAgrEIBQooqCHPEsfGZTgBKTD5/Pd+cdN+uM3Xy6egckFgu5cH1eWNKmgDO8up2kFfWENoyboC7fnVr7+CUPh+/5aL6iFH5fbrGEqkWu7P1q3JK8dD2bsuFnYeX4DJiAIAk77FebJBdvNITEKEAGn4X030yEXGItJQBBwBrpzPMbGA02ITMyCwGBPx8OHl8gTxCGzEIPVHo9z/Bu5gBgmobFhuXeBTVlS7vEhfBQwKQnY1/ACAAD//3OJ2TkAAAAGSURBVAMA1Y67IQcbc2IAAAAASUVORK5CYII=";
+  var balance_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAs0lEQVR4XmNkIAPwmIj8h2ljIlU/THPFjhSwVpIMQNa86swx0gzApploF2DT/O7UO+IMwKX5w6YXhA0gpPnLmTeMjMhRAgIgQRBNjGaQOrABsCjp8JiDEqsgcVhog/wMczbMEnggzpi2BawQZhAIEKMZ7gIQQ8BPgkHITIghzMQKLEHIZhhA8S/MEBjA5WxkAE6JMD+B/AiLX2I0g72AbBos5EEuwRZg2ACKAcjRh+wymgIA3meRzSmzf8oAAAAASUVORK5CYII=";
 
   // packages/boss-mode/bosses.js
   var BOSSES = [
@@ -4936,6 +5264,7 @@ class TheManual(Monster):
         py.FS.writeFile("/dc/AllCards.json", JSON.stringify(cards));
         py.FS.mkdirTree("/dc/custom_content");
         py.FS.writeFile("/dc/deltacards/content/cards/cards_live.py", cards_live_default);
+        py.FS.writeFile("/dc/wz_ai.py", ai_default);
         await sleep(30);
         const tc = performance.now();
         await py.runPythonAsync(setup_default);
@@ -6209,6 +6538,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - Fixed three engine crashes: Pollutant Gas, Zenith Martlet re-triggering certain Dust effects, and Pixel Lizard after paying for a Program.
 - Undercards' action limit: an endless card combo stops after 50 repeats instead of ending the match.
 - Cards Deltacards left unfinished now work: Omega Flowey and Load (save and load both boards, with the FILE SAVED / FILE LOADED animations), Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue and The Manual.
+- **Smarter bosses:** every boss now plays out dozens of versions of its turn before each move and picks the best one, like UC's own CPUs. It can't see your hand or either deck's order. Expect a short pause while the boss thinks.
 - **Wiza:** cards with Balance show a green check icon with their Balance counter (hover for the rule).
 - The "Not supported yet" warning no longer lists cards that are only keywords (e.g. Dummy, Spider).
 - **Settings:** **Disable Boss Animations** (Sans's blackout, Omega Flowey's save/load files) and **Enable Omega Flowey Debug UI** (the board points behind his Save and Load).

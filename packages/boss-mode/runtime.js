@@ -54,6 +54,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   // Boss Mode tab settings (read straight from storage: this runs before UnderScript/Wizascript start).
   const animationsOff = lsOn('bossMode.disableAnimations');
   const omegaDebug = lsOn('bossMode.omegaDebug');
+  const lobotomized = lsOn('bossMode.lobotomizeCpus');   // bosses use Deltacards' own random AI
 
   const t0 = performance.now();
   const log = [];
@@ -247,7 +248,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       W.numBackground = music; // game.js's own variable (its music toggle replays this theme)
       const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
       if ($) {
-        $('body').css('background', `#000 url('${bgUrl}') no-repeat`).css('background-size', 'cover');
+        // Custom backgrounds are centered (UC's own stay top-left), so a window that isn't 16:9 crops both sides evenly.
+        $('body').css('background', `#000 url('${bgUrl}') no-repeat${customLook.background ? ' center' : ''}`).css('background-size', 'cover');
         $('.returnLink').text('Play again').attr('href', location.pathname + location.search);
       }
       if (typeof W.playBackgroundMusic === 'function') W.playBackgroundMusic(music);
@@ -874,6 +876,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     blackOutWait = (waits && waits.BLACK_OUT) || 0.7;
     let started_ = null;
     try {
+      py.globals.get('wz_ai_set')(!lobotomized);
       started_ = JSON.parse(py.globals.get('wz_start')(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, 'none', true));
     } catch (e) {
       const msg = String(e && e.message || e);
@@ -883,7 +886,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       return;
     }
     started = true;
-    note('match started', { you: myDeck.soul, cpu: botSpec, seed, animationsOff, omegaDebug, notes: started_.notes });
+    note('match started', { you: myDeck.soul, cpu: botSpec, seed, animationsOff, omegaDebug, lobotomized, notes: started_.notes });
     stats.times.start = Math.round(performance.now() - t0);
     stats.match = { you: myDeck.soul, cpu: botSpec, notes: started_.notes };
     ui.ov.remove();

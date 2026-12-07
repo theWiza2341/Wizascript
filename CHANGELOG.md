@@ -10,26 +10,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - The match loads on its own page with a progress bar. Press **Play** once it's ready. The first time downloads the game engine (about 30 MB); after that it's cached.
 - Matches run in your browser on the [Deltacards](https://github.com/rashidsh/deltacards) engine (GPL-3.0). Nothing is sent to Undercards, and they never count for quests, Elo or rewards.
 - Cards Deltacards doesn't have yet (Beta 123: 20 new cards, 25 updated ones) work in Boss Mode matches, and so do the newest quests (The Dragon, the four Prophecy Murals), The Final Tragedy, Gerson's Hammer and Purple Tile.
-- Fixed three engine crashes: Pollutant Gas, Zenith Martlet re-triggering certain Dust effects, and Pixel Lizard after paying for a Program.
-- Undercards' action limit: an endless card combo stops after 50 repeats instead of ending the match.
-- Cards Deltacards left unfinished now work: Omega Flowey and Load (save and load both boards, with the FILE SAVED / FILE LOADED animations), Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue and The Manual.
-- **Fixed:** boss music from Wizascript's own files played silently.
-- **Fixed:** custom card, enchantment and avatar art no longer logs 404s before it shows; gallery enchantments have battle-log icons.
-- **Sans:** the wave blink also hides the Card Tracker's button and trackers, in time with the blink.
-- **Fixed:** a Wizascript Legendary/DT card no longer pauses the boss music (it has no theme of its own).
-- **Game end:** "Return Home" under "Play again".
-- **Fixed:** the background turned black for the rest of the fight after Sans's blink (the game over screen still goes black).
-- **Asgore:** his own music and a closer, sharper throne background.
-- **Fixed:** an UnderScript "loadDeckCode" console error when a boss match opens.
-- **Boss backgrounds:** Asgore, Omega Flowey and Wiza get their own backgrounds (centered on any window size).
-- **Smarter bosses:** every boss now plays out up to 100 versions of its turn and picks the best one, like UC's own CPUs. It can't see your hand or either deck's order. Expect a short pause while the boss thinks.
-  - It values kills and face DMG, avoids overdrawing and plays that can't work, draws on a low hand, and weighs the board: behind, it fights for the board; ahead, it goes face.
-  - It answers Timer and Titan Spawn first, and always takes Spamton NEO's Irresistible Deal.
-  - Each boss plays to its gimmick: Sans saves Gaster Blasters for real threats and avoids even trades, Toriel and Muffet spend their gold, Asgore chips your monsters for his turn-start kill, Jevil sets up his board for the next Chaos Weapon, Muffet fills her board with Arachnids, and Wiza waits on cards until they can work.
+- **Smarter bosses:** every boss now plays like UC's own CPUs. Expect a brief pause while the boss thinks (I'm good at coding I swear).
   - **Lobotomize CPUs** (Boss Mode tab, off by default) puts bosses back on Deltacards' original random AI.
-- **Wiza:** cards with Balance show a green check icon with their Balance counter (hover for the rule). Balance counters stop at 3, and Balance's text says what it does.
-- The "Not supported yet" warning no longer lists cards that are only keywords (e.g. Dummy, Spider).
-- **Settings:** **Disable Boss Animations** (Sans's blackout, Omega Flowey's save/load files) and **Enable Omega Flowey Debug UI** (the board points behind his Save and Load).
 
 ### Community suggestions
 - **Usage Statistics:** your History's first page now shows Wizascript's games too (Elo, opponent colours), mixed in with the site's own rows. **History: Wizascript Games on Page 1** turns it off.

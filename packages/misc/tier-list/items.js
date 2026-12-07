@@ -50,6 +50,8 @@ export function initItemData(plugin) {
   // artifact tiles show their picture straight away on any page.
   const cachedArtifacts = readArtifactCache();
   if (cachedArtifacts) setArtifacts(cachedArtifacts.list);
+  const cachedSkins = readSkinCache();
+  if (cachedSkins) setSkins(cachedSkins.list);
   if (plugin && plugin.events) {
     plugin.events.on("allCardsReady", (list) => setCards(list));
   }
@@ -186,6 +188,100 @@ export function artifactName(a) {
   return i18n(`artifact-name-${a.id}`, 1) || stripHtml(a.name || `Artifact ${a.id}`);
 }
 
+// ---------- card skins (1.9.0) ----------
+// Every card skin: the game's own skin list (GET CardSkinsConfig?action=shop, the
+// request the Card Skins shop makes), fetched the first time the Skins tab opens and
+// cached for a day. Owned: the player's own skins (CardSkinsConfig?action=profile, as
+// UnderScript's user.getCardSkins()), fetched once per page view for "Owned only".
+// Both are plain reads with the player's own session; nothing is bought or changed.
+
+const SKIN_CACHE_KEY = "wizascript.tierlist.skins";
+const SKIN_CACHE_MS = 24 * 60 * 60 * 1000;
+let skins = [];
+let skinsById = new Map();
+let skinsByImage = new Map();
+let skinLoad = null;
+let owned = null; // { images: Set, names: Set } once loaded
+let ownedLoad = null;
+
+const parseList = (raw) => (typeof raw === "string" ? JSON.parse(raw || "[]") : raw);
+
+function setSkins(list) {
+  if (!Array.isArray(list) || !list.length) return false;
+  skins = list.filter((k) => k && k.id !== undefined && k.id !== null && k.image)
+    .map((k) => ({ id: k.id, name: k.name, cardName: k.cardName, image: k.image, author: k.authorName || k.author || "", unavailable: !!k.unavailable }));
+  skinsById = new Map(skins.map((k) => [String(k.id), k]));
+  skinsByImage = new Map(skins.map((k) => [String(k.image).toLowerCase(), k]));
+  return true;
+}
+
+function readSkinCache() {
+  try {
+    const raw = GM_getValue(SKIN_CACHE_KEY, null);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Resolves to true when the skin list is available.
+export function loadSkins() {
+  if (skinLoad) return skinLoad;
+  const cached = readSkinCache();
+  if (cached && setSkins(cached.list) && Date.now() - cached.time < SKIN_CACHE_MS) {
+    skinLoad = Promise.resolve(true);
+    return skinLoad;
+  }
+  skinLoad = fetch("/CardSkinsConfig?action=shop", { credentials: "same-origin" })
+    .then((r) => r.json())
+    .then((data) => {
+      if (!setSkins(parseList(data && data.cardSkins))) return skins.length > 0;
+      try { GM_setValue(SKIN_CACHE_KEY, JSON.stringify({ time: Date.now(), list: skins })); } catch (e) { /* ignore */ }
+      return true;
+    })
+    .catch(() => skins.length > 0)
+    .then((ok) => {
+      if (!ok) skinLoad = null;
+      return ok;
+    });
+  return skinLoad;
+}
+
+export function loadOwnedSkins() {
+  if (ownedLoad) return ownedLoad;
+  ownedLoad = fetch("/CardSkinsConfig?action=profile", { credentials: "same-origin" })
+    .then((r) => r.json())
+    .then((data) => {
+      const list = parseList(data && data.cardSkins) || [];
+      owned = {
+        images: new Set(list.map((k) => k && (k.skinImage || k.image)).filter(Boolean)),
+        names: new Set(list.map((k) => k && (k.skinName || k.name)).filter(Boolean))
+      };
+      return true;
+    })
+    .catch(() => { ownedLoad = null; return false; });
+  return ownedLoad;
+}
+
+export function hasSkins() {
+  return skins.length > 0;
+}
+
+export function hasOwnedSkins() {
+  return owned !== null;
+}
+
+const isOwned = (k) => !!owned && (owned.images.has(k.image) || owned.names.has(k.name));
+
+export function searchSkins(text, ownedOnly = false) {
+  const q = String(text || "").trim().toLowerCase();
+  return skins
+    .filter((k) => !ownedOnly || isOwned(k))
+    .filter((k) => !q || [k.name, k.cardName, k.author].some((v) => String(v || "").toLowerCase().includes(q)))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+    .map((k) => `skin:${k.id}`);
+}
+
 // ---------- tiles ----------
 
 // What a tile needs to draw itself. Unknown keys still get a tile, so
@@ -210,6 +306,11 @@ export function resolveItem(key) {
     const a = artifactsById.get(id);
     if (a) return { key, kind, card: null, label: artifactName(a), image: a.image ? `/images/artifacts/${a.image}.png` : "", rarity: a.rarity };
     return { key, kind, card: null, label: "Artifact", image: "", rarity: null };
+  }
+  if (kind === "skin") {
+    const k = skinsById.get(id);
+    if (k) return { key, kind, card: null, label: stripHtml(k.name || `Skin ${k.id}`), image: `/images/cards/${k.image}.png`, rarity: null, title: `${stripHtml(k.name || "")}${k.cardName ? ` (${stripHtml(k.cardName)})` : ""}${k.author ? ` by ${stripHtml(k.author)}` : ""}` };
+    return { key, kind, card: null, label: "Skin", image: "", rarity: null };
   }
   if (kind === "text") {
     const label = getTextLabel(id);
@@ -280,4 +381,45 @@ export function searchCards(f, limit = 150, opts = {}) {
   });
   matches.sort((a, b) => (Number(a.cost) - Number(b.cost)) || cardName(a).localeCompare(cardName(b)));
   return { results: matches.slice(0, limit), total: matches.length, tagHits };
+}
+
+// ---------- dragging skins in from the skin pages (1.9.0) ----------
+// The skin pages draw each skin with its picture (/images/cards/<image>.png, as an
+// <img> or a CSS background). From the pressed element outwards, the first box that
+// shows exactly one known skin picture is that skin; a box with several is a list,
+// so the search stops there.
+const IMAGE_NAME = /\/([^/?#"')]+)\.(?:png|gif|jpe?g|webp)(?:[?#][^"')]*)?/gi;
+function imageNamesIn(el) {
+  const names = new Set();
+  const take = (text) => {
+    if (!text) return;
+    for (const m of String(text).matchAll(IMAGE_NAME)) {
+      let n = m[1];
+      try { n = decodeURIComponent(n); } catch (e) { /* keep as is */ }
+      const k = skinsByImage.get(n.toLowerCase());
+      if (k) names.add(String(k.id));
+    }
+  };
+  const nodes = [el, ...el.querySelectorAll("img, [style*='url('], .cardImage")];
+  if (nodes.length > 400) return null;
+  for (const n of nodes) {
+    if (n.tagName === "IMG") take(n.currentSrc || n.getAttribute("src"));
+    take(n.getAttribute && n.getAttribute("style"));
+    if (n.classList && n.classList.contains("cardImage")) {
+      try { take(getComputedStyle(n).backgroundImage); } catch (e) { /* ignore */ }
+    }
+  }
+  return names;
+}
+
+export function skinKeyAt(target) {
+  if (!skins.length || !target || !target.closest) return null;
+  let el = target;
+  for (let depth = 0; el && el !== document.body && depth < 8; depth++, el = el.parentElement) {
+    const ids = imageNamesIn(el);
+    if (!ids) return null;
+    if (ids.size === 1) return `skin:${[...ids][0]}`;
+    if (ids.size > 1) return null;
+  }
+  return null;
 }

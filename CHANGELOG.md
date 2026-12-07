@@ -2,6 +2,29 @@
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
 
+## 1.9.0
+
+### Boss Mode (new plugin)
+- Fight UC's old monthly bosses again: **Sans**, **Toriel**, **Asgore**, **Jevil**, **Omega Flowey** and **Muffet**, each on **Normal** or **Bad Time**.
+- The **Boss Mode** tab: pick a **Play deck** (any full deck of yours), click a boss's name to read its soul passive, then press **Normal** or **Bad Time**.
+- The match loads on its own page with a progress bar. Press **Play** once it's ready. The first time downloads the game engine (about 30 MB); after that it's cached.
+- Matches run in your browser on the [Deltacards](https://github.com/rashidsh/deltacards) engine (GPL-3.0). Nothing is sent to Undercards, and they never count for quests, Elo or rewards.
+- Cards Deltacards doesn't have yet (Beta 123: 20 new cards, 25 updated ones) work in Boss Mode matches, and so do the newest quests (The Dragon, the four Prophecy Murals), The Final Tragedy, Gerson's Hammer and Purple Tile.
+- **Smarter bosses:** every boss now plays closer to UC's own CPUs. Expect a brief pause while the boss thinks (I'm good at coding I swear).
+  - **Lobotomize CPUs** (Boss Mode tab, off by default) puts bosses back on Deltacards' original random AI.
+
+### Community suggestions
+- **Usage Statistics:** your History's first page now shows Wizascript's games too (Elo, opponent colours), mixed in with the site's own rows. **History: Wizascript Games on Page 1** turns it off.
+- **Card Tracker:** a tracker's picture can step through several cards as you click. New built-in **Lost Souls** preset (Alphys, Papyrus, Undyne, Toriel, Asgore, Sans). In **Custom Tracker**, pick more than one card to make your own.
+- **Card Gallery:** card text reads like Patch Maker's: Switch text in blue and red, stats like +1/+1 coloured, tribes underlined, and names of the post's other cards (like an enchantment its cards use) highlighted. Quests and artifacts are underlined, cards blue, never both. Monsters show their power icons (Haste, Taunt, KR...) read from their text.
+- **Card Gallery (website):** on phones and touch screens the lists scroll instead of using pages, so large posts are never cut off.
+- **Tier List Maker:** a **Skins** tab with every card skin, and **Owned only** for yours. Skins can also be dragged in straight from the Card Skins pages.
+- **Miscellaneous:** **Click here to Bog**.
+
+### Other
+- Wizascript now starts as the page begins loading (so Boss Mode can set up its match). The rest of Wizascript still waits for the page, as before.
+- UC TV and Flowery Mode treat a Boss Mode match as your own match, not spectating.
+
 ## 1.8.3
 
 ### Usage Statistics

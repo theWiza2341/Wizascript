@@ -28,6 +28,7 @@ import { accountChanged, onAccountChange } from "../../core/account.js";
 import { browseView, allEntries, BROWSE_CSS, removeButton } from "./browse.js";
 import { createContests, CONTEST_CSS } from "./contest.js";
 import { KEYBOX_CSS } from "./keybox.js";
+import { createBossPool, BOSS_POOL_CSS } from "./boss-pool.js";
 
 const STYLE_ID = "wizascript-cardgallery-style";
 const TYPES = ["Monster", "Spell", "Enchantment", "Artifact"];
@@ -178,6 +179,7 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
+${BOSS_POOL_CSS}
 ${NOTES_CSS}
 `;
 
@@ -234,6 +236,8 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     onError(e) { say(`Your votes couldn't be sent yet (${e.message}). They'll be tried again.`); }
   });
   const author = () => acct.account || "";
+  // Review → Boss pool (owner only, 1.9.0)
+  const bossPool = createBossPool({ adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, render: () => render(), say: (t) => say(t), errText: (e) => errText(e) });
 
   // ---- review (turned on with the console command; the key is the owner's or a reviewer's) ----
   const blankRev = () => ({ list: [], posts: {}, at: 0, loading: false, error: "", busy: {}, reasons: {},
@@ -316,7 +320,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
           h("span", { class: "dim", text: ` · ${new Date(p.postedAt).toLocaleString()} · #${p.id}` })),
         post ? h("div", { class: `wz-gl-item${p.kind === "set" ? " set" : ""}` },
           p.kind === "set" ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: post.title })) : null,
-          h("div", { class: "wz-gl-row" }, post.parts.map((c) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(c)), c, null))))
+          h("div", { class: "wz-gl-row" }, post.parts.map((c) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(c, post.parts)), c, null))))
           : h("p", { class: "wz-gl-note", text: "Loading its cards…" }),
         h("div", { class: "wz-gl-bar wz-gl-revactions" }, approveBtn, rejectBtn, reason,
           button("Note…", () => noteOn({ id: p.id, title: p.title }), { title: "Ask the author something before deciding (they can answer)" })),
@@ -368,7 +372,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       return h("div", { class: `wz-gl-ctxitem${same(o) ? " same" : ""}${o.status === "approved" ? "" : " gone"}` },
         h("div", { class: "wz-gl-ctxmeta" }, h("b", { text: o.title || "(no name)" }),
           h("span", { class: "dim", text: ` · ${label}${o.reason ? `: ${o.reason}` : ""} · #${o.id}${o.author !== d.author ? ` · ${o.author}` : ""}` })),
-        shown.parts ? h("div", { class: "wz-gl-revcards" }, shown.parts.map((x) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(x)), x, info)))
+        shown.parts ? h("div", { class: "wz-gl-revcards" }, shown.parts.map((x) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(x, shown.parts)), x, info)))
           : h("div", { class: "dim", text: "Its cards weren't kept." }));
     });
     return h("div", { class: "wz-gl-ctx open" }, head, h("div", { class: "wz-gl-ctxlist" }, items));
@@ -387,10 +391,10 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       if (staffNotes()) sections.push(["notes", "Notes", notes.staffUnread()]);
       sections.push(["log", "Log", 0]);
     }
-    if (isOwner()) sections.push(["contests", "Contests", 0], ["reviewers", "Reviewers", 0], ["switches", "Kill switches", 0]);
+    if (isOwner()) sections.push(["contests", "Contests", 0], ["reviewers", "Reviewers", 0], ["switches", "Kill switches", 0], ["boss", "Boss pool", 0]);
     if (!sections.some(([k]) => k === rev.section)) { rev.section = sections[0][0]; if (rev.section === "judging") contests.loadJudging(true); }
     const who = rev.who ? `${isJudge() ? "Judging" : "Reviewing"} as ${rev.who.name}${realRole() === "owner" ? " (owner)" : ""}${viewAs ? `, previewing ${viewAs}` : ""}` : "";
-    const body = rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView()
+    const body = rev.section === "boss" ? bossPool.view() : rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView()
       : rev.section === "contests" ? contests.manageView() : uploadsView();
     const count = (n) => (n ? h("span", { class: "n", text: String(n) }) : null);
     const menu = h("div", { class: "wz-gl-rmenu wz-gl-revtabs" },
@@ -417,6 +421,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     if (k === "notes") { notes.reset(); notes.refreshStaff(true); }
     if (k === "reviewers") { loadReviewers(); contests.refresh(); }
     if (k === "switches") loadPause();
+    if (k === "boss") bossPool.load(true);
     if (k === "judging") contests.loadJudging(true);
     if (k === "contests") contests.refresh(true);
     render();
@@ -809,7 +814,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       h("br"), h("span", { class: "dim", text: (e.status === "pending" ? "Uploaded " : "Posted ") + (e.days ? `${e.days} day${e.days === 1 ? "" : "s"} ago` : "today") }),
       e.status === "pending" ? [h("br"), h("span", { class: "dim", text: "Awaiting approval" })] : null,
       e.status === "rejected" ? [h("br"), h("span", { class: "wz-gl-hreason", text: e.reason ? `Not approved: ${e.reason}` : "Not approved" })] : null) : null;
-    const card = h("div", { class: "wz-gl-hcard" }, tile(p));
+    const card = h("div", { class: "wz-gl-hcard" }, tile(p, e && e.parts));
     hover.replaceChildren(...[card, info].filter(Boolean));
     hover.classList.add("on");
     requestAnimationFrame(() => {
@@ -1023,10 +1028,11 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
   function tray() {
     return h("div", { class: "wz-gl-tray" }, draft.parts.map((p) => {
       const set = draft.groups.find((g) => g.id === p.group);
-      const zoom = h("div", { class: "wz-gl-zoom", title: "Click to select", onclick: () => { p.sel = !p.sel; render(); } }, tile(p));
+      const sameSet = () => draft.parts.filter((x) => x.group === p.group);
+      const zoom = h("div", { class: "wz-gl-zoom", title: "Click to select", onclick: () => { p.sel = !p.sel; render(); } }, tile(p, sameSet()));
       const name = h("input", { type: "text", placeholder: "Name", maxLength: 40, value: p.name, oninput: (e) => {
         p.name = e.target.value; saveDraft();
-        if (!p.picture) { zoom.replaceChildren(tile(p)); requestAnimationFrame(() => fitText(zoom)); }
+        if (!p.picture) { zoom.replaceChildren(tile(p, sameSet())); requestAnimationFrame(() => fitText(zoom)); }
       } });
       const type = p.source === "picture"
         ? h("select", { onchange: (e) => { p.type = e.target.value; changed(); } }, TYPES.map((t) => h("option", { selected: t === p.type }, t)))
@@ -1086,7 +1092,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       h("div", { class: "wz-gl-revhead" },
         h("b", { text: e.kind === "set" ? `Set ${e.label}: ${e.title || "(no name)"}` : e.title || "(no name)" }),
         h("small", { text: e.kind === "set" ? ` ${e.parts.length} cards` : ` ${e.parts[0].type}` })),
-      h("div", { class: "wz-gl-revcards" }, e.parts.map((p) => h("div", { class: "wz-gl-zoom" }, tile(p))))));
+      h("div", { class: "wz-gl-revcards" }, e.parts.map((p) => h("div", { class: "wz-gl-zoom" }, tile(p, e.parts))))));
     const into = targetSlots();
     const go = button(uploading ? "Uploading…" : into ? "Enter in Contest" : "Upload to Gallery", () => doUpload(), { primary: true, title: issues.length ? issues[0] : "Send these for approval" });
     go.disabled = issues.length > 0 || uploading;

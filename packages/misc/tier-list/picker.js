@@ -1,7 +1,8 @@
 // packages/misc/tier-list/picker.js
 //
-// The bottom panel items are dragged from. Four kinds, picked with the
-// tabs on the left: Cards, Souls, Artifacts and Text.
+// The bottom panel items are dragged from. Five kinds, picked with the
+// tabs on the left: Cards, Souls, Artifacts, Skins (1.9.0: card skins, with
+// an "Owned only" toggle) and Text.
 //
 // Cards deliberately start EMPTY: nothing is listed until the player
 // searches or ticks a filter, so the window doesn't drown in 1000+
@@ -19,7 +20,8 @@
 import * as model from "./model.js";
 import {
   searchCards, isFilterActive, cardKey, hasCards, onCardsReady,
-  searchSouls, searchArtifacts, loadArtifacts, hasArtifacts
+  searchSouls, searchArtifacts, loadArtifacts, hasArtifacts,
+  searchSkins, loadSkins, hasSkins, loadOwnedSkins, hasOwnedSkins
 } from "./items.js";
 import { buildTile } from "./tiers-view.js";
 
@@ -52,6 +54,7 @@ const TYPES = [
   ["cards", "Cards"],
   ["souls", "Souls"],
   ["artifacts", "Artifacts"],
+  ["skins", "Skins"],
   ["text", "Text"]
 ];
 
@@ -64,7 +67,8 @@ export function createPicker({ body, signal, getOptions = () => ({}) }) {
   let type = "cards";
   const state = { rarities: new Set(), sets: new Set(), tribes: false, monster: false, spell: false };
   const toggles = []; // { el, isOn }
-  const searchText = { cards: "", souls: "", artifacts: "", text: "" };
+  const searchText = { cards: "", souls: "", artifacts: "", skins: "", text: "" };
+  let ownedOnly = false;
 
   const filters = document.createElement("div");
   filters.className = "wz-tl-filters";
@@ -94,7 +98,18 @@ export function createPicker({ body, signal, getOptions = () => ({}) }) {
 
   const searchRow = document.createElement("div");
   searchRow.className = "wz-tl-search-row";
-  searchRow.append(search, clear);
+  // Skins tab only: show just the player's own skins.
+  const ownedBtn = document.createElement("button");
+  ownedBtn.type = "button";
+  ownedBtn.className = "wz-tl-btn";
+  ownedBtn.textContent = "Owned only";
+  ownedBtn.title = "Show only the skins you own";
+  ownedBtn.addEventListener("click", () => {
+    ownedOnly = !ownedOnly;
+    if (ownedOnly && !hasOwnedSkins()) loadOwnedSkins().then(() => { if (type === "skins") render(); });
+    render();
+  }, { signal });
+  searchRow.append(search, ownedBtn, clear);
 
   // ---- card toggles ----
   function makeToggle([value, src, title], isOn, flip) {
@@ -158,6 +173,9 @@ export function createPicker({ body, signal, getOptions = () => ({}) }) {
     if (type === "artifacts" && !hasArtifacts()) {
       loadArtifacts().then(() => { if (type === "artifacts") render(); });
     }
+    if (type === "skins" && !hasSkins()) {
+      loadSkins().then(() => { if (type === "skins") render(); });
+    }
     render();
     search.focus();
   }
@@ -167,6 +185,8 @@ export function createPicker({ body, signal, getOptions = () => ({}) }) {
     // Hidden, not removed: keeps its space so the panel (and the tier
     // area above it) doesn't jump when switching between kinds.
     cardToggles.style.visibility = type === "cards" ? "" : "hidden";
+    ownedBtn.style.display = type === "skins" ? "" : "none";
+    ownedBtn.classList.toggle("wz-tl-on", ownedOnly);
     toggles.forEach((t) => t.el.classList.toggle("wz-tl-on", t.isOn()));
     if (type === "text") {
       search.placeholder = "New text item…";
@@ -175,11 +195,11 @@ export function createPicker({ body, signal, getOptions = () => ({}) }) {
       clear.title = "Add this text as an item you can rank";
       clear.disabled = !search.value.trim();
     } else {
-      search.placeholder = type === "cards" ? (getOptions().tagsFor ? "Cards or tags…" : "Search cards…") : type === "souls" ? "Search souls…" : "Search artifacts…";
+      search.placeholder = type === "cards" ? (getOptions().tagsFor ? "Cards or tags…" : "Search cards…") : type === "souls" ? "Search souls…" : type === "skins" ? "Skin, card or artist…" : "Search artifacts…";
       search.removeAttribute("maxLength");
       clear.textContent = "Clear";
       clear.title = "Clear the search and filters";
-      clear.disabled = type === "cards" ? !isFilterActive(cardFilters()) : !search.value;
+      clear.disabled = type === "cards" ? !isFilterActive(cardFilters()) : type === "skins" ? !search.value && !ownedOnly : !search.value;
     }
   }
 
@@ -251,6 +271,24 @@ export function createPicker({ body, signal, getOptions = () => ({}) }) {
     showKeys(keys);
   }
 
+  function renderSkins() {
+    if (!hasSkins()) {
+      hint.textContent = "Loading skins…";
+      return;
+    }
+    if (ownedOnly && !hasOwnedSkins()) {
+      hint.textContent = "Loading your skins…";
+      return;
+    }
+    const all = searchSkins(search.value, ownedOnly);
+    const keys = unranked(all).slice(0, RESULT_LIMIT);
+    const n = unranked(all).length;
+    hint.textContent = !n ? (ownedOnly ? "None of your skins match." : "No skins match.")
+      : n > keys.length ? `Showing ${keys.length} of ${n} skins. Narrow the search to see the rest.`
+        : `${n} skin${n === 1 ? "" : "s"}. Drag one into a tier.`;
+    showKeys(keys);
+  }
+
   function renderText() {
     const all = model.getTextIds().map((id) => `text:${id}`);
     const keys = unranked(all);
@@ -268,6 +306,7 @@ export function createPicker({ body, signal, getOptions = () => ({}) }) {
     if (type === "cards") renderCards();
     else if (type === "souls") renderSouls();
     else if (type === "artifacts") renderArtifacts();
+    else if (type === "skins") renderSkins();
     else renderText();
   }
 
@@ -291,6 +330,7 @@ export function createPicker({ body, signal, getOptions = () => ({}) }) {
   clear.addEventListener("click", () => {
     if (type === "text") { addTextItem(); return; }
     search.value = "";
+    if (type === "skins") ownedOnly = false;
     if (type === "cards") {
       state.rarities.clear();
       state.sets.clear();

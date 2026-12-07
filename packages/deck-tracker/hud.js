@@ -9,7 +9,7 @@
 //    hits its star and goes through the save-as-preset flow.
 
 import {
-  getDefinition,
+  getDefinition, spriteForCount,
   activate, deactivate, getCount, setCount, onCountChange,
   createCustomPreset, getSavedPosition, setSavedPosition, clearSavedPosition,
   markRetained, unmarkRetained, getHudBehavior
@@ -402,7 +402,7 @@ export function spawnPreset(id) {
     // descriptive of what it's currently displaying, if the preset
     // supplies one.
     name: behavior?.widgetTitle ?? definition.name,
-    sprite: behavior?.getInitialSprite ? behavior.getInitialSprite() : definition.sprite,
+    sprite: behavior?.getInitialSprite ? behavior.getInitialSprite() : spriteForCount(definition, getCount(id)),
     initialCount: getCount(id),
     initialLabel: behavior?.getInitialLabel ? behavior.getInitialLabel() : undefined,
     isLabelMode: !!behavior,
@@ -448,7 +448,11 @@ export function spawnPreset(id) {
   // Event-driven presets (behavior !== null) manage their own display
   // via setSprite/setLabel in response to game events, not registry's
   // generic count system - no onCountChange subscription needed for them.
-  const unsubscribe = behavior ? null : onCountChange(id, count => parts.countEl.text('×' + count));
+  const cycles = Array.isArray(definition.sprites) && definition.sprites.length > 1;
+  const unsubscribe = behavior ? null : onCountChange(id, count => {
+    parts.countEl.text('×' + count);
+    if (cycles) parts.setSprite(spriteForCount(definition, count));
+  });
   liveWidgets.set(id, { ...parts, unsubscribe });
   behavior?.onMount?.(id, parts);
 
@@ -495,9 +499,10 @@ export function isWidgetOpen(id) {
 
 // ---- ad-hoc custom tracker (not yet saved as a preset) ----
 
-export function spawnAdHocCustomTracker({ name, sprite, onRequestSaveAsPreset }) {
+export function spawnAdHocCustomTracker({ name, sprite, sprites = null, onRequestSaveAsPreset }) {
   const tempId = `adhoc:${Date.now().toString(36)}`;
   let count = 0;
+  const adHocDef = { sprite, sprites };
 
   const parts = buildWidget({
     id: tempId, name, sprite, initialCount: 0, savedLayout: null, showSaveButton: true
@@ -514,6 +519,7 @@ export function spawnAdHocCustomTracker({ name, sprite, onRequestSaveAsPreset })
   function setLocalCount(next) {
     count = Math.max(0, next);
     parts.countEl.text('×' + count);
+    if (sprites && sprites.length > 1) parts.setSprite(spriteForCount(adHocDef, count));
   }
 
   bindInteractions(parts, {
@@ -541,7 +547,7 @@ export function spawnAdHocCustomTracker({ name, sprite, onRequestSaveAsPreset })
   parts.star.on('click', e => {
     e.stopPropagation();
     onRequestSaveAsPreset(name, sprite, (savedName, description) => {
-      const definition = createCustomPreset({ name: savedName, description, sprite });
+      const definition = createCustomPreset({ name: savedName, description, sprite, sprites });
 
       activate(definition.id, { initialCount: count });
       const rect = parts.widget[0].getBoundingClientRect();
@@ -567,7 +573,10 @@ export function spawnAdHocCustomTracker({ name, sprite, onRequestSaveAsPreset })
         trackRetain: true
       });
 
-      const unsubscribe = onCountChange(definition.id, c => parts.countEl.text('×' + c));
+      const unsubscribe = onCountChange(definition.id, c => {
+        parts.countEl.text('×' + c);
+        if (definition.sprites) parts.setSprite(spriteForCount(definition, c));
+      });
       // Drop the old temp-id entry - the same DOM node now lives under
       // definition.id instead, and leaving the stale tempId entry
       // behind would point closeAllWidgets/closeWidget at a widget

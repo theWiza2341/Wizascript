@@ -16,6 +16,7 @@
 import { createFeatureSettings } from "../core/settings.js";
 import { isPluginEnabled, onPluginToggled } from "../core/plugins.js";
 import { matchesPage } from "../core/page-match.js";
+import { isBossPage } from "../core/boss-page.js";
 import { http } from "../core/http.js";
 import { getPageWindow } from "../core/page-window.js";
 import { isDebugLogging } from "../core/debug.js";
@@ -295,7 +296,9 @@ export function initFloweryMode(plugin) {
   registerAdvanced();
 
   const pw = getPageWindow();
-  const spectating = matchesPage({ prefix: "/Spectate" });
+  // A Boss Mode match (on /Spectate?wzBoss=…) is the player's own match, not spectating.
+  const bossMatch = isBossPage();
+  const spectating = matchesPage({ prefix: "/Spectate" }) && !bossMatch;
   const reactor = createReactor({
     rules: () => compiled,
     play: (clip, times, rule) => playClip(clip, times, rule && rule.stagger),
@@ -321,7 +324,7 @@ export function initFloweryMode(plugin) {
   const wiz = (event) => (rulesState === "none" ? loadRules() : Promise.resolve()).then(() => reactor.onWizascript(event));
 
   // ---- matches ----
-  const inMatch = matchesPage("/Game") || spectating;
+  const inMatch = matchesPage("/Game") || spectating || bossMatch;
   if (inMatch && (!spectating || setting("spectate", true))) {
     plugin.events.on("GameStart", () => reactor.reset());
     plugin.events.on("GameEvent", (data) => {

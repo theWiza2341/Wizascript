@@ -1,10 +1,15 @@
 // packages/usage-stats/history.js
 //
-// Your History page: page 1 is the site's own 20 rows, untouched. Pages 2+ are
-// this season's older PvP games that Wizascript recorded (20 a page, newest
-// first, back to the 1st of the month), in the site's own row style, with the
-// opponent in their soul's colour (the name only for games this device
-// recorded: names never leave it, 1.8.0) and an extra Elo column. The pager sits above
+// Your History page. With "Wizascript Games on Page 1" (1.9.0, default on), every page,
+// page 1 included, is one list: this season's PvP games that Wizascript recorded (Elo
+// column, opponent in their soul's colour), plus the site's own rows that Wizascript
+// didn't record (other modes, games from another device without the plugin), newest
+// first, 20 a page. A site row and a recorded game are the same game when the result
+// matches and the times are within a few minutes (the site only shows minutes); the
+// recorded row is shown, with the opponent's name from the site's row.
+// With the setting off, page 1 is the site's own 20 rows, untouched, and pages 2+
+// are the older recorded games (as in 1.8). Opponents' names from recorded games
+// only show on the device that recorded them (names never leave it, 1.8.0). The pager sits above
 // the table (True Hub Bridge's style); the mouse wheel over the table turns
 // pages (setting).
 
@@ -34,7 +39,7 @@ const ageOf = (row) => {
   return dd * 1440 + hh * 60 + mm;
 };
 
-export function startHistory({ wheelPaging }) {
+export function startHistory({ wheelPaging, mergePageOne = () => false }) {
   const table = findHistoryTable();
   if (!table) return null;
   if (!document.getElementById(STYLE_ID)) {
@@ -55,13 +60,29 @@ export function startHistory({ wheelPaging }) {
   let player = null, players = [], main = true;
   const own = () => (self ? !!player && player.toLowerCase() === self.toLowerCase() : main);
 
+  // What a site row says: PvP or not, won or lost, the opponent (name + soul colour class), when.
+  const siteInfo = (row) => {
+    const cells = row.children;
+    const html = (i) => (cells[i] ? cells[i].outerHTML : "");
+    const opp = cells[2] && cells[2].querySelector("span[class]");
+    return {
+      row,
+      pvp: /game-type-pvp/i.test(html(3)) || /\bPvP\b/.test(cells[3] ? cells[3].textContent : ""),
+      win: /history-victory/i.test(html(0)) || (cells[0] && cells[0].classList.contains("green")),
+      name: cells[2] ? cells[2].textContent.trim() : "",
+      nameClass: opp ? opp.getAttribute("class") : "",
+      at: Date.now() - ageOf(row) * 60e3
+    };
+  };
+  const siteList = siteRows.map(siteInfo);
+  const MATCH_MS = 3 * 60e3;
   const timeText = (at) => {
     const min = Math.max(0, Math.floor((Date.now() - at) / 60e3));
     const d = Math.floor(min / 1440), hh = Math.floor((min % 1440) / 60), m = min % 60;
     return t("history-time", `${d} days ${hh} hours ${m} minutes`, d, hh, m);
   };
   const divIcon = (d) => t(`{{DIVISION:${d}}}`, "");
-  const rowFor = (g) => {
+  const rowFor = (g, site) => {
     const tr = document.createElement("tr"); tr.className = "wz-hist-row";
     const ranked = g.rankedUnlocked && g.oldElo !== null && g.oldElo !== undefined;
     const delta = ranked ? g.newElo - g.oldElo : 0;
@@ -69,7 +90,7 @@ export function startHistory({ wheelPaging }) {
     tr.innerHTML = `
       <td class="${g.win ? "green" : "red"}">${g.win ? t("history-victory", "VICTORY") : t("history-defeat", "DEFEAT")}</td>
       <td>${soulHtml(g.soul)}</td>
-      <td>${(() => { const n = opponentOf(g.gameId); return n ? `<span class="${esc(g.enemySoul || "")}">${esc(n)}</span>` : `<span style="color:#888" title="Opponents' names stay on the device that recorded the game">${g.enemySoul ? `<span class="${esc(g.enemySoul)}">?</span>` : "—"}</span>`; })()}</td>
+      <td>${(() => { const n = opponentOf(g.gameId) || (site && site.name); return n ? `<span class="${esc(g.enemySoul || (site && site.nameClass) || "")}">${esc(n)}</span>` : `<span style="color:#888" title="Opponents' names stay on the device that recorded the game">${g.enemySoul ? `<span class="${esc(g.enemySoul)}">?</span>` : "—"}</span>`; })()}</td>
       <td>${t("game-type-pvp", "PvP")}</td>
       <td>${timeText(g.at)}</td>
       ${!ranked ? `<td class="wz-div-cell">${t("pvp-unranked", "Unranked")}</td>`
@@ -85,24 +106,59 @@ export function startHistory({ wheelPaging }) {
   const [prevBtn, nextBtn] = pager.querySelectorAll("button");
   const playerSel = pager.querySelector(".wz-player");
   let page = 1, added = [], status = ""; // page 1 only shows a note when something went wrong
-  const pages = () => (own() ? 1 + Math.ceil(games.length / PER_PAGE) : Math.max(1, Math.ceil(games.length / PER_PAGE)));
+  let allGames = [], merged = null; // merged: [{ game, site } | { site }] newest first, when page 1 is merged
+  const merging = () => own() && mergePageOne();
+  const pages = () => (merging() ? Math.max(1, Math.ceil((merged || []).length / PER_PAGE))
+    : own() ? 1 + Math.ceil(games.length / PER_PAGE) : Math.max(1, Math.ceil(games.length / PER_PAGE)));
+  // Recorded games + the site rows Wizascript didn't record, newest first.
+  function buildMerged() {
+    const left = new Set(allGames);
+    const list = [];
+    for (const s of siteList) {
+      // The closest recorded game in time with the same result (a few minutes either way).
+      let g = null;
+      if (s.pvp) for (const x of left) if (!!x.win === !!s.win && Math.abs(x.at - s.at) <= MATCH_MS && (!g || Math.abs(x.at - s.at) < Math.abs(g.at - s.at))) g = x;
+      if (g) { left.delete(g); list.push({ game: g, site: s, at: g.at }); } else list.push({ site: s, at: s.at });
+    }
+    for (const g of left) list.push({ game: g, at: g.at });
+    return list.sort((a, b) => b.at - a.at);
+  }
+  const body = table.tBodies[0] || table;
+  // Site rows shown inside the merged list get an empty Elo cell, so the columns line up.
+  const eloFiller = new Map();
+  const filler = (row) => { if (!eloFiller.has(row)) { const td = document.createElement("td"); td.className = "wz-elo-empty"; eloFiller.set(row, td); } return eloFiller.get(row); };
 
   function render() {
     added.forEach((r) => r.remove()); added = [];
-    const site = own() && page === 1;
-    siteRows.forEach((r) => { r.style.display = site ? "" : "none"; });
-    if (site) eloHead.remove(); else header.appendChild(eloHead);
-    if (!site) {
-      const first = own() ? (page - 2) * PER_PAGE : (page - 1) * PER_PAGE;
-      added = games.slice(first, first + PER_PAGE).map(rowFor);
-      (table.tBodies[0] || table).append(...added);
+    eloFiller.forEach((td) => td.remove());
+    if (merging()) {
+      merged = merged || buildMerged();
+      header.appendChild(eloHead);
+      siteRows.forEach((r) => { r.style.display = "none"; });
+      const slice = merged.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+      for (const e of slice) {
+        if (e.game) { const tr = rowFor(e.game, e.site); added.push(tr); body.append(tr); }
+        else { e.site.row.style.display = ""; e.site.row.append(filler(e.site.row)); body.append(e.site.row); }
+      }
+    } else {
+      // The site's own order back (rows may have been moved while merged).
+      siteRows.forEach((r) => body.append(r));
+      const site = own() && page === 1;
+      siteRows.forEach((r) => { r.style.display = site ? "" : "none"; });
+      if (site) eloHead.remove(); else header.appendChild(eloHead);
+      if (!site) {
+        const first = own() ? (page - 2) * PER_PAGE : (page - 1) * PER_PAGE;
+        added = games.slice(first, first + PER_PAGE).map((g) => rowFor(g));
+        body.append(...added);
+      }
     }
     playerSel.style.display = players.length > 1 ? "" : "none";
     const n = pages();
     sel.innerHTML = Array.from({ length: n }, (_, i) => `<option value="${i + 1}"${i + 1 === page ? " selected" : ""}>${i + 1}</option>`).join("");
     pager.querySelector(".wz-max").textContent = n;
     prevBtn.disabled = page <= 1; nextBtn.disabled = page >= n;
-    note.textContent = status || (!site ? (own() ? "Older PvP games this season, recorded by Wizascript" : `${player}'s PvP games this season, recorded by Wizascript`) : "");
+    const site = !merging() && own() && page === 1;
+    note.textContent = status || (merging() ? "With PvP games recorded by Wizascript" : !site ? (own() ? "Older PvP games this season, recorded by Wizascript" : `${player}'s PvP games this season, recorded by Wizascript`) : "");
   }
   const go = (p) => { const n = Math.min(pages(), Math.max(1, p)); if (n !== page) { page = n; render(); } };
   pager.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => go(page + Number(b.dataset.d))));
@@ -127,7 +183,9 @@ export function startHistory({ wheelPaging }) {
       playerSel.innerHTML = players.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}${p.main ? " (main)" : " (alt)"}</option>`).join("");
       if (player) playerSel.value = player;
       // On your own account page 1 is the site's rows, so recorded pages start after them.
-      games = (d.games || []).filter((g) => !own() || g.at < boundary).sort((a, b) => b.at - a.at);
+      allGames = (d.games || []).slice().sort((a, b) => b.at - a.at);
+      games = allGames.filter((g) => !own() || g.at < boundary);
+      merged = null;
       status = "";
     } catch (e) { status = `Wizascript: ${e.message || "couldn't load recorded games"}`; log("history:", e); }
     page = Math.min(page, pages()); render();

@@ -17,10 +17,12 @@ import { initUcTv } from "./packages/uc-tv/index.js";
 import { initTierList } from "./packages/misc/tier-list/index.js";
 import { initCardMaker } from "./packages/card-maker/index.js";
 import { initFloweryMode } from "./packages/flowery-mode/index.js";
+import { initBossMode } from "./packages/boss-mode/index.js";
 import { initUsageStats } from "./packages/usage-stats/index.js";
 import { initMisc } from "./packages/misc/index.js";
 import { initWishlist } from "./packages/misc/wishlist/index.js";
 import { initCardHistory } from "./packages/misc/card-history/index.js";
+import { initBog } from "./packages/misc/bog.js";
 import { initController } from "./packages/controller/index.js";
 
 // NOTE: Doom Reminder (both "Classic" chat-ping and "Evil" clickbait-
@@ -62,10 +64,12 @@ bootstrap(plugin => {
   initTierList(plugin);
   initCardMaker(plugin);
   initFloweryMode(plugin);
+  initBossMode(plugin);
   initUsageStats(plugin);
   const miscSettings = initMisc(plugin);
   initWishlist(plugin); // Miscellaneous, but with its own tab
   initCardHistory(plugin); // Miscellaneous, no tab
+  initBog(); // Miscellaneous joke toggle, live
   initKeybinds(plugin); // creates the Keybinds tab ahead of Controller Support's
   initController(plugin, miscSettings.enableController);
   // Last on each plugin's tab: the "How to use" box (plus the "?" links).

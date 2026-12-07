@@ -76,6 +76,7 @@ const GUIDES = {
     points: () => [
       'Click the <b>+</b> next to your avatar to add a tracker: a built-in one, or your own with <b>Custom Tracker</b>. The picker\'s <b>Help</b> button explains the icons.',
       'On a tracker: <b>left-click</b> +1, <b>right-click</b> −1, <b>middle-click</b> resets to 0. Drag it to move it, drag its corner to resize, <b>×</b> closes it.',
+      'Pick several cards in <b>Custom Tracker</b> and the picture steps through them as you click (like <b>Lost Souls</b>).',
       '<b>♥</b> a tracker in the picker to have it load automatically every match.',
       'Drag the <b>+</b> itself to move it; middle-click it to put it back.'
     ]
@@ -147,6 +148,17 @@ const GUIDES = {
       '<b>Advanced Settings</b> sets each line\'s exact chance (its default is shown; <b>Restore Defaults</b> undoes it). <b>Flowery Gold Icon</b> turns your gold icon into a Flowery coin.'
     ]
   },
+  bossMode: {
+    tab: "Boss Mode",
+    pages: "the Boss Mode tab here (the match opens on its own page)",
+    summary: "Play UC's old monthly bosses (2020) against your own decks, on Normal or Bad Time. Nothing is sent to Undercards.",
+    points: () => [
+      'Pick a <b>Play deck</b> (a full 25-card deck with artifacts), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.',
+      'Click a boss\'s name to read its soul passive. Bad Time bosses have extra HP and a Bad Time effect.',
+      'The first match loads the game engine (about 30 MB, then cached). Press <b>Play</b> when the bar is done.',
+      'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.'
+    ]
+  },
   usageStats: {
     tab: "Usage Statistics",
     pages: "your Profile and History pages, every page's footer, and your matches",
@@ -177,7 +189,7 @@ const GUIDES = {
     summary: "Rank cards, souls and artifacts in your own tier lists.",
     points: () => [
       `${key("toggleTierList", "KeyL")} shows/hides the window. Drag its title bar to move it, its edges to resize it; <b>□</b> fills the screen.`,
-      'Pick <b>Cards</b>, <b>Souls</b>, <b>Artifacts</b> or <b>Text</b> in the bottom panel, then drag items into a tier. With Card Tags on, the card search also finds your tags. On Crafting/Decks you can drag cards straight from the page.',
+      'Pick <b>Cards</b>, <b>Souls</b>, <b>Artifacts</b>, <b>Skins</b> (<b>Owned only</b> for yours) or <b>Text</b> in the bottom panel, then drag items into a tier. With Card Tags on, the card search also finds your tags. You can also drag cards straight from Crafting/Decks, and skins from the Card Skins pages.',
       'Click a tier\'s label (or <b>⚙</b>) to edit it. Drag an item back to the panel to unrank it. Rest the mouse on a card to see it in full.',
       '<b>Lists ▾</b> switches or adds lists, and <b>Share…</b> / <b>Import…</b> swaps them with friends as codes. Saves automatically; <b>↶</b> undoes.'
     ].concat(isPluginEnabled("controller") ? [

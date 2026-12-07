@@ -16,7 +16,7 @@
 //         tiers: [ { id, label, color, items: ["card:512", "soul:PATIENCE", "text:<textId>", ...] } ] }
 //   ] }
 // Item kinds: card:<cardId>, soul:<SOUL>, artifact:<artifactId>,
-// text:<textId> (the text itself lives in the list's `texts`, so each
+// skin:<skinId> (1.9.0, a card skin), text:<textId> (the text itself lives in the list's `texts`, so each
 // list has its own text items).
 
 import { loadLists, saveLists } from "./storage.js";
@@ -346,7 +346,7 @@ export function deleteActiveList() {
 // A share code holds one list: its title, tiers and the text items it
 // uses. Importing always adds it as a NEW list (never overwrites).
 
-const ITEM_KEY = /^(card|soul|artifact|text):[A-Za-z0-9_-]{1,40}$/;
+const ITEM_KEY = /^(card|soul|artifact|skin|text):[A-Za-z0-9_-]{1,40}$/;
 const MAX_TIERS = 30;
 const MAX_ITEMS = 3000;
 

@@ -1,0 +1,439 @@
+
+import js
+from deltacards.app.websocket.connection import SocketClosed
+from deltacards.app.websocket.config import ServerConfig
+from deltacards.app.websocket.games import HostedGame
+from deltacards.app.websocket.session import WebSocketSession
+from deltacards.model.enums import PlayerId
+from deltacards.app.websocket.config import PresentationConfig, WAIT_TIMES
+import deltacards.app.websocket.adapter as wz_adapter
+
+# Present matches as UC's own PvE mode: no turn timer, no XP/gold panel on the end screens,
+# surrender allowed on any turn.
+wz_adapter.DEFAULT_GAME_TYPE = 'STORY'
+
+# Don't show an effect "firing" (getDoingEffect / soul / artifact / enchant + its battle log)
+# when nothing under it changed anything, e.g. Butler Ralsei's Support with Program (1) and no
+# gold: the only step under it is a SpendGold with no result. Deltacards only checks that some
+# step exists; we check that some step (at any depth) had a result or affected something.
+_wz_orig_effect = wz_adapter.FrontendAdapter._effect_source_event
+def _wz_effect_source_event(self, *, result, record, records, viewer_id, visible_card_ids=None):
+    ids = {record.id}
+    did_something = False
+    for r in records:
+        if r.id != record.id and r.group_id == record.group_id and r.parent_id in ids:
+            ids.add(r.id)
+            if r.display_results or r.affected_ids:
+                did_something = True
+                break
+    if not did_something:
+        return None, None
+    return _wz_orig_effect(self, result=result, record=record, records=records, viewer_id=viewer_id, visible_card_ids=visible_card_ids)
+wz_adapter.FrontendAdapter._effect_source_event = _wz_effect_source_event
+
+# Names ending in invisible zero-width characters ("Bomb​"): the catalog refuses two cards with
+# the same name, so boss cards that reuse a real card's name end in one or more zero-width spaces.
+# They are stripped from everything the page sees (game.js builds file names, e.g. a card's theme
+# /musics/cards/<name>.ogg, from the name).
+import re as _wz_re
+_WZ_TAG = _wz_re.compile('[\u200b\u200c\u200d\u2060\ufeff]+')
+def wz_display_name(n):
+    return _WZ_TAG.sub('', n) if isinstance(n, str) else n
+import deltacards.app.websocket.serializers as wz_ser
+_wz_orig_card_view = wz_ser.ViewSerializer.card_view
+def _wz_card_view(self, card):
+    r = _wz_orig_card_view(self, card)
+    # Ranged (Asgore's custom keyword, granted by Royal Guard 4): UC draws images/powers/Ranged.png.
+    ranged = getattr(getattr(self, 'game', None), 'wz_ranged', None)
+    if ranged and card.id in ranged and not getattr(card, 'silenced', False) and isinstance(r.get('statuses'), list):
+        if not any(st.get('name') == 'Ranged' for st in r['statuses']):
+            r['statuses'] = r['statuses'] + [{'name': 'Ranged', 'counter': 0, 'displayCounter': False}]
+    # Burn (Toriel's stacking status): UC draws images/powers/Burn.png with the amount; hover = status-burn.
+    burns = getattr(getattr(self, 'game', None), 'wz_burn', None)
+    if burns and isinstance(r.get('statuses'), list) and not getattr(card, 'silenced', False):
+        n = burns.get(card.id, 0)
+        zone = getattr(card, 'zone', None)
+        if n > 0 and (zone is None or getattr(zone, 'name', '') == 'BOARD'):
+            r['statuses'] = [st for st in r['statuses'] if st.get('name') != 'Burn'] + [{'name': 'Burn', 'counter': n, 'displayCounter': True}]
+    # Balance (the Gallery boss's keyword): UC draws images/powers/Balance.png with the counter;
+    # hover = status-balance. Shown wherever the card is visible (the boss's hand stays hidden).
+    balance = getattr(getattr(self, 'game', None), 'wz_balance', None)
+    if balance and isinstance(r.get('statuses'), list):
+        n = balance.get(card.id, 0)
+        if n > 0:
+            r['statuses'] = [st for st in r['statuses'] if st.get('name') != 'Balance'] + [{'name': 'Balance', 'counter': n, 'displayCounter': True}]
+    if isinstance(r.get('name'), str) and _WZ_TAG.search(r['name']):
+        r['name'] = wz_display_name(r['name'])
+    return r
+wz_ser.ViewSerializer.card_view = _wz_card_view
+
+# Enemy monsters that can attack get UC's green outline on the CPU's turn too: UC's server sends a
+# getPlayableCards during the enemy's turn listing their ready monsters; Deltacards only sends the
+# viewer's own. After each update where the CPU is about to act, send its ready attackers (no
+# targets: nothing on the enemy side becomes clickable).
+from deltacards.model.requests import PendingPlayerActionRequest as _WzActReq
+# The CPU's whole turn is resolved in one go, so this is done per engine step: when a step leaves
+# the CPU waiting for its next decision, its ready attackers are recorded and a getPlayableCards is
+# added right after that step's events (an empty list clears the outline, e.g. after it attacks).
+_wz_orig_capture_call = wz_adapter.FrontendUpdateCapture.__call__
+_WZ_POINT_RESULTS = ('CardPlayedResult', 'AttackResolvedResult')
+def _wz_capture_call(self, update):
+    _wz_orig_capture_call(self, update)
+    # Omega Flowey debug overlay: board points after each step where a card was played, an attack
+    # resolved or the turn changed; sent in order with that step's events (the page shows it in sync).
+    try:
+        game = self.adapter.game
+        fn = getattr(game, 'wz_points_fn', None)
+        if fn is not None:
+            # After every engine step (any event: plays, attacks, trades, deaths, buffs…), when the
+            # numbers changed.
+            text = json.dumps(fn(), default=str)
+            if text != getattr(self, '_wz_pts_last', None):
+                self._wz_pts_last = text
+                if not hasattr(self, '_wz_pts'):
+                    self._wz_pts = {}
+                self._wz_pts[id(update)] = text
+    except Exception as e:
+        js.console.warn('[wzBoss] points: ' + repr(e))
+    # Story-mode dialogue lines a boss queued during this step (game.wz_dialogs, e.g. gallery.say()).
+    try:
+        game = self.adapter.game
+        lines = getattr(game, 'wz_dialogs', None)
+        if lines:
+            if not hasattr(self, '_wz_dlg'):
+                self._wz_dlg = {}
+            self._wz_dlg[id(update)] = list(lines)
+            lines.clear()
+    except Exception as e:
+        js.console.warn('[wzBoss] dialogue: ' + repr(e))
+    try:
+        game = self.adapter.game
+        req = next((r for r in game.pending_requests.values()
+                    if isinstance(r, _WzActReq) and r.player_id is not self.viewer_id), None)
+        if req is not None and getattr(self, '_wz_last_req', None) != req.request_id:
+            self._wz_last_req = req.request_id
+            ready = []
+            for act in self.adapter.runner._iter_attack_candidates(game.player(req.player_id)):
+                if act.attacker_id not in ready:
+                    ready.append(act.attacker_id)
+            if not hasattr(self, '_wz_ready'):
+                self._wz_ready = {}
+            self._wz_ready[id(update)] = ready
+    except Exception as e:
+        js.console.warn('[wzBoss] enemy playable: ' + repr(e))
+wz_adapter.FrontendUpdateCapture.__call__ = _wz_capture_call
+
+_wz_orig_render = wz_adapter.FrontendUpdateCapture.render
+def _wz_render(self, final_update, *, synchronize):
+    marks = getattr(self, '_wz_ready', None) or {}
+    pts = getattr(self, '_wz_pts', None) or {}
+    dlg = getattr(self, '_wz_dlg', None) or {}
+    if not marks and not pts and not dlg:
+        return _wz_orig_render(self, final_update, synchronize=synchronize)
+    adapter = self.adapter
+    orig_tu = adapter.translate_update
+    def tu(update, **kw):
+        ev, logs = orig_tu(update, **kw)
+        lines = dlg.get(id(update))
+        if lines:
+            import wz_text
+            for ln in lines:
+                # The line's text first (the page loads it into $.i18n), then UC's own dialogue event.
+                ev = list(ev) + [{'action': 'wzText', 'entries': {ln['translationId']: wz_text.ENTRIES.get(ln['translationId'], '')}},
+                                 dict(ln, action='getDialog')]
+        p = pts.get(id(update))
+        if p is not None:
+            ev = list(ev) + [{'action': 'wzPoints', 'points': p}]
+        ready = marks.get(id(update))
+        if ready is not None:
+            ev = list(ev) + [{
+                'action': 'getPlayableCards',
+                'playableCards': json.dumps(ready),
+                'playableNoTargets': '[]',
+                'playableTriggers': '[]',
+                'availableAttackTargets': '{}',
+            }]
+        return ev, logs
+    adapter.translate_update = tu
+    try:
+        return _wz_orig_render(self, final_update, synchronize=synchronize)
+    finally:
+        del adapter.translate_update
+        marks.clear()
+        pts.clear()
+        dlg.clear()
+wz_adapter.FrontendUpdateCapture.render = _wz_render
+
+# Bosses: soul, artifacts (+ the hard mode's extra), HP, name. The cards/soul/artifacts themselves
+# are Deltacards content files (BOSS_FILES on the page side).
+WZ_BOSSES = {
+    'sans': {'name': 'Sans', 'soul': 'SANS', 'hp': 1, 'artifacts': [6000101, 6000102], 'hard': [6000103], 'doubleDeck': True},
+    # Asgore: his soul swaps the 25 placeholder Dummies for his 120-card deck at game start.
+    'asgore': {'name': 'Asgore', 'soul': 'ASGORE', 'hp': 60, 'artifacts': [6100101], 'hard': [6100102]},
+    # Toriel: same deck swap (100 cards); Heartburn gives Burn (shown as a status icon, see card_view).
+    'toriel': {'name': 'Toriel', 'soul': 'TORIEL', 'hp': 30, 'artifacts': [6200101], 'hard': [6200102]},
+    # Jevil: his soul swaps in 102 random picks from his 91-card Deltarune pool every encounter.
+    'jevil': {'name': 'Jevil', 'soul': 'JEVIL', 'hp': 42, 'artifacts': [6300101], 'hard': [6300102]},
+    # Muffet: 92-card Arachnid deck (option E); Spider Shindig = the Arachnid aura.
+    'muffet': {'name': 'Muffet', 'soul': 'MUFFET', 'hp': 40, 'artifacts': [6400101], 'hard': [6400102]},
+    # Omega Flowey: 100-card Plant deck; Your Best Nightmare hands him a Save and a Load each turn.
+    'omega': {'name': 'Omega Flowey', 'soul': 'OMEGA_FLOWEY', 'hp': 30, 'artifacts': [6500101], 'hard': [6500102]},
+    # The Gallery (secret): Balance (the passive, hidden) + gallery artifacts picked per match (gallery.py
+    # pick_artifacts, added as extras); its soul swaps in a deck built from gallery-boss/pool.json.
+    # Wiza (secret, the Card Gallery's boss): 15 HP + 1 per card in its deck (gallery.py). Balance (the
+    # passive, hidden) + gallery artifacts as extras: a legal random pick, or all of them on Bad Time.
+    'gallery': {'name': 'Wiza', 'soul': 'GALLERY', 'hp': 15, 'artifacts': [7100901], 'hard': [], 'gallery': True},
+}
+
+# Extra artifacts on top of the deck's own (e.g. add Croak without replacing anything): the deck
+# check (1 legendary or 2 non-legendary) runs on the deck's own artifacts, then the extras are
+# appended so the game starts with all of them.
+import deltacards.app.websocket.games as wz_games
+WZ_EXTRA_ARTS = set()
+_wz_orig_validate = wz_games.validate_deck_for_catalog
+def _wz_validate(deck, content):
+    arts = list(deck.get('artifactIds') or [])
+    extra = [a for a in arts if a in WZ_EXTRA_ARTS]
+    if not extra:
+        return _wz_orig_validate(deck, content)
+    base = dict(deck)
+    base['artifactIds'] = [a for a in arts if a not in WZ_EXTRA_ARTS]
+    out = _wz_orig_validate(base, content)
+    for a in extra:
+        if a not in content.artifacts:
+            raise ValueError(f'Deck uses unknown Artifact ID {a}')
+    out['artifactIds'] = tuple(out['artifactIds']) + tuple(extra)
+    return out
+wz_games.validate_deck_for_catalog = _wz_validate
+
+class WzSocket:
+    def __init__(self):
+        self.q = asyncio.Queue()
+    async def receive(self):
+        item = await self.q.get()
+        if item is None:
+            raise SocketClosed
+        return item
+    async def send_text(self, text):
+        js.wzBossDeliver_(text)
+    async def close(self, *, code, reason):
+        js.wzBossClosed_(code)
+
+# Boss AI (py/ai.py): on for every boss, both modes. 'sims' caps the turn simulations per decision,
+# 'time' the seconds spent planning one (the page waits while the boss plans). Console:
+# wzBoss.python("wz_ai_set(False)") turns it off for the next fight (random AI, as before).
+WZ_AI = {'on': True, 'sims': 150, 'time': 2.5}
+
+def wz_ai_set(on=True, sims=None, secs=None):
+    WZ_AI['on'] = bool(on)
+    if sims is not None:
+        WZ_AI['sims'] = int(sims)
+    if secs is not None:
+        WZ_AI['time'] = float(secs)
+    return json.dumps(WZ_AI)
+
+def wz_ai_stats():
+    import wz_ai
+    st = dict(wz_ai.STATS)
+    ps = st.pop('plan_s')
+    st['plan_s_avg'] = round(sum(ps) / len(ps), 2) if ps else None
+    st['plan_s_max'] = round(max(ps), 2) if ps else None
+    g = WZ_HOSTED.game if WZ_HOSTED else None
+    st['error'] = getattr(g, 'wz_ai_error', None)
+    st['plan'] = getattr(g, 'wz_ai_plan', None) and {k: str(v) for k, v in g.wz_ai_plan.items()}
+    return json.dumps(st)
+
+WZ_SOCK = None
+WZ_TASK = None
+WZ_HOSTED = None
+
+def wz_omega_tune(values_json):
+    # Start window: Omega Flowey's Save/Load thresholds for this match (boss file's tune()).
+    import sys
+    values = json.loads(values_json)
+    for m in list(sys.modules.values()):
+        if hasattr(m, 'OMEGA_DECK') and hasattr(m, 'tune'):
+            return json.dumps(m.tune(values))
+    return 'null'
+
+def wz_points():
+    # Debug overlay (Omega Flowey): board points of both sides, from the boss file's points_summary.
+    g = getattr(WZ_HOSTED, 'game', None)
+    fn = getattr(g, 'wz_points_fn', None)
+    if fn is None:
+        return ''
+    try:
+        return json.dumps(fn(), default=str)
+    except Exception as e:
+        return json.dumps({'error': repr(e)})
+
+def wz_build(with_custom):
+    # Rebuild the catalog with /dc/custom_content (the user's cards + debug.py). Returns what the
+    # page needs to show them: Deltacards' frontend view + translations.
+    global CATALOG
+    from pathlib import Path
+    from deltacards.content.loader import load
+    CATALOG = load(content_paths=[Path('/dc/custom_content')]) if with_custom else WZ_STANDARD
+    view = CATALOG.frontend.custom_content_view()
+    tr = CATALOG.presentation.localization_entries('en')
+    tr = {k: (wz_display_name(v) if k.startswith('card-name-') else v) for k, v in tr.items()}
+    # A card with no text (e.g. Sans's Apoca Duck) would show its key ("card-6000007") on the page:
+    # $.i18n treats an empty message as missing. A zero-width space shows nothing.
+    tr = {k: (v if v or not k.startswith('card-') else '\u200b') for k, v in tr.items()}
+    import wz_text
+    tr.update(wz_text.ENTRIES)
+    for c in view.get('cards', []):
+        c['name'] = wz_display_name(c.get('name'))
+    # Custom (CustomImage) art: Deltacards publishes it at /content-assets/<hash>; hand the bytes
+    # to the page, which serves them under the names the game asks for.
+    import base64
+    assets = {}
+    def _collect(v):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if isinstance(x, str) and x.startswith('/content-assets/'):
+                    a = CATALOG.presentation.asset_at_url(x)
+                    if a is not None and x not in assets:
+                        assets[x] = {'type': a.content_type, 'b64': base64.b64encode(a.data).decode()}
+                else:
+                    _collect(x)
+        elif isinstance(v, list):
+            for x in v:
+                _collect(x)
+    _collect(view)
+    return json.dumps({'view': view, 'translations': tr, 'assets': assets}, default=str)
+
+def _wz_custom_deck(deck, mix, art_mode):
+    import random
+    from deltacards.model.artifacts import ArtifactRarity
+    from deltacards.model.enums import CardRarity
+    from deltacards.model.templates import SpellTemplate
+    view = CATALOG.frontend.custom_content_view()
+    ids = view['contentIds']
+    notes = []
+    if mix:
+        pool = []
+        for cid in ids.get('card', []):
+            if cid >= 1_500_000:
+                continue  # rashidsh's debug cards
+            t = CATALOG.cards.get(cid)
+            if t.rarity is CardRarity.TOKEN:
+                continue
+            if isinstance(t, SpellTemplate) and t.soul_id != deck['soul']:
+                continue
+            pool.append(cid)
+        cards = list(deck['cardIds'])
+        slots = random.sample(range(25), min(24, 2 * len(pool)))
+        for i, slot in enumerate(slots):
+            cards[slot] = pool[i // 2]
+        deck['cardIds'] = cards
+        notes.append(f'mixed in {len(slots)} custom cards')
+    WZ_EXTRA_ARTS.clear()
+    if art_mode == 'add' and ids.get('artifact'):
+        aid = ids['artifact'][0]
+        deck['artifactIds'] = [a for a in deck['artifactIds'] if a != aid] + [aid]
+        WZ_EXTRA_ARTS.add(aid)
+        notes.append(f'added artifact {aid} to {deck["artifactIds"][:-1]}')
+    elif art_mode == 'replace' and ids.get('artifact'):
+        aid = ids['artifact'][0]
+        legendary = lambda a: CATALOG.artifacts[a].rarity is ArtifactRarity.LEGENDARY
+        if legendary(aid):
+            arts = [aid]
+        else:
+            others = [a for a in deck['artifactIds'] if not legendary(a) and a != aid][:1]
+            if not others:
+                others = [next(a for a, t in CATALOG.artifacts.items() if t.rarity is ArtifactRarity.COMMON and a != aid and a not in ids['artifact'])]
+            arts = [aid] + others
+        deck['artifactIds'] = arts
+        notes.append(f'artifacts {arts}')
+    return deck, notes
+
+def wz_push(text):
+    if WZ_SOCK is not None:
+        WZ_SOCK.q.put_nowait(text)
+
+def _wz_gallery_module():
+    import sys
+    return next((m for m in list(sys.modules.values()) if hasattr(m, 'build_deck') and hasattr(m, 'pick_artifacts')), None)
+
+def wz_gallery_group(n):
+    # Card test: which group of 20 gallery cards the next Pick a Blueprint shows (the page's dropdown).
+    gm = _wz_gallery_module()
+    if gm is not None:
+        gm.BLUEPRINT_GROUP = max(0, int(n))
+    return True
+
+def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
+    global WZ_SOCK, WZ_TASK, WZ_HOSTED
+    deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
+    boss = None
+    if bot_spec == 'gallerytest':
+        # Card test: a normal CPU (a random starter deck), and you get every tagged gallery artifact on
+        # top of your deck's own; the page's "+ Custom card" button plays Pick a Blueprint (gallery.py).
+        import random as _random
+        bot_spec = _random.Random(int(seed)).choice(['determination', 'bravery', 'justice', 'kindness', 'patience', 'integrity', 'perseverance'])
+        gm = _wz_gallery_module()
+        extra = [a for a in (gm.all_artifacts(gm.load_pool()) if gm else []) if a not in deck['artifactIds']]
+        deck['artifactIds'] = list(deck['artifactIds']) + extra
+        WZ_EXTRA_ARTS.update(extra)
+        notes.append(f'card test vs {bot_spec}, gallery artifacts {extra}')
+    human_json = json.dumps(deck)
+    if bot_spec and bot_spec.startswith('boss:'):
+        _, boss_id, mode = bot_spec.split(':')
+        boss = dict(WZ_BOSSES[boss_id], mode=mode)
+        arts = list(boss['artifacts'])
+        if mode == 'badtime':
+            arts += boss['hard']
+            WZ_EXTRA_ARTS.update(boss['hard'])
+        if boss.get('gallery'):
+            import random as _random
+            gm = _wz_gallery_module()
+            if gm is None:
+                extra = []
+            elif mode == 'badtime':
+                extra = gm.all_artifacts(gm.load_pool())
+            else:
+                extra = gm.pick_artifacts(gm.load_pool(), _random.Random(int(seed)))
+            arts += extra
+            WZ_EXTRA_ARTS.update(extra)
+        if boss_name:
+            boss['name'] = str(boss_name)[:24]
+        # 25 placeholder Dummies: the engine needs a full deck; a boss soul can erase it at game start
+        bot_spec = json.dumps({'soul': boss['soul'], 'cardIds': [1] * 25, 'artifactIds': arts})
+        notes.append(f"boss {boss['name']} ({mode}), artifacts {arts}")
+    waits = dict(WAIT_TIMES)
+    waits.update({k: float(v) for k, v in json.loads(waits_json).items()})
+    # 10,000 steps per command (Deltacards: 1,000): Undercards' action limit (cards_live.py) stops an
+    # endless combo after 50 repeats, which can take ~1,000 steps; this cap is only the last resort.
+    config = ServerConfig(game_seed_base=int(seed), presentation=PresentationConfig(wait_times=waits),
+                          max_resolution_steps_per_command=10_000)
+    hosted = HostedGame.create(
+        game_id=1, human_player_id=PlayerId.P1, config=config, content=CATALOG,
+        human_deck_spec=human_json, bot_deck_spec=(bot_spec or None),
+    )
+    WZ_HOSTED = hosted
+    hosted.usernames[PlayerId.P1] = human_name
+    hosted.usernames[PlayerId.P2] = boss['name'] if boss else 'CPU'
+    if boss:
+        p2 = hosted.game.player(PlayerId.P2)
+        p2.max_hp = boss['hp']
+        p2.hp = boss['hp']
+        # Read by the boss soul's game_start (Sans: double the player's deck, 25 → 50).
+        hosted.game.wz_double_deck = bool(double_deck)
+        # Quick Step restores this max HP if something lowered it (e.g. Ceroba's -2 HP).
+        hosted.game.wz_boss_max_hp = boss['hp']
+        hosted.game.wz_boss_mode = boss['mode']
+        if WZ_AI['on']:
+            hosted.game.wz_ai = {PlayerId.P2: {'boss': boss_id, 'mode': mode, 'sims': WZ_AI['sims'], 'time': WZ_AI['time']}}
+            notes.append(f"boss AI: turn simulation ({WZ_AI['sims']} sims, {WZ_AI['time']} s)")
+        if boss.get('doubleDeck') and double_deck:
+            notes.append('your deck is doubled (50 cards)')
+    WZ_SOCK = WzSocket()
+    WZ_TASK = asyncio.ensure_future(WebSocketSession(websocket=WZ_SOCK, hosted=hosted, player_id=PlayerId.P1).run())
+    def _done(task):
+        exc = task.exception()
+        if exc is not None:
+            import traceback
+            js.console.error('[wzBoss] engine stopped: ' + ''.join(traceback.format_exception(exc)))
+    WZ_TASK.add_done_callback(_done)
+    return json.dumps({'notes': notes, 'deck': deck})

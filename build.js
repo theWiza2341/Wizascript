@@ -14,6 +14,7 @@ const HEADER = `// ==UserScript==
 // @match        https://*.undercards.net/*
 // @match        https://undercard.feildmaster.com/*
 // @match        https://sernon158.github.io/uc-editor/*
+// @run-at      document-start
 // @icon         https://i.imgur.com/FOIUHej.png
 // @updateURL    https://raw.githubusercontent.com/theWiza2341/Wizascript/refs/heads/main/wizascript.user.js
 // @downloadURL  https://raw.githubusercontent.com/theWiza2341/Wizascript/refs/heads/main/wizascript.user.js
@@ -40,7 +41,7 @@ async function bundle(options) {
     target: "es2019",
     write: false,
     logLevel: "info",
-    loader: { ".md": "text", ".png": "dataurl", ".gif": "dataurl" },
+    loader: { ".md": "text", ".png": "dataurl", ".gif": "dataurl", ".py": "text" },
     define: {
       __WIZASCRIPT_VERSION__: JSON.stringify(pkg.version)
     },
@@ -67,14 +68,25 @@ async function build() {
     // CHANGELOG.md is imported as a plain string, and assets/logo.png as
     // an embedded data: URL (both used by packages/core/about.js), so the
     // installed script needs no network request for either.
-    loader: { ".md": "text", ".png": "dataurl", ".gif": "dataurl" },
+    loader: { ".md": "text", ".png": "dataurl", ".gif": "dataurl", ".py": "text" },
     define: {
       __WIZASCRIPT_VERSION__: JSON.stringify(pkg.version)
     }
   });
 
   const main = result.outputFiles[0].text;
-  const bundled = `if (${ON_EDITOR}) {\n${frame}} else {\n${main}}\n`;
+  // Boss Mode (1.9.0): its match page has to take over the game socket before game.js connects
+  // (at window load), so the script now runs at document-start. Only that small early part runs
+  // right away; everything else still waits for the page, as it did at document-idle.
+  const early = await bundle({
+    stdin: {
+      contents: 'import { earlyBossMode } from "./packages/boss-mode/early.js"; earlyBossMode();',
+      resolveDir: __dirname,
+      sourcefile: "boss-mode-early.js"
+    }
+  });
+  const WHEN_READY = '(function (f) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", f, { once: true }); else f(); })';
+  const bundled = `if (${ON_EDITOR}) {\n${WHEN_READY}(function () {\n${frame}});\n} else {\n${early}${WHEN_READY}(function () {\n${main}});\n}\n`;
   const outPath = path.join(__dirname, "wizascript.user.js");
   const header = HEADER;
   fs.writeFileSync(outPath, header + bundled, "utf-8");

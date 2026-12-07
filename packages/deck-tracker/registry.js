@@ -84,11 +84,22 @@ export function getHudBehavior(id) {
   return presetTypes.get(id)?.hudBehavior || null;
 }
 
+// Cycling pictures (1.9.0): a preset with `sprites` (2+ card images) shows the one its
+// count points at: count 0 = the first, each +1 the next, wrapping round (so right-click
+// steps back). Without `sprites`, the single `sprite`.
+export function spriteForCount(definition, count) {
+  const list = definition && Array.isArray(definition.sprites) && definition.sprites.length > 1 ? definition.sprites : null;
+  if (!list) return definition ? definition.sprite : null;
+  const n = list.length;
+  return list[(((Math.trunc(count) || 0) % n) + n) % n];
+}
+
 // ---- custom preset CRUD ----
 
-export function createCustomPreset({ name, description = "", sprite = null }) {
+export function createCustomPreset({ name, description = "", sprite = null, sprites = null }) {
   const id = `custom:${slugify(name)}:${Date.now().toString(36)}`;
   const definition = { id, name, description, sprite, soul: null, custom: true, kind: "manual" };
+  if (Array.isArray(sprites) && sprites.length > 1) definition.sprites = sprites.slice();
 
   const list = loadCustomPresets();
   list.push(definition);

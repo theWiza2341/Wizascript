@@ -79,6 +79,13 @@ export const PLUGINS = [
     note: "Flowery's voice lines, even when Flowery isn't on the board."
   },
   {
+    id: "bossMode",
+    category: "Plugins",
+    name: "Boss Mode",
+    key: "bossMode.enabled",
+    note: "Fight UC's old monthly bosses again, with your own decks."
+  },
+  {
     id: "usageStats",
     category: "Plugins",
     name: "Usage Statistics",
@@ -123,6 +130,15 @@ export const PLUGINS = [
     name: "Card History",
     key: "cardHistory.enabled",
     note: "Middle-click a card or artifact to see its earlier versions."
+  },
+  {
+    // A joke setting (community suggestion, 1.9.0): no tab, no guide page, works without a refresh.
+    id: "bog",
+    category: "Miscellaneous",
+    name: "Click here to Bog",
+    key: "bog.enabled",
+    note: "Bog.",
+    live: true
   }
 ];
 
@@ -169,8 +185,8 @@ export function registerPluginToggles(plugin) {
       note: p.note,
       type: "boolean",
       default: false,
-      // Appends UnderScript's own "requires a page refresh" note.
-      refresh: true,
+      // Appends UnderScript's own "requires a page refresh" note (not for live toggles).
+      refresh: !p.live,
       category: p.category,
       onChange: (value) => {
         applySubSettingVisibility(p.id, !!value);

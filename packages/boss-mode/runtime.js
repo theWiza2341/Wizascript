@@ -1,0 +1,1197 @@
+// packages/boss-mode/runtime.js
+//
+// The match side of Boss Mode: runs on /Spectate?wzBoss=<boss>&mode=<normal|badtime>&wzDeck=<SOUL>.
+// (Not "deck=": UnderScript reads ?deck= as a deck code to import and errors on this page.)
+// Ported from the private dev companion script (claude/tools/boss-dev.user.js, 0.26.x); see
+// claude/boss-mode-devlog.md for how each piece came about.
+//
+// It must run at document-start: game.js opens its /game socket at the page's `load` event, and that
+// socket has to be our FakeSocket. Wizascript's main bundle waits for DOMContentLoaded; this part is
+// started early by early.js (build.js runs Wizascript at document-start since 1.9.0).
+//
+// Engine: Deltacards by rashidsh (GPL-3.0, https://github.com/rashidsh/deltacards), loaded at a pinned
+// commit from rashidsh's own repo into Pyodide (Python in WebAssembly, from jsDelivr). Nothing of it is
+// bundled in Wizascript; the boss rules (py/*.py) are Deltacards content files run as runtime patches.
+
+import SETUP_PY from './py/setup.py';
+import MATCH_PY from './py/match.py';
+import DC_FILES from './py/dc-files.json';
+import SANS_PY from './py/sans.py';
+import ASGORE_PY from './py/asgore.py';
+import TORIEL_PY from './py/toriel.py';
+import JEVIL_PY from './py/jevil.py';
+import MUFFET_PY from './py/muffet.py';
+import OMEGA_PY from './py/omega.py';
+import GALLERY_PY from './py/gallery.py';
+import CARDS_LIVE_PY from './py/cards_live.py';
+import AI_PY from './py/ai.py';
+import WIZA_AVATAR from './assets/wiza-avatar.png';
+import WIZA_PROFILE from './assets/wiza-profile.png';
+import BALANCE_ICON from './assets/balance-icon.png';
+import { bossById } from './bosses.js';
+
+const LS = 'underscript.plugin.Wizascript.';
+const lsOn = (key) => { const v = localStorage.getItem(LS + key); return v === '1' || v === 'true'; };
+
+export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
+  const VERSION = version;
+  const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+  const DC_SHA = '88ecd0902f6386578403b070bbbde9e758a20425';
+  const DC_SOURCES = [
+    (p) => `https://raw.githubusercontent.com/rashidsh/deltacards/${DC_SHA}/${p}`,
+    (p) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${DC_SHA}/${p}`,
+  ];
+  const DEFAULT_ART_BASE = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/';
+  const BOSS_FILES = { sans: SANS_PY, asgore: ASGORE_PY, toriel: TORIEL_PY, jevil: JEVIL_PY, muffet: MUFFET_PY, omega: OMEGA_PY, gallery: GALLERY_PY, gallerytest: GALLERY_PY };
+  const BOSS_SOULS = ['SANS', 'ASGORE', 'TORIEL', 'JEVIL', 'MUFFET', 'OMEGA_FLOWEY', 'GALLERY']; // they show UC's MONSTER soul icon
+  // The Gallery boss's cards live on the repo (boss branch, gallery-boss/), their art on the gallery branch.
+  const GALLERY_SRC = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/';
+  const GALLERY_ART = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/';
+  const STORE = 'wzBossDev.'; // console-only overrides (e.g. wzBossDev.waits), as in the dev build
+  const boss = bossById(bossId);
+  // A secret boss's shown name can come from the page that sent you here (secret.js), never from the URL.
+  const bossName = boss ? boss.name : 'Boss';
+  const isGallery = bossId === 'gallery' || bossId === 'gallerytest';
+  // Boss Mode tab settings (read straight from storage: this runs before UnderScript/Wizascript start).
+  const animationsOff = lsOn('bossMode.disableAnimations');
+  const omegaDebug = lsOn('bossMode.omegaDebug');
+  const lobotomized = lsOn('bossMode.lobotomizeCpus');   // bosses use Deltacards' own random AI
+
+  const t0 = performance.now();
+  const log = [];
+  const note = (what, data) => {
+    const entry = { t: Math.round(performance.now() - t0), what };
+    if (data !== undefined) entry.data = data;
+    log.push(entry);
+    if (api.debug || /error|fail/i.test(what)) console.log('[Wizascript Boss Mode]', what, data !== undefined ? data : '');
+  };
+
+  const api = {
+    version: VERSION, log, debug: false,
+    status: () => ({ stage, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
+    // Console/dev only: run Python in this match's engine (e.g. to try a boss dialogue line).
+    python: (code) => (py ? py.runPython(String(code)) : undefined),
+  };
+  W.wzBoss = api;
+
+  let stage = 'starting';
+  let engineReady = false;
+  let started = false;
+  let py = null;
+  let fake = null;
+  let implemented = null; // Set of card ids with an implementation
+  let customView = null;  // Deltacards' frontend view of the boss content in this match
+  const customJingles = new Set(); // jingle names of Wizascript's own Legendary/DT cards (no file on UC's server)
+  const jingleKey = (n) => String(n).replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim().replace(/\s+/g, '_').toLowerCase();
+  let myDeck = null;      // { soul, cardIds, artifactIds }
+
+  // ---------- fake game server socket ----------
+
+  const RealWebSocket = W.WebSocket;
+  const outbox = []; // game.js → engine, held until the match starts
+  const stats = { in: {}, out: {}, audio: [], times: {}, result: null, endedAt: null, seq: [], jingles: [] };
+  const SEQ_SKIP = new Set(['getBattleLog', 'getPlayersStats', 'getUpdateSlot', 'getUpdateSoul', 'getUpdateDustpile', 'getTurn']);
+  function seqPush(action, text) {
+    if (SEQ_SKIP.has(action)) return;
+    const m = /"waitTime"\s*:\s*([0-9.]+)/.exec(text);
+    let extra = '';
+    if (action === 'getMonsterPlayed' || action === 'getSpellPlayed') {
+      const r = /\\"rarity\\"\s*:\s*\\"([A-Z]+)\\"/.exec(text), n = /\\"name\\"\s*:\s*\\"([^\\]+)\\"/.exec(text);
+      if (r && (r[1] === 'LEGENDARY' || r[1] === 'DETERMINATION')) { extra = ` [${r[1]} ${n ? n[1] : '?'}]`; stats.jingles.push(n ? n[1] : '?'); }
+    }
+    stats.seq.push(action + (m ? ':' + Number(m[1]) : '') + extra);
+    if (stats.seq.length > 600) stats.seq.shift();
+  }
+  function actionOf(text) {
+    const m = /"action"\s*:\s*"([^"]+)"/.exec(text.slice(0, 80));
+    return m ? m[1] : '?';
+  }
+
+  // ---------- match look (STORY mode has no background/music of its own for us) ----------
+
+  // Each boss's look: UC background (number or name) and music (theme name; default: the background's own),
+  // enemy avatar (images/avatars/<image>.png) and profile skin (images/profiles/<image>.png).
+  // Picked by the user with wz-look-review.js (2026-12-03). UC names: background = images/backgrounds/<name>.png,
+  // music = musics/themes/<name>.ogg. "Vaporwave" backgrounds and music "1" are placeholders: the final ones are
+  // custom files in the GitHub art folder (customBackground / customMusic, paths under the art folder). When a
+  // custom file is there it's used; when it isn't (yet), the placeholder plays.
+  const BOSS_LOOK = {
+    sans: {
+      background: '9', // Judgement Hall (locked)
+      music: '1', customMusic: 'musics/themes/Boss_Sans.ogg', // placeholder music
+      avatar: { image: 'Ketchup_Sans', rarity: 'LEGENDARY' },
+      profileSkin: { name: 'Ketchup Sans', image: 'Ketchup_Sans' },
+    },
+    asgore: {
+      background: 'Vaporwave', customBackground: 'images/backgrounds/Boss_Asgore.png', // placeholder background
+      music: '9', customMusic: 'musics/themes/Boss_Asgore.ogg', // his own track (user, 2026-12-07); UC 9 only if the file is missing
+      avatar: { image: 'Souls_Collection', rarity: 'LEGENDARY' },
+      profileSkin: { name: 'Souls Collection', image: 'Souls_Collection' },
+    },
+    toriel: {
+      background: '1', music: 'Fight5', // locked
+      avatar: { image: 'Young_Toriel', rarity: 'LEGENDARY' },
+      profileSkin: { name: 'Young Toriel', image: 'Young_Toriel' },
+    },
+    jevil: {
+      background: '17', music: '17', // Jevil's Staircase (locked)
+      avatar: { image: 'Little_Devil', rarity: 'LEGENDARY' },
+      profileSkin: { name: 'Little Devil', image: 'Little_Devil' },
+    },
+    muffet: {
+      background: 'Spider_Party', music: 'Spider_Party', // locked
+      avatar: { image: 'Golden_Muffet', rarity: 'LEGENDARY' },
+      profileSkin: { name: 'Golden Muffet', image: 'Golden_Muffet' },
+    },
+    omega: {
+      background: 'Vaporwave', customBackground: 'images/backgrounds/Boss_Omega_Flowey.png', // placeholder
+      music: '1', customMusic: 'musics/themes/Boss_Omega_Flowey.ogg', // placeholder
+      avatar: { image: 'Flower_God', rarity: 'LEGENDARY' },
+      profileSkin: { name: 'Flower God', image: 'Flower_God' },
+    },
+    gallery: {
+      background: 'Vaporwave', customBackground: 'images/backgrounds/Boss_Gallery.png', // Vaporwave until the file is up
+      music: '26', // UC theme 26 (user, 2026-12-07)
+      // The user's own icon (assets/), served at these names by serveCustomArt.
+      avatar: { image: 'Wz_Wiza', rarity: 'DETERMINATION' },
+      profileSkin: { name: 'Wiza', image: 'Wz_Wiza' },
+      fitSkin: true,
+    },
+  };
+  const HIDE_BOSS_ARTIFACTS = true; // until the artifacts have their own sprites
+  // Which boss artifacts to hide: all of them, or (bosses whose artifacts have art) only these ids.
+  const HIDDEN_ARTIFACTS = { gallery: [7100901] };
+  // Custom files found at match start: { background: url | null, music: url | null }.
+  let customLook = { background: null, music: null };
+  async function resolveCustomLook(look, artBase) {
+    const out = { background: null, music: null };
+    if (!look) return out;
+    const base = (artBase || DEFAULT_ART_BASE).replace(/\/?$/, '/');
+    const check = async (path) => {
+      if (!path) return null;
+      const u = /^https?:/.test(path) ? path : base + path.replace(/^\.?\/+/, '');
+      try { const r = await fetch(u, { method: 'HEAD', cache: 'no-cache' }); return r.ok && !/text\/html/i.test(r.headers.get('content-type') || '') ? u : null; } catch { return null; }
+    };
+    [out.background, out.music] = await Promise.all([check(look.customBackground), check(look.customMusic)]);
+    // UC's audio player routes music through Web Audio: a file from another site (GitHub) plays as silence
+    // ("MediaElementAudioSource outputs zeroes due to CORS"). A blob: URL of a downloaded copy counts as
+    // this page's own, so the music is fetched once here and played from that.
+    if (out.music) {
+      try {
+        const r = await fetch(out.music, { cache: 'no-cache' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        out.music = URL.createObjectURL(await r.blob());
+      } catch (e) { note('custom music download failed', String(e)); out.music = null; }
+    }
+    note('custom look', { background: out.background || 'placeholder', music: out.music ? 'custom' : 'placeholder' });
+    return out;
+  }
+  // Custom music plays through game.js's own playBackgroundMusic (so its music toggle and volume work):
+  // names starting with "wz:" are mapped to the custom file's URL.
+  const CUSTOM_THEME = 'wz:custom-theme';
+  function hookCustomTheme() {
+    const orig = W.playBackgroundMusic;
+    if (typeof orig !== 'function' || orig.__wz) return;
+    const wrapped = function (name, volume = 0.5) {
+      if (name !== CUSTOM_THEME || !customLook.music) return orig.apply(this, arguments);
+      if (!W.musicEnabled) return;
+      try {
+        if (W.UCAudio !== undefined) {
+          W.UCAudio.playTrack('game-music', customLook.music, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true });
+          return;
+        }
+        const m = W.music;
+        m.pause(); m.src = customLook.music;
+        m.volume = Math.min(1, volume * (W.musicVolumePercent ?? 100) / 100);
+        m.loop = true; m.load();
+        const pp = m.play(); if (pp && pp.catch) pp.catch(() => {});
+      } catch (e) { note('custom music failed', String(e)); }
+    };
+    wrapped.__wz = true;
+    W.playBackgroundMusic = wrapped;
+  }
+  // End screen: "Play again" (this fight) and UC's usual "Return Home" next to it. Plain DOM, separate from the
+  // look, so nothing here can stop the background or music from being set.
+  function setEndLinks() {
+    try {
+      for (const again of document.querySelectorAll('.returnLink:not(.wzReturnHome)')) {
+        again.textContent = 'Play again';
+        again.setAttribute('href', location.pathname + location.search);
+        let home = again.nextElementSibling;
+        if (home && home.tagName === 'BR') home = home.nextElementSibling;
+        if (!home || !home.classList.contains('wzReturnHome')) {
+          home = again.cloneNode(false);
+          home.classList.add('wzReturnHome');
+          home.style.display = 'inline-block';
+          home.style.marginTop = '6px';
+          again.after(home);
+          again.after(document.createElement('br'));   // on its own line, under "Play again"
+        }
+        home.textContent = 'Return Home';
+        home.setAttribute('href', '/');
+      }
+    } catch (e) { note('end links failed', String(e)); }
+  }
+  function hookJingles() {
+    const orig = W.playJingle;
+    if (typeof orig !== 'function' || orig.__wz) return;
+    const wrapped = function (name) {
+      if (customJingles.has(jingleKey(name))) { note('jingle skipped (no file)', String(name)); return; }
+      return orig.apply(this, arguments);
+    };
+    wrapped.__wz = true;
+    W.playJingle = wrapped;
+  }
+  let bossLook = null;
+  // Boss artifacts have no final art yet (user, 2026-12-03): they still run in the engine (effects, battle
+  // log), but the page never draws them; their effects are spelled out in the soul's text instead.
+  // game.js copes with an artifact effect whose icon isn't there (it just finds nothing to highlight).
+  let hideBossArtifacts = false; // false, true (all) or a list of artifact ids
+  function stripEnemyArtifacts(action, text) {
+    const keep = (list) => (Array.isArray(hideBossArtifacts) ? (list || []).filter((x) => !(x && hideBossArtifacts.includes(x.id))) : []);
+    try {
+      const m = JSON.parse(text);
+      if (action === 'connect' && m.enemyArtifacts) m.enemyArtifacts = JSON.stringify(keep(JSON.parse(m.enemyArtifacts)));
+      if (action === 'getPlayersStats' && m.artifacts) {
+        const a = JSON.parse(m.artifacts);
+        for (const k of Object.keys(a)) if (String(k) === '2') a[k] = keep(a[k]);
+        m.artifacts = JSON.stringify(a);
+      }
+      stats.hiddenArtifactMsgs = (stats.hiddenArtifactMsgs || 0) + 1;
+      return JSON.stringify(m);
+    } catch { return text; }
+  }
+  // Put the boss's avatar and profile skin into the connect message before game.js reads it.
+  function dressConnect(text) {
+    if (!bossLook) return text;
+    try {
+      const m = JSON.parse(text);
+      if (bossLook.avatar) m.enemyAvatar = JSON.stringify(bossLook.avatar);
+      if (bossLook.profileSkin) m.enemyProfileSkin = JSON.stringify(bossLook.profileSkin);
+      if (bossLook.fitSkin) fitEnemyLook(JSON.parse(m.enemy).id);
+      return JSON.stringify(m);
+    } catch { return text; }
+  }
+
+  // A custom profile skin of any size fills the enemy's name bar (stretched), and a pixel-art avatar
+  // stays sharp. UC's own skins are drawn at their natural size.
+  function fitEnemyLook(enemyId) {
+    const st = document.createElement('style');
+    st.id = 'wzb-fit-look';
+    st.textContent = `#user${Number(enemyId)}{background-size:100% 100% !important;image-rendering:pixelated}#enemyAvatar{image-rendering:pixelated}`;
+    (document.head || document.documentElement).append(st);
+  }
+
+  function applyMatchLook() {
+    try {
+      const $ = W.jQuery;
+      // background: a number (1–85…) or a name (e.g. 'Fight3', a profile skin's image); music: a theme name
+      // (/musics/themes/<music>.ogg), defaulting to the background's own theme (wz-look-review.js finds both).
+      const bg = bossLook && bossLook.background != null ? bossLook.background : 1 + Math.floor(Math.random() * 85);
+      let music = bossLook && bossLook.music != null ? bossLook.music : bg;
+      if (customLook.music) { hookCustomTheme(); music = CUSTOM_THEME; }
+      hookJingles();
+      if (waveCfg) hookBlackOut();
+      W.numBackground = music; // game.js's own variable (its music toggle replays this theme)
+      const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
+      if ($) {
+        // Custom backgrounds are centered (UC's own stay top-left), so a window that isn't 16:9 crops both sides evenly.
+        lookBg = { css: `#000 url('${bgUrl}') no-repeat${customLook.background ? ' center' : ''}`, file: String(bgUrl).split('/').pop() };
+        applyBackground();
+        keepBackground();
+      }
+      if (typeof W.playBackgroundMusic === 'function') W.playBackgroundMusic(music);
+      note('match look', { background: customLook.background || bg, music: customLook.music || music });
+      setEndLinks();
+    } catch (e) { note('match look failed', String(e)); }
+  }
+
+  // ---------- sound trace (debug: why don't legendary themes play?) ----------
+
+  function traceAudio() {
+    const wrap = (obj, name, label) => {
+      const fn = obj && obj[name];
+      if (typeof fn !== 'function' || fn.__wzWrapped) return;
+      const w = function (...args) {
+        stats.audio.push({ t: Math.round(performance.now() - t0), call: label, arg: typeof args[0] === 'object' ? JSON.stringify(args[0]) : String(args[0]).slice(0, 80) });
+        if (stats.audio.length > 300) stats.audio.shift();
+        return fn.apply(this, args);
+      };
+      w.__wzWrapped = true;
+      obj[name] = w;
+    };
+    wrap(window, 'playJingle', 'playJingle');
+    wrap(window, 'playBackgroundMusic', 'playBackgroundMusic');
+    wrap(window, 'playMusic', 'playMusic');
+    if (W.UCAudio) {
+      wrap(W.UCAudio, 'playTrack', 'UCAudio.playTrack');
+      wrap(W.UCAudio, 'pauseTrack', 'UCAudio.pauseTrack');
+    }
+  }
+  W.addEventListener('load', () => setTimeout(traceAudio, 0));
+
+  class FakeSocket extends EventTarget {
+    constructor(u) {
+      super();
+      this.url = String(u);
+      this.protocol = ''; this.extensions = ''; this.binaryType = 'blob'; this.bufferedAmount = 0;
+      this.readyState = 0;
+      this.onopen = this.onmessage = this.onclose = this.onerror = null;
+      note('game.js opened its socket');
+    }
+    _emit(type, ev) {
+      this.dispatchEvent(ev);
+      const h = this['on' + type];
+      if (typeof h === 'function') {
+        try { h.call(this, ev); } catch (e) { note(`game.js error in on${type}`, String(e && e.stack || e)); }
+      }
+    }
+    _open() {
+      if (this.readyState !== 0) return;
+      this.readyState = 1;
+      this._emit('open', new Event('open'));
+    }
+    _deliver(text) {
+      if (this.readyState !== 1) return;
+      if (actionOf(text) === 'wzPoints') { showPoints(text); return; } // our debug overlay, not for game.js
+      if (actionOf(text) === 'wzText') { loadText(text); return; } // a dialogue line's text, for the getDialog after it
+      if (bossLook && actionOf(text) === 'connect') text = dressConnect(text);
+      if (bossId === 'gallery' && actionOf(text) === 'getDefeat' && !this._wzEndSaid) {
+        // Wiza's last word (no portrait): game.js holds the defeat screen until the box is closed.
+        this._wzEndSaid = true;
+        loadText(JSON.stringify({ entries: { 'gallery-end': 'You Created This.' } }));
+        this._emit('message', new MessageEvent('message', { data: JSON.stringify({ action: 'getDialog', translationId: 'gallery-end', force: true }) }));
+      }
+      if (api.debug) note('engine →', text.length > 300 ? text.slice(0, 300) + '…' : text);
+      const action = actionOf(text);
+      trackWaveCounter(action, text);
+      if (hideBossArtifacts && (action === 'connect' || action === 'getPlayersStats')) text = stripEnemyArtifacts(action, text);
+      const delay = botDelayBefore(action, text);
+      if (delay) this._emit('message', new MessageEvent('message', { data: delay }));
+      stats.in[action] = (stats.in[action] || 0) + 1;
+      seqPush(action, text);
+      if (/Error/.test(action)) note('engine error message', text.slice(0, 500));
+      // Match over: stop keeping the boss background, so game.js's game over screen can go black.
+      if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') lookBg = null;
+      this._emit('message', new MessageEvent('message', { data: text }));
+      if (action === 'connect') applyMatchLook();
+      if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') { stats.result = action; stats.endedAt = Math.round(performance.now() - t0); }
+    }
+    send(data) {
+      if (this.readyState !== 1) return;
+      const text = String(data);
+      const action = actionOf(text);
+      stats.out[action] = (stats.out[action] || 0) + 1;
+      if (action !== 'ping') stats.seq.push('>> ' + action);
+      if (action === 'effectTarget' || action === 'cancelWaitingTarget' || action === 'surrender') releaseChoiceHold();
+      holdReplies(action);
+      if (api.debug && action !== 'ping') note('game.js →', text);
+      if (started && py) pushToEngine(text); else outbox.push(text);
+    }
+    // game.js only closes on page unload; never fire onclose (it would show "Disconnected").
+    close() { this.readyState = 3; }
+  }
+  FakeSocket.CONNECTING = 0; FakeSocket.OPEN = 1; FakeSocket.CLOSING = 2; FakeSocket.CLOSED = 3;
+
+  W.WebSocket = new Proxy(RealWebSocket, {
+    construct(target, args, newTarget) {
+      const u = new URL(args[0], location.href);
+      if (u.pathname === '/game' || u.pathname.startsWith('/spectate')) {
+        fake = new FakeSocket(args[0]);
+        if (started) fake._open();
+        return fake;
+      }
+      return Reflect.construct(target, args, newTarget);
+    },
+  });
+
+  // Engine → game.js, always on a fresh task (never inside a Python call stack). After one of the
+  // player's own actions, replies are held for `latencyMs` (UC's real server answers over the
+  // network; a local engine answers at once, which makes your own plays feel faster than UC).
+  let latencyMs = 150;
+  let holdUntil = 0;
+  const deliveryQueue = [];
+  let deliveryTimer = null;
+  function pumpDelivery() {
+    deliveryTimer = null;
+    for (;;) {
+      const wait = holdUntil - performance.now();
+      if (wait > 0) { deliveryTimer = setTimeout(pumpDelivery, wait); return; }
+      if (choiceHold || !deliveryQueue.length) return;
+      if (choiceFirst()) return;
+      blackOutBefore(deliveryQueue[0]);
+      const t = deliveryQueue.shift();
+      if (fake) fake._deliver(t);
+      saveLoadAfter(t);
+    }
+  }
+
+  // ---------- Save / Load (Omega Flowey) ----------
+  // UC still has the "FILE SAVED" / "FILE LOADED" animations and the load sound; the engine doesn't send
+  // them, so they are slipped in right after one of Omega Flowey's Save / Load spells is shown, or the
+  // Omega Flowey card (117, its Magic saves) / Load (358) from the Deltacards fixes (py/cards_live.py).
+  const SAVE_LOAD = { 6500001: 'SAVE', 6500002: 'LOAD', 117: 'SAVE', 358: 'LOAD' };
+  function saveLoadAfter(text) {
+    const a = actionOf(text);
+    if (animationsOff || !fake || (a !== 'getSpellPlayed' && a !== 'getShowCard' && a !== 'getMonsterPlayed')) return;
+    let anim;
+    try { const m = JSON.parse(text); anim = SAVE_LOAD[JSON.parse(m.card).fixedId]; } catch { return; }
+    if (!anim) return;
+    stats.saveLoads = (stats.saveLoads || 0) + 1;
+    note(anim === 'SAVE' ? 'file saved' : 'file loaded');
+    if (anim === 'LOAD') fake._deliver(JSON.stringify({ action: 'getPlaySound', sound: 'load' }));
+    fake._deliver(JSON.stringify({ action: 'getAnimation', animation: anim, waitTime: 0 }));
+  }
+
+  // ---------- wave blackout (old Boss Mode: the screen blacks out before each of Sans's waves) ----------
+  // UC's own animation: a getAnimation BLACK_OUT message makes game.js call blackOut() and wait its
+  // waitTime. A wave is "armed" when the boss's counter artifact goes down; the BLACK_OUT is slipped in
+  // just before the wave artifact's effect message. Optional (the "Disable Boss Animations" setting turns it off).
+  const BOSS_WAVES = { sans: { counter: 6000101, wave: 6000102 } };
+  let waveCfg = null, waveArmed = false, lastCounter = null, blackOutOn = true, blackOutWait = 0.7;
+  function trackWaveCounter(action, text) {
+    if (!waveCfg || (action !== 'connect' && action !== 'getPlayersStats')) return;
+    try {
+      const m = JSON.parse(text);
+      const list = action === 'connect' ? JSON.parse(m.enemyArtifacts || '[]') : (JSON.parse(m.artifacts || '{}')[2] || []);
+      const a = list.find((x) => x && x.id === waveCfg.counter);
+      if (!a || typeof a.custom !== 'number') return;
+      if (lastCounter !== null && a.custom < lastCounter) waveArmed = true;
+      lastCounter = a.custom;
+    } catch {}
+  }
+  function blackOutBefore(text) {
+    if (!blackOutOn || !waveCfg || !waveArmed || actionOf(text) !== 'getArtifactDoingEffect') return;
+    const id = /"artifactId"\s*:\s*(\d+)/.exec(text);
+    if (!id || Number(id[1]) !== waveCfg.wave) return;
+    waveArmed = false;
+    stats.blackOuts = (stats.blackOuts || 0) + 1;
+    note('wave blackout');
+    if (fake) fake._deliver(JSON.stringify({ action: 'getAnimation', animation: 'BLACK_OUT', waitTime: blackOutWait }));
+  }
+  // game.js plays its events from a queue, so the blink happens when it reaches the BLACK_OUT (often well after
+  // it was queued here): the hide runs from game.js's own blackOut(), for the BLACK_OUT's wait.
+  function hookBlackOut() {
+    const tryHook = () => {
+      const orig = W.blackOut;
+      if (typeof orig !== 'function') return false;
+      if (orig.__wz) return true;
+      const wrapped = function () { hideOverlaysForBlink(blackOutWait); return orig.apply(this, arguments); };
+      wrapped.__wz = true;
+      W.blackOut = wrapped;
+      return true;
+    };
+    if (!tryHook()) { const t = setInterval(() => { if (tryHook()) clearInterval(t); }, 200); setTimeout(() => clearInterval(t), 60000); }
+  }
+  // game.js's blackout doesn't know about Wizascript's own on-screen parts (the Card Tracker's "+" button and
+  // its tracker widgets), so they're hidden for the length of the blink too.
+  // The boss's background is put back whenever something else replaces it outside a blink (game.js restores
+  // its own background after blackOut(), from numBackground, which holds the boss's music name: black).
+  let lookBg = null, inBlink = false, bgKept = false;
+  function applyBackground() {
+    if (!lookBg || !document.body) return;
+    document.body.style.background = lookBg.css;
+    document.body.style.backgroundSize = 'cover';
+  }
+  function keepBackground() {
+    if (bgKept || !document.body) return;
+    bgKept = true;
+    new MutationObserver(() => {
+      if (inBlink || !lookBg) return;
+      if (!document.body.style.backgroundImage.includes(lookBg.file)) applyBackground();
+    }).observe(document.body, { attributes: true, attributeFilter: ['style'] });
+  }
+  let blinkTimer = null;
+  function hideOverlaysForBlink(seconds) {
+    let st = document.getElementById('wzb-blink-hide');
+    if (!st) {
+      st = el('style', { id: 'wzb-blink-hide' }, '#dt-add-tracker-button, .dt-tracker-widget { visibility: hidden !important; }');
+      (document.head || document.documentElement).append(st);
+    }
+    st.disabled = false;
+    inBlink = true;
+    clearTimeout(blinkTimer);
+    blinkTimer = setTimeout(() => { st.disabled = true; inBlink = false; applyBackground(); }, Math.max(0, seconds) * 1000);
+  }
+
+  // ---------- choose-a-card menus (Discover etc.) like UC ----------
+  // UC sends the choice (getSpellTemp / getMonsterTemp: the card shown "being cast" + the menu)
+  // first, and the card's played animation after you choose. Deltacards sends the played animation
+  // (1.5 s for a spell) first, then the choice. When one of YOUR played messages is followed by the
+  // choice for the same card, deliver the choice first and hold the played message (and what came
+  // between) until you answer.
+  let choiceHold = null;
+  const TEMP_OF = { getSpellPlayed: ['getSpellTemp', 'spell'], getMonsterPlayed: ['getMonsterTemp', 'monster'] };
+  function choiceFirst() {
+    const t = deliveryQueue[0];
+    const pair = TEMP_OF[actionOf(t)];
+    if (!pair || !fake) return false;
+    let id;
+    try { const m = JSON.parse(t); if (m.idPlayer !== 1) return false; id = JSON.parse(m.card).id; } catch { return false; }
+    const j = deliveryQueue.findIndex((x, i) => {
+      if (i === 0 || actionOf(x) !== pair[0]) return false;
+      try { return JSON.parse(JSON.parse(x)[pair[1]]).id === id; } catch { return false; }
+    });
+    if (j < 0) return false;
+    const temp = deliveryQueue.splice(j, 1)[0];
+    choiceHold = deliveryQueue.splice(0, j);
+    stats.choiceReorders = (stats.choiceReorders || 0) + 1;
+    note('choice shown first', { card: id, held: choiceHold.map(actionOf) });
+    fake._deliver(temp);
+    return true;
+  }
+  function releaseChoiceHold() {
+    if (!choiceHold) return;
+    deliveryQueue.unshift(...choiceHold);
+    choiceHold = null;
+    if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
+  }
+
+  W.wzBossDeliver_ = (text) => {
+    deliveryQueue.push(text);
+    if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
+  };
+  const PLAYER_ACTIONS = new Set(['playMonster', 'playSpell', 'attack', 'endTurn', 'effectTarget', 'cancelWaitingTarget', 'mulligan', 'surrender', 'deltacardsAddCard']);
+  function holdReplies(action) {
+    if (!latencyMs || !PLAYER_ACTIONS.has(action)) return;
+    const jitter = latencyMs * (0.8 + Math.random() * 0.4);
+    holdUntil = Math.max(holdUntil, performance.now() + jitter);
+  }
+  W.wzBossClosed_ = (code) => { note('engine closed the match socket', code); };
+
+  function pushToEngine(text) {
+    try { py.globals.get('wz_push')(text); } catch (e) { note('push failed', String(e)); }
+  }
+
+
+  // ---------- loading screen: a progress bar that ends in a "Play" button ----------
+
+  let ui = null;
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === 'style') n.style.cssText = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+    }
+    for (const k of kids) if (k != null) n.append(k);
+    return n;
+  }
+  function buildOverlay() {
+    const css = `
+      #wzb-ov{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.92);color:#fff;font:14px/1.4 sans-serif;display:flex;align-items:center;justify-content:center}
+      #wzb-box{width:min(520px,92vw);box-sizing:border-box;background:#111;border:2px solid #fff;padding:18px 20px;text-align:center}
+      #wzb-box h2{margin:0 0 2px;font-size:20px}
+      #wzb-sub{color:#aaa;font-size:12px;margin-bottom:14px}
+      #wzb-row{display:flex;align-items:center;gap:10px}
+      #wzb-bar{flex:1;height:10px;background:#333;border:1px solid #666}
+      #wzb-bar>div{height:100%;width:0;background:#ff0;transition:width .25s}
+      #wzb-go{min-width:64px}
+      #wzb-go[disabled]{filter:grayscale(1);opacity:.5;cursor:default}
+      #wzb-stage{margin-top:8px;color:#ccc;font-size:12px;min-height:16px}
+      #wzb-warn{margin-top:8px;color:#f90;font-size:12px;white-space:pre-wrap;text-align:left}
+      #wzb-err{margin-top:8px;color:#f55;font-size:12px;white-space:pre-wrap;text-align:left}
+      #wzb-foot{margin-top:12px;color:#777;font-size:11px}
+      #wzb-back{color:#aaa;font-size:12px}`;
+    const mt = mode === 'badtime' ? 'Bad Time' : 'Normal';
+    // Same look as UC's own green buttons (e.g. the Artifacts page's "Unlock").
+    const go = el('input', { id: 'wzb-go', type: 'button', class: 'btn btn-sm btn-success', value: 'Play', disabled: '' });
+    const box = el('div', { id: 'wzb-box' },
+      el('h2', {}, boss && boss.test ? bossName : `${bossName} (${mt})`),
+      el('div', { id: 'wzb-sub' }, `Your deck: ${deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : '?'}`),
+      el('div', { id: 'wzb-row' }, el('div', { id: 'wzb-bar' }, el('div')), go),
+      el('div', { id: 'wzb-stage' }, 'Starting…'),
+      el('div', { id: 'wzb-warn' }),
+      el('div', { id: 'wzb-err' }),
+      el('div', { id: 'wzb-foot' }, 'Boss Mode runs on your computer; nothing is sent to Undercards. ',
+        'Engine: Deltacards by rashidsh (GPL-3.0). ', el('a', { id: 'wzb-back', href: '/' }, 'Leave')));
+    const ov = el('div', { id: 'wzb-ov' }, el('style', {}, css), box);
+    document.body.append(ov);
+    ui = { ov, go, stage: box.querySelector('#wzb-stage'), bar: box.querySelector('#wzb-bar>div'), warn: box.querySelector('#wzb-warn'), err: box.querySelector('#wzb-err') };
+    go.addEventListener('click', startMatch);
+  }
+  function setStage(text, frac) {
+    stage = text;
+    note('stage', text);
+    if (!ui) return;
+    ui.stage.textContent = text;
+    if (frac != null) ui.bar.style.width = Math.round(frac * 100) + '%';
+  }
+  function showError(text) {
+    note('error', text);
+    if (ui) ui.err.textContent = text;
+  }
+  function updateGo() {
+    if (!ui) return;
+    ui.go.disabled = !(engineReady && myDeck && !started && !starting);
+  }
+
+  // ---------- your deck (UnderScript, read-only) ----------
+
+  async function loadMyDeck() {
+    for (let i = 0; i < 150 && !(W.underscript && W.underscript.user && W.underscript.user.getDecks); i++) await sleep(100);
+    const us = W.underscript;
+    if (!us || !us.user || typeof us.user.getDecks !== 'function') throw new Error('UnderScript 0.65 or newer is needed to read your decks.');
+    const decks = await us.user.getDecks();
+    const d = decks && decks[deckSoul];
+    if (!d) throw new Error(`No saved ${deckSoul} deck. Pick another deck on the Boss Mode tab.`);
+    const cards = (Array.isArray(d.cards) ? d.cards : JSON.parse(d.cards || '[]')).map((c) => Number(c && typeof c === 'object' ? c.id : c));
+    const arts = (Array.isArray(d.artifacts) ? d.artifacts : JSON.parse(d.artifacts || '[]')).map((a) => Number(a && typeof a === 'object' ? a.id : a));
+    if (cards.length !== 25 || !arts.length) throw new Error(`Your ${deckSoul} deck isn't complete (${cards.length}/25 cards).`);
+    myDeck = { soul: deckSoul, cardIds: cards, artifactIds: arts };
+    note('deck read', deckSoul);
+    refreshWarnings();
+    updateGo();
+  }
+
+  // ---------- engine boot ----------
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function loadScript(src) {
+    // At document-start the page may not have an element to attach to yet.
+    while (!document.head && !document.documentElement) await sleep(5);
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = resolve; s.onerror = () => reject(new Error('Could not load ' + src));
+      (document.head || document.documentElement).append(s);
+    });
+  }
+
+  async function fetchText(path) {
+    let last;
+    for (const src of DC_SOURCES) {
+      try {
+        const r = await fetch(src(path), { cache: 'force-cache' });
+        if (r.ok) return await r.text();
+        last = new Error(`${r.status} for ${path}`);
+      } catch (e) { last = e; }
+    }
+    throw last;
+  }
+
+  async function fetchEngineFiles(onProgress) {
+    const out = new Map();
+    let i = 0, done = 0;
+    const worker = async () => {
+      while (i < DC_FILES.length) {
+        const p = DC_FILES[i++];
+        out.set(p, await fetchText(p));
+        onProgress(++done / DC_FILES.length);
+      }
+    };
+    await Promise.all(Array.from({ length: 12 }, worker));
+    return out;
+  }
+
+  async function waitForAllCards() {
+    for (;;) {
+      const a = W.allCards;
+      if (Array.isArray(a) && a.length > 0) return a;
+      await sleep(100);
+    }
+  }
+
+
+  async function bootEngine() {
+    try {
+      setStage('Loading Python (first time: ~10 MB, then cached)…', 0.05);
+      if (typeof W.loadPyodide !== 'function') await loadScript(PYODIDE_URL + 'pyodide.js');
+      const pyP = W.loadPyodide({ indexURL: PYODIDE_URL });
+
+      setStage('Loading the engine…', 0.15);
+      const filesP = fetchEngineFiles((f) => { if (stage.startsWith('Loading the engine')) setStage(`Loading the engine… ${Math.round(f * 100)}%`, 0.15 + f * 0.45); });
+      const [pyodide, files] = await Promise.all([pyP.then((p) => { stats.times.python = Math.round(performance.now() - t0); return p; }), filesP.then((f) => { stats.times.engineFiles = Math.round(performance.now() - t0); return f; })]);
+      py = pyodide;
+      setStage('Waiting for the card list…', 0.65);
+      const cards = await waitForAllCards();
+
+      setStage('Building the card catalog…', 0.75);
+      py.FS.mkdirTree('/dc');
+      for (const [p, text] of files) {
+        py.FS.mkdirTree('/dc/' + p.slice(0, p.lastIndexOf('/')));
+        py.FS.writeFile('/dc/' + p, text);
+      }
+      py.FS.writeFile('/dc/AllCards.json', JSON.stringify(cards));
+      py.FS.mkdirTree('/dc/custom_content');
+      py.FS.writeFile('/dc/deltacards/content/cards/cards_live.py', CARDS_LIVE_PY);
+      py.FS.writeFile('/dc/wz_ai.py', AI_PY);   // boss AI (turn simulation), installed by setup.py
+      await sleep(30);
+      const tc = performance.now();
+      await py.runPythonAsync(SETUP_PY);
+      await py.runPythonAsync(MATCH_PY);
+      implemented = new Set(py.globals.get('WZ_IMPLEMENTED').toJs());
+      note('catalog ms', Math.round(performance.now() - tc));
+
+      setStage('Loading the boss…', 0.9);
+      await prepareBoss();
+      showCustomOnPage(JSON.parse(py.globals.get('wz_build')(true)));
+
+      engineReady = true;
+      stats.times.engineReady = Math.round(performance.now() - t0);
+      setStage(`Ready (${Math.round((performance.now() - t0) / 100) / 10} s).`, 1);
+      refreshWarnings();
+      updateGo();
+    } catch (e) {
+      setStage('Boss Mode failed to load.', null);
+      showError(String(e && e.message || e));
+    }
+  }
+
+  // ---------- unsupported cards ----------
+
+  function cardText(id) {
+    try {
+      const $ = W.jQuery;
+      if (!$ || !$.i18n) return null;
+      const key = 'card-' + id;
+      const t = $.i18n(key);
+      return t && t !== key ? String(t).replace(/<[^>]+>/g, '').trim() : '';
+    } catch { return null; }
+  }
+  function cardName(id) {
+    const c = (W.allCards || []).find((x) => x.fixedId === id || x.id === id);
+    return c ? c.name : `#${id}`;
+  }
+  // Cards with no effect or flavour text only (the engine needs no code for them).
+  const NO_CODE = new Set([2, 4, 15, 187, 270, 370, 553, 571, 602, 616, 688, 778, 913]);
+  const norm = (s) => String(s).toLowerCase().replace(/[^a-z]/g, '');
+  // True when the text is only keywords the card data already has (e.g. "Taunt.", "Dodge (1).").
+  function dataOnly(id, text) {
+    const c = (W.allCards || []).find((x) => x.fixedId === id || x.id === id);
+    if (!c) return false;
+    const have = new Set([...(c.statuses || []).map((x) => norm(x.name)), ...(c.tribes || []).map(norm)]);
+    const parts = text.split(/[.\n]+/).map((x) => x.trim()).filter(Boolean);
+    return parts.every((x) => have.has(norm(x.replace(/\s*\(\d+\)$/, ''))));
+  }
+  function unsupported(ids) {
+    if (!implemented) return [];
+    const seen = new Set(), out = [];
+    for (const id of ids) {
+      if (seen.has(id) || implemented.has(id) || NO_CODE.has(id)) continue;
+      seen.add(id);
+      const text = cardText(id);
+      if (text === '' || (text && dataOnly(id, text))) continue;
+      out.push(cardName(id));
+    }
+    return out;
+  }
+  function refreshWarnings() {
+    if (!ui) return;
+    const lines = [];
+    const mine = myDeck;
+    if (mine && implemented) {
+      const u = unsupported(mine.cardIds);
+      if (u.length) lines.push(`Not supported yet (these play with no effect): ${u.join(', ')}.`);
+    }
+    ui.warn.textContent = lines.join('\n');
+  }
+
+  // ---------- animation pacing ----------
+  // 'uc' = measured on a real UC match (probe #4, 2026-11-29): spells and shown cards 1.5 s,
+  // effects (card/soul/artifact) 0.5 s, fights 0.5 s, monster plays and stat animations 0.
+  // 'dc' = Deltacards' own config.py WAIT_TIMES. Exact overrides from the console:
+  // localStorage['wzBossDev.waits'] = '{"COMBAT_WAIT":1}'.
+  const DC_WAITS = {
+    MONSTER_PLAY_WAIT: 0.3, SPELL_PLAY_WAIT: 0.8, SHOW_CARD_WAIT: 1.0, OVERDRAW_WAIT: 1.0, EFFECT_WAIT: 0.3, COMBAT_WAIT: 0.5,
+    BIG_DAMAGE: 0.3, BLACK_OUT: 0.7, BARRIER_BREAK: 3.0, SILENCE: 0.5, ATTACK_BUFF: 0.1, HP_BUFF: 0.1, ATTACK_DEBUFF: 0.1,
+    HP_DEBUFF: 0.1, FREEZE: 0.25, POISON: 0.25, HEAL: 0.25,
+  };
+  const UC_WAITS = {
+    ...DC_WAITS,
+    MONSTER_PLAY_WAIT: 0, SPELL_PLAY_WAIT: 1.5, SHOW_CARD_WAIT: 1.5, OVERDRAW_WAIT: 1.5, EFFECT_WAIT: 0.5, COMBAT_WAIT: 0.5,
+    BIG_DAMAGE: 0, SILENCE: 0, ATTACK_BUFF: 0, HP_BUFF: 0, ATTACK_DEBUFF: 0, HP_DEBUFF: 0, FREEZE: 0, POISON: 0, HEAL: 0,
+  };
+  function matchWaits(preset) {
+    const base = preset === 'dc' ? DC_WAITS : UC_WAITS;
+    const scale = preset === 'uc1.5' ? 1.5 : 1;
+    const out = {};
+    for (const [k, v] of Object.entries(base)) out[k] = Math.round(v * scale * 100) / 100;
+    try { Object.assign(out, JSON.parse(localStorage.getItem(STORE + 'waits') || '{}')); } catch {}
+    return out;
+  }
+
+  // CPU thinking: UC's server sends getBotDelay (measured median 2 s, 0–5 s) before the CPU's
+  // actions; Deltacards sends the CPU's whole turn at once. We add one before each CPU action.
+  const THINK = { uc: [1, 3], quick: [0.3, 0.8], none: null };
+  let thinkRange = THINK.uc;
+  let cpuTurn = false;
+  const CPU_ACTIONS = new Set(['getMonsterPlayed', 'getSpellPlayed', 'getFight', 'getFightPlayer', 'getTurnEnd']);
+  function idPlayerOf(text) {
+    const m = /"idPlayer"\s*:\s*(\d+)/.exec(text);
+    return m ? Number(m[1]) : null;
+  }
+  function botDelayBefore(action, text) {
+    if (action === 'getTurnStart') { cpuTurn = idPlayerOf(text) === 2; return null; }
+    if (!cpuTurn || !thinkRange || !CPU_ACTIONS.has(action)) return null;
+    const who = idPlayerOf(text);
+    if (who !== null && who !== 2) return null;
+    if (action === 'getTurnEnd') cpuTurn = false;
+    const [lo, hi] = thinkRange;
+    stats.botDelays = (stats.botDelays || 0) + 1;
+    return JSON.stringify({ action: 'getBotDelay', waitTime: Math.round((lo + Math.random() * (hi - lo)) * 100) / 100 });
+  }
+
+  // ---------- report (paste back to Claude) ----------
+
+  // Jingle check: is the file game.js asks for there? (one HEAD request per traced name)
+  async function jingleCheck() {
+    const names = [...new Set(stats.audio.filter((a) => a.call === 'playJingle').map((a) => a.arg))].slice(0, 10);
+    const out = {};
+    for (const n of names) {
+      try { const r = await fetch(`/musics/cards/${n}.ogg`, { method: 'HEAD' }); out[n] = r.status; } catch (e) { out[n] = String(e); }
+    }
+    return out;
+  }
+  api.testJingle = (name) => {
+    if (typeof W.playJingle !== 'function') return 'playJingle is not on this page';
+    W.playJingle(name);
+    return `asked game.js to play /musics/cards/${name}.ogg`;
+  };
+  api.report = async () => {
+    const r = {
+      version: VERSION,
+      boot: stats.times,
+      match: stats.match || null,
+      result: stats.result, endedAtMs: stats.endedAt,
+      engineToGame: stats.in, gameToEngine: stats.out,
+      audio: stats.audio,
+      legendaryPlays: stats.jingles,
+      choiceReorders: stats.choiceReorders || 0,
+      blackOuts: stats.blackOuts || 0,
+      jingleFiles: await jingleCheck(),
+      jingleSettings: { jingleEnabled: W.jingleEnabled, musicEnabled: W.musicEnabled, UCAudio: !!W.UCAudio },
+      sequence: stats.seq.slice(-300).join(' | '),
+      problems: log.filter((e) => /error|fail|stopped/i.test(e.what)),
+    };
+    const text = JSON.stringify(r, null, 1);
+    console.log(text);
+    return 'Report printed above: copy the text.';
+  };
+
+
+  // ---------- start ----------
+
+  function selfName() {
+    const n = W.selfUsername;
+    return typeof n === 'string' && n ? n : 'You';
+  }
+
+  // The boss's content file goes in as the only custom content (the Gallery adds its cards and art).
+  async function prepareBoss() {
+    const wipe = (dir) => {
+      for (const n of py.FS.readdir(dir)) {
+        if (n === '.' || n === '..') continue;
+        const p = dir + '/' + n;
+        if (py.FS.isDir(py.FS.stat(p).mode)) { wipe(p); py.FS.rmdir(p); } else py.FS.unlink(p);
+      }
+    };
+    wipe('/dc/custom_content');
+    py.FS.writeFile(`/dc/custom_content/boss_${bossId}.py`, BOSS_FILES[bossId]);
+    if (isGallery) await prepareGallery();
+  }
+
+  // gallery-boss/cards.py + pool.json from the boss branch (fresh each minute), and every card's art
+  // (art/<post>-<n>.png) from the gallery branch. Art that can't be fetched gets a blank stand-in, so
+  // one missing picture never stops the fight.
+  const BLANK_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  async function prepareGallery() {
+    const fresh = `?t=${Math.floor(Date.now() / 60000)}`;
+    const get = async (u) => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${r.status} for ${u}`); return r; };
+    let cardsPy, poolText;
+    try {
+      [cardsPy, poolText] = await Promise.all([get(GALLERY_SRC + 'cards.py' + fresh).then((r) => r.text()), get(GALLERY_SRC + 'pool.json' + fresh).then((r) => r.text())]);
+    } catch (e) { throw new Error(`Couldn't load the gallery cards (${e && e.message || e}).`); }
+    py.FS.writeFile('/dc/custom_content/gallery_cards.py', cardsPy);
+    py.FS.writeFile('/dc/custom_content/gallery_pool.json', poolText);
+    py.FS.mkdirTree('/dc/custom_content/art');
+    const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))];
+    // Parts posted without art (e.g. Honey, 10k:0) would 404: the gallery's index says which parts have art.
+    let noArt = 0;
+    const skip = new Set();   // written as a blank picture, not fetched
+    try {
+      const index = await (await get(GALLERY_ART + 'index.json' + fresh)).json();
+      const hasArt = new Set();
+      for (const p of index.posts || []) (p.parts || []).forEach((pt, n) => { if (pt.art || pt.picture) hasArt.add(`${p.id}-${n}`); });
+      const known = new Set((index.posts || []).flatMap((p) => (p.parts || []).map((pt, n) => `${p.id}-${n}`)));
+      for (const k of keys) if (known.has(k) && !hasArt.has(k)) { skip.add(k); noArt++; }
+    } catch (e) { note('gallery index not read', String(e)); }
+    const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
+    let i = 0, missing = 0;
+    const worker = async () => {
+      while (i < keys.length) {
+        const k = keys[i++];
+        let bytes = blank;
+        if (!skip.has(k)) try { bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer()); } catch { missing++; }
+        py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes);
+      }
+    };
+    await Promise.all(Array.from({ length: 12 }, worker));
+    note('gallery loaded', { art: keys.length, missing, noArt });
+  }
+
+  // Card test mode: plays Pick a Blueprint (gallery.py) on your turn: choose any gallery card for your hand.
+  function addCustomButton() {
+    if (!document.body) return;
+    const b = el('button', {
+      id: 'wzb-add',
+      style: 'position:fixed;left:8px;bottom:8px;z-index:1000;padding:6px 10px;background:#ff0;color:#000;border:0;font-weight:bold;cursor:pointer',
+      title: 'Choose a gallery card for your hand (your turn only)',
+    }, '+ Custom card');
+    // Groups of 20 (the choice window can't take every card at once): pick a group, then the button.
+    const ids = ((customView && customView.cards) || []).map((c) => c.fixedId).filter((i) => i < 7100900).sort((x, y) => x - y);
+    const pick = el('select', { id: 'wzb-group', title: 'Which 20 gallery cards the button shows', style: 'position:fixed;left:8px;bottom:42px;z-index:1000;padding:4px;background:#222;color:#fff;border:1px solid #ff0' });
+    for (let g = 0; g * 20 < ids.length; g++) pick.append(el('option', { value: String(g) }, `Cards ${g * 20 + 1}–${Math.min(ids.length, g * 20 + 20)}`));
+    b.addEventListener('click', () => {
+      if (!started || !py) return;
+      try { py.globals.get('wz_gallery_group')(Number(pick.value) || 0); } catch (e) { note('card group failed', String(e)); }
+      holdReplies('deltacardsAddCard');
+      pushToEngine(JSON.stringify({ action: 'deltacardsAddCard' }));
+    });
+    document.body.append(pick, b);
+  }
+
+  // A boss's dialogue line text (sent by the engine just before UC's own getDialog event).
+  function loadText(text) {
+    try {
+      const $ = W.jQuery;
+      const entries = Object.fromEntries(Object.entries(JSON.parse(text).entries || {}).map(([k, v]) => [k, String(v).replace(/\$/g, '＄')]));
+      if ($ && $.i18n) {
+        const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
+        $.i18n().load(Object.fromEntries(locales.map((l) => [l, entries])));
+      }
+    } catch (e) { note('dialogue text failed', String(e)); }
+  }
+
+  let starting = false;
+  async function startMatch() {
+    if (!engineReady || !myDeck || started || starting) return;
+    starting = true;
+    updateGo();
+    const botSpec = bossId === 'gallerytest' ? 'gallerytest' : `boss:${bossId}:${mode}`;
+    const seed = Math.floor(Math.random() * 1e9);
+    const waits = matchWaits('uc');
+    thinkRange = THINK.uc;
+    latencyMs = 150;
+    bossLook = BOSS_LOOK[bossId] || null;
+    customLook = await resolveCustomLook(bossLook, DEFAULT_ART_BASE);
+    hideBossArtifacts = bossId === 'gallerytest' ? false : (HIDDEN_ARTIFACTS[bossId] || HIDE_BOSS_ARTIFACTS);
+    waveCfg = BOSS_WAVES[bossId] || null;
+    waveArmed = false; lastCounter = null;
+    blackOutOn = !animationsOff;
+    blackOutWait = (waits && waits.BLACK_OUT) || 0.7;
+    let started_ = null;
+    try {
+      py.globals.get('wz_ai_set')(!lobotomized);
+      started_ = JSON.parse(py.globals.get('wz_start')(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, 'none', true));
+    } catch (e) {
+      const msg = String(e && e.message || e);
+      showError('The engine refused this match:\n' + (msg.split('\n').filter(Boolean).slice(-3).join('\n') || msg));
+      starting = false;
+      updateGo();
+      return;
+    }
+    started = true;
+    note('match started', { you: myDeck.soul, cpu: botSpec, seed, animationsOff, omegaDebug, lobotomized, notes: started_.notes });
+    stats.times.start = Math.round(performance.now() - t0);
+    stats.match = { you: myDeck.soul, cpu: botSpec, notes: started_.notes };
+    ui.ov.remove();
+    if (bossId === 'omega' && omegaDebug) startPointsOverlay();
+    if (bossId === 'gallerytest') addCustomButton();
+    for (const text of outbox.splice(0)) pushToEngine(text);
+    if (fake) fake._open();
+  }
+
+  // ---------- custom art on the page: the game asks for images/cards/<name>.png ----------
+  const artMap = new Map(); // absolute URL of the image the game asks for → blob URL
+  const MISSING_GIF = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+  function registerArt(path, blobUrl) {
+    try { artMap.set(new URL(path, location.origin + '/').href, blobUrl); } catch {}
+  }
+  function swapUrl(u) {
+    if (typeof u !== 'string' || !artMap.size) return u;
+    try { return artMap.get(new URL(u, location.href).href) || u; } catch { return u; }
+  }
+  function swapHtml(html) {
+    if (typeof html !== 'string' || !artMap.size || !html.includes('images/')) return html;
+    return html.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/gi, (m, pre, q, u) => { const r = swapUrl(u); return r === u ? m : `${pre}"${r}"`; })
+      .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q, u) => { const r = swapUrl(u); return r === u ? m : `url("${r}")`; });
+  }
+  function swapElement(node) {
+    if (!(node instanceof Element)) return;
+    const els = node.matches('img[src], [style*="images/"]') ? [node] : [];
+    els.push(...node.querySelectorAll('img[src], [style*="images/"]'));
+    for (const e of els) {
+      if (e.tagName === 'IMG') { const s = e.getAttribute('src'), r = swapUrl(s); if (r !== s) e.setAttribute('src', r); }
+      const st = e.getAttribute('style');
+      if (st && st.includes('images/')) { const r = swapHtml(st); if (r !== st) e.setAttribute('style', r); }
+    }
+  }
+  let artHooked = false;
+  function hookArt() {
+    if (artHooked || !artMap.size) return;
+    artHooked = true;
+    // jQuery may not be on the page yet (Wizascript starts at document-start): hook it once it is.
+    const hookJq = () => {
+      const $ = W.jQuery;
+      if (!$ || $.__wzArt || typeof $.htmlPrefilter !== 'function') return false;
+      $.__wzArt = true;
+      const orig = $.htmlPrefilter;
+      $.htmlPrefilter = function (html) { return orig.call(this, swapHtml(html)); };
+      if (typeof $.attr === 'function') {
+        const origAttr = $.attr;
+        $.attr = function (el, name, value, ...rest) {
+          if (typeof value === 'string' && String(name).toLowerCase() === 'src') value = swapUrl(value);
+          return origAttr.call(this, el, name, value, ...rest);
+        };
+      }
+      return true;
+    };
+    if (!hookJq()) { const t = setInterval(() => { if (hookJq()) clearInterval(t); }, 50); setTimeout(() => clearInterval(t), 60000); }
+    // Catch URLs as they're set (img.src, setAttribute, inline CSS): an <img> starts loading the moment
+    // its src is set, before a MutationObserver sees it, which showed up as 404s for custom art.
+    try {
+      const imgProto = W.HTMLImageElement.prototype;
+      const srcDesc = Object.getOwnPropertyDescriptor(imgProto, 'src');
+      if (srcDesc && srcDesc.set) {
+        Object.defineProperty(imgProto, 'src', { ...srcDesc, set(v) { srcDesc.set.call(this, swapUrl(v)); } });
+      }
+      const elProto = W.Element.prototype;
+      // HTML strings (jQuery's .html()/.append() end up here; game.js draws card art this way).
+      for (const prop of ['innerHTML', 'outerHTML']) {
+        const d = Object.getOwnPropertyDescriptor(elProto, prop);
+        if (!d || !d.set) continue;
+        Object.defineProperty(elProto, prop, { ...d, set(v) { d.set.call(this, typeof v === 'string' && v.includes('images/') ? swapHtml(v) : v); } });
+      }
+      const insAdj = elProto.insertAdjacentHTML;
+      elProto.insertAdjacentHTML = function (pos, html) { return insAdj.call(this, pos, typeof html === 'string' && html.includes('images/') ? swapHtml(html) : html); };
+      const setAttr = elProto.setAttribute;
+      elProto.setAttribute = function (name, value) {
+        const n = String(name).toLowerCase();
+        if (n === 'src') value = swapUrl(value);
+        else if (n === 'style' && typeof value === 'string' && value.includes('images/')) value = swapHtml(value);
+        return setAttr.call(this, name, value);
+      };
+      const cssProto = W.CSSStyleDeclaration.prototype;
+      for (const prop of ['background', 'backgroundImage', 'cssText']) {
+        const d = Object.getOwnPropertyDescriptor(cssProto, prop);
+        if (!d || !d.set) continue;
+        Object.defineProperty(cssProto, prop, { ...d, set(v) { d.set.call(this, typeof v === 'string' && v.includes('images/') ? swapHtml(v) : v); } });
+      }
+      const setProp = cssProto.setProperty;
+      cssProto.setProperty = function (name, value, ...rest) {
+        return setProp.call(this, name, typeof value === 'string' && value.includes('images/') ? swapHtml(value) : value, ...rest);
+      };
+    } catch (e) { note('art hooks failed', String(e)); }
+    new MutationObserver((recs) => {
+      for (const r of recs) {
+        if (r.type === 'attributes') swapElement(r.target);
+        else for (const n of r.addedNodes) swapElement(n);
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'style'] });
+    swapElement(document.body);
+  }
+  function serveCustomArt(built) {
+    const blobs = {};
+    for (const [u, a] of Object.entries(built.assets || {})) {
+      const bin = Uint8Array.from(atob(a.b64), (c) => c.charCodeAt(0));
+      blobs[u] = URL.createObjectURL(new Blob([bin], { type: a.type || 'image/png' }));
+    }
+    const v = built.view || {};
+    for (const c of v.cards || []) {
+      if (c.imageUrl && blobs[c.imageUrl]) {
+        registerArt(`/images/cards/${c.image}.png`, blobs[c.imageUrl]);
+        if (c.baseImage) registerArt(`/images/cards/${c.baseImage}.png`, blobs[c.baseImageUrl || c.imageUrl] || blobs[c.imageUrl]);
+      }
+    }
+    for (const a of v.artifacts || []) {
+      if (a.imageUrl && blobs[a.imageUrl]) {
+        registerArt(`/images/artifacts/${a.image}.png`, blobs[a.imageUrl]);
+        registerArt(`/images/artifacts/overlays/${a.image}.png`, blobs[a.overlayUrl] || blobs[a.imageUrl]);
+      }
+    }
+    for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
+    // Enchantments: slot background, overlay and battle-log icon (the log uses the background, as in
+    // Deltacards' own bridge). Missing art gets a transparent pixel instead of a 404.
+    for (const en of v.enchantments || []) {
+      const bg = blobs[en.backgroundUrl], ov = blobs[en.overlayUrl];
+      registerArt(`/images/enchants/backgrounds/${en.name}.png`, bg || MISSING_GIF);
+      registerArt(`/images/enchants/overlays/${en.name}.png`, ov || MISSING_GIF);
+      registerArt(`/images/enchants/logs/${en.name}.png`, bg || ov || MISSING_GIF);
+    }
+    if (bossId === 'gallery') {
+      registerArt('/images/avatars/Wz_Wiza.png', WIZA_AVATAR);
+      registerArt('/images/profiles/Wz_Wiza.png', WIZA_PROFILE);
+      // Balance's status icon (16×16 green check): UC draws images/powers/<status name>.png.
+      registerArt('/images/powers/Balance.png', BALANCE_ICON);
+    }
+    // Boss souls have no icon on UC's server: bosses use UC's standard MONSTER soul icon.
+    for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, '/images/souls/MONSTER.png');
+    note('custom art served', artMap.size);
+    if (artMap.size) hookArt();
+  }
+
+  function showCustomOnPage(built) {
+    customView = built.view;
+    serveCustomArt(built);
+    const $ = W.jQuery;
+    if ($ && $.i18n) {
+      // UC's translation parser (jquery.i18n) reads "$" as a placeholder ($1…), so a text like
+      // "Fluffy $$$$ing Tail" throws while a card is drawn and freezes the game: show "＄" instead.
+      const tr = Object.fromEntries(Object.entries(built.translations || {}).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/\$/g, '＄') : v]));
+      const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
+      $.i18n().load(Object.fromEntries(locales.map((l) => [l, tr])));
+    }
+    // game.js plays a Legendary/DT card's own theme as /musics/cards/<Name>.ogg; Wizascript's cards have none.
+    for (const c of customView.cards || []) {
+      for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n) customJingles.add(jingleKey(n));
+    }
+    const cards = (customView.cards || []).map((c) => ({ ...c, quantity: 0, selectCards: [], ownerId: 0, playedTurn: -1, drawnTurn: -1 }));
+    if (Array.isArray(W.allCards)) {
+      const have = new Set(W.allCards.map((c) => c.fixedId));
+      for (const c of cards) if (!have.has(c.fixedId)) W.allCards.push(c);
+    }
+    note('custom content', customView.contentIds);
+  }
+
+  // ---------- score overlay (Omega Flowey, temporary debug) ----------
+  // Board points of both sides (the numbers the boss's Save/Load choices use), bottom-left.
+  let pointsBox = null;
+  function startPointsOverlay() {
+    pointsBox = el('div', {
+      id: 'wzb-points-box',
+      style: 'position:fixed;left:8px;bottom:8px;z-index:1000;padding:6px 9px;background:rgba(0,0,0,.8);color:#fff;border:1px solid #fff;font:12px/1.35 monospace;pointer-events:none;white-space:pre',
+    }, 'Points: waiting…');
+    document.body.append(pointsBox);
+    note('score overlay on');
+  }
+  // Updated from 'wzPoints' messages: the engine sends one after every step that changed the numbers,
+  // in order with the game's own messages, so the numbers match what the page is showing.
+  function showPoints(text) {
+    if (!pointsBox) return;
+    let d;
+    try { d = JSON.parse(JSON.parse(text).points); } catch (e) { pointsBox.textContent = 'Points: ' + e; return; }
+    if (d.error) { pointsBox.textContent = 'Points: ' + d.error; return; }
+    const f = (n) => (Math.round(n * 10) / 10).toFixed(1);
+    const lines = [`Boss ${f(d.boss)}  |  You ${f(d.you)}  (margin ${f(d.boss - d.you)})`];
+    lines.push(d.saved ? `Saved: Boss ${f(d.saved.boss)}  |  You ${f(d.saved.you)}  (margin ${f(d.saved.boss - d.saved.you)})` : 'Saved: none');
+    if (d.last) lines.push(`Last: ${d.last[0]} (turn ${d.last[1]})`);
+    if (d.decay) lines.push(`Loads of this save: ${d.decay[0]}  |  roll bonus: ${d.decay[2] || 0}%  |  decay Save chance: ${d.decay[1]}%`);
+    if (d.tune) lines.push(`Save ${d.tune[0]}..${d.tune[1]}  |  Load ${-d.tune[2] || 0}..${-d.tune[3] || 0}`);
+    pointsBox.textContent = lines.join('\n');
+    stats.pointsShown = (stats.pointsShown || 0) + 1;
+  }
+
+
+  // ---------- go ----------
+
+  bootEngine();
+  const onReady = () => {
+    buildOverlay();
+    setStage(stage, null);
+    updateGo();
+    if (!boss || !BOSS_FILES[bossId]) { showError('Unknown boss.'); return; }
+    loadMyDeck().catch((e) => showError(String(e && e.message || e)));
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady, { once: true });
+  else onReady();
+}

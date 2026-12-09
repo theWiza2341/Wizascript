@@ -2,6 +2,15 @@
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
 
+## 1.9.1
+
+### Changes
+- **Card Gallery:** right-click a card in Browse for **Share card** (and **Share set**). The link shows the card as a picture when pasted in Discord, and opens it on the Card Gallery website.
+- **Boss Mode:** the bosses are now on the **Play** page too: click the Wizascript button above Ranked. (The Boss Mode tab still works.)
+
+### Fixes
+- **Boss Mode:** decks with artifacts whose rarity changed in a recent season (like Seedlings) could no longer start a match ("A deck requires one Legendary Artifact or two non-Legendary Artifacts"). Any deck the game accepts now works.
+
 ## 1.9.0
 
 ### Boss Mode (new plugin)

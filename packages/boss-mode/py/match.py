@@ -191,14 +191,39 @@ WZ_BOSSES = {
 import deltacards.app.websocket.games as wz_games
 WZ_EXTRA_ARTS = set()
 _wz_orig_validate = wz_games.validate_deck_for_catalog
+# The artifact rule uses Deltacards' rarities, which can lag behind the game's (Seedlings is
+# Legendary in the pinned engine but not in the game since a later season). The deck is a saved
+# Undercards deck the game already accepts, so a rarity disagreement must not lock the player
+# out: if only the artifact rule fails, check the rest of the deck with a stand-in Legendary
+# artifact and keep the deck's own artifacts (each must still exist in the engine).
+WZ_STANDIN_ART = 12  # Science (Legendary)
+_WZ_ART_RULE = ('A deck requires one Legendary Artifact', 'Token Artifacts cannot be placed in a deck')
+def _wz_validate_core(deck, content):
+    try:
+        return _wz_orig_validate(deck, content)
+    except ValueError as e:
+        if not any(m in str(e) for m in _WZ_ART_RULE):
+            raise
+        arts = list(deck.get('artifactIds') or [])
+        if not 1 <= len(arts) <= 2:
+            raise
+        for a in arts:
+            if a not in content.artifacts:
+                raise ValueError(f'Deck uses unknown Artifact ID {a}')
+        base = dict(deck)
+        base['artifactIds'] = [WZ_STANDIN_ART]
+        out = _wz_orig_validate(base, content)
+        out['artifactIds'] = tuple(arts)
+        print('[wz] artifact rarity differs from the engine; the deck\'s artifacts are kept:', arts)
+        return out
 def _wz_validate(deck, content):
     arts = list(deck.get('artifactIds') or [])
     extra = [a for a in arts if a in WZ_EXTRA_ARTS]
     if not extra:
-        return _wz_orig_validate(deck, content)
+        return _wz_validate_core(deck, content)
     base = dict(deck)
     base['artifactIds'] = [a for a in arts if a not in WZ_EXTRA_ARTS]
-    out = _wz_orig_validate(base, content)
+    out = _wz_validate_core(base, content)
     for a in extra:
         if a not in content.artifacts:
             raise ValueError(f'Deck uses unknown Artifact ID {a}')

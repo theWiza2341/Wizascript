@@ -12,6 +12,7 @@
 
 import { h } from "./dom.js";
 import { tile, fitCard } from "./render.js";
+import { attachShare } from "./share.js";
 
 // Narrow or touch screens get one scrolling list instead of pages.
 export function scrollMode() {
@@ -273,7 +274,7 @@ function item(ctx, e, rank, listKey) {
   const canVote = e.status === "approved";
   return h("div", { class: `wz-gl-item${isSet ? " set" : ""}`, "data-key": e.key },
     isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" }), tag) : null,
-    h("div", { class: "wz-gl-row" }, e.parts.map((p) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e))),
+    h("div", { class: "wz-gl-row" }, e.parts.map((p, i) => attachShare(ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e), e, i))),
     h("div", { class: "wz-gl-votes" },
       listKey !== "new" ? h("span", { class: "wz-gl-rank", title: "Rank", text: "# " + rank }) : null,
       isSet ? null : tag,

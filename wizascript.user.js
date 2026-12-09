@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wizascript
 // @namespace    https://github.com/theWiza2341/Wizascript
-// @version      1.9.0
+// @version      1.9.1
 // @description  All-in-one UnderScript plugin suite for Undercards.
 // @author       TheWiza2341
 // @match        https://undercards.net/*
@@ -488,14 +488,39 @@ WZ_BOSSES = {
 import deltacards.app.websocket.games as wz_games
 WZ_EXTRA_ARTS = set()
 _wz_orig_validate = wz_games.validate_deck_for_catalog
+# The artifact rule uses Deltacards' rarities, which can lag behind the game's (Seedlings is
+# Legendary in the pinned engine but not in the game since a later season). The deck is a saved
+# Undercards deck the game already accepts, so a rarity disagreement must not lock the player
+# out: if only the artifact rule fails, check the rest of the deck with a stand-in Legendary
+# artifact and keep the deck's own artifacts (each must still exist in the engine).
+WZ_STANDIN_ART = 12  # Science (Legendary)
+_WZ_ART_RULE = ('A deck requires one Legendary Artifact', 'Token Artifacts cannot be placed in a deck')
+def _wz_validate_core(deck, content):
+    try:
+        return _wz_orig_validate(deck, content)
+    except ValueError as e:
+        if not any(m in str(e) for m in _WZ_ART_RULE):
+            raise
+        arts = list(deck.get('artifactIds') or [])
+        if not 1 <= len(arts) <= 2:
+            raise
+        for a in arts:
+            if a not in content.artifacts:
+                raise ValueError(f'Deck uses unknown Artifact ID {a}')
+        base = dict(deck)
+        base['artifactIds'] = [WZ_STANDIN_ART]
+        out = _wz_orig_validate(base, content)
+        out['artifactIds'] = tuple(arts)
+        print('[wz] artifact rarity differs from the engine; the deck\\'s artifacts are kept:', arts)
+        return out
 def _wz_validate(deck, content):
     arts = list(deck.get('artifactIds') or [])
     extra = [a for a in arts if a in WZ_EXTRA_ARTS]
     if not extra:
-        return _wz_orig_validate(deck, content)
+        return _wz_validate_core(deck, content)
     base = dict(deck)
     base['artifactIds'] = [a for a in arts if a not in WZ_EXTRA_ARTS]
-    out = _wz_orig_validate(base, content)
+    out = _wz_validate_core(base, content)
     for a in extra:
         if a not in content.artifacts:
             raise ValueError(f'Deck uses unknown Artifact ID {a}')
@@ -6117,7 +6142,7 @@ def install():
       mode,
       deckSoul: (params.get("wzDeck") || params.get("deck") || "").toUpperCase(),
       // "deck" = links from before 1.9.0-dev17
-      version: "1.9.0"
+      version: "1.9.1"
     });
   }
 
@@ -6132,7 +6157,7 @@ def install():
   }
 
   // packages/core/version.js
-  var SUITE_VERSION = "1.9.0";
+  var SUITE_VERSION = "1.9.1";
 
   // packages/core/bootstrap.js
   var SUITE_NAME = "Wizascript";
@@ -6913,6 +6938,15 @@ def install():
   var CHANGELOG_default = `# Changelog
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
+
+## 1.9.1
+
+### Changes
+- **Card Gallery:** right-click a card in Browse for **Share card** (and **Share set**). The link shows the card as a picture when pasted in Discord, and opens it on the Card Gallery website.
+- **Boss Mode:** the bosses are now on the **Play** page too: click the Wizascript button above Ranked. (The Boss Mode tab still works.)
+
+### Fixes
+- **Boss Mode:** decks with artifacts whose rarity changed in a recent season (like Seedlings) could no longer start a match ("A deck requires one Legendary Artifact or two non-Legendary Artifacts"). Any deck the game accepts now works.
 
 ## 1.9.0
 
@@ -9023,12 +9057,12 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     boundInputRefreshers.push(refreshDisplay);
     let menuEl = null;
     function onOutsideClick(e) {
-      if (menuEl && !menuEl.contains(e.target) && e.target !== el4) closeMenu();
+      if (menuEl && !menuEl.contains(e.target) && e.target !== el4) closeMenu2();
     }
     function onEscape(e) {
-      if (e.key === "Escape") closeMenu();
+      if (e.key === "Escape") closeMenu2();
     }
-    function closeMenu() {
+    function closeMenu2() {
       if (!menuEl) return;
       menuEl.remove();
       menuEl = null;
@@ -9036,9 +9070,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       document.removeEventListener("mousedown", onOutsideClick, true);
       document.removeEventListener("keydown", onEscape, true);
     }
-    function openMenu3() {
+    function openMenu4() {
       if (menuEl) {
-        closeMenu();
+        closeMenu2();
         return;
       }
       const rect2 = el4.getBoundingClientRect();
@@ -9076,7 +9110,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         });
         row2.addEventListener("click", () => {
           setActivePreset(n);
-          closeMenu();
+          closeMenu2();
           boundInputRefreshers.forEach((fn) => fn());
           if (isDebugTextEnabled()) console.log("[Wizascript Controller] switched to preset", n, "(" + getPresetName(n) + ")");
         });
@@ -9086,9 +9120,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       document.body.appendChild(menuEl);
       document.addEventListener("mousedown", onOutsideClick, true);
       document.addEventListener("keydown", onEscape, true);
-      presetMenuState = { rows: rowEls, activeIndex: Math.max(0, getActivePreset() - 1), close: closeMenu };
+      presetMenuState = { rows: rowEls, activeIndex: Math.max(0, getActivePreset() - 1), close: closeMenu2 };
     }
-    el4.addEventListener("click", openMenu3);
+    el4.addEventListener("click", openMenu4);
   }
   function enhancePresetNameInput(el4) {
     el4.setAttribute("data-wc-enhanced", "true");
@@ -9593,7 +9627,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     },
     bossMode: {
       tab: "Boss Mode",
-      pages: "the Boss Mode tab here (the match opens on its own page)",
+      pages: "the Play page (the Wizascript button above Ranked) or the Boss Mode tab here; the match opens on its own page",
       summary: "Play UC's old monthly bosses (2020) against your own decks, on Normal or Bad Time. Nothing is sent to Undercards.",
       points: () => [
         "Pick a <b>Play deck</b> (a full 25-card deck with artifacts), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.",
@@ -9652,6 +9686,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         "<b>Browse</b> / <b>Submit</b> (title bar) open the Card Gallery. First press <b>Link my account</b>: it types a one-time line into void (chat room 0) for you to send, so your posts and votes count as your Undercards account.",
         "In Submit, <b>Read from this editor</b> lists the cards you've made; tick the ones to add, link them into sets, then <b>Review upload</b> and <b>Upload to Gallery</b>. Uploads show to everyone once approved. Check the <b>Guidelines</b> there first.",
         "Changed your mind? In Browse, <b>Cancel</b> a waiting upload of yours or <b>Delete</b> one from the gallery.",
+        "Right-click a card in Browse to <b>Share</b> it: the link shows the card as a picture in Discord and opens it in the gallery.",
         "<b>Contest</b> shows the running contest (theme, rules, deadline) and past results. <b>Enter cards</b> takes you to Submit, to enter up to 3 designs.",
         "Given a gallery key? Press the <b>\u26BF</b> button at the bottom left of the gallery and enter it. The <b>\u{1F4F1}</b> next to it links your phone or another browser to the same account."
       ] : [])
@@ -15989,14 +16024,14 @@ Version: v${version}`;
   function duplicateList() {
     ensureLoaded();
     if (state2.lists.length >= MAX_LISTS) return false;
-    const copy2 = JSON.parse(JSON.stringify(activeList()));
-    copy2.id = uid("l");
-    copy2.title = `${copy2.title} (copy)`.slice(0, MAX_TITLE);
-    copy2.tiers.forEach((t2) => {
+    const copy3 = JSON.parse(JSON.stringify(activeList()));
+    copy3.id = uid("l");
+    copy3.title = `${copy3.title} (copy)`.slice(0, MAX_TITLE);
+    copy3.tiers.forEach((t2) => {
       t2.id = uid("t");
     });
-    state2.lists.push(copy2);
-    return setActiveList(copy2.id);
+    state2.lists.push(copy3);
+    return setActiveList(copy3.id);
   }
   function deleteActiveList() {
     ensureLoaded();
@@ -20347,6 +20382,121 @@ Version: v${version}`;
   }
   var alertText = (fresh) => fresh.length === 1 ? `New message on "${fresh[0].title}"` : `New messages on ${fresh.length} of your posts`;
 
+  // packages/card-maker/gallery/share.js
+  var SHARE_BASE = "https://thewiza2341.github.io/Wizascript/s/";
+  var SHARE_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery-share/";
+  var ID_RE = /^[0-9a-z]{3,8}$/;
+  function shareSpec(e, n = null) {
+    if (!e || !ID_RE.test(e.id || "")) return null;
+    const multi = (e.parts || []).length > 1;
+    return multi && n !== null ? `${e.id}-${n}` : e.id;
+  }
+  var shareUrl = (spec) => `${SHARE_BASE}${spec}.html`;
+  var styled = false;
+  function addStyle() {
+    if (styled) return;
+    styled = true;
+    const s = document.createElement("style");
+    s.textContent = `
+.wz-sh-menu { position: fixed; z-index: 2147483000; min-width: 150px; background: #000; border: 2px solid #fff; padding: 3px 0; font: 14px/1.3 "DTM-Mono", "WZ DTM Mono", monospace; color: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
+.wz-sh-menu button { display: block; width: 100%; padding: 5px 12px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wz-sh-menu button:hover, .wz-sh-menu button:focus { background: #333; outline: none; }
+.wz-sh-menu .wz-sh-msg { padding: 5px 12px; color: #9f9; max-width: 260px; white-space: normal; }
+.wz-sh-menu .wz-sh-msg.later { color: #ffd34d; }
+.wz-pv { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.wz-pv-shot { display: inline-flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 16px 16px; background: #000; color: #fff; font-family: "DTM-Mono", "WZ DTM Mono", monospace; }
+.wz-pv-title { font-size: 20px; text-align: center; max-width: 900px; }
+.wz-pv-by { font-size: 13px; color: #aaa; }
+.wz-pv-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; zoom: 1.5; max-width: 760px; }
+.wz-pv-foot { display: flex; gap: 10px; }
+.wz-pv-missing { color: #ccc; font-size: 15px; padding: 30px; }
+`;
+    document.head.appendChild(s);
+  }
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+    }
+    try {
+      const ta = h("textarea", { style: { position: "fixed", left: "-9999px" } });
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+  async function ready2(spec) {
+    try {
+      const r = await fetch(`${SHARE_RAW}img/${spec}.png`, { method: "GET", cache: "no-store" });
+      return r.ok;
+    } catch (e) {
+      return null;
+    }
+  }
+  var openMenu = null;
+  function closeMenu() {
+    if (openMenu) {
+      openMenu.remove();
+      openMenu = null;
+    }
+  }
+  function showMenu(x, y, items) {
+    closeMenu();
+    addStyle();
+    const menu3 = h("div", { class: "wz-sh-menu", role: "menu" });
+    const msg = (text, later) => {
+      menu3.replaceChildren(h("div", { class: `wz-sh-msg${later ? " later" : ""}`, text }));
+      setTimeout(() => {
+        if (openMenu === menu3) closeMenu();
+      }, later ? 4500 : 1400);
+    };
+    for (const it of items) {
+      menu3.append(h("button", { type: "button", role: "menuitem", text: it.label, onclick: async (ev) => {
+        ev.stopPropagation();
+        const ok = await copy(shareUrl(it.spec));
+        if (!ok) {
+          msg(`Couldn't copy. The link: ${shareUrl(it.spec)}`, true);
+          return;
+        }
+        const isReady = await ready2(it.spec);
+        msg(isReady === false ? "Link copied. Its picture shows up within about half an hour (new posts)." : "Link copied!", isReady === false);
+      } }));
+    }
+    document.body.appendChild(menu3);
+    const r = menu3.getBoundingClientRect();
+    menu3.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
+    menu3.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 4))}px`;
+    openMenu = menu3;
+    menu3.querySelector("button").focus();
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("mousedown", (e) => {
+      if (openMenu && !openMenu.contains(e.target)) closeMenu();
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeMenu();
+    }, true);
+    addEventListener("blur", closeMenu);
+    addEventListener("scroll", closeMenu, true);
+  }
+  function attachShare(el4, e, n) {
+    if (!e || e.status !== "approved" || e.sample || !ID_RE.test(e.id || "")) return el4;
+    el4.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      const multi = (e.parts || []).length > 1;
+      const items = [{ label: "Share card", spec: shareSpec(e, n) }];
+      if (multi) items.push({ label: e.kind === "set" ? "Share set" : "Share post", spec: shareSpec(e) });
+      showMenu(ev.clientX, ev.clientY, items);
+    });
+    return el4;
+  }
+
   // packages/card-maker/gallery/browse.js
   function scrollMode() {
     try {
@@ -20640,7 +20790,7 @@ Version: v${version}`;
       "div",
       { class: `wz-gl-item${isSet ? " set" : ""}`, "data-key": e.key },
       isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" }), tag) : null,
-      h("div", { class: "wz-gl-row" }, e.parts.map((p) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e))),
+      h("div", { class: "wz-gl-row" }, e.parts.map((p, i) => attachShare(ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e), e, i))),
       h(
         "div",
         { class: "wz-gl-votes" },
@@ -24983,6 +25133,10 @@ ${NOTES_CSS}
     }
     return false;
   }
+  function unlockAndFight(preferDeck) {
+    localStorage.setItem(MET, "1");
+    return goFight(false, preferDeck);
+  }
   function knownNames() {
     try {
       return JSON.parse(localStorage.getItem(NAMES) || "[]");
@@ -24998,8 +25152,8 @@ ${NOTES_CSS}
     const names = knownNames();
     if (!names.includes(name)) localStorage.setItem(NAMES, JSON.stringify([...names, name].slice(-5)));
   }
-  async function deckSoul() {
-    const last = localStorage.getItem(LAST_DECK);
+  async function deckSoul(prefer) {
+    const last = SOULS2.includes(prefer) ? prefer : localStorage.getItem(LAST_DECK);
     if (SOULS2.includes(last)) return last;
     try {
       const decks = await getPageWindow().underscript.user.getDecks();
@@ -25012,8 +25166,8 @@ ${NOTES_CSS}
     }
     return null;
   }
-  async function goFight(newTab) {
-    const soul = await deckSoul();
+  async function goFight(newTab, prefer) {
+    const soul = await deckSoul(prefer);
     if (!soul) {
       const W2 = getPageWindow();
       if (W2.BootstrapDialog) W2.BootstrapDialog.alert("Build a complete deck first.");
@@ -25098,15 +25252,181 @@ ${NOTES_CSS}
     }
   }
 
+  // packages/boss-mode/play-button.js
+  var STREAK_GAP_MS = 700;
+  var TALKING_GAP_MS = 3e3;
+  var LINES = [
+    { at: 5, text: "Stop that. It tickles." },
+    { at: 13, text: "The only rule of Wizascript: Don't make me mad....." },
+    { at: 25, text: "Ok buddy, I hope you're ready" }
+  ];
+  var FIGHT_AT = 25;
+  var FIGHT_DELAY_MS = 2200;
+  var OPEN_DELAY_MS = 350;
+  var SOULS3 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  function addStyle2() {
+    if (document.getElementById("wz-boss-play-style")) return;
+    const s = document.createElement("style");
+    s.id = "wz-boss-play-style";
+    s.textContent = `
+    .wz-boss-play { position: absolute; left: 50%; top: 22px; transform: translate(-50%, -50%); z-index: 5;
+      width: 40px; height: 40px; padding: 0; border: 2px solid #fff; border-radius: 4px; background: #000 center / cover no-repeat;
+      cursor: pointer; image-rendering: auto; box-shadow: 0 0 6px rgba(255,255,255,.25); }
+    .wz-boss-play:hover { border-color: #ffd700; box-shadow: 0 0 8px rgba(255,215,0,.6); }
+    .wz-boss-play:active { transform: translate(-50%, -50%) scale(.92); }
+    .wz-boss-play.wz-shake { animation: wz-boss-shake .25s linear infinite; }
+    @keyframes wz-boss-shake { 0%,100% { margin-left: 0 } 25% { margin-left: -2px } 75% { margin-left: 2px } }
+    .wz-boss-say { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); z-index: 6;
+      min-width: 220px; max-width: 320px; padding: 8px 12px; background: #000; color: #fff; border: 3px solid #fff;
+      font-size: 14px; line-height: 1.35; text-align: left; white-space: normal; pointer-events: none; }
+    .wz-boss-say.wz-mad { color: #ff3c3c; border-color: #ff3c3c; }
+    .wz-boss-dialog .wz-boss-row:first-of-type { border-top: 0; }
+  `;
+    document.head.appendChild(s);
+  }
+  function findRow() {
+    const select = document.getElementById("playDecks");
+    if (!select) return null;
+    let row2 = select.parentElement;
+    while (row2 && row2 !== document.body && row2.getBoundingClientRect().width < 500) row2 = row2.parentElement;
+    return row2 && row2 !== document.body ? row2 : select.parentElement;
+  }
+  async function completeDeck(soul) {
+    if (!SOULS3.includes(soul)) return null;
+    try {
+      const decks = await getPageWindow().underscript.user.getDecks();
+      const d = decks && decks[soul];
+      const cards2 = d && (Array.isArray(d.cards) ? d.cards : JSON.parse(d.cards || "[]"));
+      const arts = d && (Array.isArray(d.artifacts) ? d.artifacts : JSON.parse(d.artifacts || "[]"));
+      return cards2 && cards2.length === 25 && arts && arts.length ? soul : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function playDeck() {
+    const select = document.getElementById("playDecks");
+    return select ? select.value : null;
+  }
+  function openList() {
+    const W2 = getPageWindow();
+    const box = document.createElement("div");
+    box.className = "wz-boss wz-boss-dialog";
+    buildPicker(box, { settings: false, preferDeck: playDeck() });
+    if (W2.BootstrapDialog && W2.jQuery) {
+      W2.BootstrapDialog.show({
+        title: "Boss Mode",
+        message: () => W2.jQuery(box),
+        buttons: [{ label: "Close", action: (d) => d.close() }]
+      });
+    }
+  }
+  function attachPlayButton(row2) {
+    if (!row2 || row2.querySelector(".wz-boss-play")) return null;
+    addStyle2();
+    if (getComputedStyle(row2).position === "static") row2.style.position = "relative";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "wz-boss-play";
+    btn.title = "Boss Mode";
+    btn.setAttribute("aria-label", "Boss Mode");
+    btn.style.backgroundImage = `url("${logo_default}")`;
+    row2.appendChild(btn);
+    let streak = 0;
+    let last = 0;
+    let openTimer = null;
+    let say = null;
+    let fighting = false;
+    const place = () => {
+      const select = document.getElementById("playDecks");
+      if (!select || !btn.isConnected) return;
+      const y = select.getBoundingClientRect().top + select.offsetHeight / 2 - row2.getBoundingClientRect().top;
+      btn.style.top = `${Math.round(y)}px`;
+      if (say) say.style.top = `${Math.round(y) + 28}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    const speak = (text, mad) => {
+      if (!say) {
+        say = document.createElement("div");
+        say.className = "wz-boss-say";
+        say.setAttribute("role", "status");
+        row2.appendChild(say);
+      }
+      say.classList.toggle("wz-mad", !!mad);
+      place();
+      say.textContent = "";
+      let i = 0;
+      clearInterval(say._typing);
+      say._typing = setInterval(() => {
+        say.textContent = text.slice(0, ++i);
+        if (i >= text.length) clearInterval(say._typing);
+      }, 30);
+    };
+    let hideTimer = null;
+    const hush = () => {
+      if (say) {
+        clearInterval(say._typing);
+        say.remove();
+        say = null;
+      }
+      btn.classList.remove("wz-shake");
+    };
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (fighting) return;
+      const now = Date.now();
+      const gap = streak >= LINES[0].at ? TALKING_GAP_MS : STREAK_GAP_MS;
+      streak = now - last <= gap ? streak + 1 : 1;
+      last = now;
+      clearTimeout(openTimer);
+      const line = LINES.find((l) => l.at === streak);
+      if (line) {
+        const mad = streak >= LINES[1].at;
+        speak(line.text, mad);
+        btn.classList.toggle("wz-shake", mad);
+        clearTimeout(hideTimer);
+        if (streak !== FIGHT_AT) hideTimer = setTimeout(hush, 4e3);
+        if (streak === FIGHT_AT && !isBusy()) {
+          fighting = true;
+          setTimeout(async () => unlockAndFight(await completeDeck(playDeck())), FIGHT_DELAY_MS);
+        }
+        return;
+      }
+      if (streak === 1) {
+        openTimer = setTimeout(() => {
+          if (streak === 1) {
+            hush();
+            openList();
+          }
+        }, OPEN_DELAY_MS);
+      }
+    });
+    return btn;
+  }
+  function initPlayButton() {
+    if (!matchesPage("/Play")) return;
+    let tries = 0;
+    const tryAttach = () => {
+      const row2 = findRow();
+      if (row2) {
+        attachPlayButton(row2);
+        return;
+      }
+      if (++tries < 100) setTimeout(tryAttach, 100);
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tryAttach, { once: true });
+    else tryAttach();
+  }
+
   // packages/boss-mode/assets/wiza-avatar.png
   var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAEvUlEQVR42u2by28bVRSHPX6P7bROHDe283CaphVpGspDTRM10AV9CJAAgdpFdyyR2j+ADQs2SEgUiRWI7pCKukAIWiEkREVDaAWCRq77SuM82iRNnNhJ/Ixn/GLZ+e6i/4DP7D57PGP/fH/nnHvuHW3mxy+bNsvhdWlWtLkcdrDT6QU3G0BbzTTARjkP3khvgadnV8HXkwnw4gavV6xUyQbf18w6uN7gF/R4dTB/XQseIkCrC6CdPTHWpCL0zJ72NvDhkSHwyVOv0/MNevSLry6DJ2/fBg8PHgS/MrgffHx0BNweCoLX1hhDllZXwMn7D8BTiRkZASKACGBJ64eH6cFSMQcOhzvBn339PXhw4iQ4V9gBX/n1D/ClTz8Gv33mOL9Rg/9JfjHNOmJlg3m9XAGPxGLgHp+PvyfUKyNABBABLDHgw/dP44WAj7V+qcCYsF0ywZcvfQMe6qLnAm5qHA25wZv3F8DpHO937bffwXcSPH+ov4t1RbwHHO+l5/tiMhcQAUQAawzw6PT85F83WTvf+BOcKlOz0QjrBHfmCbg/shv87z+PwA8rU7ze+AT4rSPjzOt6O7hcKYLnU0n+w40C6wZ/UEaACCACWGLAk8fzLMWr7KkdPPQi+OqVn8An9jLvGln2A8biUfAvN66DD3UHwP6kX5krvAuORHeBVxb4/Qv5DnClUgbfnVuQESACiACWGBAf6MYLsV7m9aVtB+cC337H+bXO95dqXFfocDY5N9AYY7KGB1x1kGcS/4EPvDBIz7dxblFX7m8YrEN+mJqUESACiADPDi334BpMulympz44+xH48/Pn6LkZ9vmX19jDqzYZAzZrdSVP8/3kIvv8PfG9rAMGyJk0e4TL61wXCAdZ+4/vk36ACCACWGPAqWOvwoRvjL2EE96Z4Nqcu8j1/kfT99gvmJ9X5us7iufJSnvB5nZxbhD0Mya99t6b4GJ2G+woK/sJCuwHlEo5GQEigAhgmQtc/OQCXgh5uT/AyNAzDifzaKCN+wcisaiy1sieXWGL19tKM+9rXtYFu2JxsE+pKwoGY4pZIjer5nP/c7GACNDqMcCoMa/vVLxKnz1FTyr77NYy6+DJm+zzu5zM4319/WCvl/cbPXoU3BlmjHl4h31/3cceYrVUYt1hMgYYyh4osYAI0OpzgVs/X0RiXUjc5Xy8aw94fe4xPehxglc3OD+fTc0xb1foSbcSA5wae3q+gE9Zt2AdsNvnAnco59s19ixNm0NGgAggAljrAKVW9geY5+tNzq8bTubZup15vruXe3bSmQy4VuDnjSrXEhu0uK2unG8qPcVsnvsE/fsGwB4HY0Q+l5cRIAKIANZHgFzM400bPb+ezip5lee3edzPfcboyDA9uZ3fVNYNWJvXlWeCZlNL4GA0xDpCZ8zR/Zw75JT+Q1GpQ8QCIkCrx4C64mm7n3tw9neyx6cp6++hHu4Rir58TPH8U9YBTXrctsk64d7ULcaYIPf/d4S5blBR6pinK4wx+QJ7kqb6e8UCIkCLxwCb4onOCD3tMllr63bu4cn8zT0801e5D9A0ysozRVzL00qsO7wh5vG+4QOsUzRTeXZZU+YejAHFHV7fobtkBIgAIsCz43+G1JYtQGRe0AAAAABJRU5ErkJggg==";
 
   // packages/boss-mode/index.js
   var TAB3 = "Boss Mode";
   var LAST_DECK2 = "underscript.plugin.Wizascript.bossMode.lastDeck";
-  var SOULS3 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  var SOULS4 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
   var styleAdded = false;
-  function addStyle() {
+  function addStyle3() {
     if (styleAdded) return;
     styleAdded = true;
     const s = document.createElement("style");
@@ -25173,7 +25493,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     try {
       const decks = await us.user.getDecks();
       const valid = [];
-      for (const soul of SOULS3) {
+      for (const soul of SOULS4) {
         const d = decks && decks[soul];
         if (!d) continue;
         const cards2 = Array.isArray(d.cards) ? d.cards : JSON.parse(d.cards || "[]");
@@ -25189,8 +25509,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
     localStorage.setItem(LAST_DECK2, soul);
     location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(soul)}`;
   }
-  function buildPicker(box) {
-    addStyle();
+  function buildPicker(box, opts = {}) {
+    addStyle3();
     const W2 = getPageWindow();
     const $2 = W2.jQuery;
     const soulName2 = (soul) => {
@@ -25263,7 +25583,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         play
       ));
     }
-    box.append(el2("div", { class: "wz-boss-settings" }, "Settings"));
+    if (opts.settings !== false) box.append(el2("div", { class: "wz-boss-settings" }, "Settings"));
     syncButtons();
     readDecks().then((r) => {
       if (r.error) {
@@ -25277,13 +25597,14 @@ ${html.replace(/<[^>]+>/g, "")}`);
       note.textContent = "";
       for (const soul of r.valid) select.append(el2("option", { class: soul, value: soul }, soulName2(soul)));
       const last = localStorage.getItem(LAST_DECK2);
-      select.value = r.valid.includes(last) ? last : r.valid[0];
+      select.value = r.valid.includes(opts.preferDeck) ? opts.preferDeck : r.valid.includes(last) ? last : r.valid[0];
       setSoulClass();
       syncButtons();
     });
   }
   function initBossMode(plugin2) {
     initSecretBoss(plugin2);
+    if (isPluginEnabled("bossMode")) initPlayButton(plugin2);
     const settings6 = createFeatureSettings(plugin2, "bossMode", {
       tab: TAB3,
       visible: () => isPluginEnabled("bossMode")
@@ -25324,7 +25645,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
 
   // packages/usage-stats/common.js
   var PLUGIN_ID = "usageStats";
-  var SOULS4 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS5 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var LADDER = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   var TRUE_HUB_ELO = 1820;
   var DIV_NAMES = { TOTAL: "Total", LEGEND: "LEGEND", ULTIMATE_MASTER: "Ultimate Master", HIGH_MASTER: "High Master", MASTER: "Master", UNRANKED: "Unranked", TRUEHUB: "True Hub" };
@@ -25557,7 +25878,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   }
 
   // packages/usage-stats/preview.js
-  var SOULS5 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS6 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var DIVS = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   function rng(seed) {
     let s = seed >>> 0;
@@ -25572,7 +25893,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const pickA = arts.slice(0, 40);
     const sel = (players, games, spread) => {
       const pg = players;
-      const souls = SOULS5.map((s, i) => {
+      const souls = SOULS6.map((s, i) => {
         const g = Math.round(games * [0.24, 0.18, 0.15, 0.14, 0.11, 0.1, 0.08][i]);
         const p = Math.max(1, Math.round(pg * g / games));
         const w = Math.round(g * (0.44 + r() * 0.12));
@@ -25647,7 +25968,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       elo += win2 ? 12 + Math.round(r() * 6) : -(10 + Math.round(r() * 6));
       const div = (e) => e >= 2e3 ? "LEGEND" : e >= 1800 ? "ULTIMATE_MASTER" : e >= 1650 ? "HIGH_MASTER" : "MASTER";
       at += (i % 6 === 0 ? 20 * 36e5 : 0) + 9 * 6e4 + Math.round(r() * 8 * 6e4);
-      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS5[Math.floor(r() * 7)], deck: d, arts: ar });
+      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS6[Math.floor(r() * 7)], deck: d, arts: ar });
     }
     return games;
   }
@@ -26084,7 +26405,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
       if (state4.season === current && state4.div === "TOTAL" && isSelf()) restoreRows();
       else {
-        const per = Object.fromEntries(SOULS4.map((s) => [s, { w: 0, l: 0 }]));
+        const per = Object.fromEntries(SOULS5.map((s) => [s, { w: 0, l: 0 }]));
         for (const g of games) if ((state4.div === "TOTAL" || bucketsOf(g).includes(state4.div)) && per[g.soul]) per[g.soul][g.win ? "w" : "l"]++;
         const all = Object.values(per).reduce((a, x) => ({ w: a.w + x.w, l: a.l + x.l }), { w: 0, l: 0 });
         setRow(0, all.w, all.l);
@@ -26968,7 +27289,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     esc: esc3,
     soulHtml,
     divHtml,
-    SOULS: SOULS4,
+    SOULS: SOULS5,
     LADDER,
     NAMES: NAMES2,
     seasonLabel,
@@ -27256,8 +27577,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const sbar = win.querySelector(".uw-sbar");
     sbar.style.display = state3.view === "SPELLS" ? "" : "none";
     if (state3.view === "SPELLS") {
-      if (!["ALL", ...SOULS4].includes(state3.spellSoul)) state3.spellSoul = "ALL";
-      buttons(sbar, [["ALL", "All spells"], ...SOULS4.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
+      if (!["ALL", ...SOULS5].includes(state3.spellSoul)) state3.spellSoul = "ALL";
+      buttons(sbar, [["ALL", "All spells"], ...SOULS5.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
       sbar.querySelectorAll(".uw-btn").forEach((b, i) => {
         b.title = i === 0 ? "Every spell" : "This soul's own spells, as a share of its decks";
       });
@@ -27325,7 +27646,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const advHead = state3.adv ? "<th>Games</th><th>Players</th>" : "";
     if (state3.view === "SOULS") {
       const by = new Map(s.souls.map((r) => [r[0], r]));
-      const all = SOULS4.map((soul) => {
+      const all = SOULS5.map((soul) => {
         const r = by.get(soul) || [soul, 0, 0, 0, 0, 0];
         const use = (pp ? r[4] : r[1]) / total;
         return { soul, use, w: pp ? r[5] : r[2], n: pp ? r[4] : r[1], g: r[1], p: r[3], tr: trendOf(s, "souls", soul, use, pp) };
@@ -27359,7 +27680,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }
     const isCards = state3.view === "MONSTERS" || state3.view === "SPELLS";
     const spells = state3.view === "SPELLS";
-    const soulF = spells && SOULS4.includes(state3.spellSoul) ? state3.spellSoul : null;
+    const soulF = spells && SOULS5.includes(state3.spellSoul) ? state3.spellSoul : null;
     const fits = (c) => !spells ? !isSpell(c) : isSpell(c) && (!soulF || spellSoul(c) === soulF);
     const soulRow = soulF && (s.souls || []).find((x) => x[0] === soulF);
     const base = soulF ? soulRow ? pp ? soulRow[4] : soulRow[1] : 0 : total;
@@ -29777,7 +30098,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (item2.type === "profile-skin") img.className = "wz-wl-wide";
     return img;
   }
-  function openMenu(item2, x, y) {
+  function openMenu2(item2, x, y) {
     closeWishlistMenu();
     const pinned = isPinned(item2.key);
     const free = item2.type === "emote" && isFreeEmote(item2.file) || isFreeAvatar(item2);
@@ -29824,7 +30145,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       if (!item2) return;
       e.preventDefault();
       e.stopPropagation();
-      openMenu(item2, e.clientX, e.clientY);
+      openMenu2(item2, e.clientX, e.clientY);
     }, true);
     document.addEventListener("mousedown", (e) => {
       if (menu && e.button === 0 && !menu.contains(e.target)) closeWishlistMenu();
@@ -30622,7 +30943,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     menu2 = null;
     return was;
   }
-  function openMenu2(node, x, y) {
+  function openMenu3(node, x, y) {
     closeReportMenu();
     const t2 = JSON.parse(node.dataset.wzChReport);
     const mine2 = isReported(t2);
@@ -30664,7 +30985,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       if (!node) return;
       e.preventDefault();
       e.stopPropagation();
-      openMenu2(node, e.clientX, e.clientY);
+      openMenu3(node, e.clientX, e.clientY);
     }, true);
     document.addEventListener("mousedown", (e) => {
       if (menu2 && e.button === 0 && !menu2.contains(e.target)) closeReportMenu();
@@ -30683,7 +31004,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
     }, true);
   }
-  async function copy(text, box) {
+  async function copy2(text, box) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
@@ -30758,7 +31079,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
           }));
         }
         row2.appendChild(button3("Copy", "btn-default btn-sm", async () => {
-          const ok = await copy(line, code);
+          const ok = await copy2(line, code);
           markSent(keys);
           status.textContent = ok ? "Copied." : "Select the line and copy it.";
         }));

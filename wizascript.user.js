@@ -6942,6 +6942,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ## 1.9.1
 
 ### Changes
+- **Card Gallery:** right-click a card in Browse for **Share card** (and **Share set**). The link shows the card as a picture when pasted in Discord, and opens it on the Card Gallery website.
 - **Boss Mode:** the bosses are now on the **Play** page too: click the Wizascript button above Ranked. (The Boss Mode tab still works.)
 
 ### Fixes
@@ -9056,12 +9057,12 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     boundInputRefreshers.push(refreshDisplay);
     let menuEl = null;
     function onOutsideClick(e) {
-      if (menuEl && !menuEl.contains(e.target) && e.target !== el4) closeMenu();
+      if (menuEl && !menuEl.contains(e.target) && e.target !== el4) closeMenu2();
     }
     function onEscape(e) {
-      if (e.key === "Escape") closeMenu();
+      if (e.key === "Escape") closeMenu2();
     }
-    function closeMenu() {
+    function closeMenu2() {
       if (!menuEl) return;
       menuEl.remove();
       menuEl = null;
@@ -9069,9 +9070,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       document.removeEventListener("mousedown", onOutsideClick, true);
       document.removeEventListener("keydown", onEscape, true);
     }
-    function openMenu3() {
+    function openMenu4() {
       if (menuEl) {
-        closeMenu();
+        closeMenu2();
         return;
       }
       const rect2 = el4.getBoundingClientRect();
@@ -9109,7 +9110,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         });
         row2.addEventListener("click", () => {
           setActivePreset(n);
-          closeMenu();
+          closeMenu2();
           boundInputRefreshers.forEach((fn) => fn());
           if (isDebugTextEnabled()) console.log("[Wizascript Controller] switched to preset", n, "(" + getPresetName(n) + ")");
         });
@@ -9119,9 +9120,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       document.body.appendChild(menuEl);
       document.addEventListener("mousedown", onOutsideClick, true);
       document.addEventListener("keydown", onEscape, true);
-      presetMenuState = { rows: rowEls, activeIndex: Math.max(0, getActivePreset() - 1), close: closeMenu };
+      presetMenuState = { rows: rowEls, activeIndex: Math.max(0, getActivePreset() - 1), close: closeMenu2 };
     }
-    el4.addEventListener("click", openMenu3);
+    el4.addEventListener("click", openMenu4);
   }
   function enhancePresetNameInput(el4) {
     el4.setAttribute("data-wc-enhanced", "true");
@@ -9685,6 +9686,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         "<b>Browse</b> / <b>Submit</b> (title bar) open the Card Gallery. First press <b>Link my account</b>: it types a one-time line into void (chat room 0) for you to send, so your posts and votes count as your Undercards account.",
         "In Submit, <b>Read from this editor</b> lists the cards you've made; tick the ones to add, link them into sets, then <b>Review upload</b> and <b>Upload to Gallery</b>. Uploads show to everyone once approved. Check the <b>Guidelines</b> there first.",
         "Changed your mind? In Browse, <b>Cancel</b> a waiting upload of yours or <b>Delete</b> one from the gallery.",
+        "Right-click a card in Browse to <b>Share</b> it: the link shows the card as a picture in Discord and opens it in the gallery.",
         "<b>Contest</b> shows the running contest (theme, rules, deadline) and past results. <b>Enter cards</b> takes you to Submit, to enter up to 3 designs.",
         "Given a gallery key? Press the <b>\u26BF</b> button at the bottom left of the gallery and enter it. The <b>\u{1F4F1}</b> next to it links your phone or another browser to the same account."
       ] : [])
@@ -16022,14 +16024,14 @@ Version: v${version}`;
   function duplicateList() {
     ensureLoaded();
     if (state2.lists.length >= MAX_LISTS) return false;
-    const copy2 = JSON.parse(JSON.stringify(activeList()));
-    copy2.id = uid("l");
-    copy2.title = `${copy2.title} (copy)`.slice(0, MAX_TITLE);
-    copy2.tiers.forEach((t2) => {
+    const copy3 = JSON.parse(JSON.stringify(activeList()));
+    copy3.id = uid("l");
+    copy3.title = `${copy3.title} (copy)`.slice(0, MAX_TITLE);
+    copy3.tiers.forEach((t2) => {
       t2.id = uid("t");
     });
-    state2.lists.push(copy2);
-    return setActiveList(copy2.id);
+    state2.lists.push(copy3);
+    return setActiveList(copy3.id);
   }
   function deleteActiveList() {
     ensureLoaded();
@@ -20380,6 +20382,121 @@ Version: v${version}`;
   }
   var alertText = (fresh) => fresh.length === 1 ? `New message on "${fresh[0].title}"` : `New messages on ${fresh.length} of your posts`;
 
+  // packages/card-maker/gallery/share.js
+  var SHARE_BASE = "https://thewiza2341.github.io/Wizascript/s/";
+  var SHARE_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery-share/";
+  var ID_RE = /^[0-9a-z]{3,8}$/;
+  function shareSpec(e, n = null) {
+    if (!e || !ID_RE.test(e.id || "")) return null;
+    const multi = (e.parts || []).length > 1;
+    return multi && n !== null ? `${e.id}-${n}` : e.id;
+  }
+  var shareUrl = (spec) => `${SHARE_BASE}${spec}.html`;
+  var styled = false;
+  function addStyle() {
+    if (styled) return;
+    styled = true;
+    const s = document.createElement("style");
+    s.textContent = `
+.wz-sh-menu { position: fixed; z-index: 2147483000; min-width: 150px; background: #000; border: 2px solid #fff; padding: 3px 0; font: 14px/1.3 "DTM-Mono", "WZ DTM Mono", monospace; color: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
+.wz-sh-menu button { display: block; width: 100%; padding: 5px 12px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wz-sh-menu button:hover, .wz-sh-menu button:focus { background: #333; outline: none; }
+.wz-sh-menu .wz-sh-msg { padding: 5px 12px; color: #9f9; max-width: 260px; white-space: normal; }
+.wz-sh-menu .wz-sh-msg.later { color: #ffd34d; }
+.wz-pv { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.wz-pv-shot { display: inline-flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 16px 16px; background: #000; color: #fff; font-family: "DTM-Mono", "WZ DTM Mono", monospace; }
+.wz-pv-title { font-size: 20px; text-align: center; max-width: 900px; }
+.wz-pv-by { font-size: 13px; color: #aaa; }
+.wz-pv-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; zoom: 1.5; max-width: 760px; }
+.wz-pv-foot { display: flex; gap: 10px; }
+.wz-pv-missing { color: #ccc; font-size: 15px; padding: 30px; }
+`;
+    document.head.appendChild(s);
+  }
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+    }
+    try {
+      const ta = h("textarea", { style: { position: "fixed", left: "-9999px" } });
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+  async function ready2(spec) {
+    try {
+      const r = await fetch(`${SHARE_RAW}img/${spec}.png`, { method: "GET", cache: "no-store" });
+      return r.ok;
+    } catch (e) {
+      return null;
+    }
+  }
+  var openMenu = null;
+  function closeMenu() {
+    if (openMenu) {
+      openMenu.remove();
+      openMenu = null;
+    }
+  }
+  function showMenu(x, y, items) {
+    closeMenu();
+    addStyle();
+    const menu3 = h("div", { class: "wz-sh-menu", role: "menu" });
+    const msg = (text, later) => {
+      menu3.replaceChildren(h("div", { class: `wz-sh-msg${later ? " later" : ""}`, text }));
+      setTimeout(() => {
+        if (openMenu === menu3) closeMenu();
+      }, later ? 4500 : 1400);
+    };
+    for (const it of items) {
+      menu3.append(h("button", { type: "button", role: "menuitem", text: it.label, onclick: async (ev) => {
+        ev.stopPropagation();
+        const ok = await copy(shareUrl(it.spec));
+        if (!ok) {
+          msg(`Couldn't copy. The link: ${shareUrl(it.spec)}`, true);
+          return;
+        }
+        const isReady = await ready2(it.spec);
+        msg(isReady === false ? "Link copied. Its picture shows up within about half an hour (new posts)." : "Link copied!", isReady === false);
+      } }));
+    }
+    document.body.appendChild(menu3);
+    const r = menu3.getBoundingClientRect();
+    menu3.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
+    menu3.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 4))}px`;
+    openMenu = menu3;
+    menu3.querySelector("button").focus();
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("mousedown", (e) => {
+      if (openMenu && !openMenu.contains(e.target)) closeMenu();
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeMenu();
+    }, true);
+    addEventListener("blur", closeMenu);
+    addEventListener("scroll", closeMenu, true);
+  }
+  function attachShare(el4, e, n) {
+    if (!e || e.status !== "approved" || e.sample || !ID_RE.test(e.id || "")) return el4;
+    el4.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      const multi = (e.parts || []).length > 1;
+      const items = [{ label: "Share card", spec: shareSpec(e, n) }];
+      if (multi) items.push({ label: e.kind === "set" ? "Share set" : "Share post", spec: shareSpec(e) });
+      showMenu(ev.clientX, ev.clientY, items);
+    });
+    return el4;
+  }
+
   // packages/card-maker/gallery/browse.js
   function scrollMode() {
     try {
@@ -20673,7 +20790,7 @@ Version: v${version}`;
       "div",
       { class: `wz-gl-item${isSet ? " set" : ""}`, "data-key": e.key },
       isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" }), tag) : null,
-      h("div", { class: "wz-gl-row" }, e.parts.map((p) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e))),
+      h("div", { class: "wz-gl-row" }, e.parts.map((p, i) => attachShare(ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e), e, i))),
       h(
         "div",
         { class: "wz-gl-votes" },
@@ -25140,14 +25257,14 @@ ${NOTES_CSS}
   var TALKING_GAP_MS = 3e3;
   var LINES = [
     { at: 5, text: "Stop that. It tickles." },
-    { at: 10, text: "Rule #1 of Wizascript... don't make me mad...." },
-    { at: 15, text: "Okay that's it. I hope you're ready" }
+    { at: 13, text: "The only rule of Wizascript: Don't make me mad....." },
+    { at: 25, text: "Ok buddy, I hope you're ready" }
   ];
-  var FIGHT_AT = 15;
+  var FIGHT_AT = 25;
   var FIGHT_DELAY_MS = 2200;
   var OPEN_DELAY_MS = 350;
   var SOULS3 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
-  function addStyle() {
+  function addStyle2() {
     if (document.getElementById("wz-boss-play-style")) return;
     const s = document.createElement("style");
     s.id = "wz-boss-play-style";
@@ -25205,7 +25322,7 @@ ${NOTES_CSS}
   }
   function attachPlayButton(row2) {
     if (!row2 || row2.querySelector(".wz-boss-play")) return null;
-    addStyle();
+    addStyle2();
     if (getComputedStyle(row2).position === "static") row2.style.position = "relative";
     const btn = document.createElement("button");
     btn.type = "button";
@@ -25309,7 +25426,7 @@ ${NOTES_CSS}
   var LAST_DECK2 = "underscript.plugin.Wizascript.bossMode.lastDeck";
   var SOULS4 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
   var styleAdded = false;
-  function addStyle2() {
+  function addStyle3() {
     if (styleAdded) return;
     styleAdded = true;
     const s = document.createElement("style");
@@ -25393,7 +25510,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(soul)}`;
   }
   function buildPicker(box, opts = {}) {
-    addStyle2();
+    addStyle3();
     const W2 = getPageWindow();
     const $2 = W2.jQuery;
     const soulName2 = (soul) => {
@@ -29981,7 +30098,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (item2.type === "profile-skin") img.className = "wz-wl-wide";
     return img;
   }
-  function openMenu(item2, x, y) {
+  function openMenu2(item2, x, y) {
     closeWishlistMenu();
     const pinned = isPinned(item2.key);
     const free = item2.type === "emote" && isFreeEmote(item2.file) || isFreeAvatar(item2);
@@ -30028,7 +30145,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       if (!item2) return;
       e.preventDefault();
       e.stopPropagation();
-      openMenu(item2, e.clientX, e.clientY);
+      openMenu2(item2, e.clientX, e.clientY);
     }, true);
     document.addEventListener("mousedown", (e) => {
       if (menu && e.button === 0 && !menu.contains(e.target)) closeWishlistMenu();
@@ -30826,7 +30943,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     menu2 = null;
     return was;
   }
-  function openMenu2(node, x, y) {
+  function openMenu3(node, x, y) {
     closeReportMenu();
     const t2 = JSON.parse(node.dataset.wzChReport);
     const mine2 = isReported(t2);
@@ -30868,7 +30985,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       if (!node) return;
       e.preventDefault();
       e.stopPropagation();
-      openMenu2(node, e.clientX, e.clientY);
+      openMenu3(node, e.clientX, e.clientY);
     }, true);
     document.addEventListener("mousedown", (e) => {
       if (menu2 && e.button === 0 && !menu2.contains(e.target)) closeReportMenu();
@@ -30887,7 +31004,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
     }, true);
   }
-  async function copy(text, box) {
+  async function copy2(text, box) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
@@ -30962,7 +31079,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
           }));
         }
         row2.appendChild(button3("Copy", "btn-default btn-sm", async () => {
-          const ok = await copy(line, code);
+          const ok = await copy2(line, code);
           markSent(keys);
           status.textContent = ok ? "Copied." : "Select the line and copy it.";
         }));

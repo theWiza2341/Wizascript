@@ -18,13 +18,14 @@ import LOGO from "../../assets/logo.png";
 // gets longer to read it and carry on.
 const STREAK_GAP_MS = 700;
 const TALKING_GAP_MS = 3000;
-// Streak lengths for each line, and the one that starts the fight.
+// Streak lengths for each line, and the one that starts the fight. Each step needs more clicks than the
+// last (5, then 8 more, then 12 more), so only a real effort to annoy the button gets through.
 export const LINES = [
   { at: 5, text: "Stop that. It tickles." },
-  { at: 10, text: "Rule #1 of Wizascript... don't make me mad...." },
-  { at: 15, text: "Okay that's it. I hope you're ready" }
+  { at: 13, text: "The only rule of Wizascript: Don't make me mad....." },
+  { at: 25, text: "Ok buddy, I hope you're ready" }
 ];
-const FIGHT_AT = 15;
+const FIGHT_AT = 25;
 const FIGHT_DELAY_MS = 2200;
 // A single click opens the list once no second click follows.
 const OPEN_DELAY_MS = 350;

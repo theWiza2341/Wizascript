@@ -5,6 +5,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ## 1.9.1
 
 ### Changes
+- **Card Gallery:** right-click a card in Browse for **Share card** (and **Share set**). The link shows the card as a picture when pasted in Discord, and opens it on the Card Gallery website.
 - **Boss Mode:** the bosses are now on the **Play** page too: click the Wizascript button above Ranked. (The Boss Mode tab still works.)
 
 ### Fixes

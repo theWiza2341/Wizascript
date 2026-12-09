@@ -42,6 +42,12 @@ export function isBusy(loc = location, doc = document) {
   return false;
 }
 
+// The Play page's Wizascript button, clicked one time too many (play-button.js).
+export function unlockAndFight(preferDeck) {
+  localStorage.setItem(MET, "1");
+  return goFight(false, preferDeck);
+}
+
 function knownNames() {
   try { return JSON.parse(localStorage.getItem(NAMES) || "[]"); } catch (e) { return []; }
 }
@@ -56,8 +62,8 @@ function remember(name) {
   if (!names.includes(name)) localStorage.setItem(NAMES, JSON.stringify([...names, name].slice(-5)));
 }
 
-async function deckSoul() {
-  const last = localStorage.getItem(LAST_DECK);
+async function deckSoul(prefer) {
+  const last = SOULS.includes(prefer) ? prefer : localStorage.getItem(LAST_DECK);
   if (SOULS.includes(last)) return last;
   try {
     const decks = await getPageWindow().underscript.user.getDecks();
@@ -70,8 +76,8 @@ async function deckSoul() {
   return null;
 }
 
-async function goFight(newTab) {
-  const soul = await deckSoul();
+async function goFight(newTab, prefer) {
+  const soul = await deckSoul(prefer);
   if (!soul) {
     const W = getPageWindow();
     if (W.BootstrapDialog) W.BootstrapDialog.alert("Build a complete deck first.");

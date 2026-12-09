@@ -150,7 +150,7 @@ const GUIDES = {
   },
   bossMode: {
     tab: "Boss Mode",
-    pages: "the Boss Mode tab here (the match opens on its own page)",
+    pages: "the Play page (the Wizascript button above Ranked) or the Boss Mode tab here; the match opens on its own page",
     summary: "Play UC's old monthly bosses (2020) against your own decks, on Normal or Bad Time. Nothing is sent to Undercards.",
     points: () => [
       'Pick a <b>Play deck</b> (a full 25-card deck with artifacts), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.',

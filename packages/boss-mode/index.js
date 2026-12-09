@@ -11,6 +11,7 @@ import { registerSettingWidget } from "../core/setting-widgets.js";
 import { getPageWindow } from "../core/page-window.js";
 import { BOSSES, BOSS_TEXT, SECRET_BOSSES } from "./bosses.js";
 import { initSecretBoss, isUnlocked } from "./secret.js";
+import { initPlayButton } from "./play-button.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 
 const TAB = "Boss Mode";
@@ -106,7 +107,9 @@ function startMatch(bossId, mode, soul) {
   location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(soul)}`;
 }
 
-function buildPicker(box) {
+// opts.settings: the "Settings" heading under the list (the settings tab); off in the Play page's window.
+// opts.preferDeck: a deck to pick first if it's complete (the Play page's selected deck).
+export function buildPicker(box, opts = {}) {
   addStyle();
   const W = getPageWindow();
   const $ = W.jQuery;
@@ -151,7 +154,7 @@ function buildPicker(box) {
         el("em", { class: "wz-boss-hp" }, " vs a normal CPU, + Custom card")),
       play));
   }
-  box.append(el("div", { class: "wz-boss-settings" }, "Settings"));
+  if (opts.settings !== false) box.append(el("div", { class: "wz-boss-settings" }, "Settings"));
   syncButtons();
 
   readDecks().then((r) => {
@@ -160,7 +163,7 @@ function buildPicker(box) {
     note.textContent = "";
     for (const soul of r.valid) select.append(el("option", { class: soul, value: soul }, soulName(soul)));
     const last = localStorage.getItem(LAST_DECK);
-    select.value = r.valid.includes(last) ? last : r.valid[0];
+    select.value = r.valid.includes(opts.preferDeck) ? opts.preferDeck : r.valid.includes(last) ? last : r.valid[0];
     setSoulClass();
     syncButtons();
   });
@@ -168,6 +171,7 @@ function buildPicker(box) {
 
 export function initBossMode(plugin) {
   initSecretBoss(plugin);
+  if (isPluginEnabled("bossMode")) initPlayButton(plugin);
   const settings = createFeatureSettings(plugin, "bossMode", {
     tab: TAB,
     visible: () => isPluginEnabled("bossMode")

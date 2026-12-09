@@ -1,0 +1,17 @@
+{
+  "id": "182",
+  "kind": "single",
+  "title": "Grand Photo",
+  "author": "Legacy_03",
+  "postedAt": 1796797085370,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Grand Photo",
+      "desc": "Once per turn, after an ally monster triggers a Synergy effect, add a random monster of the same tribe to your hand with -1 cost (Max. EPIC).",
+      "rarity": "COMMON",
+      "art": "art/182-0.png"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "185",
+  "kind": "set",
+  "title": "Flower Patterns",
+  "author": "Legacy_03",
+  "postedAt": 1796842053421,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Aqua's Pattern",
+      "desc": "Wanted. Magic: Cast a copy of the cheapest non-TOKEN spell in your hand (Max. 6-cost).",
+      "cost": 4,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/185-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Seth's Pattern",
+      "desc": "Wanted. Shock: Give a random enemy monster KR and -1 ATK. If it already has KR, deal 2 DMG to it instead. Program (1): Repeat.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 6,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/185-1.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Yellow's Pattern",
+      "desc": "Wanted. Transparency. After an ally monster is killed, cast {Quick Draw} on its killer and Silence this. If the spell killed with no excess DMG, do not.",
+      "cost": 4,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/185-2.png"
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+# Share pictures for the Card Gallery (Wizascript 1.9.1).
+#
+# Right-clicking a card in the gallery gives a "Share" link like
+#   https://thewiza2341.github.io/Wizascript/s/<post>.html
+# Pasted in Discord, it shows the card (or set) as a picture; clicked, it opens
+# that post on the Card Gallery website.
+#
+# This builds those pictures and pages on the `gallery-share` branch, which
+# GitHub Pages serves (Settings -> Pages -> Deploy from a branch ->
+# gallery-share, / (root)). For every approved post in the `gallery` branch's
+# index.json it opens the website's post view (#post=<id>&shot=1), saves a PNG
+# and writes a small page with that PNG as its preview. Posts already done are
+# skipped; posts taken out of the gallery lose their files.
+#
+# Nothing here touches main or the gallery branch, so it notifies no one.
+name: Gallery share pictures
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gallery-share
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/gallery-share
+          path: main
+
+      - name: Check out (or start) the gallery-share branch
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" gallery-share >/dev/null; then
+            git clone --depth 1 --branch gallery-share "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" out
+          else
+            mkdir out && cd out && git init -q -b gallery-share
+            git remote add origin "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+
+      - name: Anything new?
+        id: check
+        run: node main/tools/gallery-share/render.mjs out --check
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.todo == 'yes'
+        with:
+          node-version: 20
+
+      - name: Install the browser
+        if: steps.check.outputs.todo == 'yes'
+        run: |
+          cd main/tools/gallery-share
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+
+      - name: Render
+        if: steps.check.outputs.todo == 'yes'
+        run: node main/tools/gallery-share/render.mjs out
+
+      - name: Commit
+        if: steps.check.outputs.todo == 'yes'
+        run: |
+          cd out
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git commit -q -m "Share pictures: $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q origin gallery-share

@@ -1,0 +1,16 @@
+{
+  "id": "188",
+  "kind": "single",
+  "title": "Recruiter",
+  "author": "TheLudicrousLuv",
+  "postedAt": 1796860172173,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Recruiter",
+      "desc": "",
+      "cost": null,
+      "picture": "art/188-0-pic.png"
+    }
+  ]
+}

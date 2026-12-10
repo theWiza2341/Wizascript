@@ -1,0 +1,16 @@
+{
+  "id": "18d",
+  "kind": "single",
+  "title": "Bitter Tear",
+  "author": "TheLudicrousLuv",
+  "postedAt": 1796860221421,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Bitter Tear",
+      "desc": "",
+      "cost": null,
+      "picture": "art/18d-0-pic.png"
+    }
+  ]
+}

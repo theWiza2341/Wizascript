@@ -1,0 +1,16 @@
+{
+  "id": "187",
+  "kind": "single",
+  "title": "Spook",
+  "author": "TheLudicrousLuv",
+  "postedAt": 1796860157366,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Spook",
+      "desc": "",
+      "cost": null,
+      "picture": "art/187-0-pic.png"
+    }
+  ]
+}

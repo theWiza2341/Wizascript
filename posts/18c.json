@@ -1,0 +1,16 @@
+{
+  "id": "18c",
+  "kind": "single",
+  "title": "Hymn",
+  "author": "TheLudicrousLuv",
+  "postedAt": 1796860212329,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Hymn",
+      "desc": "",
+      "cost": null,
+      "picture": "art/18c-0-pic.png"
+    }
+  ]
+}

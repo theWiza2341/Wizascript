@@ -1,0 +1,16 @@
+{
+  "id": "18g",
+  "kind": "single",
+  "title": "Lancer Controller",
+  "author": "pollytheparrot",
+  "postedAt": 1796864829574,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Lancer Controller",
+      "desc": "",
+      "picture": "art/18g-0-pic.png"
+    }
+  ]
+}

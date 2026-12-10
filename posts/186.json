@@ -1,0 +1,19 @@
+{
+  "id": "186",
+  "kind": "single",
+  "title": "The Warrior",
+  "author": "gilzinPvP",
+  "postedAt": 1796857030425,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "The Warrior",
+      "desc": "Haste. Whenever this deals DMG to a monster, deal excess DMG to you.",
+      "cost": 3,
+      "atk": 5,
+      "hp": 3,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/186-0.png"
+    }
+  ]
+}

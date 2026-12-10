@@ -1,0 +1,16 @@
+{
+  "id": "18b",
+  "kind": "single",
+  "title": "Overcome",
+  "author": "TheLudicrousLuv",
+  "postedAt": 1796860201675,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Overcome",
+      "desc": "",
+      "cost": null,
+      "picture": "art/18b-0-pic.png"
+    }
+  ]
+}

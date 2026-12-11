@@ -1,0 +1,27 @@
+{
+  "id": "18o",
+  "kind": "set",
+  "title": "SOUL Canister",
+  "author": "Genocide_Games",
+  "postedAt": 1796964402213,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "SOUL Canister",
+      "desc": "Shock: If that spell isn't a TOKEN, gain a counter. Turn start: Spend 4 counters to add a {Captured SOUL} to your hand.",
+      "rarity": "COMMON",
+      "art": "art/18o-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Captured SOUL",
+      "desc": "Magic: Look at one random spell from each SOUL and choose one. Add it to your hand.",
+      "cost": 4,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "BASE_TOKEN",
+      "art": "art/18o-1.png"
+    }
+  ]
+}

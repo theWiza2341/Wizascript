@@ -1,0 +1,23 @@
+{
+  "id": "18j",
+  "kind": "set",
+  "title": "Chapter 4 Patience Spell",
+  "author": "TheLudicrousLuv",
+  "postedAt": 1796885797476,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Study",
+      "desc": "",
+      "cost": null,
+      "picture": "art/18j-0-pic.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Insight",
+      "desc": "",
+      "cost": null,
+      "picture": "art/18j-1-pic.png"
+    }
+  ]
+}

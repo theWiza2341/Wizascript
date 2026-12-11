@@ -1,0 +1,19 @@
+{
+  "id": "18k",
+  "kind": "single",
+  "title": "Skateboard",
+  "author": "gilzinPvP",
+  "postedAt": 1796935619587,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Skateboard",
+      "desc": "Turn start: Switch: [[Gain +1HP]] or [[Gain +1ATK]].\nTurn end: Move this into a random adjacent slot if possible.",
+      "cost": 3,
+      "atk": 2,
+      "hp": 5,
+      "rarity": "DELTARUNE_COMMON",
+      "art": "art/18k-0.png"
+    }
+  ]
+}

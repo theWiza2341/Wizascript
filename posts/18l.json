@@ -1,0 +1,36 @@
+{
+  "id": "18l",
+  "kind": "set",
+  "title": "Honeydew Vendor",
+  "author": "Jaded_Obscurity",
+  "postedAt": 1796938892340,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Honeydew Vendor",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/18l-0-pic.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Honeydew Coffee",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/18l-1-pic.png"
+    },
+    {
+      "type": "Monster",
+      "name": "G. B. Bear",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/18l-2-pic.png"
+    }
+  ]
+}

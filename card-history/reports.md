@@ -4,7 +4,7 @@ Built from the UC Report Hub (`theWiza2341/UC-Plugin-Report-Hub`, tag WZ) by `bu
 
 A version gets a ⚠ for every player once 2 different players report it, or when its key is in `confirmed`. Put a key in `ignored` once it's fixed or isn't a bug.
 
-5 reports read: 41 versions reported, 3 written bug reports.
+6 reports read: 41 versions reported, 3 written bug reports.
 
 ## Card History
 

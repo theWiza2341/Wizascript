@@ -1,0 +1,17 @@
+{
+  "id": "18p",
+  "kind": "single",
+  "title": "DogDollar",
+  "author": "Genocide_Games",
+  "postedAt": 1796977622359,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "DogDollar",
+      "desc": "After you play a card costing 9+ G, gain a counter. Turn start: Spend 4 counters to give the most expensive card in your hand -4 cost.",
+      "rarity": "COMMON",
+      "art": "art/18p-0.png"
+    }
+  ]
+}

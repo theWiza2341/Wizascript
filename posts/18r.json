@@ -1,0 +1,18 @@
+{
+  "id": "18r",
+  "kind": "single",
+  "title": "The Final        Starwalker",
+  "author": "coffedout1225",
+  "postedAt": 1797102216923,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "The Final        Starwalker",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/18r-0-pic.png"
+    }
+  ]
+}

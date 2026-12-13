@@ -1,0 +1,16 @@
+{
+  "id": "18i",
+  "kind": "single",
+  "title": "Wizardry",
+  "author": "TheLudicrousLuv",
+  "postedAt": 1796885281843,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Wizardry",
+      "desc": "",
+      "cost": null,
+      "picture": "art/18i-0-pic.png"
+    }
+  ]
+}

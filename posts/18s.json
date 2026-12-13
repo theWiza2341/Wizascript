@@ -1,0 +1,25 @@
+{
+  "id": "18s",
+  "kind": "set",
+  "title": "Thatchet",
+  "author": "Kosmos90",
+  "postedAt": 1797124667630,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Thatchet",
+      "desc": "Support: Gain a counter. Turn end: if this has 8 or more counters, spend 8 counters to add a {Stunbuster} to your deck.",
+      "rarity": "LEGENDARY",
+      "art": "art/18s-0.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Stunbuster",
+      "desc": "Paralyze an enemy monster to draw a monster.",
+      "cost": 2,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/18s-1.png"
+    }
+  ]
+}

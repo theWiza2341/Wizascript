@@ -1,0 +1,19 @@
+{
+  "id": "18x",
+  "kind": "single",
+  "title": "Pain Scale",
+  "author": "Legacy_03",
+  "postedAt": 1797196514872,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Pain Scale",
+      "desc": "After this takes exactly: 1 DMG, gain +1 ATK and Haste. 2 DMG, gain +1 HP and Taunt. 3 DMG, give all other allies +2 HP.",
+      "cost": 6,
+      "atk": 3,
+      "hp": 6,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/18x-0.png"
+    }
+  ]
+}

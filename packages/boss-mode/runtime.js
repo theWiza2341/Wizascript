@@ -956,10 +956,13 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     try {
       const raw = JSON.parse(String(py.globals.get('wz_spawn_list')()));
       const $ = W.jQuery;
-      const tr = (key, fallback) => { try { const t = $ && $.i18n ? $.i18n(key) : ''; return t && t !== key ? String(t).replace(/<[^>]*>/g, '') : fallback; } catch { return fallback; } };
+      // (1: the singular name, e.g. "Jerry" not "Jerrys": card names are {{PLURAL:…}} in UC's text)
+      const tr = (key, fallback) => { try { const t = $ && $.i18n ? $.i18n(key, 1) : ''; return t && t !== key ? String(t).replace(/<[^>]*>/g, '').trim() : fallback; } catch { return fallback; } };
+      // An artifact whose text starts with "Goal" is a quest, whatever the engine calls its rarity.
+      const artRarity = (rarity, text) => (/^\s*goal\b/i.test(text) ? 'QUEST' : String(rarity || '').toUpperCase());
       spawnList = {
         cards: raw.cards.map(([id, name, monster, cost, atk, hp, rarity, custom]) => ({ id, name: tr('card-name-' + id, name), engineName: name, monster: !!monster, cost, atk, hp, rarity, custom: !!custom })),
-        artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => ({ id, name: tr('artifact-name-' + id, name), rarity, gallery: !!gallery, text: tr('artifact-' + id, '') }))
+        artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => { const text = tr('artifact-' + id, ''); return { id, name: tr('artifact-name-' + id, name), rarity: artRarity(rarity, text), gallery: !!gallery, text }; })
       };
     } catch (e) { note('spawn list failed', String(e)); spawnList = { cards: [], artifacts: [] }; }
     return spawnList;
@@ -1014,7 +1017,6 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     row.addEventListener('click', onPick);
     return row;
   }
-  const statsText = (c) => (c.monster ? `${c.cost}G ${c.atk}/${c.hp}` : `${c.cost}G`);
 
   // Any card in the engine (UC's and the gallery's) to your hand, with your own cost/ATK/HP.
   function cardSpawner() {
@@ -1034,9 +1036,11 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     ui.body.append(go, ui.log);
     const pick = (c) => {
       picked = c;
-      label.textContent = `Selected: ${c.name} (${c.monster ? 'Monster' : 'Spell'}, ${statsText(c)})`;
+      label.textContent = `Selected: ${c.name} (${c.monster ? 'Monster' : 'Spell'})`;
       for (const i of [atk, hp]) { i.disabled = !c.monster; i.style.opacity = c.monster ? '1' : '0.4'; }
-      cost.placeholder = String(c.cost); atk.placeholder = c.monster ? String(c.atk) : '-'; hp.placeholder = c.monster ? String(c.hp) : '-';
+      // The card's own stats fill the boxes; change any of them before spawning.
+      cost.value = String(c.cost); atk.value = c.monster ? String(c.atk) : ''; hp.value = c.monster ? String(c.hp) : '';
+      atk.placeholder = hp.placeholder = c.monster ? '' : '-';
       results.style.display = 'none';
       search.value = c.name;
     };
@@ -1046,7 +1050,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       if (!q) { results.style.display = 'none'; return; }
       const hits = spawnables().cards.filter((c) => c.name.toLowerCase().includes(q) || c.engineName.toLowerCase().includes(q))
         .sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
-      for (const c of hits) results.append(resultRow(`${c.name}  ·  ${c.monster ? 'Monster' : 'Spell'}  ·  ${statsText(c)}${c.custom ? '  ·  custom' : ''}`, c.rarity, () => pick(c)));
+      for (const c of hits) results.append(resultRow(`${c.name}  ·  ${c.monster ? 'Monster' : 'Spell'}${c.custom ? '  ·  custom' : ''}`, c.rarity, () => pick(c)));
       results.style.display = hits.length ? 'block' : 'none';
     });
     const num = (i) => { const v = i.value.trim(); if (!v || i.disabled) return null; const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= 99 ? n : NaN; };
@@ -1066,22 +1070,24 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   function artifactSpawner() {
     const ui = spawnPanel('Custom Artifacts');
     const search = el('input', { type: 'text', placeholder: 'Search artifacts…', style: SP_INPUT });
-    const all = el('input', { type: 'checkbox' });
+    // Gallery artifacts only, until "Show UC Artifacts" (the button says what a click does).
+    let showUc = false;
+    const all = el('button', { type: 'button', style: 'display:block;margin-bottom:6px;padding:4px 8px;background:#2a2a30;color:#ddd;border:1px solid #555;border-radius:4px;cursor:pointer' }, 'Show UC Artifacts');
     const list = el('div', { style: 'max-height:220px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px' });
-    ui.body.append(search, el('label', { style: 'display:block;margin-bottom:6px;color:#aaa;cursor:pointer' }, all, ' Undercards artifacts too'), list,
+    ui.body.append(search, all, list,
       el('div', { style: 'margin-top:6px;color:#888;font-size:11px' }, 'Click one to add it to your artifacts (your turn).'), ui.log);
     const draw = () => {
       const q = search.value.trim().toLowerCase();
-      const arts = spawnables().artifacts.filter((a) => (all.checked || a.gallery) && (!q || a.name.toLowerCase().includes(q)))
+      const arts = spawnables().artifacts.filter((a) => (showUc || a.gallery) && (!q || a.name.toLowerCase().includes(q)))
         .sort((a, b) => b.gallery - a.gallery || a.name.localeCompare(b.name)).slice(0, 200);
-      list.replaceChildren(...arts.map((a) => resultRow(`${a.name}  ·  ${a.rarity.toLowerCase()}${a.gallery ? '' : '  ·  UC'}`, a.text, () => {
+      list.replaceChildren(...arts.map((a) => resultRow(`${a.name}  ·  ${a.rarity}${a.gallery ? '' : '  ·  UC'}`, a.text, () => {
         const why = spawnNow({ artifact: a.id });
         ui.say(why || `Added ${a.name}`, !!why);
       })));
-      if (!arts.length) list.append(el('div', { style: 'padding:6px 8px;color:#888' }, all.checked || q ? 'No match.' : 'No gallery artifacts.'));
+      if (!arts.length) list.append(el('div', { style: 'padding:6px 8px;color:#888' }, showUc || q ? 'No match.' : 'No gallery artifacts.'));
     };
     search.addEventListener('input', draw);
-    all.addEventListener('change', draw);
+    all.addEventListener('click', () => { showUc = !showUc; all.textContent = showUc ? 'Hide UC Artifacts' : 'Show UC Artifacts'; draw(); });
     return { ...ui, draw };
   }
 
@@ -1116,8 +1122,10 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       bs.style.outline = on ? '2px solid #2e7d32' : '';
       bs.title = on ? 'Opens by itself in card tests. Right-click: stop that' : 'Any card to your hand, with your own stats. Right-click: open by itself';
     });
-    const bar = el('div', { id: 'wzb-tools', style: 'position:fixed;left:8px;bottom:8px;z-index:1000;display:flex;gap:6px' }, b, ba, bs);
-    document.body.append(pick, bar);
+    // Card Spawner sits above the group picker and + Custom card (a third button in the row reached the hand).
+    bs.style.cssText += ';position:fixed;left:8px;bottom:76px;z-index:1000';
+    const bar = el('div', { id: 'wzb-tools', style: 'position:fixed;left:8px;bottom:8px;z-index:1000;display:flex;gap:6px' }, b, ba);
+    document.body.append(bs, pick, bar);
     try { if (localStorage.getItem(AUTO) === '1') { bs.style.outline = '2px solid #2e7d32'; openSpawner(); } } catch { /* no storage */ }
   }
 

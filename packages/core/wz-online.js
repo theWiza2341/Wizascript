@@ -1,6 +1,6 @@
 // packages/core/wz-online.js (1.9.2)
 //
-// "WZ Online": how many players with a linked Wizascript account have Undercards
+// "WZ Users" (1.9.2; called WZ Online in the code and on the server): how many players with a linked Wizascript account have Undercards
 // open right now. Every Wizascript tab pings the gallery server (Worker 1.19,
 // /v1/presence) every 3 minutes, but only one tab per browser actually sends
 // (the last ping time is shared through localStorage). An install that exists
@@ -9,7 +9,7 @@
 // per linked account with the time it was last seen, for at most 15 minutes.
 //
 // On the home page the count goes into the "Online 105 | Games 22 :" line:
-// "Online 105 | WZ Online 24 | Games 22 :". The line is redrawn by the page now
+// "Online 105 | WZ Users 24 | Games 22 :" (the WZ Users part in red). The line is redrawn by the page now
 // and then, so the part is put back whenever it goes missing.
 
 import { presencePing, onAccountLinked, hasInstall } from "./account.js";
@@ -41,8 +41,14 @@ function show() {
     part.title = "Players with a linked Wizascript account online now";
     games.before(part);
   }
-  const text = `WZ Online ${n} | `;
-  if (part.textContent !== text) part.textContent = text;
+  // "WZ Users 24" in red, then the line's own " | ".
+  const text = `WZ Users ${n}`;
+  if (part.textContent !== text + " | ") {
+    const label = document.createElement("span");
+    label.style.color = "#ff4b4b";
+    label.textContent = text;
+    part.replaceChildren(label, " | ");
+  }
   return true;
 }
 

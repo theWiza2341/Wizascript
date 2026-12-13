@@ -21,11 +21,11 @@ Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.19.0). Kept with the code s
 | Retention | While linked. Device codes: deleted a day after expiry; carried key cleared on use or expiry. Voter-group rows: until removed on request (`/v1/admin/forget`) |
 | Tables | `installs`, `install_accounts`, `accounts`, `link_shares` |
 
-### 1b. WZ Online (Worker 1.19)
+### 1b. WZ Users (Worker 1.19)
 
 | | |
 |---|---|
-| Purpose | The "WZ Online" count on Undercards' home page: how many linked Wizascript players have the site open |
+| Purpose | The "WZ Users" count on Undercards' home page: how many linked Wizascript players have the site open |
 | People | Players with a linked account and Wizascript running |
 | Data | Linked account name and the time it was last seen (one row per account; no install, page, IP or history). Each browser pings about every 3 minutes (one tab); the row is rewritten at most every 2.5 minutes |
 | Source | The player's browser (`POST /v1/presence` with its install credentials); unlinked installs and players without one only read the number |

@@ -5964,15 +5964,19 @@ def install():
         const $ = W.jQuery;
         const tr = (key, fallback) => {
           try {
-            const t = $ && $.i18n ? $.i18n(key) : "";
-            return t && t !== key ? String(t).replace(/<[^>]*>/g, "") : fallback;
+            const t = $ && $.i18n ? $.i18n(key, 1) : "";
+            return t && t !== key ? String(t).replace(/<[^>]*>/g, "").trim() : fallback;
           } catch {
             return fallback;
           }
         };
+        const artRarity = (rarity, text) => /^\s*goal\b/i.test(text) ? "QUEST" : String(rarity || "").toUpperCase();
         spawnList = {
           cards: raw.cards.map(([id, name, monster, cost, atk, hp, rarity, custom]) => ({ id, name: tr("card-name-" + id, name), engineName: name, monster: !!monster, cost, atk, hp, rarity, custom: !!custom })),
-          artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => ({ id, name: tr("artifact-name-" + id, name), rarity, gallery: !!gallery, text: tr("artifact-" + id, "") }))
+          artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => {
+            const text = tr("artifact-" + id, "");
+            return { id, name: tr("artifact-name-" + id, name), rarity: artRarity(rarity, text), gallery: !!gallery, text };
+          })
         };
       } catch (e) {
         note("spawn list failed", String(e));
@@ -6056,7 +6060,6 @@ def install():
       row.addEventListener("click", onPick);
       return row;
     }
-    const statsText = (c) => c.monster ? `${c.cost}G ${c.atk}/${c.hp}` : `${c.cost}G`;
     function cardSpawner() {
       const ui2 = spawnPanel("Card Spawner", true);
       let picked = null;
@@ -6074,14 +6077,15 @@ def install():
       ui2.body.append(go, ui2.log);
       const pick = (c) => {
         picked = c;
-        label.textContent = `Selected: ${c.name} (${c.monster ? "Monster" : "Spell"}, ${statsText(c)})`;
+        label.textContent = `Selected: ${c.name} (${c.monster ? "Monster" : "Spell"})`;
         for (const i of [atk, hp]) {
           i.disabled = !c.monster;
           i.style.opacity = c.monster ? "1" : "0.4";
         }
-        cost.placeholder = String(c.cost);
-        atk.placeholder = c.monster ? String(c.atk) : "-";
-        hp.placeholder = c.monster ? String(c.hp) : "-";
+        cost.value = String(c.cost);
+        atk.value = c.monster ? String(c.atk) : "";
+        hp.value = c.monster ? String(c.hp) : "";
+        atk.placeholder = hp.placeholder = c.monster ? "" : "-";
         results.style.display = "none";
         search.value = c.name;
       };
@@ -6093,7 +6097,7 @@ def install():
           return;
         }
         const hits = spawnables().cards.filter((c) => c.name.toLowerCase().includes(q) || c.engineName.toLowerCase().includes(q)).sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
-        for (const c of hits) results.append(resultRow(`${c.name}  \xB7  ${c.monster ? "Monster" : "Spell"}  \xB7  ${statsText(c)}${c.custom ? "  \xB7  custom" : ""}`, c.rarity, () => pick(c)));
+        for (const c of hits) results.append(resultRow(`${c.name}  \xB7  ${c.monster ? "Monster" : "Spell"}${c.custom ? "  \xB7  custom" : ""}`, c.rarity, () => pick(c)));
         results.style.display = hits.length ? "block" : "none";
       });
       const num = (i) => {
@@ -6126,26 +6130,31 @@ def install():
     function artifactSpawner() {
       const ui2 = spawnPanel("Custom Artifacts");
       const search = el("input", { type: "text", placeholder: "Search artifacts\u2026", style: SP_INPUT });
-      const all = el("input", { type: "checkbox" });
+      let showUc = false;
+      const all = el("button", { type: "button", style: "display:block;margin-bottom:6px;padding:4px 8px;background:#2a2a30;color:#ddd;border:1px solid #555;border-radius:4px;cursor:pointer" }, "Show UC Artifacts");
       const list = el("div", { style: "max-height:220px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px" });
       ui2.body.append(
         search,
-        el("label", { style: "display:block;margin-bottom:6px;color:#aaa;cursor:pointer" }, all, " Undercards artifacts too"),
+        all,
         list,
         el("div", { style: "margin-top:6px;color:#888;font-size:11px" }, "Click one to add it to your artifacts (your turn)."),
         ui2.log
       );
       const draw = () => {
         const q = search.value.trim().toLowerCase();
-        const arts = spawnables().artifacts.filter((a) => (all.checked || a.gallery) && (!q || a.name.toLowerCase().includes(q))).sort((a, b) => b.gallery - a.gallery || a.name.localeCompare(b.name)).slice(0, 200);
-        list.replaceChildren(...arts.map((a) => resultRow(`${a.name}  \xB7  ${a.rarity.toLowerCase()}${a.gallery ? "" : "  \xB7  UC"}`, a.text, () => {
+        const arts = spawnables().artifacts.filter((a) => (showUc || a.gallery) && (!q || a.name.toLowerCase().includes(q))).sort((a, b) => b.gallery - a.gallery || a.name.localeCompare(b.name)).slice(0, 200);
+        list.replaceChildren(...arts.map((a) => resultRow(`${a.name}  \xB7  ${a.rarity}${a.gallery ? "" : "  \xB7  UC"}`, a.text, () => {
           const why = spawnNow({ artifact: a.id });
           ui2.say(why || `Added ${a.name}`, !!why);
         })));
-        if (!arts.length) list.append(el("div", { style: "padding:6px 8px;color:#888" }, all.checked || q ? "No match." : "No gallery artifacts."));
+        if (!arts.length) list.append(el("div", { style: "padding:6px 8px;color:#888" }, showUc || q ? "No match." : "No gallery artifacts."));
       };
       search.addEventListener("input", draw);
-      all.addEventListener("change", draw);
+      all.addEventListener("click", () => {
+        showUc = !showUc;
+        all.textContent = showUc ? "Hide UC Artifacts" : "Show UC Artifacts";
+        draw();
+      });
       return { ...ui2, draw };
     }
     function addCustomButton() {
@@ -6193,8 +6202,9 @@ def install():
         bs.style.outline = on ? "2px solid #2e7d32" : "";
         bs.title = on ? "Opens by itself in card tests. Right-click: stop that" : "Any card to your hand, with your own stats. Right-click: open by itself";
       });
-      const bar = el("div", { id: "wzb-tools", style: "position:fixed;left:8px;bottom:8px;z-index:1000;display:flex;gap:6px" }, b, ba, bs);
-      document.body.append(pick, bar);
+      bs.style.cssText += ";position:fixed;left:8px;bottom:76px;z-index:1000";
+      const bar = el("div", { id: "wzb-tools", style: "position:fixed;left:8px;bottom:8px;z-index:1000;display:flex;gap:6px" }, b, ba);
+      document.body.append(bs, pick, bar);
       try {
         if (localStorage.getItem(AUTO) === "1") {
           bs.style.outline = "2px solid #2e7d32";
@@ -7286,9 +7296,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ## 1.9.2
 
 ### Changes
-- **WZ Online:** the home page now says how many players with a linked Wizascript account are online ("Online 105 | WZ Online 24 | Games 22"). It refreshes every few minutes.
-- **Boss Mode (gallery card test):** you no longer start with every gallery artifact. **+ Custom artifact** (next to + Custom card) adds any of them during the match.
-- **Boss Mode (gallery card test):** a **Card Spawner**: search any card, set its cost, ATK and HP, and spawn it into your hand. Right-click its button to have it open by itself.
+- **WZ Users:** the home page now says how many players with a linked Wizascript account are online ("Online 105 | WZ Users 24 | Games 22"). It refreshes every few minutes.
+- **Boss Mode (gallery card test):** you no longer start with every gallery artifact. **+ Custom artifact** (next to + Custom card) adds any of them during the match; **Show UC Artifacts** lists the game's own too.
+- **Boss Mode (gallery card test):** a **Card Spawner** (above + Custom card): search any card, change its cost, ATK and HP, and spawn it into your hand. Right-click its button to have it open by itself.
 - **Usage Statistics:** after the ranked rework, players below Master play **Standard**. Standard games now count as **Unranked**; Ranked games count in their division as before.
 - **Usage Statistics:** **All Time** now shows every division on its own, however few players (no merging, nothing hidden). The other time ranges work as before.
 - **Card Gallery (owner):** **Change\u2026** on an upload edits its name, text, picture, stats, rarity or soul before approving. The author gets a note saying what changed.
@@ -8526,8 +8536,13 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       part.title = "Players with a linked Wizascript account online now";
       games.before(part);
     }
-    const text = `WZ Online ${n} | `;
-    if (part.textContent !== text) part.textContent = text;
+    const text = `WZ Users ${n}`;
+    if (part.textContent !== text + " | ") {
+      const label2 = document.createElement("span");
+      label2.style.color = "#ff4b4b";
+      label2.textContent = text;
+      part.replaceChildren(label2, " | ");
+    }
     return true;
   }
   async function ping(force = false) {

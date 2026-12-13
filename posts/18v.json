@@ -1,0 +1,17 @@
+{
+  "id": "18v",
+  "kind": "single",
+  "title": "Shadowguy's Gun",
+  "author": "gilzinPvP",
+  "postedAt": 1797179412501,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Shadowguy's Gun",
+      "desc": "After an enemy monster dies with exactly 0 HP remaining, gain a counter. Turn start: Spend 3 counters to earn 1 G.",
+      "rarity": "COMMON",
+      "art": "art/18v-0.png"
+    }
+  ]
+}

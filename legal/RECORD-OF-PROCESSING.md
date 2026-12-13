@@ -1,6 +1,6 @@
 # Record of processing (GDPR art. 30)
 
-Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.18.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
+Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.19.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
 
 **Controller:** the Wizascript maintainer, an individual hobby project (contact in PRIVACY.md). No employees. No EU establishment.
 
@@ -20,6 +20,19 @@ Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.18.0). Kept with the code s
 | Recipients | Cloudflare (host); Discord (reading the void relay channel; nothing kept) |
 | Retention | While linked. Device codes: deleted a day after expiry; carried key cleared on use or expiry. Voter-group rows: until removed on request (`/v1/admin/forget`) |
 | Tables | `installs`, `install_accounts`, `accounts`, `link_shares` |
+
+### 1b. WZ Online (Worker 1.19)
+
+| | |
+|---|---|
+| Purpose | The "WZ Online" count on Undercards' home page: how many linked Wizascript players have the site open |
+| People | Players with a linked account and Wizascript running |
+| Data | Linked account name and the time it was last seen (one row per account; no install, page, IP or history). Each browser pings about every 3 minutes (one tab); the row is rewritten at most every 2.5 minutes |
+| Source | The player's browser (`POST /v1/presence` with its install credentials); unlinked installs and players without one only read the number |
+| Basis | Legitimate interest (6(1)(f)): a public count of players using the tool; only the total is published |
+| Recipients | Cloudflare (host). Published: the total only |
+| Retention | Counted for 7 minutes after the last ping; the row is deleted by the cron 15 minutes after it. Also deleted by `/v1/admin/forget` |
+| Tables | `presence` |
 
 ### 2. Card Gallery: posts, votes, review
 

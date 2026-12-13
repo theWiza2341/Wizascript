@@ -146,12 +146,12 @@ export function buildPicker(box, opts = {}) {
   if (isUnlocked()) {
     // Wiza, once unlocked from chat; then the card test (a normal CPU match with + Custom card).
     addRow(SECRET_BOSSES.find((b) => b.id === "gallery"), WIZA_AVATAR);
-    const play = el("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match with a button to add any gallery card" });
+    const play = el("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match where you can spawn any card or gallery artifact" });
     play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value));
     buttons.push(play);
     box.append(el("div", { class: "wz-boss-row", "data-boss": "gallerytest" },
       el("div", { class: "wz-boss-who", style: "cursor:default" }, el("span", { style: "text-decoration:none" }, "Test gallery cards"),
-        el("em", { class: "wz-boss-hp" }, " vs a normal CPU, + Custom card")),
+        el("em", { class: "wz-boss-hp" }, " vs a normal CPU: spawn cards and artifacts")),
       play));
   }
   if (opts.settings !== false) box.append(el("div", { class: "wz-boss-settings" }, "Settings"));

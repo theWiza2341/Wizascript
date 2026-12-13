@@ -5,6 +5,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ## 1.9.2
 
 ### Changes
+- **WZ Online:** the home page now says how many players with a linked Wizascript account are online ("Online 105 | WZ Online 24 | Games 22"). It refreshes every few minutes.
+- **Boss Mode (gallery card test):** you no longer start with every gallery artifact. **+ Custom artifact** (next to + Custom card) adds any of them during the match.
+- **Boss Mode (gallery card test):** a **Card Spawner**: search any card, set its cost, ATK and HP, and spawn it into your hand. Right-click its button to have it open by itself.
 - **Usage Statistics:** after the ranked rework, players below Master play **Standard**. Standard games now count as **Unranked**; Ranked games count in their division as before.
 - **Usage Statistics:** **All Time** now shows every division on its own, however few players (no merging, nothing hidden). The other time ranges work as before.
 - **Card Gallery (owner):** **Change…** on an upload edits its name, text, picture, stats, rarity or soul before approving. The author gets a note saying what changed.

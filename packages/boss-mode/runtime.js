@@ -944,25 +944,181 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     note('gallery loaded', { art: keys.length, missing, noArt });
   }
 
-  // Card test mode: plays Pick a Blueprint (gallery.py) on your turn: choose any gallery card for your hand.
+  // Card test mode (bottom left): "+ Custom card" plays Pick a Blueprint (gallery.py): choose a gallery
+  // card for your hand. 1.9.2: "+ Custom artifact" (a gallery artifact) and "Card Spawner" (any card in
+  // the engine, with your own cost/ATK/HP) add things straight away through the same command: the page
+  // sets the spawn (match.py wz_spawn) and match.py runs it instead of Pick a Blueprint. Your turn only.
+  const SP_STYLE = 'position:fixed;z-index:1001;width:300px;background:#1b1b1f;border:1px solid rgba(255,255,255,0.2);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,0.5);color:#eee;font-size:13px;display:none;overflow:hidden';
+  const SP_INPUT = 'width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:6px;background:#111;color:#eee;border:1px solid #444;border-radius:4px';
+  let spawnList = null;
+  function spawnables() {
+    if (spawnList) return spawnList;
+    try {
+      const raw = JSON.parse(String(py.globals.get('wz_spawn_list')()));
+      const $ = W.jQuery;
+      const tr = (key, fallback) => { try { const t = $ && $.i18n ? $.i18n(key) : ''; return t && t !== key ? String(t).replace(/<[^>]*>/g, '') : fallback; } catch { return fallback; } };
+      spawnList = {
+        cards: raw.cards.map(([id, name, monster, cost, atk, hp, rarity, custom]) => ({ id, name: tr('card-name-' + id, name), engineName: name, monster: !!monster, cost, atk, hp, rarity, custom: !!custom })),
+        artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => ({ id, name: tr('artifact-name-' + id, name), rarity, gallery: !!gallery, text: tr('artifact-' + id, '') }))
+      };
+    } catch (e) { note('spawn list failed', String(e)); spawnList = { cards: [], artifacts: [] }; }
+    return spawnList;
+  }
+  function spawnState() { try { return JSON.parse(String(py.globals.get('wz_spawn_state')())); } catch { return { hand: 0, max: 7, myMove: true }; } }
+  // Returns '' when sent, or why not.
+  function spawnNow(spec) {
+    if (!started || !py) return 'The match hasn\'t started yet.';
+    const st = spawnState();
+    if (!st.myMove) return 'Wait for your turn.';
+    if (spec.card && st.hand >= st.max) return `Your hand is full (${st.max} cards).`;
+    py.globals.get('wz_spawn')(JSON.stringify(spec));
+    holdReplies('deltacardsAddCard');
+    pushToEngine(JSON.stringify({ action: 'deltacardsAddCard' }));
+    return '';
+  }
+  // A dark draggable panel: header (drag, ×), body. Opened by its button; shown at the button's right.
+  function spawnPanel(title, corner = false) {
+    const panel = el('div', { style: SP_STYLE });
+    const close = el('span', { style: 'float:right;cursor:pointer;opacity:.7', title: 'Close' }, '×');
+    const header = el('div', { style: 'padding:10px 12px;font-weight:600;cursor:move;background:rgba(255,255,255,0.06);border-bottom:1px solid rgba(255,255,255,0.15)' }, title, close);
+    const body = el('div', { style: 'padding:10px 12px' });
+    panel.append(header, body);
+    close.addEventListener('click', () => { panel.style.display = 'none'; });
+    let drag = null;
+    header.addEventListener('mousedown', (e) => { if (e.target === close) return; const r = panel.getBoundingClientRect(); drag = [e.clientX - r.left, e.clientY - r.top]; });
+    document.addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      panel.style.left = Math.max(0, Math.min(innerWidth - 60, e.clientX - drag[0])) + 'px';
+      panel.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - drag[1])) + 'px';
+      panel.style.bottom = 'auto';
+    });
+    document.addEventListener('mouseup', () => { drag = null; });
+    const log = el('div', { style: 'margin-top:8px;max-height:90px;overflow-y:auto;font-size:11px;color:#7fdc7f;font-family:ui-monospace,Consolas,monospace' });
+    const say = (text, bad) => { const line = el('div', bad ? { style: 'color:#ff8a8a' } : {}, text); log.append(line); log.scrollTop = log.scrollHeight; };
+    document.body.append(panel);
+    return { panel, body, log, say, toggle(btn) {
+      const open = panel.style.display === 'none';
+      if (open && !panel.style.top && !panel.style.bottom) {
+        if (corner) { panel.style.top = '80px'; panel.style.left = (innerWidth - 316) + 'px'; }   // top right, out of the artifacts' way
+        else { const r = btn.getBoundingClientRect(); panel.style.left = Math.min(innerWidth - 310, r.left) + 'px'; panel.style.bottom = (innerHeight - r.top + 8) + 'px'; }
+      }
+      panel.style.display = open ? 'block' : 'none';
+      return open;
+    } };
+  }
+  const resultsBox = () => el('div', { style: 'max-height:160px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px;margin-bottom:8px;display:none' });
+  function resultRow(text, title, onPick) {
+    const row = el('div', { style: 'padding:6px 8px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: title || '' }, text);
+    row.addEventListener('mouseenter', () => { row.style.background = 'rgba(255,255,255,0.1)'; });
+    row.addEventListener('mouseleave', () => { row.style.background = ''; });
+    row.addEventListener('click', onPick);
+    return row;
+  }
+  const statsText = (c) => (c.monster ? `${c.cost}G ${c.atk}/${c.hp}` : `${c.cost}G`);
+
+  // Any card in the engine (UC's and the gallery's) to your hand, with your own cost/ATK/HP.
+  function cardSpawner() {
+    const ui = spawnPanel('Card Spawner', true);
+    let picked = null;
+    const search = el('input', { type: 'text', placeholder: 'Search cards…', style: SP_INPUT });
+    const results = resultsBox();
+    const label = el('div', { style: 'margin-bottom:8px;color:#9ab' }, 'No card selected.');
+    const field = (name) => {
+      const input = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'default', style: 'flex:1;padding:5px 7px;background:#111;color:#eee;border:1px solid #444;border-radius:4px' });
+      ui.body.append(el('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:6px' }, el('label', { style: 'width:60px;flex-shrink:0;color:#aaa' }, name), input));
+      return input;
+    };
+    ui.body.append(search, results, label);
+    const cost = field('Cost'), atk = field('Attack'), hp = field('HP');
+    const go = el('button', { type: 'button', style: 'width:100%;padding:8px;margin-top:4px;background:#2e7d32;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600' }, 'Spawn');
+    ui.body.append(go, ui.log);
+    const pick = (c) => {
+      picked = c;
+      label.textContent = `Selected: ${c.name} (${c.monster ? 'Monster' : 'Spell'}, ${statsText(c)})`;
+      for (const i of [atk, hp]) { i.disabled = !c.monster; i.style.opacity = c.monster ? '1' : '0.4'; }
+      cost.placeholder = String(c.cost); atk.placeholder = c.monster ? String(c.atk) : '-'; hp.placeholder = c.monster ? String(c.hp) : '-';
+      results.style.display = 'none';
+      search.value = c.name;
+    };
+    search.addEventListener('input', () => {
+      const q = search.value.trim().toLowerCase();
+      results.replaceChildren();
+      if (!q) { results.style.display = 'none'; return; }
+      const hits = spawnables().cards.filter((c) => c.name.toLowerCase().includes(q) || c.engineName.toLowerCase().includes(q))
+        .sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
+      for (const c of hits) results.append(resultRow(`${c.name}  ·  ${c.monster ? 'Monster' : 'Spell'}  ·  ${statsText(c)}${c.custom ? '  ·  custom' : ''}`, c.rarity, () => pick(c)));
+      results.style.display = hits.length ? 'block' : 'none';
+    });
+    const num = (i) => { const v = i.value.trim(); if (!v || i.disabled) return null; const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= 99 ? n : NaN; };
+    go.addEventListener('click', () => {
+      if (!picked) { ui.say('Pick a card first.', true); return; }
+      const spec = { card: picked.id, cost: num(cost), attack: picked.monster ? num(atk) : null, hp: picked.monster ? num(hp) : null };
+      if ([spec.cost, spec.attack, spec.hp].some((n) => Number.isNaN(n))) { ui.say('Stats are whole numbers from 0 to 99.', true); return; }
+      const why = spawnNow(spec);
+      if (why) { ui.say(why, true); return; }
+      const shown = { cost: spec.cost ?? picked.cost, atk: spec.attack ?? picked.atk, hp: spec.hp ?? picked.hp };
+      ui.say(`Spawned ${picked.name} (${picked.monster ? `${shown.cost}G ${shown.atk}/${shown.hp}` : `${shown.cost}G`})`);
+    });
+    return ui;
+  }
+
+  // A gallery artifact (or any of the engine's, ticked) added to yours.
+  function artifactSpawner() {
+    const ui = spawnPanel('Custom Artifacts');
+    const search = el('input', { type: 'text', placeholder: 'Search artifacts…', style: SP_INPUT });
+    const all = el('input', { type: 'checkbox' });
+    const list = el('div', { style: 'max-height:220px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px' });
+    ui.body.append(search, el('label', { style: 'display:block;margin-bottom:6px;color:#aaa;cursor:pointer' }, all, ' Undercards artifacts too'), list,
+      el('div', { style: 'margin-top:6px;color:#888;font-size:11px' }, 'Click one to add it to your artifacts (your turn).'), ui.log);
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      const arts = spawnables().artifacts.filter((a) => (all.checked || a.gallery) && (!q || a.name.toLowerCase().includes(q)))
+        .sort((a, b) => b.gallery - a.gallery || a.name.localeCompare(b.name)).slice(0, 200);
+      list.replaceChildren(...arts.map((a) => resultRow(`${a.name}  ·  ${a.rarity.toLowerCase()}${a.gallery ? '' : '  ·  UC'}`, a.text, () => {
+        const why = spawnNow({ artifact: a.id });
+        ui.say(why || `Added ${a.name}`, !!why);
+      })));
+      if (!arts.length) list.append(el('div', { style: 'padding:6px 8px;color:#888' }, all.checked || q ? 'No match.' : 'No gallery artifacts.'));
+    };
+    search.addEventListener('input', draw);
+    all.addEventListener('change', draw);
+    return { ...ui, draw };
+  }
+
   function addCustomButton() {
     if (!document.body) return;
-    const b = el('button', {
-      id: 'wzb-add',
-      style: 'position:fixed;left:8px;bottom:8px;z-index:1000;padding:6px 10px;background:#ff0;color:#000;border:0;font-weight:bold;cursor:pointer',
-      title: 'Choose a gallery card for your hand (your turn only)',
-    }, '+ Custom card');
+    const btn = (label, title, color) => el('button', { type: 'button', title, style: `padding:6px 10px;background:${color};color:#000;border:0;font-weight:bold;cursor:pointer` }, label);
+    const b = btn('+ Custom card', 'Choose a gallery card for your hand (your turn only)', '#ff0');
+    b.id = 'wzb-add';
+    const ba = btn('+ Custom artifact', 'Add a gallery artifact to yours (your turn only)', '#ff0');
+    ba.id = 'wzb-art';
+    const bs = btn('Card Spawner', 'Any card to your hand, with your own stats. Right-click: open by itself', '#9be7a0');
+    bs.id = 'wzb-spawner';
     // Groups of 20 (the choice window can't take every card at once): pick a group, then the button.
     const ids = ((customView && customView.cards) || []).map((c) => c.fixedId).filter((i) => i < 7100900).sort((x, y) => x - y);
     const pick = el('select', { id: 'wzb-group', title: 'Which 20 gallery cards the button shows', style: 'position:fixed;left:8px;bottom:42px;z-index:1000;padding:4px;background:#222;color:#fff;border:1px solid #ff0' });
     for (let g = 0; g * 20 < ids.length; g++) pick.append(el('option', { value: String(g) }, `Cards ${g * 20 + 1}–${Math.min(ids.length, g * 20 + 20)}`));
     b.addEventListener('click', () => {
       if (!started || !py) return;
-      try { py.globals.get('wz_gallery_group')(Number(pick.value) || 0); } catch (e) { note('card group failed', String(e)); }
+      try { py.globals.get('wz_spawn')(''); py.globals.get('wz_gallery_group')(Number(pick.value) || 0); } catch (e) { note('card group failed', String(e)); }
       holdReplies('deltacardsAddCard');
       pushToEngine(JSON.stringify({ action: 'deltacardsAddCard' }));
     });
-    document.body.append(pick, b);
+    let arts = null, spawner = null;
+    ba.addEventListener('click', () => { if (!arts) arts = artifactSpawner(); if (arts.toggle(ba)) arts.draw(); });
+    const AUTO = 'wzBossSpawnerOpen';
+    const openSpawner = () => { if (!spawner) spawner = cardSpawner(); return spawner.toggle(bs); };
+    bs.addEventListener('click', openSpawner);
+    bs.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      let on = false;
+      try { on = localStorage.getItem(AUTO) !== '1'; localStorage.setItem(AUTO, on ? '1' : '0'); } catch { /* no storage */ }
+      bs.style.outline = on ? '2px solid #2e7d32' : '';
+      bs.title = on ? 'Opens by itself in card tests. Right-click: stop that' : 'Any card to your hand, with your own stats. Right-click: open by itself';
+    });
+    const bar = el('div', { id: 'wzb-tools', style: 'position:fixed;left:8px;bottom:8px;z-index:1000;display:flex;gap:6px' }, b, ba, bs);
+    document.body.append(pick, bar);
+    try { if (localStorage.getItem(AUTO) === '1') { bs.style.outline = '2px solid #2e7d32'; openSpawner(); } } catch { /* no storage */ }
   }
 
   // A boss's dialogue line text (sent by the engine just before UC's own getDialog event).

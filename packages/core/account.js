@@ -159,6 +159,10 @@ export async function linkShare(withKey = true) {
   }
 }
 export const unlinkAccount = () => authed("POST", "/v1/link/unlink");
+// WZ Online (Worker 1.19): an install that exists pings (its linked account counts as online);
+// without one, only the number is read. Never creates an install.
+export const hasInstall = () => !!loadAuth();
+export const presencePing = () => { const a = loadAuth(); return a ? call("POST", "/v1/presence", { auth: a }) : call("GET", "/v1/presence"); };
 // Device codes: WZL-XXXX-XXXX (case, spaces and dashes don't matter).
 export const isDeviceCode = (raw) => /^\s*wzl[\s-]*[0-9a-z]{4}[\s-]*[0-9a-z]{4}\s*$/i.test(String(raw || ""));
 // Links this install with a code made on a linked device. Resolves to

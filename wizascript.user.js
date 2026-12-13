@@ -685,20 +685,89 @@ def wz_gallery_group(n):
         gm.BLUEPRINT_GROUP = max(0, int(n))
     return True
 
+# Card test (1.9.2): when the page has set a spawn (wz_spawn), the add-card command adds that card or
+# artifact straight away (gallery.py spawn_effect) instead of playing Pick a Blueprint. Same rules as
+# the command: only while it's your move.
+_wz_orig_add_card = WebSocketSession._handle_add_card
+async def _wz_add_card(self, data):
+    gm = _wz_gallery_module()
+    spec = getattr(gm, 'SPAWN', None) if gm is not None else None
+    if not spec:
+        return await _wz_orig_add_card(self, data)
+    gm.SPAWN = None
+    from deltacards.model.requests import PendingPlayerActionRequest
+    request = self._current_request()
+    if not isinstance(request, PendingPlayerActionRequest):
+        await self._reject_generic_action()
+        return
+    game = self.hosted.game
+    eff = gm.spawn_effect(game, spec)
+    if eff is None:
+        await self._reject_generic_action()
+        return
+    del game.pending_requests[request.request_id]
+    game.enqueue_actions(eff, source=game.player(self.player_id))
+    update, capture = self._advance_with_capture()
+    await self._emit_update(update, synchronize=True, capture=capture)
+WebSocketSession._handle_add_card = _wz_add_card
+
+def wz_spawn_state():
+    # Card test: { hand: cards in your hand (a spawned card needs a free slot), max, myMove: whether
+    # the engine is waiting for your action (spawning only works then) }.
+    g = getattr(WZ_HOSTED, 'game', None)
+    try:
+        from deltacards.model.enums import PlayerId
+        from deltacards.model.requests import PendingPlayerActionRequest
+        from deltacards.engine.constants import MAX_HAND_SIZE
+        mine = any(isinstance(r, PendingPlayerActionRequest) and getattr(r, 'player_id', PlayerId.P1) is PlayerId.P1 for r in g.pending_requests.values())
+        return json.dumps({'hand': len(g.player(PlayerId.P1).hand.cards), 'max': MAX_HAND_SIZE, 'myMove': mine})
+    except Exception as e:
+        return json.dumps({'hand': 0, 'max': 7, 'myMove': True, 'error': repr(e)})
+
+def wz_spawn(spec_json):
+    # Card test (1.9.2): what the next "Pick a Blueprint" (the page's deltacardsAddCard) adds to your
+    # hand or your artifacts instead of the gallery choice. None/'' clears it.
+    gm = _wz_gallery_module()
+    if gm is None:
+        return False
+    gm.SPAWN = json.loads(spec_json) if spec_json else None
+    return True
+
+def wz_spawn_list():
+    # Card test (1.9.2): everything the spawner can add. cards: [id, name, isMonster, cost, atk, hp,
+    # rarity, custom]; artifacts: [id, name, rarity, gallery]. Rashidsh's debug cards and the spawner's
+    # own card are left out, and so are hidden boss artifacts.
+    from deltacards.model.templates import MonsterTemplate
+    gm = _wz_gallery_module()
+    own = getattr(gm, 'GALLERY_ID', 7_100_900) if gm else 7_100_900
+    gallery_arts = {c['artifact'] for c in (gm.load_pool() if gm else []) if c.get('artifact')}
+    cards = []
+    for t in CATALOG.cards.templates:
+        if 1_500_000 <= t.id < 1_600_000 or own <= t.id < own + 100:
+            continue
+        m = isinstance(t, MonsterTemplate)
+        cards.append([t.id, _WZ_TAG.sub('', t.name), 1 if m else 0, t.cost, t.attack if m else None, t.hp if m else None,
+                      t.rarity.name, 1 if CATALOG.is_custom('card', t.id) else 0])
+    arts = []
+    for aid, a in CATALOG.artifacts.items():
+        if 1_500_000 <= aid < 1_600_000 or own <= aid < own + 100:
+            continue
+        arts.append([aid, _WZ_TAG.sub('', str(a.name)), getattr(getattr(a, 'rarity', None), 'name', ''), 1 if aid in gallery_arts else 0])
+    return json.dumps({'cards': cards, 'artifacts': arts})
+
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
     global WZ_SOCK, WZ_TASK, WZ_HOSTED
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
     boss = None
     if bot_spec == 'gallerytest':
-        # Card test: a normal CPU (a random starter deck), and you get every tagged gallery artifact on
-        # top of your deck's own; the page's "+ Custom card" button plays Pick a Blueprint (gallery.py).
+        # Card test: a normal CPU (a random starter deck) and your own deck. The page's buttons play
+        # Pick a Blueprint (gallery.py): a gallery card, or (1.9.2) a spawned card or artifact (wz_spawn).
         import random as _random
         bot_spec = _random.Random(int(seed)).choice(['determination', 'bravery', 'justice', 'kindness', 'patience', 'integrity', 'perseverance'])
         gm = _wz_gallery_module()
-        extra = [a for a in (gm.all_artifacts(gm.load_pool()) if gm else []) if a not in deck['artifactIds']]
-        deck['artifactIds'] = list(deck['artifactIds']) + extra
-        WZ_EXTRA_ARTS.update(extra)
-        notes.append(f'card test vs {bot_spec}, gallery artifacts {extra}')
+        if gm is not None:
+            gm.SPAWN = None
+        notes.append(f'card test vs {bot_spec}')
     human_json = json.dumps(deck)
     if bot_spec and bot_spec.startswith('boss:'):
         _, boss_id, mode = bot_spec.split(':')
@@ -2883,6 +2952,9 @@ class Balance(Artifact):
 
 
 BLUEPRINT_GROUP = 0   # card test: which 20 gallery cards Pick a Blueprint shows (set by the page's dropdown)
+SPAWN = None          # card test (1.9.2): what the next add-card command spawns instead of playing
+                      # Pick a Blueprint: {'card': id, 'cost'/'attack'/'hp': n or None} or {'artifact': id}
+                      # (set by match.py wz_spawn; run by match.py's add-card patch through spawn_effect)
 GROUP_SIZE = 20
 
 # ---------------------------------------------------------------- card test mode (Boss Mode tab: Test gallery cards)
@@ -2925,6 +2997,35 @@ def _script(fn):
 )
 class PickABlueprint(Spell):
     magic = _script(lambda ctx: _blueprint_choice(ctx))
+
+
+def _quest_of(card_id):
+    entry = next((c for c in load_pool() if c.get('id') == card_id), None)
+    return entry and entry.get('quest')
+
+
+def spawn_effect(game, spec):
+    """The page's spawner (1.9.2): an effect adding a card (with new base stats) to your hand, or an
+    artifact to yours. match.py runs it in place of the add-card command when SPAWN is set, so no
+    card is played for it and a full hand only stops cards. None when the id isn't in the engine."""
+    if spec.get('artifact'):
+        t = game.content.artifacts.get(int(spec['artifact']))
+        # (AddArtifact itself skips one you already have)
+        return YOU.add_artifact(ARTIFACT_BY_NAME(t.name)) if t is not None else None
+    tid = int(spec.get('card') or 0)
+    try:
+        game.content.cards.get(tid)   # (raises for an id the engine doesn't have)
+    except KeyError:
+        return None
+    stats = {k: max(0, min(99, int(spec[k]))) for k in ('cost', 'attack', 'hp') if spec.get(k) is not None}
+    eff = ((CARD_LIBRARY & (TEMPLATE_ID == tid)) >> GENERATE_CARD(creator=None)).to_hand()
+    if stats:
+        eff = eff.to(HAND[-1].set_base_stats(**stats))
+    qid = _quest_of(tid)
+    q = game.content.artifacts.get(qid) if qid else None
+    if q is not None:
+        eff = eff >> YOU.add_artifact(ARTIFACT_BY_NAME(q.name))
+    return eff
 
 
 def _group_ids():
@@ -5853,19 +5954,216 @@ def install():
       await Promise.all(Array.from({ length: 12 }, worker));
       note("gallery loaded", { art: keys.length, missing, noArt });
     }
+    const SP_STYLE = "position:fixed;z-index:1001;width:300px;background:#1b1b1f;border:1px solid rgba(255,255,255,0.2);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,0.5);color:#eee;font-size:13px;display:none;overflow:hidden";
+    const SP_INPUT = "width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:6px;background:#111;color:#eee;border:1px solid #444;border-radius:4px";
+    let spawnList = null;
+    function spawnables() {
+      if (spawnList) return spawnList;
+      try {
+        const raw = JSON.parse(String(py.globals.get("wz_spawn_list")()));
+        const $ = W.jQuery;
+        const tr = (key, fallback) => {
+          try {
+            const t = $ && $.i18n ? $.i18n(key) : "";
+            return t && t !== key ? String(t).replace(/<[^>]*>/g, "") : fallback;
+          } catch {
+            return fallback;
+          }
+        };
+        spawnList = {
+          cards: raw.cards.map(([id, name, monster, cost, atk, hp, rarity, custom]) => ({ id, name: tr("card-name-" + id, name), engineName: name, monster: !!monster, cost, atk, hp, rarity, custom: !!custom })),
+          artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => ({ id, name: tr("artifact-name-" + id, name), rarity, gallery: !!gallery, text: tr("artifact-" + id, "") }))
+        };
+      } catch (e) {
+        note("spawn list failed", String(e));
+        spawnList = { cards: [], artifacts: [] };
+      }
+      return spawnList;
+    }
+    function spawnState() {
+      try {
+        return JSON.parse(String(py.globals.get("wz_spawn_state")()));
+      } catch {
+        return { hand: 0, max: 7, myMove: true };
+      }
+    }
+    function spawnNow(spec) {
+      if (!started || !py) return "The match hasn't started yet.";
+      const st = spawnState();
+      if (!st.myMove) return "Wait for your turn.";
+      if (spec.card && st.hand >= st.max) return `Your hand is full (${st.max} cards).`;
+      py.globals.get("wz_spawn")(JSON.stringify(spec));
+      holdReplies("deltacardsAddCard");
+      pushToEngine(JSON.stringify({ action: "deltacardsAddCard" }));
+      return "";
+    }
+    function spawnPanel(title, corner = false) {
+      const panel = el("div", { style: SP_STYLE });
+      const close = el("span", { style: "float:right;cursor:pointer;opacity:.7", title: "Close" }, "\xD7");
+      const header = el("div", { style: "padding:10px 12px;font-weight:600;cursor:move;background:rgba(255,255,255,0.06);border-bottom:1px solid rgba(255,255,255,0.15)" }, title, close);
+      const body = el("div", { style: "padding:10px 12px" });
+      panel.append(header, body);
+      close.addEventListener("click", () => {
+        panel.style.display = "none";
+      });
+      let drag = null;
+      header.addEventListener("mousedown", (e) => {
+        if (e.target === close) return;
+        const r = panel.getBoundingClientRect();
+        drag = [e.clientX - r.left, e.clientY - r.top];
+      });
+      document.addEventListener("mousemove", (e) => {
+        if (!drag) return;
+        panel.style.left = Math.max(0, Math.min(innerWidth - 60, e.clientX - drag[0])) + "px";
+        panel.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - drag[1])) + "px";
+        panel.style.bottom = "auto";
+      });
+      document.addEventListener("mouseup", () => {
+        drag = null;
+      });
+      const log2 = el("div", { style: "margin-top:8px;max-height:90px;overflow-y:auto;font-size:11px;color:#7fdc7f;font-family:ui-monospace,Consolas,monospace" });
+      const say = (text, bad) => {
+        const line = el("div", bad ? { style: "color:#ff8a8a" } : {}, text);
+        log2.append(line);
+        log2.scrollTop = log2.scrollHeight;
+      };
+      document.body.append(panel);
+      return { panel, body, log: log2, say, toggle(btn) {
+        const open = panel.style.display === "none";
+        if (open && !panel.style.top && !panel.style.bottom) {
+          if (corner) {
+            panel.style.top = "80px";
+            panel.style.left = innerWidth - 316 + "px";
+          } else {
+            const r = btn.getBoundingClientRect();
+            panel.style.left = Math.min(innerWidth - 310, r.left) + "px";
+            panel.style.bottom = innerHeight - r.top + 8 + "px";
+          }
+        }
+        panel.style.display = open ? "block" : "none";
+        return open;
+      } };
+    }
+    const resultsBox = () => el("div", { style: "max-height:160px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px;margin-bottom:8px;display:none" });
+    function resultRow(text, title, onPick) {
+      const row = el("div", { style: "padding:6px 8px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", title: title || "" }, text);
+      row.addEventListener("mouseenter", () => {
+        row.style.background = "rgba(255,255,255,0.1)";
+      });
+      row.addEventListener("mouseleave", () => {
+        row.style.background = "";
+      });
+      row.addEventListener("click", onPick);
+      return row;
+    }
+    const statsText = (c) => c.monster ? `${c.cost}G ${c.atk}/${c.hp}` : `${c.cost}G`;
+    function cardSpawner() {
+      const ui2 = spawnPanel("Card Spawner", true);
+      let picked = null;
+      const search = el("input", { type: "text", placeholder: "Search cards\u2026", style: SP_INPUT });
+      const results = resultsBox();
+      const label = el("div", { style: "margin-bottom:8px;color:#9ab" }, "No card selected.");
+      const field = (name) => {
+        const input = el("input", { type: "text", inputmode: "numeric", placeholder: "default", style: "flex:1;padding:5px 7px;background:#111;color:#eee;border:1px solid #444;border-radius:4px" });
+        ui2.body.append(el("div", { style: "display:flex;align-items:center;gap:8px;margin-bottom:6px" }, el("label", { style: "width:60px;flex-shrink:0;color:#aaa" }, name), input));
+        return input;
+      };
+      ui2.body.append(search, results, label);
+      const cost = field("Cost"), atk = field("Attack"), hp = field("HP");
+      const go = el("button", { type: "button", style: "width:100%;padding:8px;margin-top:4px;background:#2e7d32;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600" }, "Spawn");
+      ui2.body.append(go, ui2.log);
+      const pick = (c) => {
+        picked = c;
+        label.textContent = `Selected: ${c.name} (${c.monster ? "Monster" : "Spell"}, ${statsText(c)})`;
+        for (const i of [atk, hp]) {
+          i.disabled = !c.monster;
+          i.style.opacity = c.monster ? "1" : "0.4";
+        }
+        cost.placeholder = String(c.cost);
+        atk.placeholder = c.monster ? String(c.atk) : "-";
+        hp.placeholder = c.monster ? String(c.hp) : "-";
+        results.style.display = "none";
+        search.value = c.name;
+      };
+      search.addEventListener("input", () => {
+        const q = search.value.trim().toLowerCase();
+        results.replaceChildren();
+        if (!q) {
+          results.style.display = "none";
+          return;
+        }
+        const hits = spawnables().cards.filter((c) => c.name.toLowerCase().includes(q) || c.engineName.toLowerCase().includes(q)).sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
+        for (const c of hits) results.append(resultRow(`${c.name}  \xB7  ${c.monster ? "Monster" : "Spell"}  \xB7  ${statsText(c)}${c.custom ? "  \xB7  custom" : ""}`, c.rarity, () => pick(c)));
+        results.style.display = hits.length ? "block" : "none";
+      });
+      const num = (i) => {
+        const v = i.value.trim();
+        if (!v || i.disabled) return null;
+        const n = Number(v);
+        return Number.isInteger(n) && n >= 0 && n <= 99 ? n : NaN;
+      };
+      go.addEventListener("click", () => {
+        var _a, _b, _c;
+        if (!picked) {
+          ui2.say("Pick a card first.", true);
+          return;
+        }
+        const spec = { card: picked.id, cost: num(cost), attack: picked.monster ? num(atk) : null, hp: picked.monster ? num(hp) : null };
+        if ([spec.cost, spec.attack, spec.hp].some((n) => Number.isNaN(n))) {
+          ui2.say("Stats are whole numbers from 0 to 99.", true);
+          return;
+        }
+        const why = spawnNow(spec);
+        if (why) {
+          ui2.say(why, true);
+          return;
+        }
+        const shown = { cost: (_a = spec.cost) != null ? _a : picked.cost, atk: (_b = spec.attack) != null ? _b : picked.atk, hp: (_c = spec.hp) != null ? _c : picked.hp };
+        ui2.say(`Spawned ${picked.name} (${picked.monster ? `${shown.cost}G ${shown.atk}/${shown.hp}` : `${shown.cost}G`})`);
+      });
+      return ui2;
+    }
+    function artifactSpawner() {
+      const ui2 = spawnPanel("Custom Artifacts");
+      const search = el("input", { type: "text", placeholder: "Search artifacts\u2026", style: SP_INPUT });
+      const all = el("input", { type: "checkbox" });
+      const list = el("div", { style: "max-height:220px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px" });
+      ui2.body.append(
+        search,
+        el("label", { style: "display:block;margin-bottom:6px;color:#aaa;cursor:pointer" }, all, " Undercards artifacts too"),
+        list,
+        el("div", { style: "margin-top:6px;color:#888;font-size:11px" }, "Click one to add it to your artifacts (your turn)."),
+        ui2.log
+      );
+      const draw = () => {
+        const q = search.value.trim().toLowerCase();
+        const arts = spawnables().artifacts.filter((a) => (all.checked || a.gallery) && (!q || a.name.toLowerCase().includes(q))).sort((a, b) => b.gallery - a.gallery || a.name.localeCompare(b.name)).slice(0, 200);
+        list.replaceChildren(...arts.map((a) => resultRow(`${a.name}  \xB7  ${a.rarity.toLowerCase()}${a.gallery ? "" : "  \xB7  UC"}`, a.text, () => {
+          const why = spawnNow({ artifact: a.id });
+          ui2.say(why || `Added ${a.name}`, !!why);
+        })));
+        if (!arts.length) list.append(el("div", { style: "padding:6px 8px;color:#888" }, all.checked || q ? "No match." : "No gallery artifacts."));
+      };
+      search.addEventListener("input", draw);
+      all.addEventListener("change", draw);
+      return { ...ui2, draw };
+    }
     function addCustomButton() {
       if (!document.body) return;
-      const b = el("button", {
-        id: "wzb-add",
-        style: "position:fixed;left:8px;bottom:8px;z-index:1000;padding:6px 10px;background:#ff0;color:#000;border:0;font-weight:bold;cursor:pointer",
-        title: "Choose a gallery card for your hand (your turn only)"
-      }, "+ Custom card");
+      const btn = (label, title, color) => el("button", { type: "button", title, style: `padding:6px 10px;background:${color};color:#000;border:0;font-weight:bold;cursor:pointer` }, label);
+      const b = btn("+ Custom card", "Choose a gallery card for your hand (your turn only)", "#ff0");
+      b.id = "wzb-add";
+      const ba = btn("+ Custom artifact", "Add a gallery artifact to yours (your turn only)", "#ff0");
+      ba.id = "wzb-art";
+      const bs = btn("Card Spawner", "Any card to your hand, with your own stats. Right-click: open by itself", "#9be7a0");
+      bs.id = "wzb-spawner";
       const ids = (customView && customView.cards || []).map((c) => c.fixedId).filter((i) => i < 7100900).sort((x, y) => x - y);
       const pick = el("select", { id: "wzb-group", title: "Which 20 gallery cards the button shows", style: "position:fixed;left:8px;bottom:42px;z-index:1000;padding:4px;background:#222;color:#fff;border:1px solid #ff0" });
       for (let g = 0; g * 20 < ids.length; g++) pick.append(el("option", { value: String(g) }, `Cards ${g * 20 + 1}\u2013${Math.min(ids.length, g * 20 + 20)}`));
       b.addEventListener("click", () => {
         if (!started || !py) return;
         try {
+          py.globals.get("wz_spawn")("");
           py.globals.get("wz_gallery_group")(Number(pick.value) || 0);
         } catch (e) {
           note("card group failed", String(e));
@@ -5873,7 +6171,37 @@ def install():
         holdReplies("deltacardsAddCard");
         pushToEngine(JSON.stringify({ action: "deltacardsAddCard" }));
       });
-      document.body.append(pick, b);
+      let arts = null, spawner = null;
+      ba.addEventListener("click", () => {
+        if (!arts) arts = artifactSpawner();
+        if (arts.toggle(ba)) arts.draw();
+      });
+      const AUTO = "wzBossSpawnerOpen";
+      const openSpawner = () => {
+        if (!spawner) spawner = cardSpawner();
+        return spawner.toggle(bs);
+      };
+      bs.addEventListener("click", openSpawner);
+      bs.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        let on = false;
+        try {
+          on = localStorage.getItem(AUTO) !== "1";
+          localStorage.setItem(AUTO, on ? "1" : "0");
+        } catch {
+        }
+        bs.style.outline = on ? "2px solid #2e7d32" : "";
+        bs.title = on ? "Opens by itself in card tests. Right-click: stop that" : "Any card to your hand, with your own stats. Right-click: open by itself";
+      });
+      const bar = el("div", { id: "wzb-tools", style: "position:fixed;left:8px;bottom:8px;z-index:1000;display:flex;gap:6px" }, b, ba, bs);
+      document.body.append(pick, bar);
+      try {
+        if (localStorage.getItem(AUTO) === "1") {
+          bs.style.outline = "2px solid #2e7d32";
+          openSpawner();
+        }
+      } catch {
+      }
     }
     function loadText(text) {
       try {
@@ -6958,6 +7286,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ## 1.9.2
 
 ### Changes
+- **WZ Online:** the home page now says how many players with a linked Wizascript account are online ("Online 105 | WZ Online 24 | Games 22"). It refreshes every few minutes.
+- **Boss Mode (gallery card test):** you no longer start with every gallery artifact. **+ Custom artifact** (next to + Custom card) adds any of them during the match.
+- **Boss Mode (gallery card test):** a **Card Spawner**: search any card, set its cost, ATK and HP, and spawn it into your hand. Right-click its button to have it open by itself.
 - **Usage Statistics:** after the ranked rework, players below Master play **Standard**. Standard games now count as **Unranked**; Ranked games count in their division as before.
 - **Usage Statistics:** **All Time** now shows every division on its own, however few players (no merging, nothing hidden). The other time ranges work as before.
 - **Card Gallery (owner):** **Change\u2026** on an upload edits its name, text, picture, stats, rarity or soul before approving. The author gets a note saying what changed.
@@ -7810,6 +8141,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     }
   }
   var unlinkAccount = () => authed("POST", "/v1/link/unlink");
+  var hasInstall = () => !!loadAuth();
+  var presencePing = () => {
+    const a = loadAuth();
+    return a ? call("POST", "/v1/presence", { auth: a }) : call("GET", "/v1/presence");
+  };
   var isDeviceCode = (raw) => /^\s*wzl[\s-]*[0-9a-z]{4}[\s-]*[0-9a-z]{4}\s*$/i.test(String(raw || ""));
   async function redeemDeviceCode(raw) {
     let r;
@@ -8023,7 +8359,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     };
     const wrap = el4("div", { className: "wz-acct-dialog" });
     const status = el4("p", { className: "wz-acct-status" });
-    const show = (text, ok) => {
+    const show2 = (text, ok) => {
       status.textContent = text;
       status.style.color = ok ? "#7f7" : "#f77";
     };
@@ -8032,12 +8368,12 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     let stopShare = () => {
     };
     const startLink = async () => {
-      show("Getting a link code\u2026", true);
+      show2("Getting a link code\u2026", true);
       try {
         code = await linkStart();
-        show("", true);
+        show2("", true);
       } catch (e) {
-        show(e.message || "Couldn't reach the Wizascript server.", false);
+        show2(e.message || "Couldn't reach the Wizascript server.", false);
       }
       draw2();
     };
@@ -8079,7 +8415,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           el4("p", {}, go),
           codeEntry(el4, (name, key3) => {
             draw2();
-            show(`Linked as ${name}.${key3 ? ` Your gallery key came too (${key3.name}, ${key3.role}).` : ""}`, true);
+            show2(`Linked as ${name}.${key3 ? ` Your gallery key came too (${key3.name}, ${key3.role}).` : ""}`, true);
           }),
           status
         );
@@ -8099,17 +8435,17 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       });
       const check = el4("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Check now" });
       check.addEventListener("click", async () => {
-        show("Looking for your line in void\u2026", true);
+        show2("Looking for your line in void\u2026", true);
         try {
           const r = await linkCheck();
           if (r.linked) {
             accountChanged(r.account, r.cooldownUntil, true);
             code = null;
             draw2();
-            show(`Linked as ${r.account}.`, true);
-          } else show(r.message || "Not seen yet. Send the line in void, then check again.", false);
+            show2(`Linked as ${r.account}.`, true);
+          } else show2(r.message || "Not seen yet. Send the line in void, then check again.", false);
         } catch (e) {
-          show(e.message || "Couldn't check.", false);
+          show2(e.message || "Couldn't check.", false);
         }
       });
       wrap.append(
@@ -8142,6 +8478,96 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     onAccountChange(() => {
       if (button && button.isConnected) button.value = label();
     });
+  }
+
+  // packages/core/boss-page.js
+  function isBossPage(loc = location) {
+    const path = loc.pathname.replace(/\/+$/, "").toLowerCase();
+    if (path !== "/spectate") return false;
+    const params = new URLSearchParams(loc.search);
+    return params.has("wzBoss") && !params.has("gameId");
+  }
+
+  // packages/core/wz-online.js
+  var KEY = "wizascript.wzOnline";
+  var EVERY = 18e4;
+  var CHECK = 3e4;
+  var read = () => {
+    try {
+      return JSON.parse(localStorage.getItem(KEY) || "null");
+    } catch (e) {
+      return null;
+    }
+  };
+  var write = (v) => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(v));
+    } catch (e) {
+    }
+  };
+  function onlineLine() {
+    const games = document.querySelector('p > span[data-i18n="[html]home-games"]');
+    return games && games.parentElement.querySelector('span[data-i18n="[html]home-online"]') ? games : null;
+  }
+  function show() {
+    const games = onlineLine();
+    if (!games) return false;
+    const c = read();
+    const n = c && Number.isInteger(c.online) ? c.online : null;
+    let part = games.parentElement.querySelector(".wz-online");
+    if (n === null) {
+      if (part) part.remove();
+      return true;
+    }
+    if (!part || part.nextElementSibling !== games) {
+      if (part) part.remove();
+      part = document.createElement("span");
+      part.className = "wz-online";
+      part.title = "Players with a linked Wizascript account online now";
+      games.before(part);
+    }
+    const text = `WZ Online ${n} | `;
+    if (part.textContent !== text) part.textContent = text;
+    return true;
+  }
+  async function ping(force = false) {
+    const c = read();
+    if (!force && c && Date.now() - c.at < EVERY - 5e3) return;
+    if (!hasInstall() && !onlineLine()) return;
+    write({ at: Date.now(), online: c ? c.online : null });
+    try {
+      const r = await presencePing();
+      if (r && Number.isInteger(r.online)) write({ at: Date.now(), online: r.online });
+    } catch (e) {
+    }
+    show();
+  }
+  var watched = null;
+  function watchLine() {
+    const games = onlineLine();
+    const p = games && games.parentElement;
+    if (!p || p === watched) return;
+    watched = p;
+    new MutationObserver(() => show()).observe(p, { childList: true, subtree: true, characterData: true });
+    show();
+  }
+  function initWzOnline() {
+    if (location.hostname !== "undercards.net" || isBossPage()) return;
+    ping();
+    setInterval(() => {
+      ping();
+      show();
+      watchLine();
+    }, CHECK);
+    let tries = 0;
+    const look = setInterval(() => {
+      watchLine();
+      if (watched || ++tries > 40) clearInterval(look);
+    }, 500);
+    window.addEventListener("storage", (e) => {
+      if (e.key === KEY) show();
+    });
+    onAccountLinked(() => ping(true));
   }
 
   // packages/core/backup.js
@@ -8301,19 +8727,19 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
 
   // packages/core/debug.js
   var LS_PREFIX3 = "underscript.plugin.Wizascript.";
-  var KEY = "debugLogging";
+  var KEY2 = "debugLogging";
   var OLD_KEYS = ["patchmaker.debugLogging", "truehubbridge.debugLogging", "decktracker.debugLogging", "ucTv.debugLogs"];
   var setting = null;
   var isOn = (v) => v === "1" || v === "true";
   function carryOverOldToggles() {
     const hadOne = OLD_KEYS.some((k) => isOn(localStorage.getItem(LS_PREFIX3 + k)));
-    if (hadOne && localStorage.getItem(LS_PREFIX3 + KEY) === null) localStorage.setItem(LS_PREFIX3 + KEY, "1");
+    if (hadOne && localStorage.getItem(LS_PREFIX3 + KEY2) === null) localStorage.setItem(LS_PREFIX3 + KEY2, "1");
     OLD_KEYS.forEach((k) => localStorage.removeItem(LS_PREFIX3 + k));
   }
   function registerDebugSetting(plugin2) {
     carryOverOldToggles();
     setting = plugin2.settings().add({
-      key: KEY,
+      key: KEY2,
       name: "Debug logging",
       note: "Print extra details to the browser console, for bug reports.",
       type: "boolean",
@@ -8323,7 +8749,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   }
   function isDebugLogging() {
     if (setting) return !!setting.value();
-    return isOn(localStorage.getItem(LS_PREFIX3 + KEY));
+    return isOn(localStorage.getItem(LS_PREFIX3 + KEY2));
   }
   var debugLoggingSetting = { value: () => isDebugLogging() };
 
@@ -13206,7 +13632,7 @@ Version: v${version}`;
   }
 
   // packages/core/on-screen.js
-  var watched = /* @__PURE__ */ new Map();
+  var watched2 = /* @__PURE__ */ new Map();
   var listening = false;
   function viewport() {
     return {
@@ -13232,13 +13658,13 @@ Version: v${version}`;
   }
   function watchOnScreen(el4, margin = 0) {
     if (!el4) return;
-    watched.set(el4, margin);
+    watched2.set(el4, margin);
     keepOnScreen(el4, margin);
     if (listening) return;
     listening = true;
     window.addEventListener("resize", () => {
-      watched.forEach((m, node) => {
-        if (!node.isConnected) watched.delete(node);
+      watched2.forEach((m, node) => {
+        if (!node.isConnected) watched2.delete(node);
         else keepOnScreen(node, m);
       });
     });
@@ -14493,14 +14919,6 @@ Version: v${version}`;
     plugin2.events.on("connect", (data2) => {
       restoreFavoritedAndRetained();
     });
-  }
-
-  // packages/core/boss-page.js
-  function isBossPage(loc = location) {
-    const path = loc.pathname.replace(/\/+$/, "").toLowerCase();
-    if (path !== "/spectate") return false;
-    const params = new URLSearchParams(loc.search);
-    return params.has("wzBoss") && !params.has("gameId");
   }
 
   // packages/uc-tv/divisions.js
@@ -19757,13 +20175,13 @@ Version: v${version}`;
   }
 
   // packages/card-maker/gallery/draft.js
-  var KEY2 = "wizascript.cardMaker.gallery";
+  var KEY3 = "wizascript.cardMaker.gallery";
   var draft = null;
   var saveTimer2 = null;
   function getDraft() {
     if (draft) return draft;
     try {
-      const raw = GM_getValue(KEY2, null);
+      const raw = GM_getValue(KEY3, null);
       draft = raw ? JSON.parse(raw) : null;
     } catch (e) {
       draft = null;
@@ -19783,7 +20201,7 @@ Version: v${version}`;
     saveTimer2 = setTimeout(() => {
       try {
         const clean = { ...draft, parts: draft.parts.map(({ sel, ...p }) => p) };
-        GM_setValue(KEY2, JSON.stringify(clean));
+        GM_setValue(KEY3, JSON.stringify(clean));
       } catch (e) {
         console.warn("[Card Gallery] Couldn't save the draft", e);
       }
@@ -20674,7 +21092,7 @@ Version: v${version}`;
       if (!items.length) {
         area.replaceChildren(h("div", { class: "wz-gl-empty wz-gl-dt", text: ctx.emptyText ? ctx.emptyText : state4.mineOnly && !ctx.entries.some((e) => e.mine) ? "* You haven't uploaded anything yet." : state4.likedOnly ? "* Nothing you've liked here yet." : "* Nothing here yet." }));
         pages = [[]];
-        return show();
+        return show2();
       }
       items.forEach((it) => {
         it.style.display = "";
@@ -20707,9 +21125,9 @@ Version: v${version}`;
         state4.page = 0;
       }
       state4.page = Math.max(0, Math.min(state4.page || 0, pages.length - 1));
-      show();
+      show2();
     }
-    function show() {
+    function show2() {
       const grid = area.querySelector(".wz-gl-grid");
       if (grid) {
         const on = new Set(pages[state4.page] || []);
@@ -20733,7 +21151,7 @@ Version: v${version}`;
       state4.page = to;
       animate = d > 0 ? "r" : "l";
       ctx.onPage && ctx.onPage();
-      show();
+      show2();
       return true;
     }
     let wheelLock = 0;
@@ -20867,7 +21285,7 @@ Version: v${version}`;
       if (!items.length) {
         area.replaceChildren(h("div", { class: "wz-gl-empty wz-gl-dt", text: empty }));
         pages = [[]];
-        return show();
+        return show2();
       }
       items.forEach((it) => {
         it.style.display = "";
@@ -20900,9 +21318,9 @@ Version: v${version}`;
         state4.page = 0;
       }
       state4.page = Math.max(0, Math.min(state4.page || 0, pages.length - 1));
-      show();
+      show2();
     }
-    function show() {
+    function show2() {
       const grid = area.querySelector(".wz-gl-grid");
       if (grid) {
         const on = new Set(pages[state4.page] || []);
@@ -20926,7 +21344,7 @@ Version: v${version}`;
       state4.page = to;
       animate = d > 0 ? "r" : "l";
       if (onPage) onPage();
-      show();
+      show2();
       return true;
     }
     let wheelLock = 0;
@@ -21570,7 +21988,7 @@ Version: v${version}`;
   function keyBox({ reviewWhere = "in the title bar" } = {}) {
     const wrap = h("div", { class: "wz-key-box" });
     const status = h("p", { class: "wz-key-status" });
-    const show = (text, ok) => {
+    const show2 = (text, ok) => {
       status.textContent = text;
       status.style.color = ok ? "#7f7" : "#f77";
     };
@@ -21583,14 +22001,14 @@ Version: v${version}`;
         if (busy2) return;
         busy2 = true;
         go.disabled = true;
-        show("Checking\u2026", true);
+        show2("Checking\u2026", true);
         try {
           if (isDeviceCode(input.value)) throw new Error("That's a device code: use the \u{1F4F1} button next to this one.");
           const me = await redeemKey(input.value);
           draw2();
-          show(me.role === "judge" ? `Redeemed. You're judging as ${me.name}: press Review ${reviewWhere}.` : `Redeemed. You're reviewing as ${me.name}.`, true);
+          show2(me.role === "judge" ? `Redeemed. You're judging as ${me.name}: press Review ${reviewWhere}.` : `Redeemed. You're reviewing as ${me.name}.`, true);
         } catch (e) {
-          show(e.message, false);
+          show2(e.message, false);
         }
         busy2 = false;
         go.disabled = false;
@@ -21609,7 +22027,7 @@ Version: v${version}`;
           h("p", {}, button2("Remove key", () => {
             forgetKey();
             draw2();
-            show("Key removed.", true);
+            show2("Key removed.", true);
           }, { cls: "wz-key-danger" }))
         );
       } else {
@@ -21734,7 +22152,7 @@ Version: v${version}`;
       const acct = linkedAccount();
       const input = h("input", { type: "text", placeholder: "WZL-XXXX-XXXX", autocomplete: "off", spellcheck: false, class: "wz-dev-input" });
       const status = h("p", { class: "wz-key-status" });
-      const show = (text, ok) => {
+      const show2 = (text, ok) => {
         status.textContent = text;
         status.style.color = ok ? "#7f7" : "#f77";
       };
@@ -21742,18 +22160,18 @@ Version: v${version}`;
       const submit = async () => {
         if (busy2) return;
         if (!isDeviceCode(input.value)) {
-          show("Codes look like WZL-XXXX-XXXX.", false);
+          show2("Codes look like WZL-XXXX-XXXX.", false);
           return;
         }
         busy2 = true;
         go.disabled = true;
-        show("Checking\u2026", true);
+        show2("Checking\u2026", true);
         try {
           const r = await redeemDeviceCode(input.value);
           input.value = "";
-          show(`Linked as ${r.account}.${r.key ? ` Your gallery key came too (${r.key.name}, ${ROLE_NAMES[r.key.role] || r.key.role}).` : ""}`, true);
+          show2(`Linked as ${r.account}.${r.key ? ` Your gallery key came too (${r.key.name}, ${ROLE_NAMES[r.key.role] || r.key.role}).` : ""}`, true);
         } catch (e) {
-          show(e.message, false);
+          show2(e.message, false);
         }
         busy2 = false;
         go.disabled = false;
@@ -22168,7 +22586,7 @@ ${NOTES_CSS}
     const listeners8 = [];
     const notify2 = () => listeners8.forEach((f) => f());
     let browseCtl = null;
-    let read3 = null;
+    let read4 = null;
     let readTimer = null;
     let reviewing = false;
     let lastUpload = null;
@@ -23306,8 +23724,8 @@ ${NOTES_CSS}
       });
     }
     const rich = (t2) => esc2(t2).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
-    const setGuide = (show) => {
-      draft2.hideGuide = !show;
+    const setGuide = (show2) => {
+      draft2.hideGuide = !show2;
       saveDraft();
       render3();
     };
@@ -23361,7 +23779,7 @@ ${NOTES_CSS}
       if (sel.length > SET_CAP) bar.children[2].title = `Sets can have up to ${SET_CAP} cards`;
       bar.children[3].disabled = !sel.some((p) => p.group);
       const note = h("p", { class: "wz-gl-note", text: draft2.parts.length ? "Click parts to select them, then Link selected to make a set. Anything not in a set is submitted on its own." : submitNote || "Make cards in the editor, then Read from this editor and tick the ones to add. Files work too." });
-      return h("div", {}, guideBox(), bar, note, lastUpload ? uploadedBox() : null, draft2.parts.length ? uploadBox() : null, read3 && !reviewing ? picker() : null, setsRow(), tray());
+      return h("div", {}, guideBox(), bar, note, lastUpload ? uploadedBox() : null, draft2.parts.length ? uploadBox() : null, read4 && !reviewing ? picker() : null, setsRow(), tray());
     }
     let removeArmed = false;
     function removeAllButton() {
@@ -23388,8 +23806,8 @@ ${NOTES_CSS}
       return b;
     }
     function picker() {
-      const n = read3.groups.reduce((s, g) => s + g.parts.length, 0);
-      const added = (g, raw) => draft2.parts.some((p) => sameCard(p, read3.source, g.name, raw));
+      const n = read4.groups.reduce((s, g) => s + g.parts.length, 0);
+      const added = (g, raw) => draft2.parts.some((p) => sameCard(p, read4.source, g.name, raw));
       const free = (g) => g.parts.filter((raw) => !added(g, raw));
       const box = h(
         "div",
@@ -23397,18 +23815,18 @@ ${NOTES_CSS}
         h(
           "div",
           { class: "wz-gl-bar" },
-          h("b", { text: `In ${read3.label}: ${n} card${n === 1 ? "" : "s"} in ${read3.groups.length} group${read3.groups.length === 1 ? "" : "s"}` }),
+          h("b", { text: `In ${read4.label}: ${n} card${n === 1 ? "" : "s"} in ${read4.groups.length} group${read4.groups.length === 1 ? "" : "s"}` }),
           button2("Add ticked", () => addTicked(false), { primary: true }),
           button2("Add ticked as one set", () => addTicked(true)),
           h("span", { class: "wz-gl-grow" }),
           button2("Close list", () => {
-            read3 = null;
+            read4 = null;
             render3();
           })
         )
       );
       if (!n) box.appendChild(h("p", { class: "wz-gl-note", text: "Nothing saved in this editor yet." }));
-      read3.groups.forEach((g) => {
+      read4.groups.forEach((g) => {
         const open2 = free(g);
         const all = h("input", {
           type: "checkbox",
@@ -23432,7 +23850,7 @@ ${NOTES_CSS}
             }
             return b;
           })(button2("Add this group as a set", () => {
-            read3.groups.forEach((x) => x.parts.forEach((r) => {
+            read4.groups.forEach((x) => x.parts.forEach((r) => {
               r.pick = x === g && !added(g, r);
             }));
             addTicked(g.name);
@@ -23459,21 +23877,21 @@ ${NOTES_CSS}
     }
     async function addTicked(asSet) {
       const picked = [];
-      read3.groups.forEach((g) => g.parts.forEach((raw) => {
-        if (raw.pick && !draft2.parts.some((p) => sameCard(p, read3.source, g.name, raw))) picked.push({ raw, group: g.name });
+      read4.groups.forEach((g) => g.parts.forEach((raw) => {
+        if (raw.pick && !draft2.parts.some((p) => sameCard(p, read4.source, g.name, raw))) picked.push({ raw, group: g.name });
       }));
       if (!picked.length) return say("Tick some cards first.");
       if (asSet && picked.length > SET_CAP) return say(`Sets can have up to ${SET_CAP} cards. Untick some, or add them on their own.`);
       say(`Adding ${picked.length}\u2026`);
       const added = [];
       for (const { raw, group } of picked) {
-        const part = await partFromRaw(raw, { source: read3.source, from: read3.label, editorGroup: group });
+        const part = await partFromRaw(raw, { source: read4.source, from: read4.label, editorGroup: group });
         part.id = nextId();
         draft2.parts.push(part);
         added.push(part);
       }
       if (asSet && added.length > 1) makeSet(added, typeof asSet === "string" ? asSet : "");
-      read3.groups.forEach((g) => g.parts.forEach((r) => {
+      read4.groups.forEach((g) => g.parts.forEach((r) => {
         r.pick = false;
       }));
       say(`Added ${added.length} part${added.length === 1 ? "" : "s"}${asSet && added.length > 1 ? " as a set" : ""}.`);
@@ -23651,7 +24069,7 @@ ${NOTES_CSS}
       uploading = false;
       if (sent.length) markUploaded(sent);
       reviewing = !!error && !sent.length;
-      read3 = null;
+      read4 = null;
       lastUpload = sent.length || error ? { posts: sent, error, contest: sent.length && sent[0].contest ? contests.active() : null } : null;
       say(error ? sent.length ? `Uploaded ${sent.length}; the rest didn't go: ${error}` : `Upload failed: ${error}` : `Uploaded ${sent.length} entr${sent.length === 1 ? "y" : "ies"}.`);
       if (sent.length) {
@@ -23717,12 +24135,12 @@ ${NOTES_CSS}
             });
             const n = groups.reduce((k, g) => k + g.parts.length, 0), nNew = groups.reduce((k, g) => k + g.parts.filter((r) => r.pick).length, 0);
             const noArt = groups.reduce((k, g) => k + g.parts.filter((r) => r.artNote).length, 0);
-            read3 = { source: "feildmaster", label: `${f.name} (feildmaster's editor file)`, groups };
+            read4 = { source: "feildmaster", label: `${f.name} (feildmaster's editor file)`, groups };
             say(!n ? `${f.name}: no cards or artifacts in it.` : nNew ? `${f.name}: ${nNew} new card(s), ticked.${noArt ? ` ${noArt} use his built-in art, which couldn't be loaded yet: add them as PNG pictures instead.` : ""} Untick any you don't want, then Add ticked.` : `${f.name}: all ${n} card(s) are in your draft already.`);
           } else if (/\.uceditor$/i.test(f.name)) {
             const g = readUcEditorFile(await readFile(f, "readAsText"));
             const fresh = g.parts.filter((r) => !draft2.parts.some((p) => sameCard(p, "sernon", g.name, r)));
-            read3 = { source: "sernon", label: `${f.name} (UC Editor file)`, groups: [{ name: g.name, parts: g.parts.map((r) => ({ ...r, pick: fresh.includes(r) })) }] };
+            read4 = { source: "sernon", label: `${f.name} (UC Editor file)`, groups: [{ name: g.name, parts: g.parts.map((r) => ({ ...r, pick: fresh.includes(r) })) }] };
             say(fresh.length ? `${f.name}: ${fresh.length} new card(s), ticked. Untick any you don't want, then Add ticked.` : `${f.name}: all ${g.parts.length} card(s) are in your draft already.`);
           } else {
             const stem = f.name.replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)$/, "").trim();
@@ -23816,8 +24234,8 @@ ${NOTES_CSS}
       flush: () => voteQueue.flush(),
       receiveCards(data2) {
         clearTimeout(readTimer);
-        read3 = { source: data2.source, label: editorLabel(data2.source), groups: (data2.groups || []).map((g) => ({ name: g.name, parts: (g.parts || []).map((p) => ({ ...p, pick: false })) })) };
-        const n = read3.groups.reduce((s, g) => s + g.parts.length, 0);
+        read4 = { source: data2.source, label: editorLabel(data2.source), groups: (data2.groups || []).map((g) => ({ name: g.name, parts: (g.parts || []).map((p) => ({ ...p, pick: false })) })) };
+        const n = read4.groups.reduce((s, g) => s + g.parts.length, 0);
         say(`Found ${n} card${n === 1 ? "" : "s"}. Tick what to add.`);
         tab = "submit";
         if (open) render3();
@@ -25120,9 +25538,9 @@ ${NOTES_CSS}
         }
         return;
       }
-      const show = t2 && t2.closest && t2.closest("#hubDecks .show-button");
+      const show2 = t2 && t2.closest && t2.closest("#hubDecks .show-button");
       const sw = document.getElementById("truehub-switch");
-      if (show && sw && /classic/i.test(sw.textContent)) wiz("thbDeckLoad");
+      if (show2 && sw && /classic/i.test(sw.textContent)) wiz("thbDeckLoad");
     }, true);
     const loggedIn = () => {
       try {
@@ -25747,7 +26165,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     for (const boss of BOSSES) addRow(boss, `/images/avatars/${boss.avatar}.png`);
     if (isUnlocked()) {
       addRow(SECRET_BOSSES.find((b) => b.id === "gallery"), wiza_avatar_default);
-      const play = el2("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match with a button to add any gallery card" });
+      const play = el2("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match where you can spawn any card or gallery artifact" });
       play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value));
       buttons2.push(play);
       box.append(el2(
@@ -25757,7 +26175,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           "div",
           { class: "wz-boss-who", style: "cursor:default" },
           el2("span", { style: "text-decoration:none" }, "Test gallery cards"),
-          el2("em", { class: "wz-boss-hp" }, " vs a normal CPU, + Custom card")
+          el2("em", { class: "wz-boss-hp" }, " vs a normal CPU: spawn cards and artifacts")
         ),
         play
       ));
@@ -25917,36 +26335,36 @@ ${html.replace(/<[^>]+>/g, "")}`);
   var MAX_QUEUE = 200;
   var MAX_AGE = 29 * 24 * 36e5;
   var GAMES_TTL = 10 * 6e4;
-  var read = (k, d) => {
+  var read2 = (k, d) => {
     try {
       return JSON.parse(GM_getValue(k, "null")) || d;
     } catch (e) {
       return d;
     }
   };
-  var write = (k, v) => {
+  var write2 = (k, v) => {
     try {
       GM_setValue(k, JSON.stringify(v));
     } catch (e) {
     }
   };
-  var queued2 = () => read(QUEUE, []);
+  var queued2 = () => read2(QUEUE, []);
   function rememberOpponent(gameId, name, at) {
     if (!gameId || !name) return;
     const cur = seasonOf(Date.now());
-    const all = read(OPPONENTS, {});
+    const all = read2(OPPONENTS, {});
     const keep = Object.entries(all).filter(([, v]) => v && v.s >= prevSeason(cur)).slice(-(MAX_OPPONENTS - 1));
-    write(OPPONENTS, { ...Object.fromEntries(keep), [gameId]: { n: String(name).slice(0, 30), s: seasonOf(at) } });
+    write2(OPPONENTS, { ...Object.fromEntries(keep), [gameId]: { n: String(name).slice(0, 30), s: seasonOf(at) } });
   }
   function pruneOpponents() {
-    const all = read(OPPONENTS, null);
+    const all = read2(OPPONENTS, null);
     if (!all) return;
     const min = prevSeason(seasonOf(Date.now()));
     const keep = Object.entries(all).filter(([, v]) => v && v.s >= min);
-    if (keep.length !== Object.keys(all).length) write(OPPONENTS, Object.fromEntries(keep));
+    if (keep.length !== Object.keys(all).length) write2(OPPONENTS, Object.fromEntries(keep));
   }
   var opponentOf = (gameId) => {
-    const v = read(OPPONENTS, {})[gameId];
+    const v = read2(OPPONENTS, {})[gameId];
     return v ? v.n : null;
   };
   var prevSeason = (s) => {
@@ -25958,7 +26376,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const q = queued2().filter((x) => x.game && Date.now() - x.game.at < MAX_AGE);
     if (q.some((x) => x.game.gameId === game.gameId)) return;
     q.push({ player: self.selfName, playerId: self.selfId, game });
-    write(QUEUE, q.slice(-MAX_QUEUE));
+    write2(QUEUE, q.slice(-MAX_QUEUE));
   }
   var flushing = null;
   function flush() {
@@ -25992,18 +26410,18 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }
       const done = new Set(batch.map((x) => x.game.gameId));
       q = queued2().filter((x) => !done.has(x.game.gameId));
-      write(QUEUE, q);
+      write2(QUEUE, q);
       batch.forEach((x) => dropGamesCache(seasonOf(x.game.at)));
     }
     log3(`sent ${sent} game(s)`);
     return sent;
   }
   function dropGamesCache(season) {
-    const c = read(GAMES_CACHE, {});
+    const c = read2(GAMES_CACHE, {});
     const keys = Object.keys(c).filter((k) => k === season || k.startsWith(season + "|"));
     if (keys.length) {
       keys.forEach((k) => delete c[k]);
-      write(GAMES_CACHE, c);
+      write2(GAMES_CACHE, c);
     }
   }
   var previewSource = null;
@@ -26013,7 +26431,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   async function myGames(season, { fresh = false, player = "" } = {}) {
     if (previewSource) return previewSource(season, player);
     const key3 = `${season}|${player}`;
-    const c = read(GAMES_CACHE, {});
+    const c = read2(GAMES_CACHE, {});
     const hit = c[key3];
     if (!fresh && hit && Date.now() - hit.at < GAMES_TTL) return hit.data;
     const data2 = await authed("GET", `/v1/games?season=${encodeURIComponent(season)}${player ? `&player=${encodeURIComponent(player)}` : ""}`);
@@ -26022,7 +26440,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       keep[k] = v;
     });
     keep[key3] = { at: Date.now(), data: data2 };
-    write(GAMES_CACHE, keep);
+    write2(GAMES_CACHE, keep);
     return data2;
   }
   function defaultPlayer(players, self) {
@@ -26036,13 +26454,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
     return r.deleted || 0;
   }
   var clearLocal = () => {
-    write(QUEUE, []);
-    write(GAMES_CACHE, {});
-    write(OPPONENTS, {});
+    write2(QUEUE, []);
+    write2(GAMES_CACHE, {});
+    write2(OPPONENTS, {});
   };
   async function exportMine() {
     const server2 = await authed("GET", "/v1/me/export");
-    return { ...server2, thisDevice: { opponents: read(OPPONENTS, {}), waitingToSend: queued2().map((x) => x.game) } };
+    return { ...server2, thisDevice: { opponents: read2(OPPONENTS, {}), waitingToSend: queued2().map((x) => x.game) } };
   }
   var statsCache = {};
   function getStats(w) {
@@ -27949,7 +28367,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       set(COUNT_KEY, n);
       if (n % NUDGE_EVERY) return;
       log3(`nudge after ${n} PvP games`);
-      const show = (players) => {
+      const show2 = (players) => {
         try {
           plugin2.toast({
             title: "Usage Statistics",
@@ -27968,7 +28386,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const once = (p) => {
         if (!done) {
           done = true;
-          show(p);
+          show2(p);
         }
       };
       getStats("SEASON").then((f) => once(f && f.sel && f.sel.TOTAL ? f.sel.TOTAL.players : 0), () => once(0));
@@ -30182,7 +30600,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var STATE_KEY2 = "wizascript.wishlist.state";
   var OWNED_KEY = "wizascript.wishlist.owned";
   var listeners6 = /* @__PURE__ */ new Set();
-  function read2(key3, fallback) {
+  function read3(key3, fallback) {
     try {
       const raw = GM_getValue(key3, null);
       if (!raw) return fallback;
@@ -30192,7 +30610,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       return fallback;
     }
   }
-  function write2(key3, value) {
+  function write3(key3, value) {
     GM_setValue(key3, JSON.stringify(value));
   }
   function emit() {
@@ -30204,7 +30622,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     });
   }
   function getItems() {
-    return read2(ITEMS_KEY, {});
+    return read3(ITEMS_KEY, {});
   }
   function getItemList() {
     return Object.entries(getItems()).map(([key3, v]) => ({ key: key3, ...v })).sort((a, b) => (a.added || 0) - (b.added || 0));
@@ -30213,10 +30631,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return Object.keys(getItems()).length > 0;
   }
   function isKnownOwned(key3) {
-    return !!read2(OWNED_KEY, {})[key3];
+    return !!read3(OWNED_KEY, {})[key3];
   }
   function recordOwnership(shopItems, now = Date.now()) {
-    const owned2 = read2(OWNED_KEY, {});
+    const owned2 = read3(OWNED_KEY, {});
     let changed4 = false;
     shopItems.forEach((i) => {
       if (i.owned && !owned2[i.key]) {
@@ -30227,7 +30645,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         changed4 = true;
       }
     });
-    if (changed4) write2(OWNED_KEY, owned2);
+    if (changed4) write3(OWNED_KEY, owned2);
   }
   function isPinned(key3) {
     return !!getItems()[key3];
@@ -30236,20 +30654,20 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const items = getItems();
     if (items[key3]) return;
     items[key3] = { type, file, name, added: Date.now() };
-    write2(ITEMS_KEY, items);
+    write3(ITEMS_KEY, items);
     emit();
   }
   function removeItem2(key3) {
     const items = getItems();
     if (!items[key3]) return;
     delete items[key3];
-    write2(ITEMS_KEY, items);
+    write3(ITEMS_KEY, items);
     emit();
   }
   function updateItems(fn) {
     const items = getItems();
     fn(items);
-    write2(ITEMS_KEY, items);
+    write3(ITEMS_KEY, items);
     emit();
   }
   function onItemsChange(fn) {
@@ -30257,10 +30675,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return () => listeners6.delete(fn);
   }
   function getState() {
-    return read2(STATE_KEY2, {});
+    return read3(STATE_KEY2, {});
   }
   function setState(patch) {
-    write2(STATE_KEY2, { ...getState(), ...patch });
+    write3(STATE_KEY2, { ...getState(), ...patch });
   }
 
   // packages/misc/wishlist/menu.js
@@ -34583,6 +35001,7 @@ chrome: ${chromeStates[chromeIndex] ? chromeStates[chromeIndex].type : "?"}`;
     registerPluginGuides(plugin2);
     flushKeybindRegistrations();
     showWhatsNew(plugin2, installState);
+    initWzOnline();
   });
 })();
 });

@@ -230,6 +230,9 @@ class Balance(Artifact):
 
 
 BLUEPRINT_GROUP = 0   # card test: which 20 gallery cards Pick a Blueprint shows (set by the page's dropdown)
+SPAWN = None          # card test (1.9.2): what the next add-card command spawns instead of playing
+                      # Pick a Blueprint: {'card': id, 'cost'/'attack'/'hp': n or None} or {'artifact': id}
+                      # (set by match.py wz_spawn; run by match.py's add-card patch through spawn_effect)
 GROUP_SIZE = 20
 
 # ---------------------------------------------------------------- card test mode (Boss Mode tab: Test gallery cards)
@@ -272,6 +275,35 @@ def _script(fn):
 )
 class PickABlueprint(Spell):
     magic = _script(lambda ctx: _blueprint_choice(ctx))
+
+
+def _quest_of(card_id):
+    entry = next((c for c in load_pool() if c.get('id') == card_id), None)
+    return entry and entry.get('quest')
+
+
+def spawn_effect(game, spec):
+    """The page's spawner (1.9.2): an effect adding a card (with new base stats) to your hand, or an
+    artifact to yours. match.py runs it in place of the add-card command when SPAWN is set, so no
+    card is played for it and a full hand only stops cards. None when the id isn't in the engine."""
+    if spec.get('artifact'):
+        t = game.content.artifacts.get(int(spec['artifact']))
+        # (AddArtifact itself skips one you already have)
+        return YOU.add_artifact(ARTIFACT_BY_NAME(t.name)) if t is not None else None
+    tid = int(spec.get('card') or 0)
+    try:
+        game.content.cards.get(tid)   # (raises for an id the engine doesn't have)
+    except KeyError:
+        return None
+    stats = {k: max(0, min(99, int(spec[k]))) for k in ('cost', 'attack', 'hp') if spec.get(k) is not None}
+    eff = ((CARD_LIBRARY & (TEMPLATE_ID == tid)) >> GENERATE_CARD(creator=None)).to_hand()
+    if stats:
+        eff = eff.to(HAND[-1].set_base_stats(**stats))
+    qid = _quest_of(tid)
+    q = game.content.artifacts.get(qid) if qid else None
+    if q is not None:
+        eff = eff >> YOU.add_artifact(ARTIFACT_BY_NAME(q.name))
+    return eff
 
 
 def _group_ids():

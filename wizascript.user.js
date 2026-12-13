@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wizascript
 // @namespace    https://github.com/theWiza2341/Wizascript
-// @version      1.9.1
+// @version      1.9.2
 // @description  All-in-one UnderScript plugin suite for Undercards.
 // @author       TheWiza2341
 // @match        https://undercards.net/*
@@ -4872,6 +4872,7 @@ def install():
   };
   function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     const VERSION = version;
+    const PYODIDE_CDNJS = "https://cdnjs.cloudflare.com/ajax/libs/pyodide/314.0.8/";
     const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
     const DC_SHA = "88ecd0902f6386578403b070bbbde9e758a20425";
     const DC_SOURCES = [
@@ -5068,14 +5069,16 @@ def install():
           again.textContent = "Play again";
           again.setAttribute("href", location.pathname + location.search);
           let home = again.nextElementSibling;
-          if (home && home.tagName === "BR") home = home.nextElementSibling;
+          if (home && (home.tagName === "BR" || home.classList.contains("wzReturnGap"))) home = home.nextElementSibling;
           if (!home || !home.classList.contains("wzReturnHome")) {
             home = again.cloneNode(false);
             home.classList.add("wzReturnHome");
             home.style.display = "inline-block";
-            home.style.marginTop = "6px";
             again.after(home);
-            again.after(document.createElement("br"));
+            const gap = document.createElement("div");
+            gap.className = "wzReturnGap";
+            gap.style.height = "22px";
+            again.after(gap);
           }
           home.textContent = "Return Home";
           home.setAttribute("href", "/");
@@ -5567,8 +5570,21 @@ def install():
     async function bootEngine() {
       try {
         setStage("Loading Python (first time: ~10 MB, then cached)\u2026", 0.05);
-        if (typeof W.loadPyodide !== "function") await loadScript(PYODIDE_URL + "pyodide.js");
-        const pyP = W.loadPyodide({ indexURL: PYODIDE_URL });
+        let pyOpts = { indexURL: PYODIDE_CDNJS, stdLibURL: `${PYODIDE_URL}python_stdlib.zip`, lockFileURL: `${PYODIDE_URL}pyodide-lock.json` };
+        if (typeof W.loadPyodide !== "function") {
+          try {
+            await loadScript(PYODIDE_CDNJS + "pyodide.js");
+          } catch (e) {
+            note("pyodide from cdnjs failed, trying jsDelivr", String(e));
+            await loadScript(PYODIDE_URL + "pyodide.js");
+            pyOpts = { indexURL: PYODIDE_URL };
+          }
+        }
+        const pyP = W.loadPyodide(pyOpts).catch((e) => {
+          if (pyOpts.indexURL === PYODIDE_URL) throw e;
+          note("pyodide files from cdnjs failed, trying jsDelivr", String(e));
+          return W.loadPyodide({ indexURL: PYODIDE_URL });
+        });
         setStage("Loading the engine\u2026", 0.15);
         const filesP = fetchEngineFiles((f) => {
           if (stage.startsWith("Loading the engine")) setStage(`Loading the engine\u2026 ${Math.round(f * 100)}%`, 0.15 + f * 0.45);
@@ -6142,7 +6158,7 @@ def install():
       mode,
       deckSoul: (params.get("wzDeck") || params.get("deck") || "").toUpperCase(),
       // "deck" = links from before 1.9.0-dev17
-      version: "1.9.1"
+      version: "1.9.2"
     });
   }
 
@@ -6157,7 +6173,7 @@ def install():
   }
 
   // packages/core/version.js
-  var SUITE_VERSION = "1.9.1";
+  var SUITE_VERSION = "1.9.2";
 
   // packages/core/bootstrap.js
   var SUITE_NAME = "Wizascript";
@@ -6938,6 +6954,18 @@ def install():
   var CHANGELOG_default = `# Changelog
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
+
+## 1.9.2
+
+### Changes
+- **Usage Statistics:** after the ranked rework, players below Master play **Standard**. Standard games now count as **Unranked**; Ranked games count in their division as before.
+- **Usage Statistics:** **All Time** now shows every division on its own, however few players (no merging, nothing hidden). The other time ranges work as before.
+- **Card Gallery (owner):** **Change\u2026** on an upload edits its name, text, picture, stats, rarity or soul before approving. The author gets a note saying what changed.
+- **Card Gallery (Review \u2192 Log):** rejected and removed posts have **What it was**: their author, names, stats and text.
+
+### Fixes
+- **Boss Mode:** now works in the Undercards app (the game engine loads from Cloudflare's CDN).
+- **Boss Mode:** more space between **Play again** and **Return Home** on the result screen.
 
 ## 1.9.1
 
@@ -19864,7 +19892,7 @@ Version: v${version}`;
   var getContests = () => call("GET", "/v1/contests");
   var reviewPending = (key3) => admin("GET", "/v1/admin/pending", key3);
   var reviewPost = (key3, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key3);
-  var reviewDecide = (key3, id, approve, reason) => admin("POST", "/v1/admin/decide", key3, { id, approve: !!approve, reason: reason || "" });
+  var reviewDecide = (key3, id, approve, reason, edits) => admin("POST", "/v1/admin/decide", key3, { id, approve: !!approve, reason: reason || "", ...edits ? { edits } : {} });
   var reviewRemove = (key3, id) => admin("POST", "/v1/admin/remove", key3, { id });
   var notesList = (key3, closed) => admin("GET", "/v1/admin/threads" + (closed ? "?status=closed" : ""), key3);
   var noteGet = (key3, id) => admin("GET", `/v1/admin/thread?id=${encodeURIComponent(id)}`, key3);
@@ -22042,6 +22070,14 @@ Version: v${version}`;
 .wz-gl-revpost .wz-gl-item { align-items: flex-start; display: inline-flex; }
 .wz-gl-revactions { margin: 8px 0 0; }
 .wz-gl-revactions input { flex: 1 1 240px; }
+.wz-gl-edit { margin-top: 8px; padding: 8px; border: 1px dashed #666; display: flex; flex-direction: column; gap: 8px; }
+.wz-gl-edcard { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid #333; }
+.wz-gl-edrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.wz-gl-edf { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #bbb; }
+.wz-gl-edf input[type=number] { width: 56px; }
+.wz-gl-edf textarea { width: 100%; box-sizing: border-box; }
+.wz-gl-was { margin: 4px 0 6px 14px; padding-left: 8px; border-left: 2px solid #555; font-size: 13px; }
+.wz-gl-wastext { color: #ccc; white-space: pre-wrap; }
 .wz-gl-hreason { color: #ffb4b4; }
 .wz-gl-done.failed { border-color: #e07a7a; background: #241010; }
 .wz-gl-upload { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border: 2px solid #2f6b3a; background: #0f1a11; }
@@ -22178,7 +22214,9 @@ ${NOTES_CSS}
       adding: false,
       sectionError: "",
       ctx: {},
-      ctxOpen: {}
+      ctxOpen: {},
+      edit: {},
+      wasOpen: {}
     });
     let rev = blankRev();
     const realRole = () => rev.who ? rev.who.role : null;
@@ -22222,13 +22260,15 @@ ${NOTES_CSS}
       }
     }
     async function decide(id, approve) {
+      const edits = approve ? editsFor(id) : null;
       rev.busy[id] = approve ? "Approving\u2026" : "Rejecting\u2026";
       render3();
       try {
-        await reviewDecide(reviewerKey2(), id, approve, rev.reasons[id]);
+        const r = await reviewDecide(reviewerKey2(), id, approve, rev.reasons[id], edits);
         rev.list = rev.list.filter((p) => p.id !== id);
         delete rev.posts[id];
-        say(approve ? `Approved ${id}. It's in the gallery now.` : rev.reasons[id] ? `Rejected ${id}. The reason went to them as a note (Review \u2192 Notes).` : `Rejected ${id}.`);
+        delete rev.edit[id];
+        say(approve && r && r.changed ? `Approved ${id} with your changes. The author got a note saying what changed.` : approve ? `Approved ${id}. It's in the gallery now.` : rev.reasons[id] ? `Rejected ${id}. The reason went to them as a note (Review \u2192 Notes).` : `Rejected ${id}.`);
         notes.refreshStaff(true);
         if (approve) gal.at = 0;
       } catch (e) {
@@ -22237,6 +22277,122 @@ ${NOTES_CSS}
       delete rev.busy[id];
       notify2();
       render3();
+    }
+    const editedPart = (c, e) => {
+      if (!e) return c;
+      const out = { ...c, ...e };
+      if (e.art) delete out.picture;
+      if (e.picture) delete out.art;
+      return out;
+    };
+    function editsFor(id) {
+      const ed = rev.edit[id], post = rev.posts[id];
+      if (!ed || !post) return null;
+      const parts = post.parts.map((c, i) => {
+        const d = {};
+        for (const [k, v] of Object.entries(ed.parts[i] || {})) if (v !== c[k]) d[k] = v;
+        return Object.keys(d).length ? d : null;
+      });
+      const title = post.kind === "set" && ed.title && ed.title !== post.title ? ed.title : "";
+      return parts.some(Boolean) || title ? { parts, ...title ? { title } : {} } : null;
+    }
+    const readPng = (file) => new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result);
+      fr.onerror = rej;
+      fr.readAsDataURL(file);
+    });
+    const RARITIES3 = ["COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"];
+    const rarityList = (c) => {
+      if (c.type === "Artifact") return RARITIES3.filter((r) => r !== "TOKEN" && r !== "DETERMINATION");
+      const set2 = /^([A-Z0-9]+)_/.exec(c.rarity || "");
+      return RARITIES3.map((r) => `${set2 ? set2[1] : "BASE"}_${r}`);
+    };
+    const SOULS7 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+    function editBox(p, post) {
+      const ed = rev.edit[p.id];
+      const cur = (i) => editedPart(post.parts[i], ed.parts[i]);
+      const set2 = (i, k, v) => {
+        const e = ed.parts[i];
+        if (v === void 0 || v === post.parts[i][k]) delete e[k];
+        else e[k] = v;
+      };
+      const field = (label2, input) => h("label", { class: "wz-gl-edf" }, h("span", { text: label2 }), input);
+      const text = (i, k, max) => h("input", { type: "text", maxLength: max, value: cur(i)[k] || "", onchange: (ev) => {
+        set2(i, k, ev.target.value.trim() || void 0);
+        render3();
+      } });
+      const num = (i, k) => {
+        var _a;
+        return h("input", { type: "number", min: 0, max: 99, step: 1, value: (_a = cur(i)[k]) != null ? _a : "", onchange: (ev) => {
+          const n = parseInt(ev.target.value, 10);
+          set2(i, k, Number.isInteger(n) ? Math.max(0, Math.min(99, n)) : void 0);
+          render3();
+        } });
+      };
+      const pick = (i, k, list) => h(
+        "select",
+        { onchange: (ev) => {
+          set2(i, k, ev.target.value || void 0);
+          render3();
+        } },
+        [.../* @__PURE__ */ new Set(["", ...list, cur(i)[k] || ""])].map((v) => h("option", { value: v, text: v || "(none)", selected: (cur(i)[k] || "") === v }))
+      );
+      const cards2 = post.parts.map((c, i) => {
+        const stats = c.type === "Monster" || c.type === "Spell";
+        const pic = h("input", { type: "file", accept: "image/png", onchange: async (ev) => {
+          const f = ev.target.files[0];
+          if (!f) return;
+          if (f.type !== "image/png") return say("The picture must be a PNG.");
+          if (f.size > 150 * 1024) return say("That picture is over 150 KB.");
+          const e = ed.parts[i];
+          delete e.art;
+          delete e.picture;
+          e[c.picture ? "picture" : "art"] = await readPng(f);
+          render3();
+        } });
+        return h(
+          "div",
+          { class: "wz-gl-edcard" },
+          h("b", { text: `${post.parts.length > 1 ? `Card ${i + 1}: ` : ""}${c.type}` }),
+          h(
+            "div",
+            { class: "wz-gl-edrow" },
+            field("Name", text(i, "name", 40)),
+            stats ? field("Cost", num(i, "cost")) : null,
+            c.type === "Monster" ? [field("ATK", num(i, "atk")), field("HP", num(i, "hp"))] : null,
+            field("Rarity", pick(i, "rarity", rarityList(c))),
+            field("Soul", pick(i, "soul", SOULS7))
+          ),
+          field("Text", h("textarea", { rows: 2, maxLength: 600, text: cur(i).desc || "", onchange: (ev) => {
+            set2(i, "desc", ev.target.value.trim());
+            render3();
+          } })),
+          field(c.picture ? "Picture (full card PNG)" : "Art (PNG)", pic)
+        );
+      });
+      return h(
+        "div",
+        { class: "wz-gl-edit" },
+        h("div", { class: "wz-gl-note", text: "Your changes show above. Approving sends the author a note saying what changed (and your reason, if you wrote one)." }),
+        post.kind === "set" ? field("Set name", h("input", { type: "text", maxLength: 40, value: ed.title || post.title, onchange: (ev) => {
+          ed.title = ev.target.value.trim();
+          render3();
+        } })) : null,
+        cards2,
+        h(
+          "div",
+          { class: "wz-gl-bar" },
+          button2("Undo my changes", () => {
+            rev.edit[p.id] = { parts: post.parts.map(() => ({})), title: "" };
+            render3();
+          }),
+          button2("Close", () => {
+            delete rev.edit[p.id];
+            render3();
+          }, { title: "Stop changing it (your changes are dropped)" })
+        )
+      );
     }
     const uploadList = () => rev.list;
     const uploadPost = (p) => rev.posts[p.id];
@@ -22252,11 +22408,14 @@ ${NOTES_CSS}
       if (rev.error) return h("div", {}, head, h("div", { class: "wz-gl-issues", text: rev.error }));
       if (!list.length && rev.at) return h("div", {}, head, h("p", { class: "wz-gl-note", text: "Nothing to review. New uploads appear here." }));
       const one = (p) => {
-        const post = uploadPost(p);
+        const raw = uploadPost(p);
+        const ed = rev.edit[p.id];
+        const changed5 = !!editsFor(p.id);
+        const post = raw && ed ? { ...raw, title: raw.kind === "set" && ed.title || raw.title, parts: raw.parts.map((c, i) => editedPart(c, ed.parts[i])) } : raw;
         const reason = h("input", { type: "text", placeholder: "Reason (optional; sent to them as a note they can answer)", maxLength: 300, value: rev.reasons[p.id] || "", oninput: (e) => {
           rev.reasons[p.id] = e.target.value;
         } });
-        const approveBtn = button2(rev.busy[p.id] || "Approve", () => decide(p.id, true), { primary: true, title: p.contest ? "Accept it into the contest" : "Add it to the gallery (one commit on the gallery branch)" });
+        const approveBtn = button2(rev.busy[p.id] || (changed5 ? "Approve with changes" : "Approve"), () => decide(p.id, true), { primary: true, title: changed5 ? "Add it with your changes; the author gets a note" : p.contest ? "Accept it into the contest" : "Add it to the gallery (one commit on the gallery branch)" });
         const rejectBtn = button2("Reject", () => decide(p.id, false), { title: "Don't add it; the author sees it as not approved" });
         approveBtn.disabled = rejectBtn.disabled = !!rev.busy[p.id] || !post;
         return h(
@@ -22283,8 +22442,13 @@ ${NOTES_CSS}
             approveBtn,
             rejectBtn,
             reason,
-            button2("Note\u2026", () => noteOn({ id: p.id, title: p.title }), { title: "Ask the author something before deciding (they can answer)" })
+            button2("Note\u2026", () => noteOn({ id: p.id, title: p.title }), { title: "Ask the author something before deciding (they can answer)" }),
+            isOwner() && raw && !ed ? button2("Change\u2026", () => {
+              rev.edit[p.id] = { parts: raw.parts.map(() => ({})), title: "" };
+              render3();
+            }, { title: "Change its name, text, picture or stats before approving" }) : null
           ),
+          isOwner() && raw && ed ? editBox(p, raw) : null,
           contextBox(p, post)
         );
       };
@@ -22464,6 +22628,16 @@ ${NOTES_CSS}
       note_close: "closed the note on",
       pause: "set"
     };
+    const statLine = (c) => [c.type, c.cost !== void 0 ? `${c.cost} cost` : "", c.atk !== void 0 ? `${c.atk}/${c.hp}` : "", c.rarity || "", c.soul || ""].filter(Boolean).join(" \xB7 ");
+    function wasBox(l) {
+      const w = l.was;
+      return h(
+        "div",
+        { class: "wz-gl-was" },
+        h("div", { class: "dim", text: `${w.kind === "set" ? `Set "${w.title}", ` : ""}by ${w.author}` }),
+        w.parts.map((c) => h("div", {}, h("b", { text: c.name || "(no name)" }), h("span", { class: "dim", text: ` \xB7 ${statLine(c)}` }), c.desc ? h("div", { class: "wz-gl-wastext", text: c.desc }) : null))
+      );
+    }
     function logLine(l) {
       const canUndo2 = realRole() === "owner" && !viewAs && l.undo && l.undo.ok;
       const what = l.action === "score" && !l.detail ? "cleared their score on" : ACTIONS[l.action] || l.action;
@@ -22483,7 +22657,12 @@ ${NOTES_CSS}
         l.post && !/^note_/.test(l.action) && staffNotes() ? [" ", h("button", { type: "button", class: "wz-nt-btn", text: "\u2709", title: "Start a note with the post's author", onclick: () => noteOn({ id: l.post, title: l.title }) })] : null,
         h("span", { class: "dim", text: ` \xB7 ${ago2(l.at)}` }),
         l.undoneAt ? h("span", { class: "dim", text: ` \xB7 undone by ${l.undoneBy || "the owner"}` }) : null,
-        canUndo2 ? removeButton({ rerender: render3 }, l, { label: "Undo", confirm: "Undo it?", title: l.action === "approve" ? "Take it out of the gallery and put it back in Uploads" : l.action === "reject" ? "Put it back in Uploads" : l.action === "remove" ? "Put it back where it was" : "Give back the judge's score before this", run: undoEntry }) : null
+        canUndo2 ? removeButton({ rerender: render3 }, l, { label: "Undo", confirm: "Undo it?", title: l.action === "approve" ? "Take it out of the gallery and put it back in Uploads" : l.action === "reject" ? "Put it back in Uploads" : l.action === "remove" ? "Put it back where it was" : "Give back the judge's score before this", run: undoEntry }) : null,
+        l.was ? [" ", h("button", { type: "button", class: "wz-nt-btn", text: rev.wasOpen[l.n] ? "\u25BE What it was" : "\u25B8 What it was", title: "Its names, stats and text (pictures aren't kept)", onclick: () => {
+          rev.wasOpen[l.n] = !rev.wasOpen[l.n];
+          render3();
+        } })] : null,
+        l.was && rev.wasOpen[l.n] ? wasBox(l) : null
       );
     }
     function logView() {
@@ -25984,6 +26163,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
     return s && typeof s === "object" ? s.name || null : typeof s === "string" && /^[A-Z]+$/.test(s) ? s : null;
   };
+  var PVP_TYPES = ["RANKED", "STANDARD"];
+  var isPvp = (data2) => !!data2 && PVP_TYPES.includes(data2.gameType);
   var parse2 = (v) => {
     try {
       return typeof v === "string" ? JSON.parse(v) : v || {};
@@ -25996,7 +26177,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     plugin2.events.on("connect", (data2) => {
       try {
         const w = getPageWindow();
-        if (!data2 || data2.gameType !== "RANKED") {
+        if (!isPvp(data2)) {
           match = null;
           return;
         }
@@ -26034,7 +26215,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const onEnd = (win2) => (data2) => {
       var _a, _b;
       try {
-        if (!data2 || data2.gameType !== "RANKED") return;
+        if (!isPvp(data2)) return;
         const at = Date.now();
         const self = selfInfo();
         const m = match || {};
@@ -26043,7 +26224,9 @@ ${html.replace(/<[^>]+>/g, "")}`);
           at,
           soul: data2.soul || m.soul,
           win: win2,
-          rankedUnlocked: !!data2.rankedUnlocked,
+          gameType: data2.gameType,
+          // A STANDARD game is Unranked whatever the account's ranked status.
+          rankedUnlocked: data2.gameType === "RANKED" && !!data2.rankedUnlocked,
           oldDivision: data2.oldDivision || null,
           newDivision: data2.newDivision || null,
           oldElo: Number.isInteger(data2.oldElo) ? data2.oldElo : null,
@@ -26517,7 +26700,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       })()}</td>
       <td>${t("game-type-pvp", "PvP")}</td>
       <td>${timeText(g.at)}</td>
-      ${!ranked2 ? `<td class="wz-div-cell">${t("pvp-unranked", "Unranked")}</td>` : `<td class="wz-div-cell" title="${esc3(DIV_NAMES[g.oldDivision] || g.oldDivision)}${moved ? " \u2192 " + esc3(DIV_NAMES[g.newDivision] || g.newDivision) : ""}">${divIcon(g.oldDivision)}<span>${g.oldElo} \u2192 ${g.newElo}</span> <span class="${delta >= 0 ? "green" : "red"}">(${delta >= 0 ? "+" : ""}${delta})</span></td>`}`;
+      ${!ranked2 ? `<td class="wz-div-cell">${g.gameType === "STANDARD" ? "Standard" : t("pvp-unranked", "Unranked")}</td>` : `<td class="wz-div-cell" title="${esc3(DIV_NAMES[g.oldDivision] || g.oldDivision)}${moved ? " \u2192 " + esc3(DIV_NAMES[g.newDivision] || g.newDivision) : ""}">${divIcon(g.oldDivision)}<span>${g.oldElo} \u2192 ${g.newElo}</span> <span class="${delta >= 0 ? "green" : "red"}">(${delta >= 0 ? "+" : ""}${delta})</span></td>`}`;
       return tr2;
     };
     const pager = document.createElement("div");
@@ -27498,7 +27681,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const off = info[id] && info[id].off;
       b.className = "uw-btn" + (state3[key3] === id ? " on" : "") + (id === "TRUEHUB" ? " th" : "") + (off ? " off" : "");
       b.innerHTML = labelFn ? labelFn(id) : esc3(text);
-      b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : labelFn ? NAMES2[id] : "";
+      b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : id === "UNRANKED" ? "Standard games (players below Master)" : labelFn ? NAMES2[id] : "";
       b.disabled = !!off;
       b.addEventListener("click", () => {
         state3[key3] = id;
@@ -27632,6 +27815,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (nC && !preview) notes.unshift(`Built from ${nC} players' games this month.`);
     if (state3.time === "WEEK") notes.push(s.prev ? "\u25B2\u25BC: change since the week before." : "No trend yet (not enough players the week before).");
     if (priv) notes.push(`Shown only where at least ${minP} different players played, so no one's deck can be picked out.`);
+    else if (f.raw && state3.time === "ALL") notes.push("Every division is shown on its own, however few players.");
     notes.push(pp ? "Counting each player once." : "Counting every game.");
     noteEl.textContent = notes.join(" ");
     if (!s.games) {

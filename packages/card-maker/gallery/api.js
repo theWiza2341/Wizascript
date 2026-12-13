@@ -72,7 +72,8 @@ export async function bossSig(p) {
 export const getContests = () => call("GET", "/v1/contests");
 export const reviewPending = (key) => admin("GET", "/v1/admin/pending", key);
 export const reviewPost = (key, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key);
-export const reviewDecide = (key, id, approve, reason) => admin("POST", "/v1/admin/decide", key, { id, approve: !!approve, reason: reason || "" });
+// edits (owner, Worker 1.18): { title?, parts: [null | { name, desc, cost, atk, hp, rarity, soul, art, picture }] }
+export const reviewDecide = (key, id, approve, reason, edits) => admin("POST", "/v1/admin/decide", key, { id, approve: !!approve, reason: reason || "", ...(edits ? { edits } : {}) });
 export const reviewRemove = (key, id) => admin("POST", "/v1/admin/remove", key, { id });
 // 1.9 post notes (Worker 1.9): staff side ...
 export const notesList = (key, closed) => admin("GET", "/v1/admin/threads" + (closed ? "?status=closed" : ""), key);

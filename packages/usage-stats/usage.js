@@ -265,7 +265,7 @@ function buttons(box, list, key, labelFn, info = {}, extra) {
     const off = info[id] && info[id].off;
     b.className = "uw-btn" + (state[key] === id ? " on" : "") + (id === "TRUEHUB" ? " th" : "") + (off ? " off" : "");
     b.innerHTML = labelFn ? labelFn(id) : esc(text);
-    b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : labelFn ? NAMES[id] : "";
+    b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : id === "UNRANKED" ? "Standard games (players below Master)" : labelFn ? NAMES[id] : "";
     b.disabled = !!off;
     b.addEventListener("click", () => {
       state[key] = id;
@@ -377,6 +377,7 @@ function renderBody() {
   if (nC && !preview) notes.unshift(`Built from ${nC} players' games this month.`);
   if (state.time === "WEEK") notes.push(s.prev ? "▲▼: change since the week before." : "No trend yet (not enough players the week before).");
   if (priv) notes.push(`Shown only where at least ${minP} different players played, so no one's deck can be picked out.`);
+  else if (f.raw && state.time === "ALL") notes.push("Every division is shown on its own, however few players.");
   notes.push(pp ? "Counting each player once." : "Counting every game.");
   noteEl.textContent = notes.join(" ");
   if (!s.games) { body.innerHTML = '<div class="uw-empty">No games recorded for this time and division yet.</div>'; return; }

@@ -35,6 +35,10 @@ const lsOn = (key) => { const v = localStorage.getItem(LS + key); return v === '
 
 export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   const VERSION = version;
+  // Pyodide from cdnjs (Cloudflare) first: the Undercards app only allows some hosts, and cdnjs is one
+  // (feildmaster, 2026-12). cdnjs doesn't carry the standard library zip or the lock file, so those come
+  // from jsDelivr's copy of the same version. If cdnjs can't be reached, everything comes from jsDelivr.
+  const PYODIDE_CDNJS = 'https://cdnjs.cloudflare.com/ajax/libs/pyodide/314.0.8/';
   const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
   const DC_SHA = '88ecd0902f6386578403b070bbbde9e758a20425';
   const DC_SOURCES = [
@@ -218,14 +222,17 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
         again.textContent = 'Play again';
         again.setAttribute('href', location.pathname + location.search);
         let home = again.nextElementSibling;
-        if (home && home.tagName === 'BR') home = home.nextElementSibling;
+        if (home && (home.tagName === 'BR' || home.classList.contains('wzReturnGap'))) home = home.nextElementSibling;
         if (!home || !home.classList.contains('wzReturnHome')) {
           home = again.cloneNode(false);
           home.classList.add('wzReturnHome');
           home.style.display = 'inline-block';
-          home.style.marginTop = '6px';
           again.after(home);
-          again.after(document.createElement('br'));   // on its own line, under "Play again"
+          // On its own line under "Play again", with a clear gap so the two don't read as one button.
+          const gap = document.createElement('div');
+          gap.className = 'wzReturnGap';
+          gap.style.height = '22px';
+          again.after(gap);
         }
         home.textContent = 'Return Home';
         home.setAttribute('href', '/');
@@ -695,8 +702,16 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   async function bootEngine() {
     try {
       setStage('Loading Python (first time: ~10 MB, then cached)…', 0.05);
-      if (typeof W.loadPyodide !== 'function') await loadScript(PYODIDE_URL + 'pyodide.js');
-      const pyP = W.loadPyodide({ indexURL: PYODIDE_URL });
+      let pyOpts = { indexURL: PYODIDE_CDNJS, stdLibURL: `${PYODIDE_URL}python_stdlib.zip`, lockFileURL: `${PYODIDE_URL}pyodide-lock.json` };
+      if (typeof W.loadPyodide !== 'function') {
+        try { await loadScript(PYODIDE_CDNJS + 'pyodide.js'); }
+        catch (e) { note('pyodide from cdnjs failed, trying jsDelivr', String(e)); await loadScript(PYODIDE_URL + 'pyodide.js'); pyOpts = { indexURL: PYODIDE_URL }; }
+      }
+      const pyP = W.loadPyodide(pyOpts).catch((e) => {
+        if (pyOpts.indexURL === PYODIDE_URL) throw e;
+        note('pyodide files from cdnjs failed, trying jsDelivr', String(e));
+        return W.loadPyodide({ indexURL: PYODIDE_URL });
+      });
 
       setStage('Loading the engine…', 0.15);
       const filesP = fetchEngineFiles((f) => { if (stage.startsWith('Loading the engine')) setStage(`Loading the engine… ${Math.round(f * 100)}%`, 0.15 + f * 0.45); });

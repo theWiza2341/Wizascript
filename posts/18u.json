@@ -1,0 +1,17 @@
+{
+  "id": "18u",
+  "kind": "single",
+  "title": "TennaTie",
+  "author": "gilzinPvP",
+  "postedAt": 1797168876601,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "TennaTie",
+      "desc": "After you play a card with a base cost of 1+ G of a unique rarity you haven't played before reaching 5 counters, gain a counter. At 5 counters, spend them to give 3 random monsters in your hand -1/+1/+2.",
+      "rarity": "LEGENDARY",
+      "art": "art/18u-0.png"
+    }
+  ]
+}

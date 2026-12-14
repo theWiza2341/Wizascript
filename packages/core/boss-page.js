@@ -10,3 +10,13 @@ export function isBossPage(loc = location) {
   const params = new URLSearchParams(loc.search);
   return params.has("wzBoss") && !params.has("gameId");
 }
+
+// Spectating a Boss Mode match (1.9.2): /Spectate?wzWatch=<room>&side=player|boss, fed by the gallery
+// server from the player's browser (boss-mode/watch-view.js). Someone else's match, but not UC's: plugins
+// that need UC's gameId (UC TV) leave it alone.
+export function isWatchPage(loc = location) {
+  const path = loc.pathname.replace(/\/+$/, "").toLowerCase();
+  if (path !== "/spectate") return false;
+  const params = new URLSearchParams(loc.search);
+  return params.has("wzWatch") && !params.has("gameId") && !params.has("wzBoss");
+}

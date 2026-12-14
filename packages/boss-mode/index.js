@@ -12,6 +12,8 @@ import { getPageWindow } from "../core/page-window.js";
 import { BOSSES, BOSS_TEXT, SECRET_BOSSES } from "./bosses.js";
 import { initSecretBoss, isUnlocked } from "./secret.js";
 import { initPlayButton } from "./play-button.js";
+import { initWatchHome } from "./watch-home.js";
+import { initSelfLook } from "../core/self-look.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 
 const TAB = "Boss Mode";
@@ -171,7 +173,11 @@ export function buildPicker(box, opts = {}) {
 
 export function initBossMode(plugin) {
   initSecretBoss(plugin);
-  if (isPluginEnabled("bossMode")) initPlayButton(plugin);
+  if (isPluginEnabled("bossMode")) {
+    initPlayButton(plugin);
+    initSelfLook();   // your avatar and banner for your boss matches (1.9.2)
+    initWatchHome();  // live boss matches on the home page (1.9.2)
+  }
   const settings = createFeatureSettings(plugin, "bossMode", {
     tab: TAB,
     visible: () => isPluginEnabled("bossMode")
@@ -188,6 +194,18 @@ export function initBossMode(plugin) {
     note: "Bosses go back to Deltacards' original AI (random plays) instead of planning their turns.",
     type: "boolean",
     default: false
+  });
+  settings.add("allowWatch", {
+    name: "Let Others Watch My Boss Matches",
+    note: "Lists your boss matches on Wizascript home pages. Needs a linked account.",
+    type: "boolean",
+    default: true
+  });
+  settings.add("showLive", {
+    name: "Show Live Boss Matches on Home",
+    note: "Wizascript players' boss matches in the home page's list of games.",
+    type: "boolean",
+    default: true
   });
   settings.add("omegaDebug", {
     name: "Enable Omega Flowey Debug UI",

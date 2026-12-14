@@ -480,6 +480,7 @@ def wz_spawn_list():
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
     global WZ_SOCK, WZ_TASK, WZ_HOSTED, WZ_BOSS_LEVEL
     WZ_BOSS_LEVEL = None
+    WZ_WATCH['boss'] = False
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
     boss = None
     if bot_spec == 'gallerytest':
@@ -552,3 +553,180 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
             js.console.error('[wzBoss] engine stopped: ' + ''.join(traceback.format_exception(exc)))
     WZ_TASK.add_done_callback(_done)
     return json.dumps({'notes': notes, 'deck': deck})
+
+# ---------- Spectating (1.9.2) ----------
+# Other Wizascript players can watch a boss match from either side (packages/boss-mode/watch-*.js). The
+# player's side is relayed by the page as game.js gets it; the boss's side is rendered here, only while
+# someone watches it (WZ_WATCH, set by the page): a second view of the same engine steps, for P2, sent to
+# the page with js.wzSpectate_('boss', <JSON list of events>). Someone who joins mid-match gets a full
+# view first (wz_snapshot). Nothing here changes what the player's own game.js gets.
+#
+# Looks (WZ_LOOKS, set by wz_set_looks before the match): the player's real LV, avatar and banner (P1),
+# and the boss's avatar and profile skin (P2), wherever the engine shows a player's level or look.
+WZ_LOOKS = {}
+WZ_WATCH = {'boss': False}
+
+def wz_set_looks(looks_json):
+    WZ_LOOKS.clear()
+    for k, v in (json.loads(looks_json or '{}') or {}).items():
+        if isinstance(v, dict):
+            WZ_LOOKS[int(k)] = v
+    return True
+
+def _wz_look(player_id):
+    return WZ_LOOKS.get(getattr(player_id, 'value', player_id)) or {}
+
+def _wz_level(player_id):
+    if player_id is PlayerId.P2 and WZ_BOSS_LEVEL is not None:
+        return WZ_BOSS_LEVEL
+    lv = _wz_look(player_id).get('level')
+    return lv if isinstance(lv, (int, str)) and lv != '' else None
+
+_wz_prev_conn_view = wz_ser.ViewSerializer.connection_player_view
+def _wz_conn_view_look(self, player):
+    v = _wz_prev_conn_view(self, player)
+    lv = _wz_level(player.id)
+    if lv is not None and isinstance(v, dict):
+        v['level'] = lv
+    return v
+wz_ser.ViewSerializer.connection_player_view = _wz_conn_view_look
+
+_wz_prev_battle_view = wz_ser.ViewSerializer.battle_player_view
+def _wz_battle_view_look(self, player):
+    v = _wz_prev_battle_view(self, player)
+    if isinstance(v, dict):
+        lv = _wz_level(player.id)
+        if lv is not None:
+            v['level'] = lv
+        av = _wz_look(player.id).get('avatar')
+        if isinstance(av, dict) and av.get('image'):
+            v['avatar'] = {'image': str(av['image']), 'rarity': str(av.get('rarity') or 'COMMON')}
+    return v
+wz_ser.ViewSerializer.battle_player_view = _wz_battle_view_look
+
+_wz_prev_caught_view = wz_ser.ViewSerializer._caught_card_view
+def _wz_caught_view_look(self, card):
+    r = _wz_prev_caught_view(self, card)
+    owner = getattr(getattr(card, 'caught_card', None), 'controller_id', None)
+    if r is not None and owner is not None:
+        lv = _wz_level(owner)
+        if lv is not None:
+            r['owner']['level'] = lv
+    return r
+wz_ser.ViewSerializer._caught_card_view = _wz_caught_view_look
+
+_wz_prev_connect_event = wz_adapter.FrontendAdapter.connect_event
+def _wz_connect_event(self, *, viewer_id, battle_logs, waiting_card_range=None):
+    ev = _wz_prev_connect_event(self, viewer_id=viewer_id, battle_logs=battle_logs, waiting_card_range=waiting_card_range)
+    other = PlayerId.P2 if viewer_id is PlayerId.P1 else PlayerId.P1
+    for who, pid in (('your', viewer_id), ('enemy', other)):
+        look = _wz_look(pid)
+        lv = _wz_level(pid)
+        if lv is not None:
+            ev[who + 'Level'] = lv
+        av = look.get('avatar')
+        if isinstance(av, dict) and av.get('image'):
+            ev[who + 'Avatar'] = json.dumps({'image': str(av['image']), 'rarity': str(av.get('rarity') or 'COMMON')})
+        sk = look.get('profileSkin')
+        if isinstance(sk, dict) and sk.get('image'):
+            ev[who + 'ProfileSkin'] = json.dumps({'name': str(sk.get('name') or sk['image']), 'image': str(sk['image'])})
+    return ev
+wz_adapter.FrontendAdapter.connect_event = _wz_connect_event
+
+def wz_watch_sides(boss_on):
+    # The page: whether anyone watches the boss's side. Turned on mid-match, the boss side's battle log
+    # starts as a copy of the player's (the same events), so a viewer who joins sees the match so far.
+    on = bool(boss_on)
+    if on and not WZ_WATCH['boss'] and WZ_HOSTED is not None:
+        WZ_HOSTED.battle_logs[PlayerId.P2] = list(WZ_HOSTED.battle_logs[PlayerId.P1])
+    WZ_WATCH['boss'] = on
+    return on
+
+def _wz_advance_with_capture(self):
+    capture = self.hosted.adapter.begin_update_capture(self.player_id)
+    if WZ_WATCH['boss'] and self.player_id is PlayerId.P1:
+        capture._wz_p2 = self.hosted.adapter.begin_update_capture(PlayerId.P2)
+    update = self.hosted.advance(step_listener=capture)
+    return update, capture
+WebSocketSession._advance_with_capture = _wz_advance_with_capture
+
+# The P2 capture sees each step too. Dialogue lines are taken by the first capture that reads them, so
+# the boss side reads them first and puts them back for the player's.
+_wz_prev_capture_call = wz_adapter.FrontendUpdateCapture.__call__
+def _wz_capture_call_both(self, update):
+    p2 = getattr(self, '_wz_p2', None)
+    if p2 is not None:
+        try:
+            lines = getattr(self.adapter.game, 'wz_dialogs', None)
+            saved = list(lines) if lines else None
+            p2(update)
+            if saved:
+                lines.extend(saved)
+        except Exception as e:
+            self._wz_p2 = None
+            js.console.warn('[wzBoss] boss view: ' + repr(e))
+    _wz_prev_capture_call(self, update)
+wz_adapter.FrontendUpdateCapture.__call__ = _wz_capture_call_both
+
+def _wz_send_boss(events):
+    try:
+        js.wzSpectate_('boss', json.dumps(events, default=str))
+    except Exception as e:
+        js.console.warn('[wzBoss] relay: ' + repr(e))
+
+_wz_prev_emit_update = WebSocketSession._emit_update
+async def _wz_emit_update(self, update, *, synchronize, capture=None, present_request=True):
+    await _wz_prev_emit_update(self, update, synchronize=synchronize, capture=capture, present_request=present_request)
+    if not WZ_WATCH['boss'] or self.player_id is not PlayerId.P1:
+        return
+    try:
+        h = self.hosted
+        p2 = getattr(capture, '_wz_p2', None) if capture is not None else None
+        if p2 is not None:
+            events, logs = p2.render(update, synchronize=synchronize)
+        elif capture is None:
+            events, logs = h.adapter.translate_update(update, viewer_id=PlayerId.P2)
+        else:
+            return  # the boss side was turned on during this command: it starts with the next one
+        events = list(events)
+        h.append_battle_logs(PlayerId.P2, logs)
+        if synchronize and capture is None:
+            events += h.adapter.synchronization_events(PlayerId.P2, include_playability=False)
+        g = h.game
+        if g.game_over and not str(g.termination_reason or '').startswith('resource_limit:'):
+            events.append(h.adapter.game_result_event(PlayerId.P2))
+        if events:
+            _wz_send_boss(events)
+    except Exception as e:
+        js.console.warn('[wzBoss] boss view: ' + repr(e))
+WebSocketSession._emit_update = _wz_emit_update
+
+_WZ_NOT_PLAYABLE = {'playableCards': '[]', 'playableNoTargets': '[]', 'playableTriggers': '[]', 'availableAttackTargets': '{}'}
+async def wz_snapshot(side):
+    # A full view of one side right now (connect + hand/board/stats), for someone who starts watching.
+    h = WZ_HOSTED
+    if h is None:
+        return '[]'
+    async with h.lock:
+        vid = PlayerId.P2 if side == 'boss' else PlayerId.P1
+        logs = h.battle_logs[vid] if (vid is PlayerId.P1 or h.battle_logs[vid]) else h.battle_logs[PlayerId.P1]
+        ev = dict(h.adapter.connect_event(viewer_id=vid, battle_logs=list(logs)))
+        ev.update(_WZ_NOT_PLAYABLE)
+        ev.pop('waitingCardRange', None)
+        events = [ev] + list(h.adapter.synchronization_events(vid, include_playability=False))
+        if h.game.game_over and not str(h.game.termination_reason or '').startswith('resource_limit:'):
+            events.append(h.adapter.game_result_event(vid))
+        return json.dumps(events, default=str)
+
+def wz_snapshot_start(side):
+    # For the page (a plain call): takes the snapshot once the engine is between commands, then hands it
+    # back with js.wzSpectate_('snap:<side>', <JSON list>).
+    async def _go():
+        try:
+            text = await wz_snapshot(side)
+        except Exception as e:
+            js.console.warn('[wzBoss] snapshot: ' + repr(e))
+            text = '[]'
+        js.wzSpectate_('snap:' + str(side), text)
+    asyncio.ensure_future(_go())
+    return True

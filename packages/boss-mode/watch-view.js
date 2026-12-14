@@ -1,0 +1,320 @@
+// packages/boss-mode/watch-view.js (1.9.2)
+//
+// Spectating, the viewer's end: /Spectate?wzWatch=<room>&side=player|boss. The normal Spectate page, with
+// game.js fed from the match's room on the gallery server instead of UC's: the same messages the player's
+// game.js gets (or the boss's, from the other side), sent on by the player's browser (watch-host.js).
+// No engine here (instant, works on phones). Started at document-start by early.js, like a boss match,
+// so the page's socket is ours before game.js connects.
+//
+// Room → this page: { t: "meta" } who's playing; { t: "snap", c, m } the whole match so far (content for
+// the boss's own cards + messages); { t: "f", m } what happened since; { t: "end" } / { t: "gone" }.
+// Clicks on the board do nothing: game.js's messages are never sent anywhere.
+
+import { server } from "../core/account.js";
+import { bossById } from "./bosses.js";
+import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from "./look.js";
+import { createArtSwap, MISSING_GIF } from "./art-swap.js";
+import { VIEWER_DROP } from "./watch-host.js";
+import WIZA_AVATAR from "./assets/wiza-avatar.png";
+import WIZA_PROFILE from "./assets/wiza-profile.png";
+import BALANCE_ICON from "./assets/balance-icon.png";
+
+const LS = "underscript.plugin.Wizascript.";
+const lsOn = (key) => { const v = localStorage.getItem(LS + key); return v === "1" || v === "true"; };
+const actionOf = (text) => { const m = /"action"\s*:\s*"([^"]+)"/.exec(String(text).slice(0, 80)); return m ? m[1] : "?"; };
+const RED = "#ff4b4b";
+
+export function startWatchView(W, { room, side }) {
+  const boss = side === "boss";
+  const log = [];
+  const note = (what, data) => { log.push({ t: Math.round(performance.now()), what, data }); if (api.debug) console.log("[Wizascript Watch]", what, data ?? ""); };
+  const api = { log, debug: false, status: () => ({ room, side, meta, live, ended }) };
+  W.wzWatch = api;
+
+  let meta = null, live = false, ended = false, ws = null, pingTimer = null, contentApplied = false;
+  let hide = false, bossId = null, look = null, customLook = { background: null, music: null }, lookApplied = false;
+  const animationsOff = lsOn("bossMode.disableAnimations");
+  const artSwap = createArtSwap(W, note);
+
+  // ---------- the page's game socket ----------
+  const RealWebSocket = W.WebSocket;
+  let fake = null;
+  const pending = []; // messages that came before game.js opened its socket
+  class FakeSocket extends EventTarget {
+    constructor(u) {
+      super();
+      this.url = String(u); this.protocol = ""; this.extensions = ""; this.binaryType = "blob"; this.bufferedAmount = 0;
+      this.readyState = 0;
+      this.onopen = this.onmessage = this.onclose = this.onerror = null;
+    }
+    _emit(type, ev) {
+      this.dispatchEvent(ev);
+      const h = this["on" + type];
+      if (typeof h === "function") { try { h.call(this, ev); } catch (e) { note(`game.js error in on${type}`, String(e && e.stack || e)); } }
+    }
+    _open() { if (this.readyState !== 0) return; this.readyState = 1; this._emit("open", new Event("open")); }
+    _message(text) { this._emit("message", new MessageEvent("message", { data: text })); }
+    send() { /* watching: nothing goes anywhere */ }
+    close() { this.readyState = 3; }
+  }
+  FakeSocket.CONNECTING = 0; FakeSocket.OPEN = 1; FakeSocket.CLOSING = 2; FakeSocket.CLOSED = 3;
+  W.WebSocket = new Proxy(RealWebSocket, {
+    construct(target, args, newTarget) {
+      const u = new URL(args[0], location.href);
+      if (u.hostname === location.hostname && (u.pathname === "/game" || u.pathname.startsWith("/spectate"))) {
+        fake = new FakeSocket(args[0]);
+        if (live) { fake._open(); for (const t of pending.splice(0)) deliver(t); }
+        return fake;
+      }
+      return Reflect.construct(target, args, newTarget);
+    },
+  });
+
+  // ---------- what a message needs before game.js sees it ----------
+  // The CPU "thinking" pause UC's server sends before each of the boss's moves (Boss Mode adds it on the
+  // player's page the same way, runtime.js botDelayBefore).
+  const CPU_ACTIONS = new Set(["getMonsterPlayed", "getSpellPlayed", "getFight", "getFightPlayer", "getTurnEnd"]);
+  let cpuTurn = false;
+  const idPlayerOf = (text) => { const m = /"idPlayer"\s*:\s*(\d+)/.exec(text); return m ? Number(m[1]) : null; };
+  function botDelayBefore(action, text) {
+    if (action === "getTurnStart") { cpuTurn = idPlayerOf(text) === 2; return null; }
+    if (!cpuTurn || !CPU_ACTIONS.has(action)) return null;
+    const who = idPlayerOf(text);
+    if (who !== null && who !== 2) return null;
+    if (action === "getTurnEnd") cpuTurn = false;
+    return JSON.stringify({ action: "getBotDelay", waitTime: Math.round((1 + Math.random() * 2) * 100) / 100 });
+  }
+  // Omega Flowey's FILE SAVED / FILE LOADED and Sans's wave blackout, as on the player's page (runtime.js).
+  const SAVE_LOAD = { 6500001: "SAVE", 6500002: "LOAD", 117: "SAVE", 358: "LOAD" };
+  const WAVES = { sans: { counter: 6000101, wave: 6000102 } };
+  let lastCounter = null, waveArmed = false;
+  function trackWave(action, text) {
+    const cfg = WAVES[bossId];
+    if (!cfg || (action !== "connect" && action !== "getPlayersStats")) return;
+    try {
+      const m = JSON.parse(text);
+      const list = action === "connect" ? JSON.parse(m[boss ? "yourArtifacts" : "enemyArtifacts"] || "[]") : (JSON.parse(m.artifacts || "{}")[2] || []);
+      const a = list.find((x) => x && x.id === cfg.counter);
+      if (!a || typeof a.custom !== "number") return;
+      if (lastCounter !== null && a.custom < lastCounter) waveArmed = true;
+      lastCounter = a.custom;
+    } catch { /* not ours */ }
+  }
+
+  function deliver(text) {
+    if (!fake || fake.readyState !== 1) { pending.push(text); return; }
+    const action = actionOf(text);
+    if (VIEWER_DROP.has(action)) return;
+    if (action === "wzText") { loadText(text); return; }
+    trackWave(action, text);
+    if (hide && (action === "connect" || action === "getPlayersStats")) text = stripBossArtifacts(action, text, hide, boss);
+    if (!animationsOff && waveArmed && action === "getArtifactDoingEffect" && WAVES[bossId] && Number((/"artifactId"\s*:\s*(\d+)/.exec(text) || [])[1]) === WAVES[bossId].wave) {
+      waveArmed = false;
+      fake._message(JSON.stringify({ action: "getAnimation", animation: "BLACK_OUT", waitTime: 0.7 }));
+    }
+    const delay = botDelayBefore(action, text);
+    if (delay) fake._message(delay);
+    if (action === "getVictory" || action === "getDefeat" || action === "getResult") { ended = true; lookBg = null; }
+    fake._message(text);
+    if (action === "connect") applyMatchLook();
+    if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
+    if (!animationsOff && (action === "getSpellPlayed" || action === "getShowCard" || action === "getMonsterPlayed")) {
+      let anim;
+      try { anim = SAVE_LOAD[JSON.parse(JSON.parse(text).card).fixedId]; } catch { anim = null; }
+      if (anim === "LOAD") fake._message(JSON.stringify({ action: "getPlaySound", sound: "load" }));
+      if (anim) fake._message(JSON.stringify({ action: "getAnimation", animation: anim, waitTime: 0 }));
+    }
+  }
+
+  // ---------- the boss's own cards (their text, card data, pictures) ----------
+  function whenJq(fn) {
+    if (W.jQuery && W.jQuery.i18n) { fn(W.jQuery); return; }
+    const t = setInterval(() => { if (W.jQuery && W.jQuery.i18n) { clearInterval(t); fn(W.jQuery); } }, 50);
+    setTimeout(() => clearInterval(t), 60000);
+  }
+  function loadEntries(entries) {
+    whenJq(($) => {
+      try {
+        const clean = Object.fromEntries(Object.entries(entries || {}).map(([k, v]) => [k, typeof v === "string" ? v.replace(/\$/g, "＄") : v]));
+        const locales = [...new Set(["en", $.i18n().locale].filter(Boolean))];
+        $.i18n().load(Object.fromEntries(locales.map((l) => [l, clean])));
+      } catch (e) { note("text failed", String(e)); }
+    });
+  }
+  function loadText(text) { try { loadEntries(JSON.parse(text).entries); } catch (e) { note("dialogue text failed", String(e)); } }
+  const customJingles = new Set();
+  const jingleKey = (n) => String(n).replace(/[​-‍⁠﻿]/g, "").trim().replace(/\s+/g, "_").toLowerCase();
+  function applyContent(c) {
+    if (contentApplied || !c) return;
+    contentApplied = true;
+    loadEntries(c.translations);
+    for (const card of c.cards || []) for (const n of [card.name, (c.translations || {})[`card-name-${card.fixedId}`]]) if (n) customJingles.add(jingleKey(n));
+    const addCards = () => {
+      if (!Array.isArray(W.allCards)) return false;
+      const have = new Set(W.allCards.map((x) => x.fixedId));
+      for (const card of c.cards || []) if (!have.has(card.fixedId)) W.allCards.push({ ...card, quantity: 0, selectCards: [], ownerId: 0, playedTurn: -1, drawnTurn: -1 });
+      return true;
+    };
+    if (!addCards()) { const t = setInterval(() => { if (addCards()) clearInterval(t); }, 100); setTimeout(() => clearInterval(t), 60000); }
+    // Pictures: gallery cards from the gallery branch (paths the player's page served from the engine).
+    const ok = (u) => typeof u === "string" && /^https:\/\/raw\.githubusercontent\.com\/theWiza2341\/Wizascript\//.test(u);
+    for (const [path, url] of Object.entries(c.art || {})) if (/^\/images\//.test(path) && ok(url)) artSwap.registerArt(path, url);
+    for (const name of c.enchants || []) {
+      for (const kind of ["backgrounds", "overlays", "logs"]) if (!(c.art || {})[`/images/enchants/${kind}/${name}.png`]) artSwap.registerArt(`/images/enchants/${kind}/${name}.png`, MISSING_GIF);
+    }
+    if (bossId === "gallery") {
+      artSwap.registerArt("/images/avatars/Wz_Wiza.png", WIZA_AVATAR);
+      artSwap.registerArt("/images/profiles/Wz_Wiza.png", WIZA_PROFILE);
+      artSwap.registerArt("/images/powers/Balance.png", BALANCE_ICON);
+    }
+    for (const s of BOSS_SOULS) artSwap.registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
+    artSwap.hookArt();
+  }
+
+  // ---------- the match's look (background, music, jingles, end screen) ----------
+  let lookBg = null, bgKept = false;
+  function applyBackground() {
+    if (!lookBg || !document.body) return;
+    document.body.style.background = lookBg.css;
+    document.body.style.backgroundSize = "cover";
+  }
+  function hookCustomTheme() {
+    const orig = W.playBackgroundMusic;
+    if (typeof orig !== "function" || orig.__wz) return;
+    const wrapped = function (name, volume = 0.5) {
+      if (name !== "wz:custom-theme" || !customLook.music) return orig.apply(this, arguments);
+      if (!W.musicEnabled) return;
+      try {
+        if (W.UCAudio !== undefined) { W.UCAudio.playTrack("game-music", customLook.music, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true }); return; }
+        const m = W.music; m.pause(); m.src = customLook.music; m.loop = true; m.load();
+        const pp = m.play(); if (pp && pp.catch) pp.catch(() => {});
+      } catch (e) { note("custom music failed", String(e)); }
+    };
+    wrapped.__wz = true;
+    W.playBackgroundMusic = wrapped;
+  }
+  function hookJingles() {
+    const orig = W.playJingle;
+    if (typeof orig !== "function" || orig.__wz) return;
+    const wrapped = function (name) { if (customJingles.has(jingleKey(name))) return; return orig.apply(this, arguments); };
+    wrapped.__wz = true;
+    W.playJingle = wrapped;
+  }
+  function applyMatchLook() {
+    if (lookApplied) return;
+    lookApplied = true;
+    try {
+      const bg = look && look.background != null ? look.background : 1;
+      let music = look && look.music != null ? look.music : bg;
+      if (customLook.music) { hookCustomTheme(); music = "wz:custom-theme"; }
+      hookJingles();
+      W.numBackground = music;
+      const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
+      lookBg = { css: `#000 url('${bgUrl}') no-repeat${customLook.background ? " center" : ""}`, file: String(bgUrl).split("/").pop() };
+      applyBackground();
+      if (!bgKept && document.body) {
+        bgKept = true;
+        new MutationObserver(() => { if (lookBg && !document.body.style.backgroundImage.includes(lookBg.file)) applyBackground(); })
+          .observe(document.body, { attributes: true, attributeFilter: ["style"] });
+      }
+      if (typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
+      if (look && look.fitSkin) {
+        // Wiza's profile skin (any size) fills the name bar; its pixel-art avatar stays sharp.
+        const st = document.createElement("style");
+        st.textContent = `#user2{background-size:100% 100% !important;image-rendering:pixelated}#enemyAvatar,#yourAvatar{image-rendering:pixelated}`;
+        (document.head || document.documentElement).append(st);
+      }
+    } catch (e) { note("match look failed", String(e)); }
+  }
+  // The end screen: UC's "Return Home" only (no "Play again": it isn't your match).
+  function setEndLinks() {
+    for (const a of document.querySelectorAll(".returnLink")) { a.textContent = "Return Home"; a.setAttribute("href", "/"); }
+  }
+
+  // ---------- the overlay while connecting, and messages ----------
+  let box = null;
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) { if (k === "style") n.style.cssText = v; else n.setAttribute(k, v); }
+    for (const k of kids) if (k != null) n.append(k);
+    return n;
+  }
+  function overlay(text, { home = false, reload = false } = {}) {
+    const show = () => {
+      if (!box) {
+        box = el("div", { id: "wzw-ov", style: "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.85);color:#fff;font:14px/1.5 sans-serif;display:flex;align-items:center;justify-content:center" });
+        document.body.append(box);
+      }
+      const inner = el("div", { style: `min-width:280px;max-width:92vw;background:#111;border:2px solid #fff;padding:16px 20px;text-align:center` },
+        el("div", { style: `color:${RED};font-weight:bold;margin-bottom:6px` }, "WZ Boss Match"), el("div", {}, text));
+      if (reload) { const r = el("a", { href: location.href, style: "display:inline-block;margin:10px 10px 0;color:#ccc" }, "Reload"); inner.append(r); }
+      if (home) inner.append(el("a", { href: "/", style: "display:inline-block;margin:10px 10px 0;color:#ccc" }, "Return Home"));
+      box.replaceChildren(inner);
+      box.style.display = "flex";
+    };
+    if (document.body) show(); else document.addEventListener("DOMContentLoaded", show, { once: true });
+  }
+  function hideOverlay() { if (box) box.style.display = "none"; }
+  // A small line over the board: whose match this is.
+  function showBanner() {
+    if (!meta || !document.body || document.getElementById("wzw-who")) return;
+    const b = bossById(meta.boss);
+    const who = el("div", { id: "wzw-who", style: `position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid ${RED};border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none` });
+    who.textContent = `\u{1F441} Watching ${meta.name || "?"} vs ${b ? b.name : "a boss"}${meta.mode === "badtime" ? " (Bad Time)" : ""}${boss ? `, from ${b ? b.name : "the boss"}'s side` : ""}`;
+    document.body.append(who);
+  }
+
+  // ---------- the room ----------
+  function onMeta(m) {
+    meta = m || {};
+    bossId = String(meta.boss || "");
+    look = BOSS_LOOK[bossId] || null;
+    hide = hiddenBossArtifacts(bossId);
+    if (document.body) showBanner(); else document.addEventListener("DOMContentLoaded", showBanner, { once: true });
+  }
+  async function onSnap(m) {
+    if (live) return;
+    if (!meta) onMeta({ boss: m.c && m.c.boss, mode: m.c && m.c.mode });
+    applyContent(m.c);
+    customLook = await resolveCustomLook(look, DEFAULT_ART_BASE, note);
+    live = true;
+    hideOverlay();
+    if (fake) { fake._open(); for (const t of pending.splice(0)) deliver(t); }
+    for (const t of m.m || []) deliver(t);
+  }
+  const queued = []; // frames that come while the snapshot's look is still loading
+  function onFrame(list) {
+    if (!live) { queued.push(list); return; }
+    for (const t of list || []) deliver(t);
+  }
+
+  async function connect() {
+    let base;
+    try { base = (await server()).replace(/\/+$/, ""); } catch (e) { overlay("Couldn't reach the Wizascript server.", { home: true, reload: true }); return; }
+    const url = `${base.replace(/^http/, "ws")}/v1/watch/room/${encodeURIComponent(room)}/view?side=${boss ? "b" : "p"}`;
+    try { ws = new RealWebSocket(url); } catch (e) { overlay("Couldn't connect to the match.", { home: true, reload: true }); return; }
+    ws.onopen = () => { pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send("ping"); }, 45000); };
+    ws.onmessage = async (ev) => {
+      if (ev.data === "pong") return;
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.t === "meta") onMeta(m.meta);
+      else if (m.t === "snap") { await onSnap(m); for (const l of queued.splice(0)) onFrame(l); }
+      else if (m.t === "f") onFrame(m.m);
+      else if (m.t === "wait") { if (!live) overlay("Waiting for the player's game…"); }
+      else if (m.t === "end" || m.t === "gone") {
+        if (!ended && m.t === "gone") overlay(m.why === "left" ? "The player left the match." : "This match has ended.", { home: true });
+        ended = true;
+      }
+    };
+    ws.onclose = (ev) => {
+      clearInterval(pingTimer);
+      if (ended) return;
+      // No automatic retries (a full view can't be rebuilt mid-page): the player can reload.
+      const why = { 4404: "This match has ended.", 4429: "This match has as many people watching as it can take.", 4503: "Live matches are paused for now." }[ev.code];
+      overlay(why || "Lost the connection to the match.", { home: true, reload: !why || ev.code === 4429 });
+    };
+  }
+
+  overlay("Connecting to the match…", { home: true });
+  connect();
+}

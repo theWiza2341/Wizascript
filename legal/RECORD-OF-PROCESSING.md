@@ -34,6 +34,19 @@ Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.19.0). Kept with the code s
 | Retention | Counted for 7 minutes after the last ping; the row is deleted by the cron 15 minutes after it. Also deleted by `/v1/admin/forget` |
 | Tables | `presence` |
 
+### 1c. Watching Boss Mode matches (Worker 1.20)
+
+| | |
+|---|---|
+| Purpose | Letting other Wizascript players watch a Boss Mode match (a local match in the player's browser) live: a row on Wizascript players' home pages, and the match passed on to whoever watches |
+| People | Players with a linked account who play a Boss Mode match with "Let Others Watch My Boss Matches" on (the default); people watching (no data kept about them) |
+| Data | While the match runs: linked account name, the boss and mode, the deck's soul, LV, avatar and profile banner names, the start time, a hashed room token. The match's messages are passed on to viewers as they come and never stored. Viewers: only the number of open connections per side |
+| Source | The player's browser (`POST /v1/watch/open` with its install credentials, then a WebSocket) |
+| Basis | Legitimate interest (6(1)(f)): a feature the player can turn off (Boss Mode tab), shown only to Wizascript players |
+| Recipients | Cloudflare (host, Durable Objects). Shown to Wizascript players: the home row (name, LV, avatar, banner, soul, boss, time) and the match itself |
+| Retention | Deleted when the match ends: the row at once, the room 5 minutes later (after 3 hours at most, or 1 minute after the player leaves). Per account, the times of the last hour's matches are kept for an hour (rate limit) |
+| Tables | None in D1: Durable Object storage only (`WatchRoom` `meta`, `WatchLobby` `state`) |
+
 ### 2. Card Gallery: posts, votes, review
 
 | | |

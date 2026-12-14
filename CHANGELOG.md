@@ -5,6 +5,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ## 1.9.2
 
 ### Changes
+- **Boss Mode: watch other players' boss matches.** Live boss matches of Wizascript players show up on the home page, right above Story Mode. Click the player's banner to watch from their side, or the boss's to watch from the boss's side.
+- **Boss Mode:** your boss matches can be watched too, if your account is linked (**Let Others Watch My Boss Matches** on the Boss Mode tab turns it off). You'll see "👁 N watching" while someone does.
+- **Boss Mode:** matches now show your real LV, avatar and banner (open your Profile once for the banner).
 - **WZ Users:** the home page now says how many players with a linked Wizascript account are online ("Online 105 | WZ Users 24 | Games 22"). It refreshes every few minutes.
 - **Boss Mode (gallery card test):** you no longer start with every gallery artifact. **+ Custom artifact** (next to + Custom card) adds any of them during the match; **Show UC Artifacts** lists the game's own too.
 - **Boss Mode (gallery card test):** a **Card Spawner** (above + Custom card): search any card, change its cost, ATK and HP, and spawn it into your hand. Right-click its button to have it open by itself.

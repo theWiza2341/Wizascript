@@ -671,6 +671,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       h("p", { class: "wz-gl-note", text: "Stop the server answering players, one area at a time. Your key keeps working, so you can switch it back from here. Browsing approved posts still works (they're on GitHub)." }),
       row("gallery", "Card Gallery", "Uploads, votes, totals, notes, contests, and review for every key but yours."),
       row("stats", "Usage Statistics", "Statistics, sending games, Profile and History extras. Games wait on players' devices; Download / Delete My Data still work."),
+      row("watch", "Live matches", "Watching Boss Mode matches: new rooms, watching, the home page list. Live ones are closed."),
       h("div", { class: "wz-gl-bar", style: { marginTop: "8px" } }, note),
       h("p", { class: "dim", text: rev.pause.at ? `Last changed ${ago(rev.pause.at)}${rev.pause.by ? ` by ${rev.pause.by}` : ""}. A flood of traffic needs Cloudflare's own switch (see the handbook).` : "A flood of traffic needs Cloudflare's own switch (see the handbook)." }));
   }

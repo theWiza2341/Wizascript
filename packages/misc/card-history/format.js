@@ -208,14 +208,40 @@ function withShownText(html, shown) {
 // name here is an ordinary word ("Draw a card."), not a card or artifact.
 const atSentenceStart = (before) => /(^|[.!?:]|\u0002)\s*$/.test(before);
 
+const SWITCH_BODY = "WZSWITCHBODY";
+
+// Replaces each {{SWITCH_LEFT:n|...}} / {{SWITCH_RIGHT:n|...}} (braces counted, so codes inside are
+// kept) with what `fn(code, n, inner)` returns. Unbalanced text is left alone.
+function holdSwitches(text, fn) {
+  const open = /\{\{(SWITCH_(?:LEFT|RIGHT)):(\d+)\|/g;
+  let out = "", from = 0, m;
+  while ((m = open.exec(text))) {
+    let depth = 1, i = open.lastIndex;
+    while (i < text.length && depth) {
+      if (text.startsWith("{{", i)) { depth++; i += 2; } else if (text.startsWith("}}", i)) { depth--; i += 2; } else i++;
+    }
+    if (depth) break;
+    out += text.slice(from, m.index) + fn(m[1], m[2], text.slice(open.lastIndex, i - 2));
+    from = open.lastIndex = i;
+  }
+  return out + text.slice(from);
+}
+
 // `verKey`: the version the text belongs to ([era, number]), for former names.
 // Without it (today's text), only the out-of-era rule below can link one.
-export function formatText(text, f, verKey) {
+export function formatText(text, f, verKey, nested = false) {
   if (!hasI18n()) return escHtml(text);
   const tokens = [];
   const hold = (code, raw, shown) => `\u0001${tokens.push({ code, raw, shown }) - 1}\u0002`;
   // Old wiki text sometimes starts with ". " or ", " - a card text never does.
-  let work = String(text).replace(/^[\s.,;:!?\-–—]+/, "");
+  let work = nested ? String(text) : String(text).replace(/^[\s.,;:!?\-–—]+/, "");
+  // Switch halves hold other codes ({{SWITCH_RIGHT:1|Deal 3 {{DMG}} to it}}): each half is card text of its
+  // own, formatted like the rest, inside the game's Switch highlight.
+  work = holdSwitches(work, (code, n, inner) => {
+    const body = formatText(inner, f, verKey, true);
+    const box = render(`{{${code}:${n}|${SWITCH_BODY}}}`, inner);
+    return hold(box.includes(SWITCH_BODY) ? box.replace(SWITCH_BODY, () => body) : body, inner);
+  });
   f.plain.forEach((re) => { work = work.replace(re, (m) => hold(`<span>${escHtml(m)}</span>`, m)); });
   // The game's own codes stay as they are; plain words around them are still formatted.
   // Card and artifact codes show the name they had at this version (eraName).

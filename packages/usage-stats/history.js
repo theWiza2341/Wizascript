@@ -93,7 +93,7 @@ export function startHistory({ wheelPaging, mergePageOne = () => false }) {
       <td>${(() => { const n = opponentOf(g.gameId) || (site && site.name); return n ? `<span class="${esc(g.enemySoul || (site && site.nameClass) || "")}">${esc(n)}</span>` : `<span style="color:#888" title="Opponents' names stay on the device that recorded the game">${g.enemySoul ? `<span class="${esc(g.enemySoul)}">?</span>` : "—"}</span>`; })()}</td>
       <td>${t("game-type-pvp", "PvP")}</td>
       <td>${timeText(g.at)}</td>
-      ${!ranked ? `<td class="wz-div-cell">${t("pvp-unranked", "Unranked")}</td>`
+      ${!ranked ? `<td class="wz-div-cell">${g.gameType === "STANDARD" ? "Standard" : t("pvp-unranked", "Unranked")}</td>`
         : `<td class="wz-div-cell" title="${esc(DIV_NAMES[g.oldDivision] || g.oldDivision)}${moved ? " → " + esc(DIV_NAMES[g.newDivision] || g.newDivision) : ""}">${divIcon(g.oldDivision)}<span>${g.oldElo} → ${g.newElo}</span> <span class="${delta >= 0 ? "green" : "red"}">(${delta >= 0 ? "+" : ""}${delta})</span></td>`}`;
     return tr;
   };

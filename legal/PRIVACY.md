@@ -1,6 +1,6 @@
 # Wizascript privacy notice
 
-Last updated: 2026-11-23 (Wizascript 1.8.3, server 1.16.0)
+Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.19.0)
 
 Wizascript is a free, fan-made UnderScript plugin for Undercards. It isn't made by or connected to Undercards' developers. This page says what Wizascript keeps about you, why, for how long, and how to see or delete it.
 
@@ -21,7 +21,9 @@ Ask me about anything on this page, or to see, correct or delete your data.
 | What | What's kept | Why | Basis (GDPR art. 6) | How long |
 |---|---|---|---|---|
 | **Linking your account** (Card Gallery, Usage Statistics) | Your Undercards name and id; a random id for each device you link (only a scrambled hash of its secret); which accounts were linked on the same device | To know who posts and votes, and to count accounts that share a device as one voter | Legitimate interest: running the features you choose to use | While linked. Ask me, and it's removed |
-| **Card Gallery posts** | Your cards (text and pictures), your account name, the post's status and any rejection reason | To show approved posts to everyone, and to review new ones | Legitimate interest: a public gallery you post to | Approved posts: until you delete them (Browse → Delete). Rejected: pictures 30 days, text kept for review. Ask me to remove them |
+| **Card Gallery posts** | Your cards (text and pictures), your account name, the post's status and any rejection reason | To show approved posts to everyone, and to review new ones. The gallery team may change a post before approving it (you get a note saying what changed) | Legitimate interest: a public gallery you post to | Approved posts: until you delete them (Browse → Delete). Rejected: pictures 30 days, text kept for review. Ask me to remove them |
+| **WZ Users** (linked accounts) | Your account name and the time Wizascript last checked in from your browser (about every 3 minutes while Undercards is open) | The "WZ Users" count on the home page: only the number is shown, never who | Legitimate interest: a count of players using Wizascript | 15 minutes, then deleted |
+| **Watching Boss Mode matches** (linked accounts) | While a boss match of yours is running: your account name, LV, avatar and banner, the boss and your deck's soul. What happens in the match is passed on to whoever watches, never stored | A row on Wizascript players' home pages so they can watch your match. Turn it off with "Let Others Watch My Boss Matches" (Boss Mode tab) | Legitimate interest: a feature you can turn off | Until the match ends (then deleted within 5 minutes; 3 hours at most) |
 | **Votes** | Your vote on each post, and which account cast it | Up/down totals | Legitimate interest | While the post exists, or until you change the vote |
 | **Post notes** | Messages between you and the gallery staff about your post | Talking about a post (and a rejection's reason) | Legitimate interest | Messages are deleted 12 months after the note closes |
 | **Usage Statistics** (opt-in) | Each of your own PvP games: soul, win or loss, division and Elo before and after, the opponent's soul, your **starting deck and artifacts**, time | Everyone's card, artifact and soul statistics; your own Profile, History and My Stats (your decks, matchups, streaks and card win rates, shown only to you) | **Consent** (you turn it on and confirm) | Decks: until 15 days after the month ends. Opponent's soul: until the month ends. Games: 12 months after your last game, or 30 days after you unlink every device. Or until you press Delete My Data |
@@ -29,7 +31,7 @@ Ask me about anything on this page, or to see, correct or delete your data.
 
 **Opponents' names are never sent.** Usage Statistics keeps your opponent's name **only on the device that recorded the game**, so your History can show it. It's dropped after the season after the game ends.
 
-**Published statistics are totals only** (how often each card, artifact and soul is played, and its win rate), never a decklist. In every time range, a division's numbers are only shown once at least 3 different players have played in it: a division with fewer is merged with the next, and where fewer than 3 players played only the number of games is shown, so a single player's deck can't be picked out. This Week also shows the change since the week before, only where the same division had at least 3 players in both weeks.
+**Published statistics are totals only** (how often each card, artifact and soul is played, and its win rate), never a decklist. In Today, This Week and This Season, a division's numbers are only shown once at least 3 different players have played in it: a division with fewer is merged with the next, and where fewer than 3 players played only the number of games is shown, so a single player's deck can't be picked out. **All Time** adds up whole months and shows every division as it is, with no minimum: in a division with very few players, its card and artifact totals can come from one or two players' games. This Week also shows the change since the week before, only where the same division had at least 3 players in both weeks.
 
 ## Who else handles it
 

@@ -36,7 +36,9 @@ const SKIP_GM = new Set(["wizascript.migration.v150", "wizascript.lastSeenVersio
   // 1.7.4 post notes: when this device last asked, and which new messages it already announced.
   "wizascript.cardMaker.notesCheck", "wizascript.cardMaker.notesShown",
   // Tier List Maker: copies of the game's artifact and skin lists (re-read from the game, so not worth backing up).
-  "wizascript.tierlist.artifacts", "wizascript.tierlist.skins"]);
+  "wizascript.tierlist.artifacts", "wizascript.tierlist.skins",
+  // 1.9.2 Boss Mode: your avatar and banner as last seen on this device (re-read from the site).
+  "wizascript.self"]);
 // Display-only rows on the Wizascript section itself.
 // ...and dev11's reviewer key setting, if one is still lying around.
 const SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey"];

@@ -1,6 +1,6 @@
 # Record of processing (GDPR art. 30)
 
-Last updated: 2026-11-23 (Wizascript 1.8.3, server 1.16.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
+Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.19.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
 
 **Controller:** the Wizascript maintainer, an individual hobby project (contact in PRIVACY.md). No employees. No EU establishment.
 
@@ -21,13 +21,39 @@ Last updated: 2026-11-23 (Wizascript 1.8.3, server 1.16.0). Kept with the code s
 | Retention | While linked. Device codes: deleted a day after expiry; carried key cleared on use or expiry. Voter-group rows: until removed on request (`/v1/admin/forget`) |
 | Tables | `installs`, `install_accounts`, `accounts`, `link_shares` |
 
+### 1b. WZ Users (Worker 1.19)
+
+| | |
+|---|---|
+| Purpose | The "WZ Users" count on Undercards' home page: how many linked Wizascript players have the site open |
+| People | Players with a linked account and Wizascript running |
+| Data | Linked account name and the time it was last seen (one row per account; no install, page, IP or history). Each browser pings about every 3 minutes (one tab); the row is rewritten at most every 2.5 minutes |
+| Source | The player's browser (`POST /v1/presence` with its install credentials); unlinked installs and players without one only read the number |
+| Basis | Legitimate interest (6(1)(f)): a public count of players using the tool; only the total is published |
+| Recipients | Cloudflare (host). Published: the total only |
+| Retention | Counted for 7 minutes after the last ping; the row is deleted by the cron 15 minutes after it. Also deleted by `/v1/admin/forget` |
+| Tables | `presence` |
+
+### 1c. Watching Boss Mode matches (Worker 1.20)
+
+| | |
+|---|---|
+| Purpose | Letting other Wizascript players watch a Boss Mode match (a local match in the player's browser) live: a row on Wizascript players' home pages, and the match passed on to whoever watches |
+| People | Players with a linked account who play a Boss Mode match with "Let Others Watch My Boss Matches" on (the default); people watching (no data kept about them) |
+| Data | While the match runs: linked account name, the boss and mode, the deck's soul, LV, avatar and profile banner names, the start time, a hashed room token. The match's messages are passed on to viewers as they come and never stored. Viewers: only the number of open connections per side |
+| Source | The player's browser (`POST /v1/watch/open` with its install credentials, then a WebSocket) |
+| Basis | Legitimate interest (6(1)(f)): a feature the player can turn off (Boss Mode tab), shown only to Wizascript players |
+| Recipients | Cloudflare (host, Durable Objects). Shown to Wizascript players: the home row (name, LV, avatar, banner, soul, boss, time) and the match itself |
+| Retention | Deleted when the match ends: the row at once, the room 5 minutes later (after 3 hours at most, or 1 minute after the player leaves). Per account, the times of the last hour's matches are kept for an hour (rate limit) |
+| Tables | None in D1: Durable Object storage only (`WatchRoom` `meta`, `WatchLobby` `state`) |
+
 ### 2. Card Gallery: posts, votes, review
 
 | | |
 |---|---|
 | Purpose | A public gallery of fan-made cards: uploads, staff review, votes, contests |
 | People | Players who post or vote; staff (owner, reviewers, judges) |
-| Data | Post content and author name; status, decision, rejection reason; votes (voter group, account, value); staff names in the review log; judge scores |
+| Data | Post content and author name; status, decision, rejection reason; votes (voter group, account, value); staff names in the review log; judge scores. Since Worker 1.18 the owner can change a post before approving it (the author gets a post note saying what changed), and the review log shows the text already kept of rejected and removed posts (no new data) |
 | Basis | Legitimate interest: the gallery the player chooses to post to; staff accountability |
 | Recipients | Cloudflare; **GitHub (public)**: approved posts with author name, and commit messages naming the author. Git history keeps earlier versions |
 | Retention | Approved: until the author deletes it or staff remove it. Rejected: pictures 30 days (`REJECT_KEEP`), text kept for review context. Deleted: text only, staff-visible. Review log: newest 1000 entries (`KEEP_LOG`). Votes: while the post exists |
@@ -54,7 +80,7 @@ Last updated: 2026-11-23 (Wizascript 1.8.3, server 1.16.0). Kept with the code s
 | Basis | **Consent** (6(1)(a)): the opt-in prompt; withdrawn by turning it off or Delete My Data |
 | Not collected | The opponent's name (kept only on the recording device, for History); anything about the opponent's cards; anything during play |
 | Retention | Decks: 15 days after the month ends (`KEEP_DECKS`; the month's statistics are rebuilt from them, and This Week's comparison with the week before reaches up to 7 days back into the last month). Shown back only to the player in their own games (`/v1/me/games`). Opponent's soul: until the month ends. Rows: 12 months after the account's last game (`KEEP_IDLE`), or 30 days after no device is linked (`KEEP_UNLINKED`). Published files: anonymous aggregates, kept |
-| Anonymity of output | Aggregates only, no decklists. In **every** window (Today, This Week, This Season, each frozen month, so All Time too): ranked divisions are grouped to ≥3 different players; a selection (group, Unranked, True Hub+) is shown in full only with ≥3 players, otherwise only its game/player counts; True Hub+ like any division (≥3 players; since Worker 1.15 the part of a top group below 1820 can be worked out by subtraction, accepted under anonymity by numbers); Total leaves out every blanked selection's cards and then uses only the souls shown (no working out by subtraction). Trends (Worker 1.16): the week before is only given for a selection shown in full with ≥3 players in both weeks. Soul + artifact pairs follow the same blanking as cards. Anonymity by numbers (Worker 1.14); the minimum can be raised |
+| Anonymity of output | Aggregates only, no decklists. **All Time (Worker 1.18, the maintainer's decision):** published raw, every division on its own with no player minimum, built from raw frozen months (`rawfrozen:*`; months frozen before 1.18 stay as they were published, filtered). Its numbers for a thin division can come from one or two players, and comparing All Time over time can show recent raw totals. In Today, This Week and This Season (and the filtered `frozen:*` files): ranked divisions are grouped to ≥3 different players; a selection (group, Unranked, True Hub+) is shown in full only with ≥3 players, otherwise only its game/player counts; True Hub+ like any division (≥3 players; since Worker 1.15 the part of a top group below 1820 can be worked out by subtraction, accepted under anonymity by numbers); Total leaves out every blanked selection's cards and then uses only the souls shown (no working out by subtraction). Trends (Worker 1.16): the week before is only given for a selection shown in full with ≥3 players in both weeks. Soul + artifact pairs follow the same blanking as cards. Anonymity by numbers (Worker 1.14); the minimum can be raised |
 | Tables | `games`, `stats_files` |
 
 ### 5. Abuse limits
@@ -71,7 +97,7 @@ Last updated: 2026-11-23 (Wizascript 1.8.3, server 1.16.0). Kept with the code s
 
 1. **Interest.** A community tool for a free card game: a gallery players post to on purpose, and statistics on which cards are played. Lawful, clearly stated, real and present.
 2. **Necessity.** The gallery needs the author's name (credit, review, abuse) and votes per voter group (one person, one vote). Usage Statistics does **not** need opponents' names, so since 1.8.0 they're never sent; the opponent's soul is kept only for the player's own History during the month.
-3. **Balance.** The data is low-sensitivity (game names, game results, fan cards), much of it already public on Undercards. Players expect a gallery to show their name on what they post. Opponents are not identifiable from what the server keeps. Safeguards: opt-in for statistics, aggregates with a 3-player minimum, retention limits, Download/Delete in the plugin, deletion on request, no selling or ads. Players under 15 are asked to involve a parent.
+3. **Balance.** The data is low-sensitivity (game names, game results, fan cards), much of it already public on Undercards. Players expect a gallery to show their name on what they post. Opponents are not identifiable from what the server keeps. Safeguards: opt-in for statistics, aggregates (no decklists; a 3-player minimum in Today, This Week and This Season), retention limits, Download/Delete in the plugin, deletion on request, no selling or ads. Players under 15 are asked to involve a parent.
 
 Conclusion: the interests aren't overridden, given these safeguards.
 

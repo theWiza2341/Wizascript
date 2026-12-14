@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wizascript
 // @namespace    https://github.com/theWiza2341/Wizascript
-// @version      1.9.1
+// @version      1.9.2
 // @description  All-in-one UnderScript plugin suite for Undercards.
 // @author       TheWiza2341
 // @match        https://undercards.net/*
@@ -290,6 +290,12 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
     const params = new URLSearchParams(loc.search);
     return params.has("wzBoss") && !params.has("gameId");
   }
+  function isWatchPage(loc = location) {
+    const path = loc.pathname.replace(/\/+$/, "").toLowerCase();
+    if (path !== "/spectate") return false;
+    const params = new URLSearchParams(loc.search);
+    return params.has("wzWatch") && !params.has("gameId") && !params.has("wzBoss");
+  }
 
   // packages/boss-mode/py/setup.py
   var setup_default = "\nimport sys, types, asyncio, json\nsys.path.insert(0, '/dc')\nst = types.ModuleType('starlette'); stw = types.ModuleType('starlette.websockets')\nclass _WS: pass\nclass _WSD(Exception): pass\nstw.WebSocket = _WS; stw.WebSocketDisconnect = _WSD; st.websockets = stw\nsys.modules.setdefault('starlette', st); sys.modules.setdefault('starlette.websockets', stw)\n# Extra text for the page from boss/custom files (e.g. keywords UC doesn't have: kw-<id>, kw-<id>-desc).\nwz_text = types.ModuleType('wz_text'); wz_text.ENTRIES = {}; sys.modules['wz_text'] = wz_text\n# Boss AI (py/ai.py, written to /dc/wz_ai.py): turn simulation for bosses. Installed first, so boss files\n# that patch SimpleAI (Omega Flowey's Save/Load rule) run before it and fall through to it.\nimport wz_ai\nwz_ai.install()\nimport deltacards.content.loader as _dc_loader\nfrom deltacards.content.loader import load_standard_catalog, _import_standard_modules\nfrom deltacards.content.registration import registrations_from_module, registration_of\nfrom importlib import import_module\n\n# Deltacards fixes for the live game, in Deltacards' own style (py/cards_live.py, the same classes as\n# the pull request to rashidsh/deltacards), written to content/cards/ by runtime.js. Anything it redoes\n# loses its upstream class first: the catalog rejects duplicate ids. Runtime only; the engine's files\n# stay untouched. Skipped when the file is gone (e.g. after the pull request is merged upstream).\nimport os as _os\nWZ_CARD_PATCHES = tuple(m for m in ('deltacards.content.cards.cards_live',)\n                        if _os.path.exists('/dc/' + m.replace('.', '/') + '.py'))\ndef _wz_patch_cards():\n    patched = {(r.kind, r.content_id) for m in WZ_CARD_PATCHES for r in registrations_from_module(import_module(m))}\n    for name in _dc_loader.CONTENT_MODULES:\n        mod = import_module(name)\n        for attr, value in list(mod.__dict__.items()):\n            if isinstance(value, type) and value.__module__ == mod.__name__:\n                r = registration_of(value)\n                if r is not None and (r.kind, r.content_id) in patched:\n                    delattr(mod, attr)\n    _dc_loader.CONTENT_MODULES = tuple(_dc_loader.CONTENT_MODULES) + WZ_CARD_PATCHES\n_wz_patch_cards()\nCATALOG = load_standard_catalog()\nWZ_STANDARD = CATALOG\nWZ_IMPLEMENTED = sorted({r.content_id for m in _import_standard_modules() for r in registrations_from_module(m) if r.kind == 'card'})\n";
@@ -363,6 +369,25 @@ def _wz_card_view(self, card):
         r['name'] = wz_display_name(r['name'])
     return r
 wz_ser.ViewSerializer.card_view = _wz_card_view
+
+# Every boss shows LV 999 (Wiza: LV ???), wherever the game shows the opponent's level (its
+# player views, and the owner of a caught card). Deltacards gives everyone LV 1. Set by wz_start.
+WZ_BOSS_LEVEL = None
+def _wz_boss_level(view, player_id):
+    if WZ_BOSS_LEVEL is not None and player_id is PlayerId.P2 and isinstance(view, dict):
+        view['level'] = WZ_BOSS_LEVEL
+    return view
+_wz_orig_conn_view = wz_ser.ViewSerializer.connection_player_view
+wz_ser.ViewSerializer.connection_player_view = lambda self, player: _wz_boss_level(_wz_orig_conn_view(self, player), player.id)
+_wz_orig_battle_view = wz_ser.ViewSerializer.battle_player_view
+wz_ser.ViewSerializer.battle_player_view = lambda self, player: _wz_boss_level(_wz_orig_battle_view(self, player), player.id)
+_wz_orig_caught_view = wz_ser.ViewSerializer._caught_card_view
+def _wz_caught_view(self, card):
+    r = _wz_orig_caught_view(self, card)
+    if r is not None and getattr(getattr(card, 'caught_card', None), 'controller_id', None) is PlayerId.P2 and WZ_BOSS_LEVEL is not None:
+        r['owner']['level'] = WZ_BOSS_LEVEL
+    return r
+wz_ser.ViewSerializer._caught_card_view = _wz_caught_view
 
 # Enemy monsters that can attack get UC's green outline on the CPU's turn too: UC's server sends a
 # getPlayableCards during the enemy's turn listing their ready monsters; Deltacards only sends the
@@ -685,24 +710,96 @@ def wz_gallery_group(n):
         gm.BLUEPRINT_GROUP = max(0, int(n))
     return True
 
+# Card test (1.9.2): when the page has set a spawn (wz_spawn), the add-card command adds that card or
+# artifact straight away (gallery.py spawn_effect) instead of playing Pick a Blueprint. Same rules as
+# the command: only while it's your move.
+_wz_orig_add_card = WebSocketSession._handle_add_card
+async def _wz_add_card(self, data):
+    gm = _wz_gallery_module()
+    spec = getattr(gm, 'SPAWN', None) if gm is not None else None
+    if not spec:
+        return await _wz_orig_add_card(self, data)
+    gm.SPAWN = None
+    from deltacards.model.requests import PendingPlayerActionRequest
+    request = self._current_request()
+    if not isinstance(request, PendingPlayerActionRequest):
+        await self._reject_generic_action()
+        return
+    game = self.hosted.game
+    eff = gm.spawn_effect(game, spec)
+    if eff is None:
+        await self._reject_generic_action()
+        return
+    del game.pending_requests[request.request_id]
+    game.enqueue_actions(eff, source=game.player(self.player_id))
+    update, capture = self._advance_with_capture()
+    await self._emit_update(update, synchronize=True, capture=capture)
+WebSocketSession._handle_add_card = _wz_add_card
+
+def wz_spawn_state():
+    # Card test: { hand: cards in your hand (a spawned card needs a free slot), max, myMove: whether
+    # the engine is waiting for your action (spawning only works then) }.
+    g = getattr(WZ_HOSTED, 'game', None)
+    try:
+        from deltacards.model.enums import PlayerId
+        from deltacards.model.requests import PendingPlayerActionRequest
+        from deltacards.engine.constants import MAX_HAND_SIZE
+        mine = any(isinstance(r, PendingPlayerActionRequest) and getattr(r, 'player_id', PlayerId.P1) is PlayerId.P1 for r in g.pending_requests.values())
+        return json.dumps({'hand': len(g.player(PlayerId.P1).hand.cards), 'max': MAX_HAND_SIZE, 'myMove': mine})
+    except Exception as e:
+        return json.dumps({'hand': 0, 'max': 7, 'myMove': True, 'error': repr(e)})
+
+def wz_spawn(spec_json):
+    # Card test (1.9.2): what the next "Pick a Blueprint" (the page's deltacardsAddCard) adds to your
+    # hand or your artifacts instead of the gallery choice. None/'' clears it.
+    gm = _wz_gallery_module()
+    if gm is None:
+        return False
+    gm.SPAWN = json.loads(spec_json) if spec_json else None
+    return True
+
+def wz_spawn_list():
+    # Card test (1.9.2): everything the spawner can add. cards: [id, name, isMonster, cost, atk, hp,
+    # rarity, custom]; artifacts: [id, name, rarity, gallery]. Rashidsh's debug cards and the spawner's
+    # own card are left out, and so are hidden boss artifacts.
+    from deltacards.model.templates import MonsterTemplate
+    gm = _wz_gallery_module()
+    own = getattr(gm, 'GALLERY_ID', 7_100_900) if gm else 7_100_900
+    gallery_arts = {c['artifact'] for c in (gm.load_pool() if gm else []) if c.get('artifact')}
+    cards = []
+    for t in CATALOG.cards.templates:
+        if 1_500_000 <= t.id < 1_600_000 or own <= t.id < own + 100:
+            continue
+        m = isinstance(t, MonsterTemplate)
+        cards.append([t.id, _WZ_TAG.sub('', t.name), 1 if m else 0, t.cost, t.attack if m else None, t.hp if m else None,
+                      t.rarity.name, 1 if CATALOG.is_custom('card', t.id) else 0])
+    arts = []
+    for aid, a in CATALOG.artifacts.items():
+        if 1_500_000 <= aid < 1_600_000 or own <= aid < own + 100:
+            continue
+        arts.append([aid, _WZ_TAG.sub('', str(a.name)), getattr(getattr(a, 'rarity', None), 'name', ''), 1 if aid in gallery_arts else 0])
+    return json.dumps({'cards': cards, 'artifacts': arts})
+
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
-    global WZ_SOCK, WZ_TASK, WZ_HOSTED
+    global WZ_SOCK, WZ_TASK, WZ_HOSTED, WZ_BOSS_LEVEL
+    WZ_BOSS_LEVEL = None
+    WZ_WATCH['boss'] = False
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
     boss = None
     if bot_spec == 'gallerytest':
-        # Card test: a normal CPU (a random starter deck), and you get every tagged gallery artifact on
-        # top of your deck's own; the page's "+ Custom card" button plays Pick a Blueprint (gallery.py).
+        # Card test: a normal CPU (a random starter deck) and your own deck. The page's buttons play
+        # Pick a Blueprint (gallery.py): a gallery card, or (1.9.2) a spawned card or artifact (wz_spawn).
         import random as _random
         bot_spec = _random.Random(int(seed)).choice(['determination', 'bravery', 'justice', 'kindness', 'patience', 'integrity', 'perseverance'])
         gm = _wz_gallery_module()
-        extra = [a for a in (gm.all_artifacts(gm.load_pool()) if gm else []) if a not in deck['artifactIds']]
-        deck['artifactIds'] = list(deck['artifactIds']) + extra
-        WZ_EXTRA_ARTS.update(extra)
-        notes.append(f'card test vs {bot_spec}, gallery artifacts {extra}')
+        if gm is not None:
+            gm.SPAWN = None
+        notes.append(f'card test vs {bot_spec}')
     human_json = json.dumps(deck)
     if bot_spec and bot_spec.startswith('boss:'):
         _, boss_id, mode = bot_spec.split(':')
         boss = dict(WZ_BOSSES[boss_id], mode=mode)
+        WZ_BOSS_LEVEL = '???' if boss.get('gallery') else 999
         arts = list(boss['artifacts'])
         if mode == 'badtime':
             arts += boss['hard']
@@ -759,6 +856,183 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
             js.console.error('[wzBoss] engine stopped: ' + ''.join(traceback.format_exception(exc)))
     WZ_TASK.add_done_callback(_done)
     return json.dumps({'notes': notes, 'deck': deck})
+
+# ---------- Spectating (1.9.2) ----------
+# Other Wizascript players can watch a boss match from either side (packages/boss-mode/watch-*.js). The
+# player's side is relayed by the page as game.js gets it; the boss's side is rendered here, only while
+# someone watches it (WZ_WATCH, set by the page): a second view of the same engine steps, for P2, sent to
+# the page with js.wzSpectate_('boss', <JSON list of events>). Someone who joins mid-match gets a full
+# view first (wz_snapshot). Nothing here changes what the player's own game.js gets.
+#
+# Looks (WZ_LOOKS, set by wz_set_looks before the match): the player's real LV, avatar and banner (P1),
+# and the boss's avatar and profile skin (P2), wherever the engine shows a player's level or look.
+WZ_LOOKS = {}
+WZ_WATCH = {'boss': False}
+
+def wz_set_looks(looks_json):
+    WZ_LOOKS.clear()
+    for k, v in (json.loads(looks_json or '{}') or {}).items():
+        if isinstance(v, dict):
+            WZ_LOOKS[int(k)] = v
+    return True
+
+def _wz_look(player_id):
+    return WZ_LOOKS.get(getattr(player_id, 'value', player_id)) or {}
+
+def _wz_level(player_id):
+    if player_id is PlayerId.P2 and WZ_BOSS_LEVEL is not None:
+        return WZ_BOSS_LEVEL
+    lv = _wz_look(player_id).get('level')
+    return lv if isinstance(lv, (int, str)) and lv != '' else None
+
+_wz_prev_conn_view = wz_ser.ViewSerializer.connection_player_view
+def _wz_conn_view_look(self, player):
+    v = _wz_prev_conn_view(self, player)
+    lv = _wz_level(player.id)
+    if lv is not None and isinstance(v, dict):
+        v['level'] = lv
+    return v
+wz_ser.ViewSerializer.connection_player_view = _wz_conn_view_look
+
+_wz_prev_battle_view = wz_ser.ViewSerializer.battle_player_view
+def _wz_battle_view_look(self, player):
+    v = _wz_prev_battle_view(self, player)
+    if isinstance(v, dict):
+        lv = _wz_level(player.id)
+        if lv is not None:
+            v['level'] = lv
+        av = _wz_look(player.id).get('avatar')
+        if isinstance(av, dict) and av.get('image'):
+            v['avatar'] = {'image': str(av['image']), 'rarity': str(av.get('rarity') or 'COMMON')}
+    return v
+wz_ser.ViewSerializer.battle_player_view = _wz_battle_view_look
+
+_wz_prev_caught_view = wz_ser.ViewSerializer._caught_card_view
+def _wz_caught_view_look(self, card):
+    r = _wz_prev_caught_view(self, card)
+    owner = getattr(getattr(card, 'caught_card', None), 'controller_id', None)
+    if r is not None and owner is not None:
+        lv = _wz_level(owner)
+        if lv is not None:
+            r['owner']['level'] = lv
+    return r
+wz_ser.ViewSerializer._caught_card_view = _wz_caught_view_look
+
+_wz_prev_connect_event = wz_adapter.FrontendAdapter.connect_event
+def _wz_connect_event(self, *, viewer_id, battle_logs, waiting_card_range=None):
+    ev = _wz_prev_connect_event(self, viewer_id=viewer_id, battle_logs=battle_logs, waiting_card_range=waiting_card_range)
+    other = PlayerId.P2 if viewer_id is PlayerId.P1 else PlayerId.P1
+    for who, pid in (('your', viewer_id), ('enemy', other)):
+        look = _wz_look(pid)
+        lv = _wz_level(pid)
+        if lv is not None:
+            ev[who + 'Level'] = lv
+        av = look.get('avatar')
+        if isinstance(av, dict) and av.get('image'):
+            ev[who + 'Avatar'] = json.dumps({'image': str(av['image']), 'rarity': str(av.get('rarity') or 'COMMON')})
+        sk = look.get('profileSkin')
+        if isinstance(sk, dict) and sk.get('image'):
+            ev[who + 'ProfileSkin'] = json.dumps({'name': str(sk.get('name') or sk['image']), 'image': str(sk['image'])})
+    return ev
+wz_adapter.FrontendAdapter.connect_event = _wz_connect_event
+
+def wz_watch_sides(boss_on):
+    # The page: whether anyone watches the boss's side. Turned on mid-match, the boss side's battle log
+    # starts as a copy of the player's (the same events), so a viewer who joins sees the match so far.
+    on = bool(boss_on)
+    if on and not WZ_WATCH['boss'] and WZ_HOSTED is not None:
+        WZ_HOSTED.battle_logs[PlayerId.P2] = list(WZ_HOSTED.battle_logs[PlayerId.P1])
+    WZ_WATCH['boss'] = on
+    return on
+
+def _wz_advance_with_capture(self):
+    capture = self.hosted.adapter.begin_update_capture(self.player_id)
+    if WZ_WATCH['boss'] and self.player_id is PlayerId.P1:
+        capture._wz_p2 = self.hosted.adapter.begin_update_capture(PlayerId.P2)
+    update = self.hosted.advance(step_listener=capture)
+    return update, capture
+WebSocketSession._advance_with_capture = _wz_advance_with_capture
+
+# The P2 capture sees each step too. Dialogue lines are taken by the first capture that reads them, so
+# the boss side reads them first and puts them back for the player's.
+_wz_prev_capture_call = wz_adapter.FrontendUpdateCapture.__call__
+def _wz_capture_call_both(self, update):
+    p2 = getattr(self, '_wz_p2', None)
+    if p2 is not None:
+        try:
+            lines = getattr(self.adapter.game, 'wz_dialogs', None)
+            saved = list(lines) if lines else None
+            p2(update)
+            if saved:
+                lines.extend(saved)
+        except Exception as e:
+            self._wz_p2 = None
+            js.console.warn('[wzBoss] boss view: ' + repr(e))
+    _wz_prev_capture_call(self, update)
+wz_adapter.FrontendUpdateCapture.__call__ = _wz_capture_call_both
+
+def _wz_send_boss(events):
+    try:
+        js.wzSpectate_('boss', json.dumps(events, default=str))
+    except Exception as e:
+        js.console.warn('[wzBoss] relay: ' + repr(e))
+
+_wz_prev_emit_update = WebSocketSession._emit_update
+async def _wz_emit_update(self, update, *, synchronize, capture=None, present_request=True):
+    await _wz_prev_emit_update(self, update, synchronize=synchronize, capture=capture, present_request=present_request)
+    if not WZ_WATCH['boss'] or self.player_id is not PlayerId.P1:
+        return
+    try:
+        h = self.hosted
+        p2 = getattr(capture, '_wz_p2', None) if capture is not None else None
+        if p2 is not None:
+            events, logs = p2.render(update, synchronize=synchronize)
+        elif capture is None:
+            events, logs = h.adapter.translate_update(update, viewer_id=PlayerId.P2)
+        else:
+            return  # the boss side was turned on during this command: it starts with the next one
+        events = list(events)
+        h.append_battle_logs(PlayerId.P2, logs)
+        if synchronize and capture is None:
+            events += h.adapter.synchronization_events(PlayerId.P2, include_playability=False)
+        g = h.game
+        if g.game_over and not str(g.termination_reason or '').startswith('resource_limit:'):
+            events.append(h.adapter.game_result_event(PlayerId.P2))
+        if events:
+            _wz_send_boss(events)
+    except Exception as e:
+        js.console.warn('[wzBoss] boss view: ' + repr(e))
+WebSocketSession._emit_update = _wz_emit_update
+
+_WZ_NOT_PLAYABLE = {'playableCards': '[]', 'playableNoTargets': '[]', 'playableTriggers': '[]', 'availableAttackTargets': '{}'}
+async def wz_snapshot(side):
+    # A full view of one side right now (connect + hand/board/stats), for someone who starts watching.
+    h = WZ_HOSTED
+    if h is None:
+        return '[]'
+    async with h.lock:
+        vid = PlayerId.P2 if side == 'boss' else PlayerId.P1
+        logs = h.battle_logs[vid] if (vid is PlayerId.P1 or h.battle_logs[vid]) else h.battle_logs[PlayerId.P1]
+        ev = dict(h.adapter.connect_event(viewer_id=vid, battle_logs=list(logs)))
+        ev.update(_WZ_NOT_PLAYABLE)
+        ev.pop('waitingCardRange', None)
+        events = [ev] + list(h.adapter.synchronization_events(vid, include_playability=False))
+        if h.game.game_over and not str(h.game.termination_reason or '').startswith('resource_limit:'):
+            events.append(h.adapter.game_result_event(vid))
+        return json.dumps(events, default=str)
+
+def wz_snapshot_start(side):
+    # For the page (a plain call): takes the snapshot once the engine is between commands, then hands it
+    # back with js.wzSpectate_('snap:<side>', <JSON list>).
+    async def _go():
+        try:
+            text = await wz_snapshot(side)
+        except Exception as e:
+            js.console.warn('[wzBoss] snapshot: ' + repr(e))
+            text = '[]'
+        js.wzSpectate_('snap:' + str(side), text)
+    asyncio.ensure_future(_go())
+    return True
 `;
 
   // packages/boss-mode/py/dc-files.json
@@ -2883,6 +3157,9 @@ class Balance(Artifact):
 
 
 BLUEPRINT_GROUP = 0   # card test: which 20 gallery cards Pick a Blueprint shows (set by the page's dropdown)
+SPAWN = None          # card test (1.9.2): what the next add-card command spawns instead of playing
+                      # Pick a Blueprint: {'card': id, 'cost'/'attack'/'hp': n or None} or {'artifact': id}
+                      # (set by match.py wz_spawn; run by match.py's add-card patch through spawn_effect)
 GROUP_SIZE = 20
 
 # ---------------------------------------------------------------- card test mode (Boss Mode tab: Test gallery cards)
@@ -2925,6 +3202,35 @@ def _script(fn):
 )
 class PickABlueprint(Spell):
     magic = _script(lambda ctx: _blueprint_choice(ctx))
+
+
+def _quest_of(card_id):
+    entry = next((c for c in load_pool() if c.get('id') == card_id), None)
+    return entry and entry.get('quest')
+
+
+def spawn_effect(game, spec):
+    """The page's spawner (1.9.2): an effect adding a card (with new base stats) to your hand, or an
+    artifact to yours. match.py runs it in place of the add-card command when SPAWN is set, so no
+    card is played for it and a full hand only stops cards. None when the id isn't in the engine."""
+    if spec.get('artifact'):
+        t = game.content.artifacts.get(int(spec['artifact']))
+        # (AddArtifact itself skips one you already have)
+        return YOU.add_artifact(ARTIFACT_BY_NAME(t.name)) if t is not None else None
+    tid = int(spec.get('card') or 0)
+    try:
+        game.content.cards.get(tid)   # (raises for an id the engine doesn't have)
+    except KeyError:
+        return None
+    stats = {k: max(0, min(99, int(spec[k]))) for k in ('cost', 'attack', 'hp') if spec.get(k) is not None}
+    eff = ((CARD_LIBRARY & (TEMPLATE_ID == tid)) >> GENERATE_CARD(creator=None)).to_hand()
+    if stats:
+        eff = eff.to(HAND[-1].set_base_stats(**stats))
+    qid = _quest_of(tid)
+    q = game.content.artifacts.get(qid) if qid else None
+    if q is not None:
+        eff = eff >> YOU.add_artifact(ARTIFACT_BY_NAME(q.name))
+    return eff
 
 
 def _group_ids():
@@ -4864,23 +5170,673 @@ def install():
     return BOSSES.find((b) => b.id === id) || SECRET_BOSSES.find((b) => b.id === id) || null;
   }
 
+  // packages/boss-mode/look.js
+  var BOSS_LOOK = {
+    sans: {
+      background: "9",
+      // Judgement Hall (locked)
+      music: "1",
+      customMusic: "musics/themes/Boss_Sans.ogg",
+      // placeholder music
+      avatar: { image: "Ketchup_Sans", rarity: "LEGENDARY" },
+      profileSkin: { name: "Ketchup Sans", image: "Ketchup_Sans" }
+    },
+    asgore: {
+      background: "Vaporwave",
+      customBackground: "images/backgrounds/Boss_Asgore.png",
+      // placeholder background
+      music: "9",
+      customMusic: "musics/themes/Boss_Asgore.ogg",
+      // his own track (user, 2026-12-07); UC 9 only if the file is missing
+      avatar: { image: "Souls_Collection", rarity: "LEGENDARY" },
+      profileSkin: { name: "Souls Collection", image: "Souls_Collection" }
+    },
+    toriel: {
+      background: "1",
+      music: "Fight5",
+      // locked
+      avatar: { image: "Young_Toriel", rarity: "LEGENDARY" },
+      profileSkin: { name: "Young Toriel", image: "Young_Toriel" }
+    },
+    jevil: {
+      background: "17",
+      music: "17",
+      // Jevil's Staircase (locked)
+      avatar: { image: "Little_Devil", rarity: "LEGENDARY" },
+      profileSkin: { name: "Little Devil", image: "Little_Devil" }
+    },
+    muffet: {
+      background: "Spider_Party",
+      music: "Spider_Party",
+      // locked
+      avatar: { image: "Golden_Muffet", rarity: "LEGENDARY" },
+      profileSkin: { name: "Golden Muffet", image: "Golden_Muffet" }
+    },
+    omega: {
+      background: "Vaporwave",
+      customBackground: "images/backgrounds/Boss_Omega_Flowey.png",
+      // placeholder
+      music: "1",
+      customMusic: "musics/themes/Boss_Omega_Flowey.ogg",
+      // placeholder
+      avatar: { image: "Flower_God", rarity: "LEGENDARY" },
+      profileSkin: { name: "Flower God", image: "Flower_God" }
+    },
+    gallery: {
+      background: "Vaporwave",
+      customBackground: "images/backgrounds/Boss_Gallery.png",
+      // Vaporwave until the file is up
+      music: "26",
+      // UC theme 26 (user, 2026-12-07)
+      // The user's own icon (assets/), served at these names by serveCustomArt.
+      avatar: { image: "Wz_Wiza", rarity: "DETERMINATION" },
+      profileSkin: { name: "Wiza", image: "Wz_Wiza" },
+      fitSkin: true
+    }
+  };
+  var DEFAULT_ART_BASE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/";
+  var HIDE_BOSS_ARTIFACTS = true;
+  var HIDDEN_ARTIFACTS = { gallery: [7100901] };
+  var hiddenBossArtifacts = (bossId) => bossId === "gallerytest" ? false : HIDDEN_ARTIFACTS[bossId] || HIDE_BOSS_ARTIFACTS;
+  var BOSS_SOULS = ["SANS", "ASGORE", "TORIEL", "JEVIL", "MUFFET", "OMEGA_FLOWEY", "GALLERY"];
+  async function resolveCustomLook(look, artBase, note = () => {
+  }) {
+    const out = { background: null, music: null };
+    if (!look) return out;
+    const base = (artBase || DEFAULT_ART_BASE).replace(/\/?$/, "/");
+    const check = async (path) => {
+      if (!path) return null;
+      const u = /^https?:/.test(path) ? path : base + path.replace(/^\.?\/+/, "");
+      try {
+        const r = await fetch(u, { method: "HEAD", cache: "no-cache" });
+        return r.ok && !/text\/html/i.test(r.headers.get("content-type") || "") ? u : null;
+      } catch {
+        return null;
+      }
+    };
+    [out.background, out.music] = await Promise.all([check(look.customBackground), check(look.customMusic)]);
+    if (out.music) {
+      try {
+        const r = await fetch(out.music, { cache: "no-cache" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        out.music = URL.createObjectURL(await r.blob());
+      } catch (e) {
+        note("custom music download failed", String(e));
+        out.music = null;
+      }
+    }
+    note("custom look", { background: out.background || "placeholder", music: out.music ? "custom" : "placeholder" });
+    return out;
+  }
+  function stripBossArtifacts(action, text, hide, bossIsYou = false) {
+    if (!hide) return text;
+    const keep = (list) => Array.isArray(hide) ? (list || []).filter((x) => !(x && hide.includes(x.id))) : [];
+    try {
+      const m = JSON.parse(text);
+      const key = bossIsYou ? "yourArtifacts" : "enemyArtifacts";
+      if (action === "connect" && m[key]) m[key] = JSON.stringify(keep(JSON.parse(m[key])));
+      if (action === "getPlayersStats" && m.artifacts) {
+        const a = JSON.parse(m.artifacts);
+        for (const k of Object.keys(a)) if (String(k) === "2") a[k] = keep(a[k]);
+        m.artifacts = JSON.stringify(a);
+      }
+      return JSON.stringify(m);
+    } catch {
+      return text;
+    }
+  }
+
+  // packages/core/uc-report.js
+  var TAG = "WZ";
+  var VERSION = 1;
+  var HEADER = `#${TAG}${VERSION} `;
+
+  // packages/core/http.js
+  function gmRequest() {
+    if (typeof GM_xmlhttpRequest === "function") return GM_xmlhttpRequest;
+    if (typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function") return GM.xmlHttpRequest.bind(GM);
+    return null;
+  }
+  var failure = (kind, message) => Object.assign(new Error(message), { kind });
+  function http(method, url, { headers = {}, body, timeout = 2e4 } = {}) {
+    const h = { ...headers };
+    if (body === void 0 || body === null) Object.keys(h).forEach((k) => {
+      if (k.toLowerCase() === "content-type") delete h[k];
+    });
+    const gm = gmRequest();
+    if (gm) {
+      return new Promise((resolve, reject) => {
+        try {
+          gm({
+            method,
+            url,
+            headers: h,
+            data: body,
+            timeout,
+            onload: (r) => resolve({ status: r.status, text: r.responseText || "" }),
+            onerror: () => reject(failure("network", "network error")),
+            ontimeout: () => reject(failure("timeout", "timed out"))
+          });
+        } catch (e) {
+          reject(failure("network", e && e.message || "network error"));
+        }
+      });
+    }
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    let timedOut = false;
+    const timer = ctl && timeout ? setTimeout(() => {
+      timedOut = true;
+      ctl.abort();
+    }, timeout) : null;
+    return fetch(url, { method, headers: h, body: body === null ? void 0 : body, signal: ctl ? ctl.signal : void 0, credentials: "omit" }).then(async (r) => ({ status: r.status, text: await r.text() })).catch(() => {
+      throw timedOut ? failure("timeout", "timed out") : failure("network", "network error");
+    }).finally(() => clearTimeout(timer));
+  }
+
+  // packages/core/account.js
+  var DEFAULT_WORKER = "https://wizascript-gallery.thewiza2341.workers.dev";
+  var WORKER_HOSTS = ["wizascript-gallery.thewiza2341.workers.dev"];
+  var SERVER_FILE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/sounds/server.json";
+  var SERVER_KEY = "wizascript.account.server";
+  var SERVER_TTL = 30 * 60 * 1e3;
+  var WORKER_RE = /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/i;
+  var isWorkerUrl = (u) => {
+    if (typeof u !== "string") return false;
+    const v = u.replace(/\/+$/, "");
+    return WORKER_RE.test(v) && WORKER_HOSTS.includes(v.slice("https://".length).toLowerCase());
+  };
+  function cachedServer() {
+    try {
+      const c = JSON.parse(GM_getValue(SERVER_KEY, "null"));
+      return c && isWorkerUrl(c.url) ? c : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  var worker = (cachedServer() || {}).url || DEFAULT_WORKER;
+  var checking = null;
+  function fetchServer() {
+    return http("GET", SERVER_FILE + "?t=" + Math.floor(Date.now() / 6e4), { timeout: 6e3 }).then((r) => {
+      try {
+        const u = r.status === 200 ? String(JSON.parse(r.text).worker || "").replace(/\/+$/, "") : "";
+        if (isWorkerUrl(u)) {
+          worker = u;
+          GM_setValue(SERVER_KEY, JSON.stringify({ at: Date.now(), url: u }));
+        }
+      } catch (e) {
+      }
+      return worker;
+    }, () => worker);
+  }
+  function server() {
+    const c = cachedServer();
+    if (c && Date.now() - c.at < SERVER_TTL) return Promise.resolve(c.url);
+    if (!checking) checking = fetchServer().finally(() => {
+      checking = null;
+    });
+    return c ? Promise.resolve(c.url) : checking;
+  }
+  var call = (method, path, opts) => server().then((base) => request(method, base + path, opts));
+  var AUTH_KEY = "wizascript.cardMaker.galleryAuth";
+  var ApiError = class extends Error {
+    constructor(status, code, message, extra) {
+      super(message);
+      this.status = status;
+      this.code = code;
+      this.extra = extra || {};
+    }
+  };
+  function request(method, url, { body, auth: auth2, adminKey } = {}) {
+    const headers = {};
+    if (body) headers["Content-Type"] = "application/json";
+    if (auth2) {
+      headers["X-WZ-Install"] = auth2.install;
+      headers["X-WZ-Secret"] = auth2.secret;
+    }
+    if (adminKey) headers["X-WZ-Admin"] = adminKey;
+    return http(method, url, { headers, body: body ? JSON.stringify(body) : void 0, timeout: 3e4 }).then((r) => {
+      let data = null;
+      try {
+        data = r.text ? JSON.parse(r.text) : null;
+      } catch (e) {
+      }
+      if (r.status >= 200 && r.status < 300) return data;
+      if (r.status === 404 && !data) return null;
+      throw new ApiError(r.status, data && data.error || "http", data && data.message || `The gallery server answered ${r.status}.`, data);
+    }, (e) => {
+      throw e && e.kind === "timeout" ? new ApiError(0, "timeout", "The gallery server took too long to answer.") : new ApiError(0, "network", "Couldn't reach the gallery server.");
+    });
+  }
+  function loadAuth() {
+    try {
+      const a = JSON.parse(GM_getValue(AUTH_KEY, "null"));
+      return a && a.install && a.secret ? a : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  var auth = null;
+  var making = null;
+  async function getAuth() {
+    if (auth) return auth;
+    auth = loadAuth();
+    if (auth) return auth;
+    if (!making) {
+      making = call("POST", "/v1/install").then((a) => {
+        GM_setValue(AUTH_KEY, JSON.stringify({ install: a.install, secret: a.secret }));
+        auth = a;
+        return a;
+      }).finally(() => {
+        making = null;
+      });
+    }
+    return making;
+  }
+  async function authed(method, path, body, extra = {}) {
+    const a = await getAuth();
+    try {
+      return await call(method, path, { body, auth: a, ...extra });
+    } catch (e) {
+      if (e.code === "bad_install" || e.code === "no_install") {
+        GM_deleteValue(AUTH_KEY);
+        auth = null;
+        return call(method, path, { body, auth: await getAuth(), ...extra });
+      }
+      throw e;
+    }
+  }
+  var hasInstall = () => !!loadAuth();
+
+  // packages/boss-mode/watch-host.js
+  var LS = "underscript.plugin.Wizascript.bossMode.";
+  var MIN_GAP = 250;
+  var MAX_FRAME = 2e5;
+  var RETRIES = [2e3, 5e3, 1e4];
+  var VIEWER_DROP = /* @__PURE__ */ new Set([
+    "getPlayableCards",
+    "getShowMulligan",
+    "getHideMulligan",
+    "getSpellTemp",
+    "getMonsterTemp",
+    "getTempCancel",
+    "getPlayCardRejected",
+    "getAttackDelock",
+    "wzPoints",
+    "ping",
+    "pong"
+  ]);
+  var actionOf = (text) => {
+    const m = /"action"\s*:\s*"([^"]+)"/.exec(String(text).slice(0, 80));
+    return m ? m[1] : "?";
+  };
+  function watchAllowed() {
+    const v = localStorage.getItem(LS + "allowWatch");
+    return v === null || v === "1" || v === "true";
+  }
+  function createWatchHost(opts) {
+    const { W, RealWebSocket, note = () => {
+    } } = opts;
+    const counts = { p: 0, b: 0 };
+    const buf = { p: [], b: [] };
+    let ws = null, room = null, token = null, base = null;
+    let stopped = false, ended = false, tries = 0, timer = null, lastSent = 0, pingTimer = null;
+    const snapping = /* @__PURE__ */ new Set();
+    let badge = null;
+    const open = (ws2) => ws2 && ws2.readyState === 1;
+    function sendRaw(obj) {
+      if (!open(ws)) return false;
+      try {
+        ws.send(JSON.stringify(obj));
+        lastSent = Date.now();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    function flush() {
+      clearTimeout(timer);
+      timer = null;
+      if (!buf.p.length && !buf.b.length) return;
+      if (!open(ws)) {
+        buf.p.length = 0;
+        buf.b.length = 0;
+        return;
+      }
+      while (buf.p.length || buf.b.length) {
+        const frame = { t: "f" };
+        let size = 0;
+        for (const s of ["p", "b"]) {
+          const out = [];
+          while (buf[s].length && (size + buf[s][0].length < MAX_FRAME || !out.length)) {
+            size += buf[s][0].length;
+            out.push(buf[s].shift());
+          }
+          if (out.length) frame[s] = out;
+        }
+        sendRaw(frame);
+      }
+    }
+    function schedule() {
+      if (timer) return;
+      timer = setTimeout(flush, Math.max(0, MIN_GAP - (Date.now() - lastSent)));
+    }
+    function push(side, text) {
+      if (stopped || !counts[side]) return;
+      const a = actionOf(text);
+      if (VIEWER_DROP.has(a)) return;
+      buf[side].push(text);
+      schedule();
+    }
+    function showBadge() {
+      const n = counts.p + counts.b;
+      if (!n) {
+        if (badge) badge.style.display = "none";
+        return;
+      }
+      if (!badge) {
+        badge = document.createElement("div");
+        badge.id = "wzb-watching";
+        badge.title = "Wizascript players watching this match (Boss Mode tab: Let Others Watch)";
+        badge.style.cssText = "position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid #ff4b4b;border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none";
+        document.body.append(badge);
+      }
+      badge.textContent = `\u{1F441} ${n} watching`;
+      badge.style.display = "";
+    }
+    async function snap(side) {
+      if (snapping.has(side)) return;
+      snapping.add(side);
+      try {
+        const msgs = await opts.snapshot(side === "b" ? "boss" : "player");
+        flush();
+        sendRaw({ t: "snap", s: side, c: opts.content(), m: msgs.map((m) => typeof m === "string" ? m : JSON.stringify(m)) });
+      } catch (e) {
+        note("watch: snapshot failed", String(e));
+      } finally {
+        snapping.delete(side);
+      }
+    }
+    function setCounts(v) {
+      const was = counts.b;
+      counts.p = Math.max(0, v && v.p | 0);
+      counts.b = Math.max(0, v && v.b | 0);
+      if (!counts.p) buf.p.length = 0;
+      if (!counts.b) buf.b.length = 0;
+      if (!!was !== !!counts.b) {
+        try {
+          opts.bossSide(counts.b > 0);
+        } catch (e) {
+          note("watch: boss side failed", String(e));
+        }
+      }
+      showBadge();
+    }
+    function connect() {
+      if (stopped) return;
+      const url = `${base.replace(/^http/, "ws")}/v1/watch/room/${encodeURIComponent(room)}/host?token=${encodeURIComponent(token)}`;
+      try {
+        ws = new RealWebSocket(url);
+      } catch (e) {
+        note("watch: socket failed", String(e));
+        return;
+      }
+      ws.onopen = () => {
+        tries = 0;
+        clearInterval(pingTimer);
+        pingTimer = setInterval(() => {
+          if (open(ws)) ws.send("ping");
+        }, 45e3);
+      };
+      ws.onmessage = (ev) => {
+        if (ev.data === "pong") return;
+        let m;
+        try {
+          m = JSON.parse(ev.data);
+        } catch (e) {
+          return;
+        }
+        if (m.t === "hi" || m.t === "v") setCounts(m.v);
+        else if (m.t === "snap?") snap(m.s === "b" ? "b" : "p");
+        else if (m.t === "stop") {
+          note("watch: stopped by the server", m.why);
+          stop();
+        }
+      };
+      ws.onclose = (ev) => {
+        clearInterval(pingTimer);
+        if (stopped || ended) return;
+        setCounts({ p: 0, b: 0 });
+        if (ev.code >= 4e3 || tries >= RETRIES.length) {
+          note("watch: closed", ev.code);
+          stop();
+          return;
+        }
+        setTimeout(connect, RETRIES[tries++]);
+      };
+    }
+    function stop() {
+      stopped = true;
+      clearTimeout(timer);
+      clearInterval(pingTimer);
+      try {
+        if (ws) ws.close(1e3);
+      } catch (e) {
+      }
+      setCounts({ p: 0, b: 0 });
+    }
+    return {
+      async start() {
+        if (!watchAllowed() || !hasInstall()) return false;
+        try {
+          base = (await server()).replace(/\/+$/, "");
+          const r = await authed("POST", "/v1/watch/open", opts.info);
+          if (!r || !r.room || !r.token) return false;
+          room = r.room;
+          token = r.token;
+        } catch (e) {
+          note("watch: not listed", e && (e.code || e.message) || String(e));
+          return false;
+        }
+        note("watch: listed", room);
+        connect();
+        W.addEventListener("pagehide", () => {
+          if (!ended) {
+            flush();
+            sendRaw({ t: "end", r: "left" });
+          }
+        });
+        return true;
+      },
+      player(text) {
+        push("p", text);
+        if (/^(getVictory|getDefeat|getResult)$/.test(actionOf(text))) this.end();
+      },
+      boss(events) {
+        for (const e of events) push("b", typeof e === "string" ? e : JSON.stringify(e));
+      },
+      end() {
+        if (ended || stopped) return;
+        ended = true;
+        setTimeout(() => {
+          flush();
+          sendRaw({ t: "end" });
+          setTimeout(stop, 1500);
+        }, 50);
+      },
+      counts: () => ({ ...counts }),
+      room: () => room,
+      stop
+    };
+  }
+
+  // packages/boss-mode/art-swap.js
+  var MISSING_GIF = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  function createArtSwap(W, note = () => {
+  }) {
+    const artMap = /* @__PURE__ */ new Map();
+    function registerArt(path, url) {
+      try {
+        artMap.set(new URL(path, location.origin + "/").href, url);
+      } catch {
+      }
+    }
+    function swapUrl(u) {
+      if (typeof u !== "string" || !artMap.size) return u;
+      try {
+        return artMap.get(new URL(u, location.href).href) || u;
+      } catch {
+        return u;
+      }
+    }
+    function swapHtml(html) {
+      if (typeof html !== "string" || !artMap.size || !html.includes("images/")) return html;
+      return html.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/gi, (m, pre, q, u) => {
+        const r = swapUrl(u);
+        return r === u ? m : `${pre}"${r}"`;
+      }).replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q, u) => {
+        const r = swapUrl(u);
+        return r === u ? m : `url("${r}")`;
+      });
+    }
+    function swapElement(node) {
+      if (!(node instanceof Element)) return;
+      const els = node.matches('img[src], [style*="images/"]') ? [node] : [];
+      els.push(...node.querySelectorAll('img[src], [style*="images/"]'));
+      for (const e of els) {
+        if (e.tagName === "IMG") {
+          const s = e.getAttribute("src"), r = swapUrl(s);
+          if (r !== s) e.setAttribute("src", r);
+        }
+        const st = e.getAttribute("style");
+        if (st && st.includes("images/")) {
+          const r = swapHtml(st);
+          if (r !== st) e.setAttribute("style", r);
+        }
+      }
+    }
+    let artHooked = false;
+    function hookArt() {
+      if (artHooked || !artMap.size) return;
+      artHooked = true;
+      const hookJq = () => {
+        const $ = W.jQuery;
+        if (!$ || $.__wzArt || typeof $.htmlPrefilter !== "function") return false;
+        $.__wzArt = true;
+        const orig = $.htmlPrefilter;
+        $.htmlPrefilter = function(html) {
+          return orig.call(this, swapHtml(html));
+        };
+        if (typeof $.attr === "function") {
+          const origAttr = $.attr;
+          $.attr = function(el, name, value, ...rest) {
+            if (typeof value === "string" && String(name).toLowerCase() === "src") value = swapUrl(value);
+            return origAttr.call(this, el, name, value, ...rest);
+          };
+        }
+        return true;
+      };
+      if (!hookJq()) {
+        const t = setInterval(() => {
+          if (hookJq()) clearInterval(t);
+        }, 50);
+        setTimeout(() => clearInterval(t), 6e4);
+      }
+      try {
+        const imgProto = W.HTMLImageElement.prototype;
+        const srcDesc = Object.getOwnPropertyDescriptor(imgProto, "src");
+        if (srcDesc && srcDesc.set) {
+          Object.defineProperty(imgProto, "src", { ...srcDesc, set(v) {
+            srcDesc.set.call(this, swapUrl(v));
+          } });
+        }
+        const elProto = W.Element.prototype;
+        for (const prop of ["innerHTML", "outerHTML"]) {
+          const d = Object.getOwnPropertyDescriptor(elProto, prop);
+          if (!d || !d.set) continue;
+          Object.defineProperty(elProto, prop, { ...d, set(v) {
+            d.set.call(this, typeof v === "string" && v.includes("images/") ? swapHtml(v) : v);
+          } });
+        }
+        const insAdj = elProto.insertAdjacentHTML;
+        elProto.insertAdjacentHTML = function(pos, html) {
+          return insAdj.call(this, pos, typeof html === "string" && html.includes("images/") ? swapHtml(html) : html);
+        };
+        const setAttr = elProto.setAttribute;
+        elProto.setAttribute = function(name, value) {
+          const n = String(name).toLowerCase();
+          if (n === "src") value = swapUrl(value);
+          else if (n === "style" && typeof value === "string" && value.includes("images/")) value = swapHtml(value);
+          return setAttr.call(this, name, value);
+        };
+        const cssProto = W.CSSStyleDeclaration.prototype;
+        for (const prop of ["background", "backgroundImage", "cssText"]) {
+          const d = Object.getOwnPropertyDescriptor(cssProto, prop);
+          if (!d || !d.set) continue;
+          Object.defineProperty(cssProto, prop, { ...d, set(v) {
+            d.set.call(this, typeof v === "string" && v.includes("images/") ? swapHtml(v) : v);
+          } });
+        }
+        const setProp = cssProto.setProperty;
+        cssProto.setProperty = function(name, value, ...rest) {
+          return setProp.call(this, name, typeof value === "string" && value.includes("images/") ? swapHtml(value) : value, ...rest);
+        };
+      } catch (e) {
+        note("art hooks failed", String(e));
+      }
+      new MutationObserver((recs) => {
+        for (const r of recs) {
+          if (r.type === "attributes") swapElement(r.target);
+          else for (const n of r.addedNodes) swapElement(n);
+        }
+      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "style"] });
+      swapElement(document.body);
+    }
+    return { registerArt, hookArt, swapElement, size: () => artMap.size };
+  }
+
+  // packages/core/self-look.js
+  var KEY = "wizascript.self";
+  function read() {
+    try {
+      const v = JSON.parse(GM_getValue(KEY, "null"));
+      return v && typeof v === "object" ? v : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  var selfId = (w) => {
+    const n = Number(w && w.selfId);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  };
+  function readSelfLook(w = getPageWindow()) {
+    const id = selfId(w);
+    const v = read();
+    const mine = v && (!id || !v.id || v.id === id) ? v : null;
+    const lvRaw = w && w.selfLevel;
+    const lv = Number(lvRaw);
+    return {
+      level: Number.isInteger(lv) && lv > 0 ? lv : null,
+      avatar: mine && mine.avatar ? { image: mine.avatar, rarity: mine.rarity || "COMMON" } : null,
+      banner: mine && mine.banner ? { name: mine.banner.replace(/_/g, " "), image: mine.banner } : null
+    };
+  }
+
   // packages/boss-mode/runtime.js
-  var LS = "underscript.plugin.Wizascript.";
+  var LS2 = "underscript.plugin.Wizascript.";
   var lsOn = (key) => {
-    const v = localStorage.getItem(LS + key);
+    const v = localStorage.getItem(LS2 + key);
     return v === "1" || v === "true";
   };
   function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
-    const VERSION = version;
+    const VERSION2 = version;
+    const PYODIDE_CDNJS = "https://cdnjs.cloudflare.com/ajax/libs/pyodide/314.0.8/";
     const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
     const DC_SHA = "88ecd0902f6386578403b070bbbde9e758a20425";
     const DC_SOURCES = [
       (p) => `https://raw.githubusercontent.com/rashidsh/deltacards/${DC_SHA}/${p}`,
       (p) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${DC_SHA}/${p}`
     ];
-    const DEFAULT_ART_BASE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/";
     const BOSS_FILES = { sans: sans_default, asgore: asgore_default, toriel: toriel_default, jevil: jevil_default, muffet: muffet_default, omega: omega_default, gallery: gallery_default, gallerytest: gallery_default };
-    const BOSS_SOULS = ["SANS", "ASGORE", "TORIEL", "JEVIL", "MUFFET", "OMEGA_FLOWEY", "GALLERY"];
     const GALLERY_SRC = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/";
     const GALLERY_ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
     const STORE = "wzBossDev.";
@@ -4899,7 +5855,7 @@ def install():
       if (api.debug || /error|fail/i.test(what)) console.log("[Wizascript Boss Mode]", what, data !== void 0 ? data : "");
     };
     const api = {
-      version: VERSION,
+      version: VERSION2,
       log,
       debug: false,
       status: () => ({ stage, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
@@ -4935,104 +5891,11 @@ def install():
       stats.seq.push(action + (m ? ":" + Number(m[1]) : "") + extra);
       if (stats.seq.length > 600) stats.seq.shift();
     }
-    function actionOf(text) {
+    function actionOf3(text) {
       const m = /"action"\s*:\s*"([^"]+)"/.exec(text.slice(0, 80));
       return m ? m[1] : "?";
     }
-    const BOSS_LOOK = {
-      sans: {
-        background: "9",
-        // Judgement Hall (locked)
-        music: "1",
-        customMusic: "musics/themes/Boss_Sans.ogg",
-        // placeholder music
-        avatar: { image: "Ketchup_Sans", rarity: "LEGENDARY" },
-        profileSkin: { name: "Ketchup Sans", image: "Ketchup_Sans" }
-      },
-      asgore: {
-        background: "Vaporwave",
-        customBackground: "images/backgrounds/Boss_Asgore.png",
-        // placeholder background
-        music: "9",
-        customMusic: "musics/themes/Boss_Asgore.ogg",
-        // his own track (user, 2026-12-07); UC 9 only if the file is missing
-        avatar: { image: "Souls_Collection", rarity: "LEGENDARY" },
-        profileSkin: { name: "Souls Collection", image: "Souls_Collection" }
-      },
-      toriel: {
-        background: "1",
-        music: "Fight5",
-        // locked
-        avatar: { image: "Young_Toriel", rarity: "LEGENDARY" },
-        profileSkin: { name: "Young Toriel", image: "Young_Toriel" }
-      },
-      jevil: {
-        background: "17",
-        music: "17",
-        // Jevil's Staircase (locked)
-        avatar: { image: "Little_Devil", rarity: "LEGENDARY" },
-        profileSkin: { name: "Little Devil", image: "Little_Devil" }
-      },
-      muffet: {
-        background: "Spider_Party",
-        music: "Spider_Party",
-        // locked
-        avatar: { image: "Golden_Muffet", rarity: "LEGENDARY" },
-        profileSkin: { name: "Golden Muffet", image: "Golden_Muffet" }
-      },
-      omega: {
-        background: "Vaporwave",
-        customBackground: "images/backgrounds/Boss_Omega_Flowey.png",
-        // placeholder
-        music: "1",
-        customMusic: "musics/themes/Boss_Omega_Flowey.ogg",
-        // placeholder
-        avatar: { image: "Flower_God", rarity: "LEGENDARY" },
-        profileSkin: { name: "Flower God", image: "Flower_God" }
-      },
-      gallery: {
-        background: "Vaporwave",
-        customBackground: "images/backgrounds/Boss_Gallery.png",
-        // Vaporwave until the file is up
-        music: "26",
-        // UC theme 26 (user, 2026-12-07)
-        // The user's own icon (assets/), served at these names by serveCustomArt.
-        avatar: { image: "Wz_Wiza", rarity: "DETERMINATION" },
-        profileSkin: { name: "Wiza", image: "Wz_Wiza" },
-        fitSkin: true
-      }
-    };
-    const HIDE_BOSS_ARTIFACTS = true;
-    const HIDDEN_ARTIFACTS = { gallery: [7100901] };
     let customLook = { background: null, music: null };
-    async function resolveCustomLook(look, artBase) {
-      const out = { background: null, music: null };
-      if (!look) return out;
-      const base = (artBase || DEFAULT_ART_BASE).replace(/\/?$/, "/");
-      const check = async (path) => {
-        if (!path) return null;
-        const u = /^https?:/.test(path) ? path : base + path.replace(/^\.?\/+/, "");
-        try {
-          const r = await fetch(u, { method: "HEAD", cache: "no-cache" });
-          return r.ok && !/text\/html/i.test(r.headers.get("content-type") || "") ? u : null;
-        } catch {
-          return null;
-        }
-      };
-      [out.background, out.music] = await Promise.all([check(look.customBackground), check(look.customMusic)]);
-      if (out.music) {
-        try {
-          const r = await fetch(out.music, { cache: "no-cache" });
-          if (!r.ok) throw new Error("HTTP " + r.status);
-          out.music = URL.createObjectURL(await r.blob());
-        } catch (e) {
-          note("custom music download failed", String(e));
-          out.music = null;
-        }
-      }
-      note("custom look", { background: out.background || "placeholder", music: out.music ? "custom" : "placeholder" });
-      return out;
-    }
     const CUSTOM_THEME = "wz:custom-theme";
     function hookCustomTheme() {
       const orig = W.playBackgroundMusic;
@@ -5068,14 +5931,16 @@ def install():
           again.textContent = "Play again";
           again.setAttribute("href", location.pathname + location.search);
           let home = again.nextElementSibling;
-          if (home && home.tagName === "BR") home = home.nextElementSibling;
+          if (home && (home.tagName === "BR" || home.classList.contains("wzReturnGap"))) home = home.nextElementSibling;
           if (!home || !home.classList.contains("wzReturnHome")) {
             home = again.cloneNode(false);
             home.classList.add("wzReturnHome");
             home.style.display = "inline-block";
-            home.style.marginTop = "6px";
             again.after(home);
-            again.after(document.createElement("br"));
+            const gap = document.createElement("div");
+            gap.className = "wzReturnGap";
+            gap.style.height = "22px";
+            again.after(gap);
           }
           home.textContent = "Return Home";
           home.setAttribute("href", "/");
@@ -5100,20 +5965,8 @@ def install():
     let bossLook = null;
     let hideBossArtifacts = false;
     function stripEnemyArtifacts(action, text) {
-      const keep = (list) => Array.isArray(hideBossArtifacts) ? (list || []).filter((x) => !(x && hideBossArtifacts.includes(x.id))) : [];
-      try {
-        const m = JSON.parse(text);
-        if (action === "connect" && m.enemyArtifacts) m.enemyArtifacts = JSON.stringify(keep(JSON.parse(m.enemyArtifacts)));
-        if (action === "getPlayersStats" && m.artifacts) {
-          const a = JSON.parse(m.artifacts);
-          for (const k of Object.keys(a)) if (String(k) === "2") a[k] = keep(a[k]);
-          m.artifacts = JSON.stringify(a);
-        }
-        stats.hiddenArtifactMsgs = (stats.hiddenArtifactMsgs || 0) + 1;
-        return JSON.stringify(m);
-      } catch {
-        return text;
-      }
+      stats.hiddenArtifactMsgs = (stats.hiddenArtifactMsgs || 0) + 1;
+      return stripBossArtifacts(action, text, hideBossArtifacts);
     }
     function dressConnect(text) {
       if (!bossLook) return text;
@@ -5209,22 +6062,22 @@ def install():
       }
       _deliver(text) {
         if (this.readyState !== 1) return;
-        if (actionOf(text) === "wzPoints") {
+        if (actionOf3(text) === "wzPoints") {
           showPoints(text);
           return;
         }
-        if (actionOf(text) === "wzText") {
+        if (actionOf3(text) === "wzText") {
           loadText(text);
           return;
         }
-        if (bossLook && actionOf(text) === "connect") text = dressConnect(text);
-        if (bossId === "gallery" && actionOf(text) === "getDefeat" && !this._wzEndSaid) {
+        if (bossLook && actionOf3(text) === "connect") text = dressConnect(text);
+        if (bossId === "gallery" && actionOf3(text) === "getDefeat" && !this._wzEndSaid) {
           this._wzEndSaid = true;
           loadText(JSON.stringify({ entries: { "gallery-end": "You Created This." } }));
           this._emit("message", new MessageEvent("message", { data: JSON.stringify({ action: "getDialog", translationId: "gallery-end", force: true }) }));
         }
         if (api.debug) note("engine \u2192", text.length > 300 ? text.slice(0, 300) + "\u2026" : text);
-        const action = actionOf(text);
+        const action = actionOf3(text);
         trackWaveCounter(action, text);
         if (hideBossArtifacts && (action === "connect" || action === "getPlayersStats")) text = stripEnemyArtifacts(action, text);
         const delay = botDelayBefore(action, text);
@@ -5243,7 +6096,7 @@ def install():
       send(data) {
         if (this.readyState !== 1) return;
         const text = String(data);
-        const action = actionOf(text);
+        const action = actionOf3(text);
         stats.out[action] = (stats.out[action] || 0) + 1;
         if (action !== "ping") stats.seq.push(">> " + action);
         if (action === "effectTarget" || action === "cancelWaitingTarget" || action === "surrender") releaseChoiceHold();
@@ -5294,7 +6147,7 @@ def install():
     }
     const SAVE_LOAD = { 6500001: "SAVE", 6500002: "LOAD", 117: "SAVE", 358: "LOAD" };
     function saveLoadAfter(text) {
-      const a = actionOf(text);
+      const a = actionOf3(text);
       if (animationsOff || !fake || a !== "getSpellPlayed" && a !== "getShowCard" && a !== "getMonsterPlayed") return;
       let anim;
       try {
@@ -5324,7 +6177,7 @@ def install():
       }
     }
     function blackOutBefore(text) {
-      if (!blackOutOn || !waveCfg || !waveArmed || actionOf(text) !== "getArtifactDoingEffect") return;
+      if (!blackOutOn || !waveCfg || !waveArmed || actionOf3(text) !== "getArtifactDoingEffect") return;
       const id = /"artifactId"\s*:\s*(\d+)/.exec(text);
       if (!id || Number(id[1]) !== waveCfg.wave) return;
       waveArmed = false;
@@ -5386,7 +6239,7 @@ def install():
     const TEMP_OF = { getSpellPlayed: ["getSpellTemp", "spell"], getMonsterPlayed: ["getMonsterTemp", "monster"] };
     function choiceFirst() {
       const t = deliveryQueue[0];
-      const pair = TEMP_OF[actionOf(t)];
+      const pair = TEMP_OF[actionOf3(t)];
       if (!pair || !fake) return false;
       let id;
       try {
@@ -5397,7 +6250,7 @@ def install():
         return false;
       }
       const j = deliveryQueue.findIndex((x, i) => {
-        if (i === 0 || actionOf(x) !== pair[0]) return false;
+        if (i === 0 || actionOf3(x) !== pair[0]) return false;
         try {
           return JSON.parse(JSON.parse(x)[pair[1]]).id === id;
         } catch {
@@ -5408,7 +6261,7 @@ def install():
       const temp = deliveryQueue.splice(j, 1)[0];
       choiceHold = deliveryQueue.splice(0, j);
       stats.choiceReorders = (stats.choiceReorders || 0) + 1;
-      note("choice shown first", { card: id, held: choiceHold.map(actionOf) });
+      note("choice shown first", { card: id, held: choiceHold.map(actionOf3) });
       fake._deliver(temp);
       return true;
     }
@@ -5419,6 +6272,7 @@ def install():
       if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
     }
     W.wzBossDeliver_ = (text) => {
+      if (watch) watch.player(text);
       deliveryQueue.push(text);
       if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
     };
@@ -5431,6 +6285,112 @@ def install():
     W.wzBossClosed_ = (code) => {
       note("engine closed the match socket", code);
     };
+    let watch = null;
+    const snapWaiters = { player: [], boss: [] };
+    W.wzSpectate_ = (side, payload) => {
+      side = String(side);
+      if (side === "boss") {
+        if (watch) {
+          try {
+            watch.boss(JSON.parse(String(payload)));
+          } catch (e) {
+            note("watch: boss view failed", String(e));
+          }
+        }
+        return;
+      }
+      const m = /^snap:(player|boss)$/.exec(side);
+      if (!m) return;
+      let list = [];
+      try {
+        list = JSON.parse(String(payload));
+      } catch (e) {
+        note("watch: snapshot unreadable", String(e));
+      }
+      for (const done of snapWaiters[m[1]].splice(0)) done(list);
+    };
+    function engineSnapshot(side) {
+      return new Promise((resolve) => {
+        snapWaiters[side].push(resolve);
+        try {
+          py.globals.get("wz_snapshot_start")(side);
+        } catch (e) {
+          note("watch: snapshot failed", String(e));
+        }
+        setTimeout(() => {
+          const i = snapWaiters[side].indexOf(resolve);
+          if (i >= 0) {
+            snapWaiters[side].splice(i, 1);
+            resolve([]);
+          }
+        }, 8e3);
+      });
+    }
+    let lastBuilt = null, watchContentCache = null;
+    const artUrls = {};
+    const galleryArtByHash = /* @__PURE__ */ new Map();
+    const hashBytes = (b) => {
+      let h = 2166136261;
+      for (let i = 0; i < b.length; i++) {
+        h ^= b[i];
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return `${b.length}:${h}`;
+    };
+    function watchContent() {
+      if (watchContentCache) return watchContentCache;
+      const cards = (customView && customView.cards || []).map((c) => {
+        const { imageUrl, baseImageUrl, ...rest } = c;
+        return rest;
+      });
+      const artifacts = (customView && customView.artifacts || []).map((a) => {
+        const { imageUrl, overlayUrl, ...rest } = a;
+        return rest;
+      });
+      const enchants = (customView && customView.enchantments || []).map((e) => e && e.name).filter(Boolean);
+      watchContentCache = { boss: bossId, mode, translations: lastBuilt && lastBuilt.translations || {}, cards, artifacts, enchants, art: artUrls };
+      return watchContentCache;
+    }
+    function startWatch() {
+      if (bossId === "gallerytest" || !boss) return;
+      const me = readSelfLook(W);
+      watch = createWatchHost({
+        W,
+        RealWebSocket,
+        note,
+        info: {
+          boss: bossId,
+          mode,
+          soul: deckSoul,
+          level: me.level,
+          avatar: me.avatar && me.avatar.image,
+          rarity: me.avatar && me.avatar.rarity,
+          banner: me.banner && me.banner.image
+        },
+        content: watchContent,
+        snapshot: engineSnapshot,
+        bossSide: (on) => {
+          if (py) py.globals.get("wz_watch_sides")(!!on);
+        }
+      });
+      watch.start().then((ok) => {
+        if (!ok) watch = null;
+      });
+      api.watch = () => watch ? { room: watch.room(), ...watch.counts() } : null;
+    }
+    function setLooks() {
+      const me = readSelfLook(W);
+      const p1 = {};
+      if (me.level) p1.level = me.level;
+      if (me.avatar) p1.avatar = me.avatar;
+      if (me.banner) p1.profileSkin = me.banner;
+      const p2 = bossLook ? { avatar: bossLook.avatar, profileSkin: bossLook.profileSkin } : {};
+      try {
+        py.globals.get("wz_set_looks")(JSON.stringify({ 1: p1, 2: p2 }));
+      } catch (e) {
+        note("looks failed", String(e));
+      }
+    }
     function pushToEngine(text) {
       try {
         py.globals.get("wz_push")(text);
@@ -5547,14 +6507,14 @@ def install():
     async function fetchEngineFiles(onProgress) {
       const out = /* @__PURE__ */ new Map();
       let i = 0, done = 0;
-      const worker = async () => {
+      const worker2 = async () => {
         while (i < dc_files_default.length) {
           const p = dc_files_default[i++];
           out.set(p, await fetchText(p));
           onProgress(++done / dc_files_default.length);
         }
       };
-      await Promise.all(Array.from({ length: 12 }, worker));
+      await Promise.all(Array.from({ length: 12 }, worker2));
       return out;
     }
     async function waitForAllCards() {
@@ -5567,8 +6527,21 @@ def install():
     async function bootEngine() {
       try {
         setStage("Loading Python (first time: ~10 MB, then cached)\u2026", 0.05);
-        if (typeof W.loadPyodide !== "function") await loadScript(PYODIDE_URL + "pyodide.js");
-        const pyP = W.loadPyodide({ indexURL: PYODIDE_URL });
+        let pyOpts = { indexURL: PYODIDE_CDNJS, stdLibURL: `${PYODIDE_URL}python_stdlib.zip`, lockFileURL: `${PYODIDE_URL}pyodide-lock.json` };
+        if (typeof W.loadPyodide !== "function") {
+          try {
+            await loadScript(PYODIDE_CDNJS + "pyodide.js");
+          } catch (e) {
+            note("pyodide from cdnjs failed, trying jsDelivr", String(e));
+            await loadScript(PYODIDE_URL + "pyodide.js");
+            pyOpts = { indexURL: PYODIDE_URL };
+          }
+        }
+        const pyP = W.loadPyodide(pyOpts).catch((e) => {
+          if (pyOpts.indexURL === PYODIDE_URL) throw e;
+          note("pyodide files from cdnjs failed, trying jsDelivr", String(e));
+          return W.loadPyodide({ indexURL: PYODIDE_URL });
+        });
         setStage("Loading the engine\u2026", 0.15);
         const filesP = fetchEngineFiles((f) => {
           if (stage.startsWith("Loading the engine")) setStage(`Loading the engine\u2026 ${Math.round(f * 100)}%`, 0.15 + f * 0.45);
@@ -5747,7 +6720,7 @@ def install():
     };
     api.report = async () => {
       const r = {
-        version: VERSION,
+        version: VERSION2,
         boot: stats.times,
         match: stats.match || null,
         result: stats.result,
@@ -5822,34 +6795,241 @@ def install():
       }
       const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
       let i = 0, missing = 0;
-      const worker = async () => {
+      const worker2 = async () => {
         while (i < keys.length) {
           const k = keys[i++];
           let bytes = blank;
           if (!skip.has(k)) try {
             bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer());
+            galleryArtByHash.set(hashBytes(bytes), `${GALLERY_ART}art/${k}.png`);
           } catch {
             missing++;
           }
           py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes);
         }
       };
-      await Promise.all(Array.from({ length: 12 }, worker));
+      await Promise.all(Array.from({ length: 12 }, worker2));
       note("gallery loaded", { art: keys.length, missing, noArt });
+    }
+    const SP_STYLE = "position:fixed;z-index:1001;width:300px;background:#1b1b1f;border:1px solid rgba(255,255,255,0.2);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,0.5);color:#eee;font-size:13px;display:none;overflow:hidden";
+    const SP_INPUT = "width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:6px;background:#111;color:#eee;border:1px solid #444;border-radius:4px";
+    let spawnList = null;
+    function spawnables() {
+      if (spawnList) return spawnList;
+      try {
+        const raw = JSON.parse(String(py.globals.get("wz_spawn_list")()));
+        const $ = W.jQuery;
+        const tr = (key, fallback) => {
+          try {
+            const t = $ && $.i18n ? $.i18n(key, 1) : "";
+            return t && t !== key ? String(t).replace(/<[^>]*>/g, "").trim() : fallback;
+          } catch {
+            return fallback;
+          }
+        };
+        const artRarity = (rarity, text) => /^\s*goal\b/i.test(text) ? "QUEST" : String(rarity || "").toUpperCase();
+        spawnList = {
+          cards: raw.cards.map(([id, name, monster, cost, atk, hp, rarity, custom]) => ({ id, name: tr("card-name-" + id, name), engineName: name, monster: !!monster, cost, atk, hp, rarity, custom: !!custom })),
+          artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => {
+            const text = tr("artifact-" + id, "");
+            return { id, name: tr("artifact-name-" + id, name), rarity: artRarity(rarity, text), gallery: !!gallery, text };
+          })
+        };
+      } catch (e) {
+        note("spawn list failed", String(e));
+        spawnList = { cards: [], artifacts: [] };
+      }
+      return spawnList;
+    }
+    function spawnState() {
+      try {
+        return JSON.parse(String(py.globals.get("wz_spawn_state")()));
+      } catch {
+        return { hand: 0, max: 7, myMove: true };
+      }
+    }
+    function spawnNow(spec) {
+      if (!started || !py) return "The match hasn't started yet.";
+      const st = spawnState();
+      if (!st.myMove) return "Wait for your turn.";
+      if (spec.card && st.hand >= st.max) return `Your hand is full (${st.max} cards).`;
+      py.globals.get("wz_spawn")(JSON.stringify(spec));
+      holdReplies("deltacardsAddCard");
+      pushToEngine(JSON.stringify({ action: "deltacardsAddCard" }));
+      return "";
+    }
+    function spawnPanel(title, corner = false) {
+      const panel = el("div", { style: SP_STYLE });
+      const close = el("span", { style: "float:right;cursor:pointer;opacity:.7", title: "Close" }, "\xD7");
+      const header = el("div", { style: "padding:10px 12px;font-weight:600;cursor:move;background:rgba(255,255,255,0.06);border-bottom:1px solid rgba(255,255,255,0.15)" }, title, close);
+      const body = el("div", { style: "padding:10px 12px" });
+      panel.append(header, body);
+      close.addEventListener("click", () => {
+        panel.style.display = "none";
+      });
+      let drag = null;
+      header.addEventListener("mousedown", (e) => {
+        if (e.target === close) return;
+        const r = panel.getBoundingClientRect();
+        drag = [e.clientX - r.left, e.clientY - r.top];
+      });
+      document.addEventListener("mousemove", (e) => {
+        if (!drag) return;
+        panel.style.left = Math.max(0, Math.min(innerWidth - 60, e.clientX - drag[0])) + "px";
+        panel.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - drag[1])) + "px";
+        panel.style.bottom = "auto";
+      });
+      document.addEventListener("mouseup", () => {
+        drag = null;
+      });
+      const log2 = el("div", { style: "margin-top:8px;max-height:90px;overflow-y:auto;font-size:11px;color:#7fdc7f;font-family:ui-monospace,Consolas,monospace" });
+      const say = (text, bad) => {
+        const line = el("div", bad ? { style: "color:#ff8a8a" } : {}, text);
+        log2.append(line);
+        log2.scrollTop = log2.scrollHeight;
+      };
+      document.body.append(panel);
+      return { panel, body, log: log2, say, toggle(btn) {
+        const open = panel.style.display === "none";
+        if (open && !panel.style.top && !panel.style.bottom) {
+          if (corner) {
+            panel.style.top = "80px";
+            panel.style.left = innerWidth - 316 + "px";
+          } else {
+            const r = btn.getBoundingClientRect();
+            panel.style.left = Math.min(innerWidth - 310, r.left) + "px";
+            panel.style.bottom = innerHeight - r.top + 8 + "px";
+          }
+        }
+        panel.style.display = open ? "block" : "none";
+        return open;
+      } };
+    }
+    const resultsBox = () => el("div", { style: "max-height:160px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px;margin-bottom:8px;display:none" });
+    function resultRow(text, title, onPick) {
+      const row = el("div", { style: "padding:6px 8px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", title: title || "" }, text);
+      row.addEventListener("mouseenter", () => {
+        row.style.background = "rgba(255,255,255,0.1)";
+      });
+      row.addEventListener("mouseleave", () => {
+        row.style.background = "";
+      });
+      row.addEventListener("click", onPick);
+      return row;
+    }
+    function cardSpawner() {
+      const ui2 = spawnPanel("Card Spawner", true);
+      let picked = null;
+      const search = el("input", { type: "text", placeholder: "Search cards\u2026", style: SP_INPUT });
+      const results = resultsBox();
+      const label = el("div", { style: "margin-bottom:8px;color:#9ab" }, "No card selected.");
+      const field = (name) => {
+        const input = el("input", { type: "text", inputmode: "numeric", placeholder: "default", style: "flex:1;padding:5px 7px;background:#111;color:#eee;border:1px solid #444;border-radius:4px" });
+        ui2.body.append(el("div", { style: "display:flex;align-items:center;gap:8px;margin-bottom:6px" }, el("label", { style: "width:60px;flex-shrink:0;color:#aaa" }, name), input));
+        return input;
+      };
+      ui2.body.append(search, results, label);
+      const cost = field("Cost"), atk = field("Attack"), hp = field("HP");
+      const go = el("button", { type: "button", style: "width:100%;padding:8px;margin-top:4px;background:#2e7d32;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600" }, "Spawn");
+      ui2.body.append(go, ui2.log);
+      const pick = (c) => {
+        picked = c;
+        label.textContent = `Selected: ${c.name} (${c.monster ? "Monster" : "Spell"})`;
+        for (const i of [atk, hp]) {
+          i.disabled = !c.monster;
+          i.style.opacity = c.monster ? "1" : "0.4";
+        }
+        cost.value = String(c.cost);
+        atk.value = c.monster ? String(c.atk) : "";
+        hp.value = c.monster ? String(c.hp) : "";
+        atk.placeholder = hp.placeholder = c.monster ? "" : "-";
+        results.style.display = "none";
+        search.value = c.name;
+      };
+      search.addEventListener("input", () => {
+        const q = search.value.trim().toLowerCase();
+        results.replaceChildren();
+        if (!q) {
+          results.style.display = "none";
+          return;
+        }
+        const hits = spawnables().cards.filter((c) => c.name.toLowerCase().includes(q) || c.engineName.toLowerCase().includes(q)).sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
+        for (const c of hits) results.append(resultRow(`${c.name}  \xB7  ${c.monster ? "Monster" : "Spell"}${c.custom ? "  \xB7  custom" : ""}`, c.rarity, () => pick(c)));
+        results.style.display = hits.length ? "block" : "none";
+      });
+      const num = (i) => {
+        const v = i.value.trim();
+        if (!v || i.disabled) return null;
+        const n = Number(v);
+        return Number.isInteger(n) && n >= 0 && n <= 99 ? n : NaN;
+      };
+      go.addEventListener("click", () => {
+        var _a, _b, _c;
+        if (!picked) {
+          ui2.say("Pick a card first.", true);
+          return;
+        }
+        const spec = { card: picked.id, cost: num(cost), attack: picked.monster ? num(atk) : null, hp: picked.monster ? num(hp) : null };
+        if ([spec.cost, spec.attack, spec.hp].some((n) => Number.isNaN(n))) {
+          ui2.say("Stats are whole numbers from 0 to 99.", true);
+          return;
+        }
+        const why = spawnNow(spec);
+        if (why) {
+          ui2.say(why, true);
+          return;
+        }
+        const shown = { cost: (_a = spec.cost) != null ? _a : picked.cost, atk: (_b = spec.attack) != null ? _b : picked.atk, hp: (_c = spec.hp) != null ? _c : picked.hp };
+        ui2.say(`Spawned ${picked.name} (${picked.monster ? `${shown.cost}G ${shown.atk}/${shown.hp}` : `${shown.cost}G`})`);
+      });
+      return ui2;
+    }
+    function artifactSpawner() {
+      const ui2 = spawnPanel("Custom Artifacts");
+      const search = el("input", { type: "text", placeholder: "Search artifacts\u2026", style: SP_INPUT });
+      let showUc = false;
+      const all = el("button", { type: "button", style: "display:block;margin-bottom:6px;padding:4px 8px;background:#2a2a30;color:#ddd;border:1px solid #555;border-radius:4px;cursor:pointer" }, "Show UC Artifacts");
+      const list = el("div", { style: "max-height:220px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px" });
+      ui2.body.append(
+        search,
+        all,
+        list,
+        el("div", { style: "margin-top:6px;color:#888;font-size:11px" }, "Click one to add it to your artifacts (your turn)."),
+        ui2.log
+      );
+      const draw = () => {
+        const q = search.value.trim().toLowerCase();
+        const arts = spawnables().artifacts.filter((a) => (showUc || a.gallery) && (!q || a.name.toLowerCase().includes(q))).sort((a, b) => b.gallery - a.gallery || a.name.localeCompare(b.name)).slice(0, 200);
+        list.replaceChildren(...arts.map((a) => resultRow(`${a.name}  \xB7  ${a.rarity}${a.gallery ? "" : "  \xB7  UC"}`, a.text, () => {
+          const why = spawnNow({ artifact: a.id });
+          ui2.say(why || `Added ${a.name}`, !!why);
+        })));
+        if (!arts.length) list.append(el("div", { style: "padding:6px 8px;color:#888" }, showUc || q ? "No match." : "No gallery artifacts."));
+      };
+      search.addEventListener("input", draw);
+      all.addEventListener("click", () => {
+        showUc = !showUc;
+        all.textContent = showUc ? "Hide UC Artifacts" : "Show UC Artifacts";
+        draw();
+      });
+      return { ...ui2, draw };
     }
     function addCustomButton() {
       if (!document.body) return;
-      const b = el("button", {
-        id: "wzb-add",
-        style: "position:fixed;left:8px;bottom:8px;z-index:1000;padding:6px 10px;background:#ff0;color:#000;border:0;font-weight:bold;cursor:pointer",
-        title: "Choose a gallery card for your hand (your turn only)"
-      }, "+ Custom card");
+      const btn = (label, title, color) => el("button", { type: "button", title, style: `padding:6px 10px;background:${color};color:#000;border:0;font-weight:bold;cursor:pointer` }, label);
+      const b = btn("+ Custom card", "Choose a gallery card for your hand (your turn only)", "#ff0");
+      b.id = "wzb-add";
+      const ba = btn("+ Custom artifact", "Add a gallery artifact to yours (your turn only)", "#ff0");
+      ba.id = "wzb-art";
+      const bs = btn("Card Spawner", "Any card to your hand, with your own stats. Right-click: open by itself", "#9be7a0");
+      bs.id = "wzb-spawner";
       const ids = (customView && customView.cards || []).map((c) => c.fixedId).filter((i) => i < 7100900).sort((x, y) => x - y);
       const pick = el("select", { id: "wzb-group", title: "Which 20 gallery cards the button shows", style: "position:fixed;left:8px;bottom:42px;z-index:1000;padding:4px;background:#222;color:#fff;border:1px solid #ff0" });
       for (let g = 0; g * 20 < ids.length; g++) pick.append(el("option", { value: String(g) }, `Cards ${g * 20 + 1}\u2013${Math.min(ids.length, g * 20 + 20)}`));
       b.addEventListener("click", () => {
         if (!started || !py) return;
         try {
+          py.globals.get("wz_spawn")("");
           py.globals.get("wz_gallery_group")(Number(pick.value) || 0);
         } catch (e) {
           note("card group failed", String(e));
@@ -5857,7 +7037,38 @@ def install():
         holdReplies("deltacardsAddCard");
         pushToEngine(JSON.stringify({ action: "deltacardsAddCard" }));
       });
-      document.body.append(pick, b);
+      let arts = null, spawner = null;
+      ba.addEventListener("click", () => {
+        if (!arts) arts = artifactSpawner();
+        if (arts.toggle(ba)) arts.draw();
+      });
+      const AUTO = "wzBossSpawnerOpen";
+      const openSpawner = () => {
+        if (!spawner) spawner = cardSpawner();
+        return spawner.toggle(bs);
+      };
+      bs.addEventListener("click", openSpawner);
+      bs.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        let on = false;
+        try {
+          on = localStorage.getItem(AUTO) !== "1";
+          localStorage.setItem(AUTO, on ? "1" : "0");
+        } catch {
+        }
+        bs.style.outline = on ? "2px solid #2e7d32" : "";
+        bs.title = on ? "Opens by itself in card tests. Right-click: stop that" : "Any card to your hand, with your own stats. Right-click: open by itself";
+      });
+      bs.style.cssText += ";position:fixed;left:8px;bottom:76px;z-index:1000";
+      const bar = el("div", { id: "wzb-tools", style: "position:fixed;left:8px;bottom:8px;z-index:1000;display:flex;gap:6px" }, b, ba);
+      document.body.append(bs, pick, bar);
+      try {
+        if (localStorage.getItem(AUTO) === "1") {
+          bs.style.outline = "2px solid #2e7d32";
+          openSpawner();
+        }
+      } catch {
+      }
     }
     function loadText(text) {
       try {
@@ -5882,8 +7093,8 @@ def install():
       thinkRange = THINK.uc;
       latencyMs = 150;
       bossLook = BOSS_LOOK[bossId] || null;
-      customLook = await resolveCustomLook(bossLook, DEFAULT_ART_BASE);
-      hideBossArtifacts = bossId === "gallerytest" ? false : HIDDEN_ARTIFACTS[bossId] || HIDE_BOSS_ARTIFACTS;
+      customLook = await resolveCustomLook(bossLook, DEFAULT_ART_BASE, note);
+      hideBossArtifacts = hiddenBossArtifacts(bossId);
       waveCfg = BOSS_WAVES[bossId] || null;
       waveArmed = false;
       lastCounter = null;
@@ -5892,6 +7103,7 @@ def install():
       let started_ = null;
       try {
         py.globals.get("wz_ai_set")(!lobotomized);
+        setLooks();
         started_ = JSON.parse(py.globals.get("wz_start")(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, "none", true));
       } catch (e) {
         const msg = String(e && e.message || e);
@@ -5907,134 +7119,27 @@ def install():
       ui.ov.remove();
       if (bossId === "omega" && omegaDebug) startPointsOverlay();
       if (bossId === "gallerytest") addCustomButton();
+      startWatch();
       for (const text of outbox.splice(0)) pushToEngine(text);
       if (fake) fake._open();
     }
-    const artMap = /* @__PURE__ */ new Map();
-    const MISSING_GIF = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+    const artSwap = createArtSwap(W, note);
+    const hookArt = artSwap.hookArt;
     function registerArt(path, blobUrl) {
-      try {
-        artMap.set(new URL(path, location.origin + "/").href, blobUrl);
-      } catch {
-      }
+      artSwap.registerArt(path, blobUrl);
+      if (artPublic && artPublic[blobUrl]) artUrls[path] = artPublic[blobUrl];
     }
-    function swapUrl(u) {
-      if (typeof u !== "string" || !artMap.size) return u;
-      try {
-        return artMap.get(new URL(u, location.href).href) || u;
-      } catch {
-        return u;
-      }
-    }
-    function swapHtml(html) {
-      if (typeof html !== "string" || !artMap.size || !html.includes("images/")) return html;
-      return html.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/gi, (m, pre, q, u) => {
-        const r = swapUrl(u);
-        return r === u ? m : `${pre}"${r}"`;
-      }).replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q, u) => {
-        const r = swapUrl(u);
-        return r === u ? m : `url("${r}")`;
-      });
-    }
-    function swapElement(node) {
-      if (!(node instanceof Element)) return;
-      const els = node.matches('img[src], [style*="images/"]') ? [node] : [];
-      els.push(...node.querySelectorAll('img[src], [style*="images/"]'));
-      for (const e of els) {
-        if (e.tagName === "IMG") {
-          const s = e.getAttribute("src"), r = swapUrl(s);
-          if (r !== s) e.setAttribute("src", r);
-        }
-        const st = e.getAttribute("style");
-        if (st && st.includes("images/")) {
-          const r = swapHtml(st);
-          if (r !== st) e.setAttribute("style", r);
-        }
-      }
-    }
-    let artHooked = false;
-    function hookArt() {
-      if (artHooked || !artMap.size) return;
-      artHooked = true;
-      const hookJq = () => {
-        const $ = W.jQuery;
-        if (!$ || $.__wzArt || typeof $.htmlPrefilter !== "function") return false;
-        $.__wzArt = true;
-        const orig = $.htmlPrefilter;
-        $.htmlPrefilter = function(html) {
-          return orig.call(this, swapHtml(html));
-        };
-        if (typeof $.attr === "function") {
-          const origAttr = $.attr;
-          $.attr = function(el2, name, value, ...rest) {
-            if (typeof value === "string" && String(name).toLowerCase() === "src") value = swapUrl(value);
-            return origAttr.call(this, el2, name, value, ...rest);
-          };
-        }
-        return true;
-      };
-      if (!hookJq()) {
-        const t = setInterval(() => {
-          if (hookJq()) clearInterval(t);
-        }, 50);
-        setTimeout(() => clearInterval(t), 6e4);
-      }
-      try {
-        const imgProto = W.HTMLImageElement.prototype;
-        const srcDesc = Object.getOwnPropertyDescriptor(imgProto, "src");
-        if (srcDesc && srcDesc.set) {
-          Object.defineProperty(imgProto, "src", { ...srcDesc, set(v) {
-            srcDesc.set.call(this, swapUrl(v));
-          } });
-        }
-        const elProto = W.Element.prototype;
-        for (const prop of ["innerHTML", "outerHTML"]) {
-          const d = Object.getOwnPropertyDescriptor(elProto, prop);
-          if (!d || !d.set) continue;
-          Object.defineProperty(elProto, prop, { ...d, set(v) {
-            d.set.call(this, typeof v === "string" && v.includes("images/") ? swapHtml(v) : v);
-          } });
-        }
-        const insAdj = elProto.insertAdjacentHTML;
-        elProto.insertAdjacentHTML = function(pos, html) {
-          return insAdj.call(this, pos, typeof html === "string" && html.includes("images/") ? swapHtml(html) : html);
-        };
-        const setAttr = elProto.setAttribute;
-        elProto.setAttribute = function(name, value) {
-          const n = String(name).toLowerCase();
-          if (n === "src") value = swapUrl(value);
-          else if (n === "style" && typeof value === "string" && value.includes("images/")) value = swapHtml(value);
-          return setAttr.call(this, name, value);
-        };
-        const cssProto = W.CSSStyleDeclaration.prototype;
-        for (const prop of ["background", "backgroundImage", "cssText"]) {
-          const d = Object.getOwnPropertyDescriptor(cssProto, prop);
-          if (!d || !d.set) continue;
-          Object.defineProperty(cssProto, prop, { ...d, set(v) {
-            d.set.call(this, typeof v === "string" && v.includes("images/") ? swapHtml(v) : v);
-          } });
-        }
-        const setProp = cssProto.setProperty;
-        cssProto.setProperty = function(name, value, ...rest) {
-          return setProp.call(this, name, typeof value === "string" && value.includes("images/") ? swapHtml(value) : value, ...rest);
-        };
-      } catch (e) {
-        note("art hooks failed", String(e));
-      }
-      new MutationObserver((recs) => {
-        for (const r of recs) {
-          if (r.type === "attributes") swapElement(r.target);
-          else for (const n of r.addedNodes) swapElement(n);
-        }
-      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "style"] });
-      swapElement(document.body);
-    }
+    let artPublic = null;
     function serveCustomArt(built) {
       const blobs = {};
+      const pub = {};
       for (const [u, a] of Object.entries(built.assets || {})) {
         const bin = Uint8Array.from(atob(a.b64), (c) => c.charCodeAt(0));
         blobs[u] = URL.createObjectURL(new Blob([bin], { type: a.type || "image/png" }));
+        const src = galleryArtByHash.get(hashBytes(bin));
+        if (src) pub[blobs[u]] = src;
       }
+      artPublic = pub;
       const v = built.view || {};
       for (const c of v.cards || []) {
         if (c.imageUrl && blobs[c.imageUrl]) {
@@ -6061,10 +7166,11 @@ def install():
         registerArt("/images/powers/Balance.png", balance_icon_default);
       }
       for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
-      note("custom art served", artMap.size);
-      if (artMap.size) hookArt();
+      note("custom art served", artSwap.size());
+      if (artSwap.size()) hookArt();
     }
     function showCustomOnPage(built) {
+      lastBuilt = built;
       customView = built.view;
       serveCustomArt(built);
       const $ = W.jQuery;
@@ -6129,20 +7235,441 @@ def install():
     else onReady();
   }
 
+  // packages/boss-mode/watch-view.js
+  var LS3 = "underscript.plugin.Wizascript.";
+  var lsOn2 = (key) => {
+    const v = localStorage.getItem(LS3 + key);
+    return v === "1" || v === "true";
+  };
+  var actionOf2 = (text) => {
+    const m = /"action"\s*:\s*"([^"]+)"/.exec(String(text).slice(0, 80));
+    return m ? m[1] : "?";
+  };
+  var RED = "#ff4b4b";
+  function startWatchView(W, { room, side }) {
+    const boss = side === "boss";
+    const log = [];
+    const note = (what, data) => {
+      log.push({ t: Math.round(performance.now()), what, data });
+      if (api.debug) console.log("[Wizascript Watch]", what, data != null ? data : "");
+    };
+    const api = { log, debug: false, status: () => ({ room, side, meta, live, ended }) };
+    W.wzWatch = api;
+    let meta = null, live = false, ended = false, ws = null, pingTimer = null, contentApplied = false;
+    let hide = false, bossId = null, look = null, customLook = { background: null, music: null }, lookApplied = false;
+    const animationsOff = lsOn2("bossMode.disableAnimations");
+    const artSwap = createArtSwap(W, note);
+    const RealWebSocket = W.WebSocket;
+    let fake = null;
+    const pending = [];
+    class FakeSocket extends EventTarget {
+      constructor(u) {
+        super();
+        this.url = String(u);
+        this.protocol = "";
+        this.extensions = "";
+        this.binaryType = "blob";
+        this.bufferedAmount = 0;
+        this.readyState = 0;
+        this.onopen = this.onmessage = this.onclose = this.onerror = null;
+      }
+      _emit(type, ev) {
+        this.dispatchEvent(ev);
+        const h = this["on" + type];
+        if (typeof h === "function") {
+          try {
+            h.call(this, ev);
+          } catch (e) {
+            note(`game.js error in on${type}`, String(e && e.stack || e));
+          }
+        }
+      }
+      _open() {
+        if (this.readyState !== 0) return;
+        this.readyState = 1;
+        this._emit("open", new Event("open"));
+      }
+      _message(text) {
+        this._emit("message", new MessageEvent("message", { data: text }));
+      }
+      send() {
+      }
+      close() {
+        this.readyState = 3;
+      }
+    }
+    FakeSocket.CONNECTING = 0;
+    FakeSocket.OPEN = 1;
+    FakeSocket.CLOSING = 2;
+    FakeSocket.CLOSED = 3;
+    W.WebSocket = new Proxy(RealWebSocket, {
+      construct(target, args, newTarget) {
+        const u = new URL(args[0], location.href);
+        if (u.hostname === location.hostname && (u.pathname === "/game" || u.pathname.startsWith("/spectate"))) {
+          fake = new FakeSocket(args[0]);
+          if (live) {
+            fake._open();
+            for (const t of pending.splice(0)) deliver(t);
+          }
+          return fake;
+        }
+        return Reflect.construct(target, args, newTarget);
+      }
+    });
+    const CPU_ACTIONS = /* @__PURE__ */ new Set(["getMonsterPlayed", "getSpellPlayed", "getFight", "getFightPlayer", "getTurnEnd"]);
+    let cpuTurn = false;
+    const idPlayerOf = (text) => {
+      const m = /"idPlayer"\s*:\s*(\d+)/.exec(text);
+      return m ? Number(m[1]) : null;
+    };
+    function botDelayBefore(action, text) {
+      if (action === "getTurnStart") {
+        cpuTurn = idPlayerOf(text) === 2;
+        return null;
+      }
+      if (!cpuTurn || !CPU_ACTIONS.has(action)) return null;
+      const who = idPlayerOf(text);
+      if (who !== null && who !== 2) return null;
+      if (action === "getTurnEnd") cpuTurn = false;
+      return JSON.stringify({ action: "getBotDelay", waitTime: Math.round((1 + Math.random() * 2) * 100) / 100 });
+    }
+    const SAVE_LOAD = { 6500001: "SAVE", 6500002: "LOAD", 117: "SAVE", 358: "LOAD" };
+    const WAVES = { sans: { counter: 6000101, wave: 6000102 } };
+    let lastCounter = null, waveArmed = false;
+    function trackWave(action, text) {
+      const cfg = WAVES[bossId];
+      if (!cfg || action !== "connect" && action !== "getPlayersStats") return;
+      try {
+        const m = JSON.parse(text);
+        const list = action === "connect" ? JSON.parse(m[boss ? "yourArtifacts" : "enemyArtifacts"] || "[]") : JSON.parse(m.artifacts || "{}")[2] || [];
+        const a = list.find((x) => x && x.id === cfg.counter);
+        if (!a || typeof a.custom !== "number") return;
+        if (lastCounter !== null && a.custom < lastCounter) waveArmed = true;
+        lastCounter = a.custom;
+      } catch {
+      }
+    }
+    function deliver(text) {
+      if (!fake || fake.readyState !== 1) {
+        pending.push(text);
+        return;
+      }
+      const action = actionOf2(text);
+      if (VIEWER_DROP.has(action)) return;
+      if (action === "wzText") {
+        loadText(text);
+        return;
+      }
+      trackWave(action, text);
+      if (hide && (action === "connect" || action === "getPlayersStats")) text = stripBossArtifacts(action, text, hide, boss);
+      if (!animationsOff && waveArmed && action === "getArtifactDoingEffect" && WAVES[bossId] && Number((/"artifactId"\s*:\s*(\d+)/.exec(text) || [])[1]) === WAVES[bossId].wave) {
+        waveArmed = false;
+        fake._message(JSON.stringify({ action: "getAnimation", animation: "BLACK_OUT", waitTime: 0.7 }));
+      }
+      const delay = botDelayBefore(action, text);
+      if (delay) fake._message(delay);
+      if (action === "getVictory" || action === "getDefeat" || action === "getResult") {
+        ended = true;
+        lookBg = null;
+      }
+      fake._message(text);
+      if (action === "connect") applyMatchLook();
+      if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
+      if (!animationsOff && (action === "getSpellPlayed" || action === "getShowCard" || action === "getMonsterPlayed")) {
+        let anim;
+        try {
+          anim = SAVE_LOAD[JSON.parse(JSON.parse(text).card).fixedId];
+        } catch {
+          anim = null;
+        }
+        if (anim === "LOAD") fake._message(JSON.stringify({ action: "getPlaySound", sound: "load" }));
+        if (anim) fake._message(JSON.stringify({ action: "getAnimation", animation: anim, waitTime: 0 }));
+      }
+    }
+    function whenJq(fn) {
+      if (W.jQuery && W.jQuery.i18n) {
+        fn(W.jQuery);
+        return;
+      }
+      const t = setInterval(() => {
+        if (W.jQuery && W.jQuery.i18n) {
+          clearInterval(t);
+          fn(W.jQuery);
+        }
+      }, 50);
+      setTimeout(() => clearInterval(t), 6e4);
+    }
+    function loadEntries(entries) {
+      whenJq(($) => {
+        try {
+          const clean = Object.fromEntries(Object.entries(entries || {}).map(([k, v]) => [k, typeof v === "string" ? v.replace(/\$/g, "\uFF04") : v]));
+          const locales = [...new Set(["en", $.i18n().locale].filter(Boolean))];
+          $.i18n().load(Object.fromEntries(locales.map((l) => [l, clean])));
+        } catch (e) {
+          note("text failed", String(e));
+        }
+      });
+    }
+    function loadText(text) {
+      try {
+        loadEntries(JSON.parse(text).entries);
+      } catch (e) {
+        note("dialogue text failed", String(e));
+      }
+    }
+    const customJingles = /* @__PURE__ */ new Set();
+    const jingleKey = (n) => String(n).replace(/[​-‍⁠﻿]/g, "").trim().replace(/\s+/g, "_").toLowerCase();
+    function applyContent(c) {
+      if (contentApplied || !c) return;
+      contentApplied = true;
+      loadEntries(c.translations);
+      for (const card of c.cards || []) for (const n of [card.name, (c.translations || {})[`card-name-${card.fixedId}`]]) if (n) customJingles.add(jingleKey(n));
+      const addCards = () => {
+        if (!Array.isArray(W.allCards)) return false;
+        const have = new Set(W.allCards.map((x) => x.fixedId));
+        for (const card of c.cards || []) if (!have.has(card.fixedId)) W.allCards.push({ ...card, quantity: 0, selectCards: [], ownerId: 0, playedTurn: -1, drawnTurn: -1 });
+        return true;
+      };
+      if (!addCards()) {
+        const t = setInterval(() => {
+          if (addCards()) clearInterval(t);
+        }, 100);
+        setTimeout(() => clearInterval(t), 6e4);
+      }
+      const ok = (u) => typeof u === "string" && /^https:\/\/raw\.githubusercontent\.com\/theWiza2341\/Wizascript\//.test(u);
+      for (const [path, url] of Object.entries(c.art || {})) if (/^\/images\//.test(path) && ok(url)) artSwap.registerArt(path, url);
+      for (const name of c.enchants || []) {
+        for (const kind of ["backgrounds", "overlays", "logs"]) if (!(c.art || {})[`/images/enchants/${kind}/${name}.png`]) artSwap.registerArt(`/images/enchants/${kind}/${name}.png`, MISSING_GIF);
+      }
+      if (bossId === "gallery") {
+        artSwap.registerArt("/images/avatars/Wz_Wiza.png", wiza_avatar_default);
+        artSwap.registerArt("/images/profiles/Wz_Wiza.png", wiza_profile_default);
+        artSwap.registerArt("/images/powers/Balance.png", balance_icon_default);
+      }
+      for (const s of BOSS_SOULS) artSwap.registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
+      artSwap.hookArt();
+    }
+    let lookBg = null, bgKept = false;
+    function applyBackground() {
+      if (!lookBg || !document.body) return;
+      document.body.style.background = lookBg.css;
+      document.body.style.backgroundSize = "cover";
+    }
+    function hookCustomTheme() {
+      const orig = W.playBackgroundMusic;
+      if (typeof orig !== "function" || orig.__wz) return;
+      const wrapped = function(name, volume = 0.5) {
+        if (name !== "wz:custom-theme" || !customLook.music) return orig.apply(this, arguments);
+        if (!W.musicEnabled) return;
+        try {
+          if (W.UCAudio !== void 0) {
+            W.UCAudio.playTrack("game-music", customLook.music, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true });
+            return;
+          }
+          const m = W.music;
+          m.pause();
+          m.src = customLook.music;
+          m.loop = true;
+          m.load();
+          const pp = m.play();
+          if (pp && pp.catch) pp.catch(() => {
+          });
+        } catch (e) {
+          note("custom music failed", String(e));
+        }
+      };
+      wrapped.__wz = true;
+      W.playBackgroundMusic = wrapped;
+    }
+    function hookJingles() {
+      const orig = W.playJingle;
+      if (typeof orig !== "function" || orig.__wz) return;
+      const wrapped = function(name) {
+        if (customJingles.has(jingleKey(name))) return;
+        return orig.apply(this, arguments);
+      };
+      wrapped.__wz = true;
+      W.playJingle = wrapped;
+    }
+    function applyMatchLook() {
+      if (lookApplied) return;
+      lookApplied = true;
+      try {
+        const bg = look && look.background != null ? look.background : 1;
+        let music = look && look.music != null ? look.music : bg;
+        if (customLook.music) {
+          hookCustomTheme();
+          music = "wz:custom-theme";
+        }
+        hookJingles();
+        W.numBackground = music;
+        const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
+        lookBg = { css: `#000 url('${bgUrl}') no-repeat${customLook.background ? " center" : ""}`, file: String(bgUrl).split("/").pop() };
+        applyBackground();
+        if (!bgKept && document.body) {
+          bgKept = true;
+          new MutationObserver(() => {
+            if (lookBg && !document.body.style.backgroundImage.includes(lookBg.file)) applyBackground();
+          }).observe(document.body, { attributes: true, attributeFilter: ["style"] });
+        }
+        if (typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
+        if (look && look.fitSkin) {
+          const st = document.createElement("style");
+          st.textContent = `#user2{background-size:100% 100% !important;image-rendering:pixelated}#enemyAvatar,#yourAvatar{image-rendering:pixelated}`;
+          (document.head || document.documentElement).append(st);
+        }
+      } catch (e) {
+        note("match look failed", String(e));
+      }
+    }
+    function setEndLinks() {
+      for (const a of document.querySelectorAll(".returnLink")) {
+        a.textContent = "Return Home";
+        a.setAttribute("href", "/");
+      }
+    }
+    let box = null;
+    function el(tag, attrs, ...kids) {
+      const n = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs || {})) {
+        if (k === "style") n.style.cssText = v;
+        else n.setAttribute(k, v);
+      }
+      for (const k of kids) if (k != null) n.append(k);
+      return n;
+    }
+    function overlay(text, { home = false, reload = false } = {}) {
+      const show = () => {
+        if (!box) {
+          box = el("div", { id: "wzw-ov", style: "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.85);color:#fff;font:14px/1.5 sans-serif;display:flex;align-items:center;justify-content:center" });
+          document.body.append(box);
+        }
+        const inner = el(
+          "div",
+          { style: `min-width:280px;max-width:92vw;background:#111;border:2px solid #fff;padding:16px 20px;text-align:center` },
+          el("div", { style: `color:${RED};font-weight:bold;margin-bottom:6px` }, "WZ Boss Match"),
+          el("div", {}, text)
+        );
+        if (reload) {
+          const r = el("a", { href: location.href, style: "display:inline-block;margin:10px 10px 0;color:#ccc" }, "Reload");
+          inner.append(r);
+        }
+        if (home) inner.append(el("a", { href: "/", style: "display:inline-block;margin:10px 10px 0;color:#ccc" }, "Return Home"));
+        box.replaceChildren(inner);
+        box.style.display = "flex";
+      };
+      if (document.body) show();
+      else document.addEventListener("DOMContentLoaded", show, { once: true });
+    }
+    function hideOverlay() {
+      if (box) box.style.display = "none";
+    }
+    function showBanner() {
+      if (!meta || !document.body || document.getElementById("wzw-who")) return;
+      const b = bossById(meta.boss);
+      const who = el("div", { id: "wzw-who", style: `position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid ${RED};border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none` });
+      who.textContent = `\u{1F441} Watching ${meta.name || "?"} vs ${b ? b.name : "a boss"}${meta.mode === "badtime" ? " (Bad Time)" : ""}${boss ? `, from ${b ? b.name : "the boss"}'s side` : ""}`;
+      document.body.append(who);
+    }
+    function onMeta(m) {
+      meta = m || {};
+      bossId = String(meta.boss || "");
+      look = BOSS_LOOK[bossId] || null;
+      hide = hiddenBossArtifacts(bossId);
+      if (document.body) showBanner();
+      else document.addEventListener("DOMContentLoaded", showBanner, { once: true });
+    }
+    async function onSnap(m) {
+      if (live) return;
+      if (!meta) onMeta({ boss: m.c && m.c.boss, mode: m.c && m.c.mode });
+      applyContent(m.c);
+      customLook = await resolveCustomLook(look, DEFAULT_ART_BASE, note);
+      live = true;
+      hideOverlay();
+      if (fake) {
+        fake._open();
+        for (const t of pending.splice(0)) deliver(t);
+      }
+      for (const t of m.m || []) deliver(t);
+    }
+    const queued = [];
+    function onFrame(list) {
+      if (!live) {
+        queued.push(list);
+        return;
+      }
+      for (const t of list || []) deliver(t);
+    }
+    async function connect() {
+      let base;
+      try {
+        base = (await server()).replace(/\/+$/, "");
+      } catch (e) {
+        overlay("Couldn't reach the Wizascript server.", { home: true, reload: true });
+        return;
+      }
+      const url = `${base.replace(/^http/, "ws")}/v1/watch/room/${encodeURIComponent(room)}/view?side=${boss ? "b" : "p"}`;
+      try {
+        ws = new RealWebSocket(url);
+      } catch (e) {
+        overlay("Couldn't connect to the match.", { home: true, reload: true });
+        return;
+      }
+      ws.onopen = () => {
+        pingTimer = setInterval(() => {
+          if (ws.readyState === 1) ws.send("ping");
+        }, 45e3);
+      };
+      ws.onmessage = async (ev) => {
+        if (ev.data === "pong") return;
+        let m;
+        try {
+          m = JSON.parse(ev.data);
+        } catch {
+          return;
+        }
+        if (m.t === "meta") onMeta(m.meta);
+        else if (m.t === "snap") {
+          await onSnap(m);
+          for (const l of queued.splice(0)) onFrame(l);
+        } else if (m.t === "f") onFrame(m.m);
+        else if (m.t === "wait") {
+          if (!live) overlay("Waiting for the player's game\u2026");
+        } else if (m.t === "end" || m.t === "gone") {
+          if (!ended && m.t === "gone") overlay(m.why === "left" ? "The player left the match." : "This match has ended.", { home: true });
+          ended = true;
+        }
+      };
+      ws.onclose = (ev) => {
+        clearInterval(pingTimer);
+        if (ended) return;
+        const why = { 4404: "This match has ended.", 4429: "This match has as many people watching as it can take.", 4503: "Live matches are paused for now." }[ev.code];
+        overlay(why || "Lost the connection to the match.", { home: true, reload: !why || ev.code === 4429 });
+      };
+    }
+    overlay("Connecting to the match\u2026", { home: true });
+    connect();
+  }
+
   // packages/boss-mode/early.js
   var LS_ENABLED = "underscript.plugin.Wizascript.bossMode.enabled";
   function earlyBossMode() {
-    if (!isBossPage()) return;
+    const boss = isBossPage(), watching = isWatchPage();
+    if (!boss && !watching) return;
     const on = localStorage.getItem(LS_ENABLED);
     if (on !== "1" && on !== "true") return;
     const params = new URLSearchParams(location.search);
+    if (watching) {
+      startWatchView(getPageWindow(), { room: params.get("wzWatch"), side: params.get("side") === "boss" ? "boss" : "player" });
+      return;
+    }
     const mode = params.get("mode") === "badtime" ? "badtime" : "normal";
     startBossRuntime(getPageWindow(), {
       bossId: params.get("wzBoss"),
       mode,
       deckSoul: (params.get("wzDeck") || params.get("deck") || "").toUpperCase(),
       // "deck" = links from before 1.9.0-dev17
-      version: "1.9.1"
+      version: "1.9.2"
     });
   }
 
@@ -6157,7 +7684,7 @@ def install():
   }
 
   // packages/core/version.js
-  var SUITE_VERSION = "1.9.1";
+  var SUITE_VERSION = "1.9.2";
 
   // packages/core/bootstrap.js
   var SUITE_NAME = "Wizascript";
@@ -6228,10 +7755,10 @@ def install():
   var observer = null;
   function scan() {
     enhancers.forEach((enhance, key3) => {
-      const el4 = document.getElementById(ID_PREFIX + key3);
-      if (!el4 || el4.hasAttribute(ENHANCED_ATTR)) return;
-      el4.setAttribute(ENHANCED_ATTR, "true");
-      enhance(el4);
+      const el5 = document.getElementById(ID_PREFIX + key3);
+      if (!el5 || el5.hasAttribute(ENHANCED_ATTR)) return;
+      el5.setAttribute(ENHANCED_ATTR, "true");
+      enhance(el5);
     });
   }
   function ensureObserver() {
@@ -6245,10 +7772,10 @@ def install():
     else document.addEventListener("DOMContentLoaded", ensureObserver, { once: true });
   }
   function asButton(label2, onClick) {
-    return (el4) => {
-      el4.readOnly = true;
-      el4.value = typeof label2 === "function" ? label2() : label2;
-      Object.assign(el4.style, {
+    return (el5) => {
+      el5.readOnly = true;
+      el5.value = typeof label2 === "function" ? label2() : label2;
+      Object.assign(el5.style, {
         cursor: "pointer",
         backgroundColor: "black",
         color: "white",
@@ -6256,24 +7783,24 @@ def install():
         borderRadius: "3px",
         textAlign: "center"
       });
-      el4.addEventListener("click", (e) => {
+      el5.addEventListener("click", (e) => {
         e.preventDefault();
-        onClick(el4);
+        onClick(el5);
       });
-      el4.addEventListener("keydown", (e) => {
+      el5.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onClick(el4);
+          onClick(el5);
         }
       });
     };
   }
   function asInfo(text) {
-    return (el4) => {
-      el4.readOnly = true;
-      el4.tabIndex = -1;
-      el4.value = typeof text === "function" ? text() : text;
-      Object.assign(el4.style, {
+    return (el5) => {
+      el5.readOnly = true;
+      el5.tabIndex = -1;
+      el5.value = typeof text === "function" ? text() : text;
+      Object.assign(el5.style, {
         backgroundColor: "transparent",
         border: "none",
         color: "#ccc",
@@ -6417,8 +7944,8 @@ def install():
   function applySubSettingVisibility(pluginId, forceEnabled) {
     const enabled = forceEnabled !== void 0 ? forceEnabled : isPluginEnabled(pluginId);
     (SUB_SETTINGS[pluginId] || []).forEach((key3) => {
-      const el4 = document.getElementById(LS_PREFIX + key3);
-      const row2 = el4 && el4.closest(".flex-start");
+      const el5 = document.getElementById(LS_PREFIX + key3);
+      const row2 = el5 && el5.closest(".flex-start");
       if (row2) row2.style.display = enabled ? "" : "none";
     });
   }
@@ -6464,8 +7991,8 @@ def install():
       }
     });
     Object.entries(SUB_SETTINGS).forEach(([pluginId, keys]) => {
-      keys.forEach((key3) => registerSettingWidget(key3, (el4) => {
-        const row2 = el4.closest(".flex-start");
+      keys.forEach((key3) => registerSettingWidget(key3, (el5) => {
+        const row2 = el5.closest(".flex-start");
         if (row2) row2.classList.add("wizascript-subsetting");
         applySubSettingVisibility(pluginId);
       }));
@@ -6589,15 +8116,15 @@ def install():
     return !b.pluginId || isPluginEnabled(b.pluginId);
   }
   function isTypingContext() {
-    const el4 = document.activeElement;
-    if (!el4) return false;
-    const tag = el4.tagName;
-    return tag === "INPUT" || tag === "TEXTAREA" || el4.isContentEditable;
+    const el5 = document.activeElement;
+    if (!el5) return false;
+    const tag = el5.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || el5.isContentEditable;
   }
-  function enhanceInput(el4, bindingKey, defaultCode) {
-    el4.setAttribute("data-wizascript-keybind-enhanced", "true");
-    el4.readOnly = true;
-    Object.assign(el4.style, {
+  function enhanceInput(el5, bindingKey, defaultCode) {
+    el5.setAttribute("data-wizascript-keybind-enhanced", "true");
+    el5.readOnly = true;
+    Object.assign(el5.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -6606,50 +8133,50 @@ def install():
       textAlign: "center"
     });
     function refreshDisplay() {
-      el4.value = codeToDisplay(readCode(bindingKey, defaultCode));
+      el5.value = codeToDisplay(readCode(bindingKey, defaultCode));
     }
     refreshDisplay();
-    el4.addEventListener("focus", () => {
-      el4.style.border = "1px solid #40E0D0";
-      el4.style.boxShadow = "0 0 4px #40E0D0";
-      el4.value = "...?";
+    el5.addEventListener("focus", () => {
+      el5.style.border = "1px solid #40E0D0";
+      el5.style.boxShadow = "0 0 4px #40E0D0";
+      el5.value = "...?";
       function capture(e) {
         e.preventDefault();
         const code = e.key === "Escape" ? "unbound" : e.code;
         writeCode(bindingKey, code);
         document.removeEventListener("keydown", capture, true);
-        el4.blur();
+        el5.blur();
       }
       document.addEventListener("keydown", capture, true);
-      el4.addEventListener("blur", function onBlur() {
-        el4.style.border = "1px solid #b4b4b4";
-        el4.style.boxShadow = "none";
+      el5.addEventListener("blur", function onBlur() {
+        el5.style.border = "1px solid #b4b4b4";
+        el5.style.boxShadow = "none";
         document.removeEventListener("keydown", capture, true);
         refreshDisplay();
         scheduleConflictRefresh();
-        el4.removeEventListener("blur", onBlur);
+        el5.removeEventListener("blur", onBlur);
       });
     });
   }
-  function enhanceInfoRow(el4) {
-    el4.setAttribute("data-wizascript-keybind-enhanced", "true");
-    el4.readOnly = true;
-    el4.tabIndex = -1;
-    el4.style.display = "none";
+  function enhanceInfoRow(el5) {
+    el5.setAttribute("data-wizascript-keybind-enhanced", "true");
+    el5.readOnly = true;
+    el5.tabIndex = -1;
+    el5.style.display = "none";
   }
   function startObserver() {
     if (observerStarted) return;
     observerStarted = true;
     const observer2 = new MutationObserver(() => {
       if (!bindingDefaults.size && !infoKeys.size) return;
-      document.querySelectorAll(`input[id^="${ID_PREFIX2}"]:not([data-wizascript-keybind-enhanced])`).forEach((el4) => {
-        const bindingKey = el4.id.slice(ID_PREFIX2.length);
+      document.querySelectorAll(`input[id^="${ID_PREFIX2}"]:not([data-wizascript-keybind-enhanced])`).forEach((el5) => {
+        const bindingKey = el5.id.slice(ID_PREFIX2.length);
         if (infoKeys.has(bindingKey)) {
-          enhanceInfoRow(el4);
+          enhanceInfoRow(el5);
           return;
         }
         if (!bindingDefaults.has(bindingKey)) return;
-        enhanceInput(el4, bindingKey, bindingDefaults.get(bindingKey));
+        enhanceInput(el5, bindingKey, bindingDefaults.get(bindingKey));
         scheduleConflictRefresh();
       });
     });
@@ -6939,6 +8466,26 @@ def install():
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
 
+## 1.9.2
+
+### Changes
+- **Boss Mode: watch other players' boss matches.** Live boss matches of Wizascript players show up on the home page, right above Story Mode. Click the player's banner to watch from their side, or the boss's to watch from the boss's side.
+- **Boss Mode:** your boss matches can be watched too, if your account is linked (**Let Others Watch My Boss Matches** on the Boss Mode tab turns it off). You'll see "\u{1F441} N watching" while someone does.
+- **Boss Mode:** matches now show your real LV, avatar and banner (open your Profile once for the banner).
+- **WZ Users:** the home page now says how many players with a linked Wizascript account are online ("Online 105 | WZ Users 24 | Games 22"). It refreshes every few minutes.
+- **Boss Mode (gallery card test):** you no longer start with every gallery artifact. **+ Custom artifact** (next to + Custom card) adds any of them during the match; **Show UC Artifacts** lists the game's own too.
+- **Boss Mode (gallery card test):** a **Card Spawner** (above + Custom card): search any card, change its cost, ATK and HP, and spawn it into your hand. Right-click its button to have it open by itself.
+- **Usage Statistics:** after the ranked rework, players below Master play **Standard**. Standard games now count as **Unranked**; Ranked games count in their division as before.
+- **Usage Statistics:** **All Time** now shows every division on its own, however few players (no merging, nothing hidden). The other time ranges work as before.
+- **Card Gallery (owner):** **Change\u2026** on an upload edits its name, text, picture, stats, rarity or soul before approving. The author gets a note saying what changed.
+- **Card Gallery (Review \u2192 Log):** rejected and removed posts have **What it was**: their author, names, stats and text.
+
+### Fixes
+- **Card History:** old versions of Switch cards (Mister Ruckus, Glitch, Spider Flower, Martlet and others) showed raw code like \`{{SWITCH_RIGHT:1|\u2026}}\` in their text. Both halves now show with their highlight.
+- **Boss Mode:** bosses show **LV 999** instead of LV 1.
+- **Boss Mode:** now works in the Undercards app (the game engine loads from Cloudflare's CDN).
+- **Boss Mode:** more space between **Play again** and **Return Home** on the result screen.
+
 ## 1.9.1
 
 ### Changes
@@ -7224,11 +8771,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     if (!canOpenVoid()) return false;
     const go = () => {
       if (!document.querySelector("#chat-public-0")) w.openRoom(0);
-      let tries = 0;
+      let tries2 = 0;
       const fill = () => {
         const input = document.querySelector("#chat-public-0 .chat-text");
         if (!input) {
-          if (++tries < 40) setTimeout(fill, 100);
+          if (++tries2 < 40) setTimeout(fill, 100);
           return;
         }
         input.value = message;
@@ -7529,9 +9076,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       category: CATEGORY
     });
     const asVersionInfo = asInfo(SUITE_VERSION);
-    registerSettingWidget("about.version", (el4) => {
-      asVersionInfo(el4);
-      addLogo(el4);
+    registerSettingWidget("about.version", (el5) => {
+      asVersionInfo(el5);
+      addLogo(el5);
     });
     settingsApi.add({
       key: "about.changelog",
@@ -7619,13 +9166,13 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     }
     const ctl2 = typeof AbortController === "function" ? new AbortController() : null;
     let timedOut = false;
-    const timer = ctl2 && timeout ? setTimeout(() => {
+    const timer2 = ctl2 && timeout ? setTimeout(() => {
       timedOut = true;
       ctl2.abort();
     }, timeout) : null;
     return fetch(url, { method, headers: h2, body: body === null ? void 0 : body, signal: ctl2 ? ctl2.signal : void 0, credentials: "omit" }).then(async (r) => ({ status: r.status, text: await r.text() })).catch(() => {
       throw timedOut ? failure("timeout", "timed out") : failure("network", "network error");
-    }).finally(() => clearTimeout(timer));
+    }).finally(() => clearTimeout(timer2));
   }
   async function getJson(url, { timeout } = {}) {
     const r = await http("GET", url, { timeout });
@@ -7782,6 +9329,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     }
   }
   var unlinkAccount = () => authed("POST", "/v1/link/unlink");
+  var hasInstall = () => !!loadAuth();
+  var presencePing = () => {
+    const a = loadAuth();
+    return a ? call("POST", "/v1/presence", { auth: a }) : call("GET", "/v1/presence");
+  };
   var isDeviceCode = (raw) => /^\s*wzl[\s-]*[0-9a-z]{4}[\s-]*[0-9a-z]{4}\s*$/i.test(String(raw || ""));
   async function redeemDeviceCode(raw) {
     let r;
@@ -7902,27 +9454,27 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     const s = Math.max(0, Math.ceil(ms / 1e3));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   };
-  function deviceCodeBox(el4, { onClose } = {}) {
-    const box = el4("div", { className: "wz-acct-device" });
-    const status = el4("p", { className: "wz-acct-status" });
-    let timer = null;
+  function deviceCodeBox(el5, { onClose } = {}) {
+    const box = el5("div", { className: "wz-acct-device" });
+    const status = el5("p", { className: "wz-acct-status" });
+    let timer2 = null;
     const stop = () => {
-      clearInterval(timer);
-      timer = null;
+      clearInterval(timer2);
+      timer2 = null;
     };
     const make = async () => {
       stop();
-      box.replaceChildren(el4("p", { textContent: "Making a code\u2026" }));
+      box.replaceChildren(el5("p", { textContent: "Making a code\u2026" }));
       let r;
       try {
         r = await linkShare();
       } catch (e) {
-        box.replaceChildren(el4("p", { textContent: e.code === "rate_limited" ? e.message || "Too many codes. Try again later." : e.message || "Couldn't reach the Wizascript server.", style: "color:#f77" }));
+        box.replaceChildren(el5("p", { textContent: e.code === "rate_limited" ? e.message || "Too many codes. Try again later." : e.message || "Couldn't reach the Wizascript server.", style: "color:#f77" }));
         return;
       }
-      const code = el4("code", { textContent: r.code, style: "user-select:all;font-size:20px;letter-spacing:2px;padding:2px 10px;background:#000;border:1px solid #666" });
-      const left = el4("span", {});
-      const again = el4("button", { type: "button", className: "btn btn-sm btn-default", textContent: "New code" });
+      const code = el5("code", { textContent: r.code, style: "user-select:all;font-size:20px;letter-spacing:2px;padding:2px 10px;background:#000;border:1px solid #666" });
+      const left = el5("span", {});
+      const again = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "New code" });
       again.addEventListener("click", make);
       const tick = () => {
         const ms = r.expiresAt - Date.now();
@@ -7935,14 +9487,14 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         }
         left.textContent = `Expires in ${fmtLeft(ms)}. Works once.`;
       };
-      timer = setInterval(tick, 1e3);
+      timer2 = setInterval(tick, 1e3);
       tick();
       box.replaceChildren(
-        el4("p", {}, code),
-        r.carries ? el4("p", { textContent: `It also brings your gallery key (${r.carries.name}, ${r.carries.role}) to that device.` }) : null,
-        r.keyDropped ? el4("p", { textContent: "Your gallery key isn't valid anymore, so the code doesn't bring it.", style: "color:#f77" }) : null,
-        el4("p", {}, left, " ", again),
-        el4("p", { textContent: "On the other device, while logged in as this account: Wizascript tab \u2192 Undercards Account, or the \u{1F4F1} button at the bottom left of the Card Gallery (Card Maker, or the gallery website) \u2192 Redeem a code." }),
+        el5("p", {}, code),
+        r.carries ? el5("p", { textContent: `It also brings your gallery key (${r.carries.name}, ${r.carries.role}) to that device.` }) : null,
+        r.keyDropped ? el5("p", { textContent: "Your gallery key isn't valid anymore, so the code doesn't bring it.", style: "color:#f77" }) : null,
+        el5("p", {}, left, " ", again),
+        el5("p", { textContent: "On the other device, while logged in as this account: Wizascript tab \u2192 Undercards Account, or the \u{1F4F1} button at the bottom left of the Card Gallery (Card Maker, or the gallery website) \u2192 Redeem a code." }),
         status
       );
     };
@@ -7950,10 +9502,10 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     if (onClose) onClose(stop);
     return box;
   }
-  function codeEntry(el4, onLinked) {
-    const input = el4("input", { type: "text", className: "form-control", placeholder: "WZL-XXXX-XXXX", autocomplete: "off", spellcheck: false, style: "display:inline-block;width:170px;text-transform:uppercase" });
-    const go = el4("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Link with code" });
-    const status = el4("small", { style: "display:block;margin-top:4px" });
+  function codeEntry(el5, onLinked) {
+    const input = el5("input", { type: "text", className: "form-control", placeholder: "WZL-XXXX-XXXX", autocomplete: "off", spellcheck: false, style: "display:inline-block;width:170px;text-transform:uppercase" });
+    const go = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Link with code" });
+    const status = el5("small", { style: "display:block;margin-top:4px" });
     let busy2 = false;
     const submit = async () => {
       if (busy2) return;
@@ -7983,19 +9535,19 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         submit();
       }
     });
-    return el4("div", {}, el4("p", { textContent: "Linked on another device? Make a code there (Link another device) and enter it here:" }), el4("p", {}, input, " ", go, status));
+    return el5("div", {}, el5("p", { textContent: "Linked on another device? Make a code there (Link another device) and enter it here:" }), el5("p", {}, input, " ", go, status));
   }
   function openAccountDialog(plugin2) {
     const BD = getPageWindow().BootstrapDialog;
     if (!BD || typeof BD.show !== "function") return;
-    const el4 = (tag, props = {}, ...kids) => {
+    const el5 = (tag, props = {}, ...kids) => {
       const n = Object.assign(document.createElement(tag), props);
       kids.forEach((k) => k && n.append(k));
       return n;
     };
-    const wrap = el4("div", { className: "wz-acct-dialog" });
-    const status = el4("p", { className: "wz-acct-status" });
-    const show = (text, ok) => {
+    const wrap = el5("div", { className: "wz-acct-dialog" });
+    const status = el5("p", { className: "wz-acct-status" });
+    const show2 = (text, ok) => {
       status.textContent = text;
       status.style.color = ok ? "#7f7" : "#f77";
     };
@@ -8004,32 +9556,32 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     let stopShare = () => {
     };
     const startLink = async () => {
-      show("Getting a link code\u2026", true);
+      show2("Getting a link code\u2026", true);
       try {
         code = await linkStart();
-        show("", true);
+        show2("", true);
       } catch (e) {
-        show(e.message || "Couldn't reach the Wizascript server.", false);
+        show2(e.message || "Couldn't reach the Wizascript server.", false);
       }
       draw2();
     };
     function draw2() {
       wrap.replaceChildren();
       if (state.name && !code) {
-        const sw = el4("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Switch account" });
+        const sw = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Switch account" });
         sw.addEventListener("click", startLink);
-        const dev = el4("button", { type: "button", className: "btn btn-sm btn-primary", textContent: sharing ? "Hide code" : "Link another device" });
+        const dev = el5("button", { type: "button", className: "btn btn-sm btn-primary", textContent: sharing ? "Hide code" : "Link another device" });
         dev.addEventListener("click", () => {
           sharing = !sharing;
           stopShare();
           draw2();
         });
         wrap.append(
-          el4("p", {}, "Linked as ", el4("b", { textContent: state.name }), "."),
-          el4("p", { textContent: "Features that need your account (like posting to the Card Gallery) use this one." }),
-          el4("p", {}, sw, " ", el4("small", { textContent: "An install can switch accounts once a day." })),
-          el4("p", {}, dev, " ", el4("small", { textContent: "A one-time code for a phone or another browser." })),
-          ...sharing ? [deviceCodeBox(el4, { onClose: (stop) => {
+          el5("p", {}, "Linked as ", el5("b", { textContent: state.name }), "."),
+          el5("p", { textContent: "Features that need your account (like posting to the Card Gallery) use this one." }),
+          el5("p", {}, sw, " ", el5("small", { textContent: "An install can switch accounts once a day." })),
+          el5("p", {}, dev, " ", el5("small", { textContent: "A one-time code for a phone or another browser." })),
+          ...sharing ? [deviceCodeBox(el5, { onClose: (stop) => {
             stopShare = stop;
           } })] : [],
           status
@@ -8037,28 +9589,28 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         return;
       }
       if (!code) {
-        const go = el4("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Link my account" });
+        const go = el5("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Link my account" });
         go.addEventListener("click", startLink);
         wrap.append(
-          el4("p", { textContent: "Some features need to know which Undercards account you're on, like posting and voting in the Card Gallery." }),
-          el4("p", { textContent: "You link once: Wizascript types a one-time line into void (chat room 0), and you press Enter to send it." }),
-          el4(
+          el5("p", { textContent: "Some features need to know which Undercards account you're on, like posting and voting in the Card Gallery." }),
+          el5("p", { textContent: "You link once: Wizascript types a one-time line into void (chat room 0), and you press Enter to send it." }),
+          el5(
             "p",
             {},
-            el4("small", { textContent: "Linking keeps your account name, its Undercards id and this device on the Wizascript server. " }),
-            el4("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener", textContent: "Privacy" })
+            el5("small", { textContent: "Linking keeps your account name, its Undercards id and this device on the Wizascript server. " }),
+            el5("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener", textContent: "Privacy" })
           ),
-          el4("p", {}, go),
-          codeEntry(el4, (name, key3) => {
+          el5("p", {}, go),
+          codeEntry(el5, (name, key3) => {
             draw2();
-            show(`Linked as ${name}.${key3 ? ` Your gallery key came too (${key3.name}, ${key3.role}).` : ""}`, true);
+            show2(`Linked as ${name}.${key3 ? ` Your gallery key came too (${key3.name}, ${key3.role}).` : ""}`, true);
           }),
           status
         );
         return;
       }
-      const line = el4("code", { textContent: code.line, style: "user-select:all;padding:1px 6px;background:#000;border:1px solid #666" });
-      const open = el4("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Open void with it typed in" });
+      const line = el5("code", { textContent: code.line, style: "user-select:all;padding:1px 6px;background:#000;border:1px solid #666" });
+      const open = el5("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Open void with it typed in" });
       open.disabled = !canOpenVoid();
       open.addEventListener("click", () => {
         watchForLink((r) => {
@@ -8069,26 +9621,26 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         });
         openVoid(code.line);
       });
-      const check = el4("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Check now" });
+      const check = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Check now" });
       check.addEventListener("click", async () => {
-        show("Looking for your line in void\u2026", true);
+        show2("Looking for your line in void\u2026", true);
         try {
           const r = await linkCheck();
           if (r.linked) {
             accountChanged(r.account, r.cooldownUntil, true);
             code = null;
             draw2();
-            show(`Linked as ${r.account}.`, true);
-          } else show(r.message || "Not seen yet. Send the line in void, then check again.", false);
+            show2(`Linked as ${r.account}.`, true);
+          } else show2(r.message || "Not seen yet. Send the line in void, then check again.", false);
         } catch (e) {
-          show(e.message || "Couldn't check.", false);
+          show2(e.message || "Couldn't check.", false);
         }
       });
       wrap.append(
-        el4("p", {}, "1. Send this line in void (chat room 0) from the account to link: ", line),
-        el4("p", {}, open, canOpenVoid() ? null : el4("small", { textContent: " (no chat on this page: open the settings on a page with chat, like Home)" })),
-        el4("p", { textContent: "2. Press Enter in the chat. Wizascript spots it by itself and tells you when you're linked (or press Check now)." }),
-        el4("p", {}, check),
+        el5("p", {}, "1. Send this line in void (chat room 0) from the account to link: ", line),
+        el5("p", {}, open, canOpenVoid() ? null : el5("small", { textContent: " (no chat on this page: open the settings on a page with chat, like Home)" })),
+        el5("p", { textContent: "2. Press Enter in the chat. Wizascript spots it by itself and tells you when you're linked (or press Check now)." }),
+        el5("p", {}, check),
         status
       );
     }
@@ -8106,14 +9658,115 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       default: "Link my account",
       category: CATEGORY2
     });
-    registerSettingWidget("about.account", (el4) => {
-      button = el4;
-      asButton(label, () => openAccountDialog(plugin2))(el4);
+    registerSettingWidget("about.account", (el5) => {
+      button = el5;
+      asButton(label, () => openAccountDialog(plugin2))(el5);
       if (!state.known) refreshAccount().catch(() => null);
     });
     onAccountChange(() => {
       if (button && button.isConnected) button.value = label();
     });
+  }
+
+  // packages/core/boss-page.js
+  function isBossPage(loc = location) {
+    const path = loc.pathname.replace(/\/+$/, "").toLowerCase();
+    if (path !== "/spectate") return false;
+    const params = new URLSearchParams(loc.search);
+    return params.has("wzBoss") && !params.has("gameId");
+  }
+  function isWatchPage(loc = location) {
+    const path = loc.pathname.replace(/\/+$/, "").toLowerCase();
+    if (path !== "/spectate") return false;
+    const params = new URLSearchParams(loc.search);
+    return params.has("wzWatch") && !params.has("gameId") && !params.has("wzBoss");
+  }
+
+  // packages/core/wz-online.js
+  var KEY = "wizascript.wzOnline";
+  var EVERY = 18e4;
+  var CHECK = 3e4;
+  var read = () => {
+    try {
+      return JSON.parse(localStorage.getItem(KEY) || "null");
+    } catch (e) {
+      return null;
+    }
+  };
+  var write = (v) => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(v));
+    } catch (e) {
+    }
+  };
+  function onlineLine() {
+    const games = document.querySelector('p > span[data-i18n="[html]home-games"]');
+    return games && games.parentElement.querySelector('span[data-i18n="[html]home-online"]') ? games : null;
+  }
+  function show() {
+    const games = onlineLine();
+    if (!games) return false;
+    const c = read();
+    const n = c && Number.isInteger(c.online) ? c.online : null;
+    let part = games.parentElement.querySelector(".wz-online");
+    if (n === null) {
+      if (part) part.remove();
+      return true;
+    }
+    if (!part || part.nextElementSibling !== games) {
+      if (part) part.remove();
+      part = document.createElement("span");
+      part.className = "wz-online";
+      part.title = "Players with a linked Wizascript account online now";
+      games.before(part);
+    }
+    const text = `WZ Users ${n}`;
+    if (part.textContent !== text + " | ") {
+      const label2 = document.createElement("span");
+      label2.style.color = "#ff4b4b";
+      label2.textContent = text;
+      part.replaceChildren(label2, " | ");
+    }
+    return true;
+  }
+  async function ping(force = false) {
+    const c = read();
+    if (!force && c && Date.now() - c.at < EVERY - 5e3) return;
+    if (!hasInstall() && !onlineLine()) return;
+    write({ at: Date.now(), online: c ? c.online : null });
+    try {
+      const r = await presencePing();
+      if (r && Number.isInteger(r.online)) write({ at: Date.now(), online: r.online });
+    } catch (e) {
+    }
+    show();
+  }
+  var watched = null;
+  function watchLine() {
+    const games = onlineLine();
+    const p = games && games.parentElement;
+    if (!p || p === watched) return;
+    watched = p;
+    new MutationObserver(() => show()).observe(p, { childList: true, subtree: true, characterData: true });
+    show();
+  }
+  function initWzOnline() {
+    if (location.hostname !== "undercards.net" || isBossPage()) return;
+    ping();
+    setInterval(() => {
+      ping();
+      show();
+      watchLine();
+    }, CHECK);
+    let tries2 = 0;
+    const look = setInterval(() => {
+      watchLine();
+      if (watched || ++tries2 > 40) clearInterval(look);
+    }, 500);
+    window.addEventListener("storage", (e) => {
+      if (e.key === KEY) show();
+    });
+    onAccountLinked(() => ping(true));
   }
 
   // packages/core/backup.js
@@ -8140,7 +9793,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     "wizascript.cardMaker.notesShown",
     // Tier List Maker: copies of the game's artifact and skin lists (re-read from the game, so not worth backing up).
     "wizascript.tierlist.artifacts",
-    "wizascript.tierlist.skins"
+    "wizascript.tierlist.skins",
+    // 1.9.2 Boss Mode: your avatar and banner as last seen on this device (re-read from the site).
+    "wizascript.self"
   ]);
   var SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey"];
   function isBackedUpLsKey(key3) {
@@ -8273,19 +9928,19 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
 
   // packages/core/debug.js
   var LS_PREFIX3 = "underscript.plugin.Wizascript.";
-  var KEY = "debugLogging";
+  var KEY2 = "debugLogging";
   var OLD_KEYS = ["patchmaker.debugLogging", "truehubbridge.debugLogging", "decktracker.debugLogging", "ucTv.debugLogs"];
   var setting = null;
   var isOn = (v) => v === "1" || v === "true";
   function carryOverOldToggles() {
     const hadOne = OLD_KEYS.some((k) => isOn(localStorage.getItem(LS_PREFIX3 + k)));
-    if (hadOne && localStorage.getItem(LS_PREFIX3 + KEY) === null) localStorage.setItem(LS_PREFIX3 + KEY, "1");
+    if (hadOne && localStorage.getItem(LS_PREFIX3 + KEY2) === null) localStorage.setItem(LS_PREFIX3 + KEY2, "1");
     OLD_KEYS.forEach((k) => localStorage.removeItem(LS_PREFIX3 + k));
   }
   function registerDebugSetting(plugin2) {
     carryOverOldToggles();
     setting = plugin2.settings().add({
-      key: KEY,
+      key: KEY2,
       name: "Debug logging",
       note: "Print extra details to the browser console, for bug reports.",
       type: "boolean",
@@ -8295,7 +9950,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   }
   function isDebugLogging() {
     if (setting) return !!setting.value();
-    return isOn(localStorage.getItem(LS_PREFIX3 + KEY));
+    return isOn(localStorage.getItem(LS_PREFIX3 + KEY2));
   }
   var debugLoggingSetting = { value: () => isDebugLogging() };
 
@@ -8888,11 +10543,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   }
   var debugTextEnabledSetting = null;
   var debugTextCheckedLive = null;
-  function observeDebugTextCheckbox(el4) {
-    el4.setAttribute("data-wc-enhanced", "true");
-    debugTextCheckedLive = !!el4.checked;
-    el4.addEventListener("change", () => {
-      debugTextCheckedLive = !!el4.checked;
+  function observeDebugTextCheckbox(el5) {
+    el5.setAttribute("data-wc-enhanced", "true");
+    debugTextCheckedLive = !!el5.checked;
+    el5.addEventListener("change", () => {
+      debugTextCheckedLive = !!el5.checked;
     });
   }
   function isDebugTextEnabled() {
@@ -8924,11 +10579,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   var DEFAULT_HIGHLIGHT_COLOR = HIGHLIGHT_COLOR_PRESETS[0][1];
   var highlightColorSetting = null;
   var highlightColorLive = null;
-  function observeHighlightColorSelect(el4) {
-    el4.setAttribute("data-wc-enhanced", "true");
-    highlightColorLive = el4.value || null;
-    el4.addEventListener("change", () => {
-      highlightColorLive = el4.value || null;
+  function observeHighlightColorSelect(el5) {
+    el5.setAttribute("data-wc-enhanced", "true");
+    highlightColorLive = el5.value || null;
+    el5.addEventListener("change", () => {
+      highlightColorLive = el5.value || null;
     });
   }
   function getHighlightColor() {
@@ -8945,16 +10600,16 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     return controllerCaptureActive;
   }
   var boundInputRefreshers = [];
-  function enhanceControllerInfoRow(el4) {
-    el4.setAttribute("data-wc-enhanced", "true");
-    el4.readOnly = true;
-    el4.tabIndex = -1;
-    el4.style.display = "none";
+  function enhanceControllerInfoRow(el5) {
+    el5.setAttribute("data-wc-enhanced", "true");
+    el5.readOnly = true;
+    el5.tabIndex = -1;
+    el5.style.display = "none";
   }
-  function enhanceControllerCaptureInput(el4, readBound, writeBound) {
-    el4.setAttribute("data-wc-enhanced", "true");
-    el4.readOnly = true;
-    Object.assign(el4.style, {
+  function enhanceControllerCaptureInput(el5, readBound, writeBound) {
+    el5.setAttribute("data-wc-enhanced", "true");
+    el5.readOnly = true;
+    Object.assign(el5.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -8963,14 +10618,14 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      el4.value = bindingToDisplay(readBound());
+      el5.value = bindingToDisplay(readBound());
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
-    el4.addEventListener("focus", () => {
-      el4.style.border = "1px solid #40E0D0";
-      el4.style.boxShadow = "0 0 4px #40E0D0";
-      el4.value = "Press a button or key...";
+    el5.addEventListener("focus", () => {
+      el5.style.border = "1px solid #40E0D0";
+      el5.style.boxShadow = "0 0 4px #40E0D0";
+      el5.value = "Press a button or key...";
       controllerCaptureActive = true;
       let cancelled = false;
       let ignoreUntilReleased = /* @__PURE__ */ new Set();
@@ -8999,7 +10654,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         cancelled = true;
         writeBound(value);
         cleanup();
-        el4.blur();
+        el5.blur();
       }
       function onKeydown(e) {
         if (cancelled) return;
@@ -9008,7 +10663,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           cancelled = true;
           writeBound(null);
           cleanup();
-          el4.blur();
+          el5.blur();
           return;
         }
         if (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta") return;
@@ -9022,15 +10677,15 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       }
       document.addEventListener("keydown", onKeydown, true);
       requestAnimationFrame(captureFrame);
-      el4.addEventListener("blur", function onBlur() {
+      el5.addEventListener("blur", function onBlur() {
         cancelled = true;
         controllerCaptureActive = false;
-        el4.style.border = "1px solid #b4b4b4";
-        el4.style.boxShadow = "none";
+        el5.style.border = "1px solid #b4b4b4";
+        el5.style.boxShadow = "none";
         cleanup();
         refreshDisplay();
         scheduleControllerConflictRefresh();
-        el4.removeEventListener("blur", onBlur);
+        el5.removeEventListener("blur", onBlur);
       });
     });
   }
@@ -9038,11 +10693,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   function getPresetMenuState() {
     return presetMenuState;
   }
-  function enhancePresetSelector(el4) {
-    el4.setAttribute("data-wc-enhanced", "true");
-    el4.readOnly = true;
-    el4.tabIndex = 0;
-    Object.assign(el4.style, {
+  function enhancePresetSelector(el5) {
+    el5.setAttribute("data-wc-enhanced", "true");
+    el5.readOnly = true;
+    el5.tabIndex = 0;
+    Object.assign(el5.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -9051,13 +10706,13 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      el4.value = getPresetName(getActivePreset());
+      el5.value = getPresetName(getActivePreset());
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
     let menuEl = null;
     function onOutsideClick(e) {
-      if (menuEl && !menuEl.contains(e.target) && e.target !== el4) closeMenu2();
+      if (menuEl && !menuEl.contains(e.target) && e.target !== el5) closeMenu2();
     }
     function onEscape(e) {
       if (e.key === "Escape") closeMenu2();
@@ -9075,7 +10730,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         closeMenu2();
         return;
       }
-      const rect2 = el4.getBoundingClientRect();
+      const rect2 = el5.getBoundingClientRect();
       menuEl = document.createElement("div");
       Object.assign(menuEl.style, {
         position: "fixed",
@@ -9122,12 +10777,12 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       document.addEventListener("keydown", onEscape, true);
       presetMenuState = { rows: rowEls, activeIndex: Math.max(0, getActivePreset() - 1), close: closeMenu2 };
     }
-    el4.addEventListener("click", openMenu4);
+    el5.addEventListener("click", openMenu4);
   }
-  function enhancePresetNameInput(el4) {
-    el4.setAttribute("data-wc-enhanced", "true");
-    el4.readOnly = false;
-    Object.assign(el4.style, {
+  function enhancePresetNameInput(el5) {
+    el5.setAttribute("data-wc-enhanced", "true");
+    el5.readOnly = false;
+    Object.assign(el5.style, {
       backgroundColor: "black",
       color: "white",
       border: "1px solid #b4b4b4",
@@ -9135,24 +10790,24 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      if (document.activeElement !== el4) el4.value = getPresetName(getActivePreset());
+      if (document.activeElement !== el5) el5.value = getPresetName(getActivePreset());
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
     function commit() {
-      setPresetName(getActivePreset(), el4.value);
+      setPresetName(getActivePreset(), el5.value);
       boundInputRefreshers.forEach((fn) => fn());
     }
-    el4.addEventListener("blur", commit);
-    el4.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") el4.blur();
+    el5.addEventListener("blur", commit);
+    el5.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") el5.blur();
     });
   }
-  function enhanceResetButton(el4) {
-    el4.setAttribute("data-wc-enhanced", "true");
-    el4.readOnly = true;
-    el4.tabIndex = 0;
-    Object.assign(el4.style, {
+  function enhanceResetButton(el5) {
+    el5.setAttribute("data-wc-enhanced", "true");
+    el5.readOnly = true;
+    el5.tabIndex = 0;
+    Object.assign(el5.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -9161,22 +10816,22 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      el4.value = "Double Click to Reset";
+      el5.value = "Double Click to Reset";
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
-    el4.addEventListener("dblclick", () => {
+    el5.addEventListener("dblclick", () => {
       resetPresetBindings(getActivePreset(), CONTROLLER_ACTIONS.map((a) => a.key), HARDWARE_SHORTCUT_ACTIONS.map((a) => a.key), TIER_LIST_PAD_ACTIONS.map((a) => a.key));
       boundInputRefreshers.forEach((fn) => fn());
-      el4.value = "\u2705 Reset to Defaults";
+      el5.value = "\u2705 Reset to Defaults";
       setTimeout(refreshDisplay, 1500);
     });
   }
-  function enhanceDetectControllerButton(el4) {
-    el4.setAttribute("data-wc-enhanced", "true");
-    el4.readOnly = true;
-    el4.tabIndex = 0;
-    Object.assign(el4.style, {
+  function enhanceDetectControllerButton(el5) {
+    el5.setAttribute("data-wc-enhanced", "true");
+    el5.readOnly = true;
+    el5.tabIndex = 0;
+    Object.assign(el5.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -9185,13 +10840,13 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      el4.value = isHidConnected() ? "\u2705 Controller Detected (WebHID)" : "\u{1F3AE} Click to Detect Controller (WebHID)";
+      el5.value = isHidConnected() ? "\u2705 Controller Detected (WebHID)" : "\u{1F3AE} Click to Detect Controller (WebHID)";
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
-    el4.addEventListener("click", async () => {
+    el5.addEventListener("click", async () => {
       if (isHidConnected()) return;
-      el4.value = "Check your browser's device picker\u2026";
+      el5.value = "Check your browser's device picker\u2026";
       try {
         await connectWebHidController();
       } finally {
@@ -9333,64 +10988,64 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     const observer2 = new MutationObserver(() => {
       const matches = document.querySelectorAll(`input[id^="${idPrefix}"]:not([data-wc-enhanced]), select[id^="${idPrefix}"]:not([data-wc-enhanced])`);
       if (matches.length) scheduleControllerConflictRefresh();
-      matches.forEach((el4) => {
+      matches.forEach((el5) => {
         everFoundOne = true;
-        const bindingKey = el4.id.slice(idPrefix.length);
+        const bindingKey = el5.id.slice(idPrefix.length);
         if (bindingKey.startsWith("__info_")) {
-          enhanceControllerInfoRow(el4);
+          enhanceControllerInfoRow(el5);
           return;
         }
         if (bindingKey === "detectController") {
-          enhanceDetectControllerButton(el4);
+          enhanceDetectControllerButton(el5);
           return;
         }
         if (bindingKey === "presetSelector") {
-          enhancePresetSelector(el4);
+          enhancePresetSelector(el5);
           return;
         }
         if (bindingKey === "presetName") {
-          enhancePresetNameInput(el4);
+          enhancePresetNameInput(el5);
           return;
         }
         if (bindingKey === "resetPreset") {
-          enhanceResetButton(el4);
+          enhanceResetButton(el5);
           return;
         }
         if (bindingKey === "controllerPrimary") {
-          enhanceControllerCaptureInput(el4, () => getControllerPrimaryButton(), (v) => setControllerPrimaryButton(v));
+          enhanceControllerCaptureInput(el5, () => getControllerPrimaryButton(), (v) => setControllerPrimaryButton(v));
           return;
         }
         if (bindingKey === "channelGuide") {
-          enhanceControllerCaptureInput(el4, () => getChannelGuideButton(), (v) => setChannelGuideButton(v));
+          enhanceControllerCaptureInput(el5, () => getChannelGuideButton(), (v) => setChannelGuideButton(v));
           return;
         }
         if (CONTROLLER_ACTIONS_BY_KEY[bindingKey]) {
-          enhanceControllerCaptureInput(el4, () => getBoundButton(bindingKey), (v) => setBoundButton(bindingKey, v));
+          enhanceControllerCaptureInput(el5, () => getBoundButton(bindingKey), (v) => setBoundButton(bindingKey, v));
           return;
         }
         if (bindingKey.startsWith("tierlistPad_")) {
           const padKey = bindingKey.slice("tierlistPad_".length);
           if (TIER_LIST_PAD_ACTIONS_BY_KEY[padKey]) {
-            enhanceControllerCaptureInput(el4, () => getBoundTierListButton(padKey), (v) => setBoundTierListButton(padKey, v));
+            enhanceControllerCaptureInput(el5, () => getBoundTierListButton(padKey), (v) => setBoundTierListButton(padKey, v));
             return;
           }
         }
         if (bindingKey.startsWith("shortcut_")) {
           const shortcutKey = bindingKey.slice("shortcut_".length);
           if (HARDWARE_SHORTCUT_ACTIONS_BY_KEY[shortcutKey]) {
-            enhanceControllerCaptureInput(el4, () => getBoundShortcutButton(shortcutKey), (v) => setBoundShortcutButton(shortcutKey, v));
+            enhanceControllerCaptureInput(el5, () => getBoundShortcutButton(shortcutKey), (v) => setBoundShortcutButton(shortcutKey, v));
             return;
           }
         }
         if (bindingKey === "debugTextEnabled") {
-          observeDebugTextCheckbox(el4);
+          observeDebugTextCheckbox(el5);
           return;
         }
         if (bindingKey === "highlightColor") {
-          observeHighlightColorSelect(el4);
+          observeHighlightColorSelect(el5);
           return;
         }
-        el4.setAttribute("data-wc-enhanced", "true");
+        el5.setAttribute("data-wc-enhanced", "true");
       });
     });
     observer2.observe(document.body, { childList: true, subtree: true });
@@ -9633,7 +11288,8 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         "Pick a <b>Play deck</b> (a full 25-card deck with artifacts), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.",
         "Click a boss's name to read its soul passive. Bad Time bosses have extra HP and a Bad Time effect.",
         "The first match loads the game engine (about 30 MB, then cached). Press <b>Play</b> when the bar is done.",
-        'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.'
+        'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.',
+        "With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it."
       ]
     },
     usageStats: {
@@ -9727,11 +11383,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           default: "",
           category: "About"
         });
-        registerSettingWidget(`guide.${id}`, (el4) => {
-          el4.readOnly = true;
-          el4.tabIndex = -1;
-          el4.style.display = "none";
-          const row2 = el4.closest(".flex-start");
+        registerSettingWidget(`guide.${id}`, (el5) => {
+          el5.readOnly = true;
+          el5.tabIndex = -1;
+          el5.style.display = "none";
+          const row2 = el5.closest(".flex-start");
           if (!row2) return;
           const label2 = row2.querySelector("label");
           if (label2) label2.style.fontWeight = "bold";
@@ -9744,8 +11400,8 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       }
       const toggle = PLUGINS.find((p) => p.id === id);
       if (!toggle) return;
-      registerSettingWidget(toggle.key, (el4) => {
-        const row2 = el4.closest(".flex-start");
+      registerSettingWidget(toggle.key, (el5) => {
+        const row2 = el5.closest(".flex-start");
         const label2 = row2 && row2.querySelector("label");
         if (!label2 || row2.querySelector(".wizascript-guide-link")) return;
         const link = document.createElement("a");
@@ -9808,18 +11464,18 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     }
   }
   function makeArrow(view, text, dir) {
-    const el4 = document.createElement("div");
-    el4.className = `tabLabel ${ARROW_CLASS}`;
-    el4.dataset.dir = String(dir);
-    el4.textContent = text;
-    el4.title = dir < 0 ? "Previous tabs" : "More tabs";
-    el4.addEventListener("click", (e) => {
+    const el5 = document.createElement("div");
+    el5.className = `tabLabel ${ARROW_CLASS}`;
+    el5.dataset.dir = String(dir);
+    el5.textContent = text;
+    el5.title = dir < 0 ? "Previous tabs" : "More tabs";
+    el5.addEventListener("click", (e) => {
       e.preventDefault();
-      if (el4.classList.contains("disabled")) return;
+      if (el5.classList.contains("disabled")) return;
       currentPage += dir;
       layout(view);
     });
-    return el4;
+    return el5;
   }
   function ensureArrows(view) {
     let left = view.querySelector(`:scope > .${ARROW_CLASS}[data-dir="-1"]`);
@@ -10931,19 +12587,19 @@ html, body { overflow-x: hidden !important; }
     if (!cardNameMap) return null;
     return cardNameMap.get(String(name).toLowerCase()) || null;
   }
-  function attachCardHover(el4, cardId) {
+  function attachCardHover(el5, cardId) {
     const pageWindow2 = getPageWindow();
     const displayCardHelp = pageWindow2.displayCardHelp;
     const removeCardHover = pageWindow2.removeCardHover;
     if (typeof displayCardHelp !== "function" || typeof removeCardHover !== "function") {
       return false;
     }
-    el4.dataset.ucHoverBound = "true";
-    el4.style.cursor = "pointer";
-    el4.addEventListener("mouseover", function() {
+    el5.dataset.ucHoverBound = "true";
+    el5.style.cursor = "pointer";
+    el5.addEventListener("mouseover", function() {
       displayCardHelp(this, cardId);
     });
-    el4.addEventListener("mouseleave", function() {
+    el5.addEventListener("mouseleave", function() {
       removeCardHover();
     });
     return true;
@@ -11095,33 +12751,33 @@ Version: v${version}`;
     function resetState() {
       GM_deleteValue(STATE_KEY);
     }
-    function makeEditable(el4, placeholder) {
-      el4.setAttribute("contenteditable", "true");
-      el4.spellcheck = false;
-      el4.addEventListener("focus", () => {
-        el4.dataset.prevText = el4.textContent.trim();
+    function makeEditable(el5, placeholder) {
+      el5.setAttribute("contenteditable", "true");
+      el5.spellcheck = false;
+      el5.addEventListener("focus", () => {
+        el5.dataset.prevText = el5.textContent.trim();
         enableInputBlocker();
       });
-      el4.addEventListener("blur", () => {
-        let t2 = sanitizeText(el4.textContent);
+      el5.addEventListener("blur", () => {
+        let t2 = sanitizeText(el5.textContent);
         if (!t2) t2 = placeholder;
-        el4.textContent = t2;
+        el5.textContent = t2;
         saveState();
         disableInputBlocker();
       });
-      el4.addEventListener("keydown", (e) => {
+      el5.addEventListener("keydown", (e) => {
         if (overlay.classList.contains("viewer-mode")) return;
         if (e.key === "Enter") {
           e.preventDefault();
-          el4.blur();
+          el5.blur();
         }
         if (e.key === "Escape") {
           e.preventDefault();
-          el4.textContent = el4.dataset.prevText;
-          el4.blur();
+          el5.textContent = el5.dataset.prevText;
+          el5.blur();
         }
       });
-      el4.addEventListener("paste", (e) => {
+      el5.addEventListener("paste", (e) => {
         if (overlay.classList.contains("viewer-mode")) {
           e.preventDefault();
           return;
@@ -11456,15 +13112,15 @@ Version: v${version}`;
     function bindCardHovers() {
       if (!getCardHoversEnabled()) return;
       const cardNameMap = getCardNameMap();
-      container.querySelectorAll(".uc-card-ref").forEach((el4) => {
-        if (el4.dataset.ucHoverBound === "true") return;
-        const name = el4.textContent.trim();
+      container.querySelectorAll(".uc-card-ref").forEach((el5) => {
+        if (el5.dataset.ucHoverBound === "true") return;
+        const name = el5.textContent.trim();
         const cardId = getCardIdByExactGameLookup(name) || resolveCardId(name, cardNameMap);
         if (!cardId) {
           logger4.warn("hover", "Card not found for hover", name);
           return;
         }
-        attachCardHover(el4, cardId);
+        attachCardHover(el5, cardId);
       });
     }
     function applyFormattingOverlay() {
@@ -11560,21 +13216,21 @@ Version: v${version}`;
         ptr = ptr.nextElementSibling;
       }
       let h3 = null, hr1 = null, h2 = null, hr2 = null;
-      for (const el4 of originalPatchNotesNodes) {
-        if (!h3 && el4.tagName === "H3") {
-          h3 = el4.cloneNode(true);
+      for (const el5 of originalPatchNotesNodes) {
+        if (!h3 && el5.tagName === "H3") {
+          h3 = el5.cloneNode(true);
           continue;
         }
-        if (!hr1 && el4.tagName === "HR") {
-          hr1 = el4.cloneNode(true);
+        if (!hr1 && el5.tagName === "HR") {
+          hr1 = el5.cloneNode(true);
           continue;
         }
-        if (!h2 && el4.tagName === "H2") {
-          h2 = el4.cloneNode(true);
+        if (!h2 && el5.tagName === "H2") {
+          h2 = el5.cloneNode(true);
           continue;
         }
-        if (!hr2 && el4.tagName === "HR") {
-          hr2 = el4.cloneNode(true);
+        if (!hr2 && el5.tagName === "HR") {
+          hr2 = el5.cloneNode(true);
           continue;
         }
       }
@@ -13178,7 +14834,7 @@ Version: v${version}`;
   }
 
   // packages/core/on-screen.js
-  var watched = /* @__PURE__ */ new Map();
+  var watched2 = /* @__PURE__ */ new Map();
   var listening = false;
   function viewport() {
     return {
@@ -13186,9 +14842,9 @@ Version: v${version}`;
       h: document.documentElement.clientHeight || window.innerHeight
     };
   }
-  function keepOnScreen(el4, margin = 0) {
-    if (!el4 || !el4.isConnected) return false;
-    const r = el4.getBoundingClientRect();
+  function keepOnScreen(el5, margin = 0) {
+    if (!el5 || !el5.isConnected) return false;
+    const r = el5.getBoundingClientRect();
     if (!r.width && !r.height) return false;
     const vp = viewport();
     const maxLeft = Math.max(margin, vp.w - r.width - margin);
@@ -13196,21 +14852,21 @@ Version: v${version}`;
     const left = Math.min(Math.max(r.left, margin), maxLeft);
     const top = Math.min(Math.max(r.top, margin), maxTop);
     if (Math.abs(left - r.left) < 0.5 && Math.abs(top - r.top) < 0.5) return false;
-    el4.style.left = left + "px";
-    el4.style.top = top + "px";
-    el4.style.right = "auto";
-    el4.style.bottom = "auto";
+    el5.style.left = left + "px";
+    el5.style.top = top + "px";
+    el5.style.right = "auto";
+    el5.style.bottom = "auto";
     return true;
   }
-  function watchOnScreen(el4, margin = 0) {
-    if (!el4) return;
-    watched.set(el4, margin);
-    keepOnScreen(el4, margin);
+  function watchOnScreen(el5, margin = 0) {
+    if (!el5) return;
+    watched2.set(el5, margin);
+    keepOnScreen(el5, margin);
     if (listening) return;
     listening = true;
     window.addEventListener("resize", () => {
-      watched.forEach((m, node) => {
-        if (!node.isConnected) watched.delete(node);
+      watched2.forEach((m, node) => {
+        if (!node.isConnected) watched2.delete(node);
         else keepOnScreen(node, m);
       });
     });
@@ -14467,14 +16123,6 @@ Version: v${version}`;
     });
   }
 
-  // packages/core/boss-page.js
-  function isBossPage(loc = location) {
-    const path = loc.pathname.replace(/\/+$/, "").toLowerCase();
-    if (path !== "/spectate") return false;
-    const params = new URLSearchParams(loc.search);
-    return params.has("wzBoss") && !params.has("gameId");
-  }
-
   // packages/uc-tv/divisions.js
   var DIVISION_TIERS = [
     { name: "LEGEND", subTiers: false },
@@ -14663,14 +16311,14 @@ Version: v${version}`;
   // packages/uc-tv/game-list.js
   var ONCLICK_RE = /Spectate\?gameId=(\d+)&playerId=(\d+)/;
   function readMode(row2) {
-    const cell = row2.querySelector("td.home-match-time");
-    if (!cell) return null;
-    const extra = Array.from(cell.classList).find((c) => c !== "home-match-time");
+    const cell2 = row2.querySelector("td.home-match-time");
+    if (!cell2) return null;
+    const extra = Array.from(cell2.classList).find((c) => c !== "home-match-time");
     return extra || null;
   }
   function readTimeText(row2) {
-    const cell = row2.querySelector("td.home-match-time");
-    return cell ? cell.textContent.trim() : null;
+    const cell2 = row2.querySelector("td.home-match-time");
+    return cell2 ? cell2.textContent.trim() : null;
   }
   function parseElapsedSeconds(timeText) {
     if (!timeText) return null;
@@ -14680,11 +16328,11 @@ Version: v${version}`;
     if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
     return null;
   }
-  function readPlayerInfoSpan(cell) {
-    return cell.querySelector(".playerInfo > span");
+  function readPlayerInfoSpan(cell2) {
+    return cell2.querySelector(".playerInfo > span");
   }
-  function readUsername(cell) {
-    const soulSpan = readPlayerInfoSpan(cell);
+  function readUsername(cell2) {
+    const soulSpan = readPlayerInfoSpan(cell2);
     if (!soulSpan) return null;
     const clone = soulSpan.cloneNode(true);
     const nestedLevel = clone.querySelector("span");
@@ -14692,36 +16340,36 @@ Version: v${version}`;
     const text = clone.textContent.replace(/\s+/g, " ").trim();
     return text || null;
   }
-  function readSoul(cell) {
-    const soulSpan = readPlayerInfoSpan(cell);
+  function readSoul(cell2) {
+    const soulSpan = readPlayerInfoSpan(cell2);
     return soulSpan ? soulSpan.className.trim() || null : null;
   }
-  function readDivision(cell) {
-    const span = cell.querySelector('span[data-i18n*="DIVISION"]');
+  function readDivision(cell2) {
+    const span = cell2.querySelector('span[data-i18n*="DIVISION"]');
     if (!span) return null;
     const raw = span.getAttribute("data-i18n") || "";
     const match = raw.match(/DIVISION:([A-Z_]+)/);
     return match ? match[1] : null;
   }
-  function readPlayerCell(cell) {
-    const m = (cell.getAttribute("onclick") || "").match(ONCLICK_RE);
+  function readPlayerCell(cell2) {
+    const m = (cell2.getAttribute("onclick") || "").match(ONCLICK_RE);
     if (!m) return null;
-    const levelMatch = cell.textContent.match(/LV\s*(\d+)/);
+    const levelMatch = cell2.textContent.match(/LV\s*(\d+)/);
     const level = levelMatch ? parseInt(levelMatch[1], 10) : null;
-    return { gameId: m[1], playerId: m[2], level, rank: readDivision(cell) };
+    return { gameId: m[1], playerId: m[2], level, rank: readDivision(cell2) };
   }
-  function readPlayerCellFull(cell) {
-    const m = (cell.getAttribute("onclick") || "").match(ONCLICK_RE);
+  function readPlayerCellFull(cell2) {
+    const m = (cell2.getAttribute("onclick") || "").match(ONCLICK_RE);
     if (!m) return null;
-    const levelMatch = cell.textContent.match(/LV\s*(\d+)/);
+    const levelMatch = cell2.textContent.match(/LV\s*(\d+)/);
     return {
       gameId: m[1],
       playerId: m[2],
-      username: readUsername(cell),
-      soul: readSoul(cell),
+      username: readUsername(cell2),
+      soul: readSoul(cell2),
       level: levelMatch ? parseInt(levelMatch[1], 10) : null,
       // e.g. "EMERALD_III", "MASTER", or null if unranked/no badge.
-      rank: readDivision(cell)
+      rank: readDivision(cell2)
     };
   }
   function parseRow(row2) {
@@ -14909,7 +16557,7 @@ Version: v${version}`;
 
   // packages/uc-tv/channel-switch.js
   function isSpectatePage() {
-    return matchesPage({ prefix: "/Spectate" }) && !isBossPage();
+    return matchesPage({ prefix: "/Spectate" }) && !isBossPage() && !isWatchPage();
   }
   async function goToNextMatch(plugin2) {
     let games;
@@ -15010,7 +16658,7 @@ Version: v${version}`;
 
   // packages/uc-tv/channel-guide.js
   function isSpectatePage2() {
-    return matchesPage({ prefix: "/Spectate" }) && !isBossPage();
+    return matchesPage({ prefix: "/Spectate" }) && !isBossPage() && !isWatchPage();
   }
   var SOUL_COLORS2 = {
     DETERMINATION: "#ff4d4d",
@@ -15277,7 +16925,7 @@ Version: v${version}`;
 
   // packages/uc-tv/index.js
   function isSpectatePage3() {
-    return matchesPage({ prefix: "/Spectate" }) && !isBossPage();
+    return matchesPage({ prefix: "/Spectate" }) && !isBossPage() && !isWatchPage();
   }
   function initUcTv(plugin2) {
     const settings6 = registerUcTvSettings(plugin2, DIVISION_TIERS);
@@ -16177,9 +17825,9 @@ Version: v${version}`;
     return byId.get(String(id)) || null;
   }
   function stripHtml(text) {
-    const el4 = document.createElement("div");
-    el4.innerHTML = String(text);
-    return el4.textContent.trim();
+    const el5 = document.createElement("div");
+    el5.innerHTML = String(text);
+    return el5.textContent.trim();
   }
   function cardName(card) {
     const cached2 = nameCache.get(card.id);
@@ -16419,7 +18067,7 @@ Version: v${version}`;
     return { results: matches.slice(0, limit), total: matches.length, tagHits };
   }
   var IMAGE_NAME = /\/([^/?#"')]+)\.(?:png|gif|jpe?g|webp)(?:[?#][^"')]*)?/gi;
-  function imageNamesIn(el4) {
+  function imageNamesIn(el5) {
     const names = /* @__PURE__ */ new Set();
     const take = (text) => {
       if (!text) return;
@@ -16433,7 +18081,7 @@ Version: v${version}`;
         if (k) names.add(String(k.id));
       }
     };
-    const nodes = [el4, ...el4.querySelectorAll("img, [style*='url('], .cardImage")];
+    const nodes = [el5, ...el5.querySelectorAll("img, [style*='url('], .cardImage")];
     if (nodes.length > 400) return null;
     for (const n of nodes) {
       if (n.tagName === "IMG") take(n.currentSrc || n.getAttribute("src"));
@@ -16449,9 +18097,9 @@ Version: v${version}`;
   }
   function skinKeyAt(target) {
     if (!skins.length || !target || !target.closest) return null;
-    let el4 = target;
-    for (let depth = 0; el4 && el4 !== document.body && depth < 8; depth++, el4 = el4.parentElement) {
-      const ids = imageNamesIn(el4);
+    let el5 = target;
+    for (let depth = 0; el5 && el5 !== document.body && depth < 8; depth++, el5 = el5.parentElement) {
+      const ids = imageNamesIn(el5);
       if (!ids) return null;
       if (ids.size === 1) return `skin:${[...ids][0]}`;
       if (ids.size > 1) return null;
@@ -16664,9 +18312,9 @@ Version: v${version}`;
       const index = list.tiers.findIndex((t2) => t2.id === tierId);
       const tier = list.tiers[index];
       if (!tier) return;
-      const el4 = document.createElement("div");
-      el4.className = "wz-tl-editor";
-      el4.dataset.tierId = tierId;
+      const el5 = document.createElement("div");
+      el5.className = "wz-tl-editor";
+      el5.dataset.tierId = tierId;
       const name = document.createElement("input");
       name.type = "text";
       name.maxLength = 40;
@@ -16732,15 +18380,15 @@ Version: v${version}`;
       del.classList.add("wz-tl-danger");
       btn("Done", () => {
       }, { close: true }).style.gridColumn = "1 / -1";
-      el4.append(name, swatches, grid);
-      body.appendChild(el4);
+      el5.append(name, swatches, grid);
+      body.appendChild(el5);
       const bodyRect = body.getBoundingClientRect();
       const aRect = anchor.getBoundingClientRect();
       let top = aRect.bottom - bodyRect.top + 2;
-      if (top + el4.offsetHeight > body.clientHeight) top = Math.max(2, aRect.top - bodyRect.top - el4.offsetHeight - 2);
-      el4.style.top = Math.max(2, top) + "px";
-      el4.style.left = "6px";
-      editor = { el: el4, tierId };
+      if (top + el5.offsetHeight > body.clientHeight) top = Math.max(2, aRect.top - bodyRect.top - el5.offsetHeight - 2);
+      el5.style.top = Math.max(2, top) + "px";
+      el5.style.left = "6px";
+      editor = { el: el5, tierId };
       name.focus();
       name.select();
     }
@@ -17120,11 +18768,11 @@ Version: v${version}`;
     let active = null;
     let suppressClick = false;
     function targetAt(x, y) {
-      const el4 = document.elementFromPoint(x, y);
-      if (!el4 || !root.contains(el4)) return { type: "outside" };
-      const row2 = el4.closest(".wz-tl-row");
+      const el5 = document.elementFromPoint(x, y);
+      if (!el5 || !root.contains(el5)) return { type: "outside" };
+      const row2 = el5.closest(".wz-tl-row");
       if (row2) return { type: "tier", tierId: row2.dataset.tierId, rowItems: row2.querySelector(".wz-tl-row-items") };
-      if (el4.closest(".wz-tl-picker")) return { type: "picker" };
+      if (el5.closest(".wz-tl-picker")) return { type: "picker" };
       return { type: "none" };
     }
     function clearHighlights() {
@@ -17279,13 +18927,13 @@ Version: v${version}`;
 
   // packages/misc/tier-list/preview.js
   function attachPreview({ root, signal, isDragging, getDelayMs = () => 2e3 }) {
-    let timer = null;
+    let timer2 = null;
     let box = null;
     let lastX = 0;
     let lastY = 0;
     function hide() {
-      clearTimeout(timer);
-      timer = null;
+      clearTimeout(timer2);
+      timer2 = null;
       if (box) box.remove();
       box = null;
     }
@@ -17302,8 +18950,8 @@ Version: v${version}`;
       box.style.top = top + "px";
     }
     function render3(item2) {
-      const el4 = document.createElement("div");
-      el4.className = "wz-tl-preview";
+      const el5 = document.createElement("div");
+      el5.className = "wz-tl-preview";
       const pageWindow2 = getPageWindow();
       const $2 = pageWindow2.$;
       if (item2.card && typeof pageWindow2.appendCard === "function" && $2) {
@@ -17311,8 +18959,8 @@ Version: v${version}`;
           const holder = $2("<div>");
           pageWindow2.appendCard(JSON.parse(JSON.stringify(item2.card)), holder);
           if (holder.children().length) {
-            el4.appendChild(holder[0]);
-            return el4;
+            el5.appendChild(holder[0]);
+            return el5;
           }
         } catch (e) {
         }
@@ -17323,18 +18971,18 @@ Version: v${version}`;
       if (item2.image) pic.style.backgroundImage = `url("${item2.image}")`;
       else pic.style.display = "none";
       fallback.append(pic, item2.label);
-      el4.appendChild(fallback);
-      return el4;
+      el5.appendChild(fallback);
+      return el5;
     }
     let overTile = null;
     let pressed = false;
     function arm() {
-      clearTimeout(timer);
-      timer = null;
+      clearTimeout(timer2);
+      timer2 = null;
       const tile2 = overTile;
       if (!tile2 || pressed || isDragging() || box) return;
       if (tile2.classList.contains("wz-tl-text")) return;
-      timer = setTimeout(() => {
+      timer2 = setTimeout(() => {
         if (pressed || isDragging() || !tile2.isConnected || overTile !== tile2) return;
         const item2 = resolveItem(tile2.dataset.key);
         box = render3(item2);
@@ -17391,9 +19039,9 @@ Version: v${version}`;
   // packages/misc/tier-list/pad.js
   var TIER_AREA = /^(l:|t:|e:|add$)/;
   var PANEL_AREA = /^(p:|tab:|search$|clear$|f:)/;
-  function visible(el4) {
-    if (!el4 || !el4.isConnected || !el4.getClientRects().length) return false;
-    return getComputedStyle(el4).visibility !== "hidden";
+  function visible(el5) {
+    if (!el5 || !el5.isConnected || !el5.getClientRects().length) return false;
+    return getComputedStyle(el5).visibility !== "hidden";
   }
   function center(r) {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -17420,17 +19068,17 @@ Version: v${version}`;
     }
     function items() {
       const out = [];
-      const push = (el4, id) => {
-        if (visible(el4)) out.push({ el: el4, id });
+      const push = (el5, id) => {
+        if (visible(el5)) out.push({ el: el5, id });
       };
       const trap = trapRoot();
       if (trap) {
-        [...trap.el.querySelectorAll("button, input, .wz-tl-swatch")].forEach((el4, i) => push(el4, `${trap.prefix}:${i}`));
+        [...trap.el.querySelectorAll("button, input, .wz-tl-swatch")].forEach((el5, i) => push(el5, `${trap.prefix}:${i}`));
         return out;
       }
       const title = root.querySelector(".wz-tl-title");
       push(title, "title");
-      root.querySelectorAll(".wz-tl-header button").forEach((el4, i) => push(el4, `hb:${i}`));
+      root.querySelectorAll(".wz-tl-header button").forEach((el5, i) => push(el5, `hb:${i}`));
       root.querySelectorAll(".wz-tl-row").forEach((row2) => {
         const tierId = row2.dataset.tierId;
         push(row2.querySelector(".wz-tl-row-label"), `l:${tierId}`);
@@ -17440,10 +19088,10 @@ Version: v${version}`;
       push(root.querySelector(".wz-tl-add-row"), "add");
       const panel = root.querySelector(".wz-tl-picker");
       if (panel && visible(panel)) {
-        panel.querySelectorAll(".wz-tl-type-tab").forEach((el4) => push(el4, `tab:${el4.dataset.type}`));
+        panel.querySelectorAll(".wz-tl-type-tab").forEach((el5) => push(el5, `tab:${el5.dataset.type}`));
         push(panel.querySelector(".wz-tl-search-row input"), "search");
         push(panel.querySelector(".wz-tl-search-row button"), "clear");
-        panel.querySelectorAll(".wz-tl-toggle").forEach((el4, i) => push(el4, `f:${i}`));
+        panel.querySelectorAll(".wz-tl-toggle").forEach((el5, i) => push(el5, `f:${i}`));
         panel.querySelectorAll(".wz-tl-results .wz-tl-tile").forEach((t2) => push(t2, `p:${t2.dataset.key}`));
       }
       return out;
@@ -17514,17 +19162,17 @@ Version: v${version}`;
       }
       dirty = false;
       const it = shown ? current() : null;
-      const el4 = it ? it.el : null;
-      if (el4 !== highlighted || el4 && el4.dataset.padId !== (it && it.id)) {
+      const el5 = it ? it.el : null;
+      if (el5 !== highlighted || el5 && el5.dataset.padId !== (it && it.id)) {
         if (highlighted) highlighted.classList.remove("wz-tl-pad-focus");
-        if (el4) {
-          el4.classList.add("wz-tl-pad-focus");
-          el4.dataset.padId = it.id;
+        if (el5) {
+          el5.classList.add("wz-tl-pad-focus");
+          el5.dataset.padId = it.id;
         }
-        highlighted = el4;
+        highlighted = el5;
       }
       placeMarker(it);
-      const wantPreview = el4 && el4.classList.contains("wz-tl-tile") && !held && !sendMenu ? el4 : null;
+      const wantPreview = el5 && el5.classList.contains("wz-tl-tile") && !held && !sendMenu ? el5 : null;
       if (wantPreview !== previewFor) {
         previewFor = wantPreview;
         if (wantPreview) preview2.showNear(wantPreview);
@@ -17614,15 +19262,15 @@ Version: v${version}`;
         drop(it);
         return null;
       }
-      const el4 = it.el;
-      if (el4.classList.contains("wz-tl-tile")) {
-        held = { key: el4.dataset.key, from: it.id.startsWith("t:") ? "tier" : "panel" };
+      const el5 = it.el;
+      if (el5.classList.contains("wz-tl-tile")) {
+        held = { key: el5.dataset.key, from: it.id.startsWith("t:") ? "tier" : "panel" };
         dirty = true;
         return null;
       }
-      if (el4.tagName === "INPUT" && el4.type === "text") return { osk: el4 };
-      if (el4.tagName === "INPUT" && el4.type === "color") return null;
-      el4.click();
+      if (el5.tagName === "INPUT" && el5.type === "text") return { osk: el5 };
+      if (el5.tagName === "INPUT" && el5.type === "color") return null;
+      el5.click();
       dirty = true;
       return null;
     }
@@ -17921,9 +19569,9 @@ Version: v${version}`;
     if (!setting2("pageDrag", true)) return null;
     if (matchesPage(SKIN_PAGES)) return skinKeyAt(target);
     if (!matchesPage(CARD_PAGES)) return null;
-    const el4 = target.closest && target.closest(".card[id]");
-    if (!el4 || !getCard(el4.id)) return null;
-    return `card:${el4.id}`;
+    const el5 = target.closest && target.closest(".card[id]");
+    if (!el5 || !getCard(el5.id)) return null;
+    return `card:${el5.id}`;
   }
   var CARD_SIZES = { Small: 64, Medium: 88, Large: 120 };
   var PREVIEW_DELAYS = ["1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5", "5"];
@@ -18624,21 +20272,21 @@ Version: v${version}`;
 
   // packages/card-maker/gallery/dom.js
   function h(tag, props = {}, ...kids) {
-    const el4 = document.createElement(tag);
+    const el5 = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
       if (v === null || v === void 0 || v === false) continue;
-      if (k === "class") el4.className = v;
-      else if (k === "text") el4.textContent = v;
-      else if (k === "html") el4.innerHTML = v;
-      else if (k === "style" && typeof v === "object") Object.assign(el4.style, v);
-      else if (k.startsWith("on") && typeof v === "function") el4.addEventListener(k.slice(2), v);
-      else if (k in el4 && typeof v !== "string") el4[k] = v;
-      else el4.setAttribute(k, v === true ? "" : String(v));
+      if (k === "class") el5.className = v;
+      else if (k === "text") el5.textContent = v;
+      else if (k === "html") el5.innerHTML = v;
+      else if (k === "style" && typeof v === "object") Object.assign(el5.style, v);
+      else if (k.startsWith("on") && typeof v === "function") el5.addEventListener(k.slice(2), v);
+      else if (k in el5 && typeof v !== "string") el5[k] = v;
+      else el5.setAttribute(k, v === true ? "" : String(v));
     }
     kids.flat(Infinity).forEach((c) => {
-      if (c !== null && c !== void 0 && c !== false) el4.append(c);
+      if (c !== null && c !== void 0 && c !== false) el5.append(c);
     });
-    return el4;
+    return el5;
   }
   var esc2 = (s) => String(s != null ? s : "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   function button2(label2, onclick, { title, primary: primary2, cls } = {}) {
@@ -18941,14 +20589,14 @@ Version: v${version}`;
         return false;
       };
       const words = [];
-      let ws = -1, empty = 0;
+      let ws2 = -1, empty = 0;
       for (let x = box.x0; x <= box.x1 + gap; x++) {
         if (x <= box.x1 && colHas(x)) {
-          if (ws < 0) ws = x;
+          if (ws2 < 0) ws2 = x;
           empty = 0;
-        } else if (ws >= 0 && (++empty >= gap || x > box.x1)) {
-          words.push([ws, x - empty]);
-          ws = -1;
+        } else if (ws2 >= 0 && (++empty >= gap || x > box.x1)) {
+          words.push([ws2, x - empty]);
+          ws2 = -1;
           empty = 0;
         }
       }
@@ -19147,29 +20795,29 @@ Version: v${version}`;
     const list = powersFor(p);
     if (!list.length) return null;
     return h("div", { class: "wz-gl-powers" }, list.map((pw, i) => {
-      const tries = powerSources(pw, { uce: UCE, uc: UC });
-      if (!UC) tries.reverse();
+      const tries2 = powerSources(pw, { uce: UCE, uc: UC });
+      if (!UC) tries2.reverse();
       const img = h("img", { alt: "", title: pw.word || "" });
       let n = 0;
       const box = h("span", { style: { right: i * 20 + "px" } }, img, pw.count ? h("b", { text: String(pw.count) }) : null);
       img.addEventListener("error", () => {
-        if (++n < tries.length) img.src = tries[n];
+        if (++n < tries2.length) img.src = tries2[n];
         else box.remove();
       });
-      img.src = tries[0];
+      img.src = tries2[0];
       return box;
     }));
   }
   function rarityImage(name) {
     if (!/^[A-Za-z0-9_]{1,40}$/.test(String(name || ""))) return null;
-    const tries = [assetBase, ...ASSET_BASES.filter((b) => b !== assetBase)].filter(Boolean).map((b) => `${b}rarity/${name}.png`);
+    const tries2 = [assetBase, ...ASSET_BASES.filter((b) => b !== assetBase)].filter(Boolean).map((b) => `${b}rarity/${name}.png`);
     const img = h("img", { class: "wz-gl-rar", alt: "" });
     let n = 0;
     img.addEventListener("error", () => {
-      if (++n < tries.length) img.src = tries[n];
+      if (++n < tries2.length) img.src = tries2[n];
       else img.remove();
     });
-    img.src = tries[0];
+    img.src = tries2[0];
     return img;
   }
   function tile(p, parts = null) {
@@ -19306,12 +20954,12 @@ Version: v${version}`;
       if (art && r.art) art.style.fontSize = r.art + "px";
     }
   }
-  function shrinkBox(el4, start, min) {
+  function shrinkBox(el5, start, min) {
     let size = start;
-    el4.style.fontSize = size + "px";
-    while (size > min && el4.scrollHeight > el4.clientHeight + 1) {
+    el5.style.fontSize = size + "px";
+    while (size > min && el5.scrollHeight > el5.clientHeight + 1) {
       size -= 0.5;
-      el4.style.fontSize = size + "px";
+      el5.style.fontSize = size + "px";
     }
     return size;
   }
@@ -19399,23 +21047,23 @@ Version: v${version}`;
       imageType: "standard"
     };
   }
-  async function feildGroups({ el: el4, groupIds, allIds }, ctx, looseName = "Not in a group") {
+  async function feildGroups({ el: el5, groupIds, allIds }, ctx, looseName = "Not in a group") {
     const groups = [];
     const seen2 = /* @__PURE__ */ new Set();
     for (const gid of groupIds) {
-      const g = el4(gid);
+      const g = el5(gid);
       if (!g) continue;
       const parts = [];
       for (const cid of g.content || []) {
         seen2.add(cid);
-        const p = await feildPart(el4(cid), ctx);
+        const p = await feildPart(el5(cid), ctx);
         if (p) parts.push(p);
       }
       groups.push({ name: g.name || "Group", parts });
     }
     const loose = [];
     for (const id of allIds) {
-      const e = el4(id);
+      const e = el5(id);
       if (seen2.has(id) || groupIds.includes(id) || !e || e.type === "group") continue;
       const p = await feildPart(e, ctx);
       if (p) loose.push(p);
@@ -19729,13 +21377,13 @@ Version: v${version}`;
   }
 
   // packages/card-maker/gallery/draft.js
-  var KEY2 = "wizascript.cardMaker.gallery";
+  var KEY3 = "wizascript.cardMaker.gallery";
   var draft = null;
   var saveTimer2 = null;
   function getDraft() {
     if (draft) return draft;
     try {
-      const raw = GM_getValue(KEY2, null);
+      const raw = GM_getValue(KEY3, null);
       draft = raw ? JSON.parse(raw) : null;
     } catch (e) {
       draft = null;
@@ -19755,7 +21403,7 @@ Version: v${version}`;
     saveTimer2 = setTimeout(() => {
       try {
         const clean = { ...draft, parts: draft.parts.map(({ sel, ...p }) => p) };
-        GM_setValue(KEY2, JSON.stringify(clean));
+        GM_setValue(KEY3, JSON.stringify(clean));
       } catch (e) {
         console.warn("[Card Gallery] Couldn't save the draft", e);
       }
@@ -19864,7 +21512,7 @@ Version: v${version}`;
   var getContests = () => call("GET", "/v1/contests");
   var reviewPending = (key3) => admin("GET", "/v1/admin/pending", key3);
   var reviewPost = (key3, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key3);
-  var reviewDecide = (key3, id, approve, reason) => admin("POST", "/v1/admin/decide", key3, { id, approve: !!approve, reason: reason || "" });
+  var reviewDecide = (key3, id, approve, reason, edits) => admin("POST", "/v1/admin/decide", key3, { id, approve: !!approve, reason: reason || "", ...edits ? { edits } : {} });
   var reviewRemove = (key3, id) => admin("POST", "/v1/admin/remove", key3, { id });
   var notesList = (key3, closed) => admin("GET", "/v1/admin/threads" + (closed ? "?status=closed" : ""), key3);
   var noteGet = (key3, id) => admin("GET", `/v1/admin/thread?id=${encodeURIComponent(id)}`, key3);
@@ -19966,10 +21614,10 @@ Version: v${version}`;
   }
   function createVoteQueue({ onSent, onError }) {
     let queue = {};
-    let timer = null;
+    let timer2 = null;
     let sending = null;
     const flush2 = async () => {
-      clearTimeout(timer);
+      clearTimeout(timer2);
       if (sending) await sending.catch(() => null);
       const batch = queue;
       if (!Object.keys(batch).length) return;
@@ -19996,8 +21644,8 @@ Version: v${version}`;
     return {
       add(id, v) {
         queue[id] = v;
-        clearTimeout(timer);
-        timer = setTimeout(flush2, 2e3);
+        clearTimeout(timer2);
+        timer2 = setTimeout(flush2, 2e3);
       },
       flush: flush2,
       pending: () => ({ ...queue })
@@ -20485,16 +22133,16 @@ Version: v${version}`;
     addEventListener("blur", closeMenu);
     addEventListener("scroll", closeMenu, true);
   }
-  function attachShare(el4, e, n) {
-    if (!e || e.status !== "approved" || e.sample || !ID_RE.test(e.id || "")) return el4;
-    el4.addEventListener("contextmenu", (ev) => {
+  function attachShare(el5, e, n) {
+    if (!e || e.status !== "approved" || e.sample || !ID_RE.test(e.id || "")) return el5;
+    el5.addEventListener("contextmenu", (ev) => {
       ev.preventDefault();
       const multi = (e.parts || []).length > 1;
       const items = [{ label: "Share card", spec: shareSpec(e, n) }];
       if (multi) items.push({ label: e.kind === "set" ? "Share set" : "Share post", spec: shareSpec(e) });
       showMenu(ev.clientX, ev.clientY, items);
     });
-    return el4;
+    return el5;
   }
 
   // packages/card-maker/gallery/browse.js
@@ -20632,7 +22280,7 @@ Version: v${version}`;
       ctx.onRefresh ? h("button", { type: "button", class: "wz-gl-refresh", title: "Load the latest posts and votes", text: "\u21BB", onclick: () => ctx.onRefresh() }) : null,
       pagerEl
     );
-    const el4 = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), area, foot);
+    const el5 = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), area, foot);
     const items = list.map((e, i) => item(ctx, e, i + 1, state4.list));
     let pages = [[]];
     let animate = dir;
@@ -20646,7 +22294,7 @@ Version: v${version}`;
       if (!items.length) {
         area.replaceChildren(h("div", { class: "wz-gl-empty wz-gl-dt", text: ctx.emptyText ? ctx.emptyText : state4.mineOnly && !ctx.entries.some((e) => e.mine) ? "* You haven't uploaded anything yet." : state4.likedOnly ? "* Nothing you've liked here yet." : "* Nothing here yet." }));
         pages = [[]];
-        return show();
+        return show2();
       }
       items.forEach((it) => {
         it.style.display = "";
@@ -20679,9 +22327,9 @@ Version: v${version}`;
         state4.page = 0;
       }
       state4.page = Math.max(0, Math.min(state4.page || 0, pages.length - 1));
-      show();
+      show2();
     }
-    function show() {
+    function show2() {
       const grid = area.querySelector(".wz-gl-grid");
       if (grid) {
         const on = new Set(pages[state4.page] || []);
@@ -20705,7 +22353,7 @@ Version: v${version}`;
       state4.page = to;
       animate = d > 0 ? "r" : "l";
       ctx.onPage && ctx.onPage();
-      show();
+      show2();
       return true;
     }
     let wheelLock = 0;
@@ -20716,7 +22364,7 @@ Version: v${version}`;
       if (now < wheelLock || Math.abs(e.deltaY) < 4) return;
       if (turn(e.deltaY > 0 ? 1 : -1)) wheelLock = now + 280;
     }, { passive: false });
-    return { el: el4, layout: layout2 };
+    return { el: el5, layout: layout2 };
   }
   function filterButtons(ctx) {
     const { state: state4 } = ctx;
@@ -20839,7 +22487,7 @@ Version: v${version}`;
       if (!items.length) {
         area.replaceChildren(h("div", { class: "wz-gl-empty wz-gl-dt", text: empty }));
         pages = [[]];
-        return show();
+        return show2();
       }
       items.forEach((it) => {
         it.style.display = "";
@@ -20872,9 +22520,9 @@ Version: v${version}`;
         state4.page = 0;
       }
       state4.page = Math.max(0, Math.min(state4.page || 0, pages.length - 1));
-      show();
+      show2();
     }
-    function show() {
+    function show2() {
       const grid = area.querySelector(".wz-gl-grid");
       if (grid) {
         const on = new Set(pages[state4.page] || []);
@@ -20898,7 +22546,7 @@ Version: v${version}`;
       state4.page = to;
       animate = d > 0 ? "r" : "l";
       if (onPage) onPage();
-      show();
+      show2();
       return true;
     }
     let wheelLock = 0;
@@ -21058,7 +22706,7 @@ Version: v${version}`;
       });
       return { res, list: out };
     }
-    function entryItem(e, { place, cls, below, style } = {}) {
+    function entryItem(e, { place: place2, cls, below, style } = {}) {
       const isSet = e.kind === "set";
       const info = { author: e.author, days: daysAgo(e.approvedAt || e.postedAt), status: e.status || "approved", reason: e.reason };
       return h(
@@ -21066,7 +22714,7 @@ Version: v${version}`;
         { class: `wz-gl-item${isSet ? " set" : ""}${cls ? " " + cls : ""}`, "data-key": e.id, style },
         isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" })) : null,
         h("div", { class: "wz-gl-row" }, e.parts.map((p) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, info))),
-        place || below ? h("div", { class: "wz-gl-votes" }, place || null, below || null) : null
+        place2 || below ? h("div", { class: "wz-gl-votes" }, place2 || null, below || null) : null
       );
     }
     const placeTag = (i) => h("span", { class: `wz-gl-place${i < 3 ? ` p${i + 1}` : ""}`, text: i < 3 ? PLACES[i] : `# ${i + 1}` });
@@ -21542,7 +23190,7 @@ Version: v${version}`;
   function keyBox({ reviewWhere = "in the title bar" } = {}) {
     const wrap = h("div", { class: "wz-key-box" });
     const status = h("p", { class: "wz-key-status" });
-    const show = (text, ok) => {
+    const show2 = (text, ok) => {
       status.textContent = text;
       status.style.color = ok ? "#7f7" : "#f77";
     };
@@ -21555,14 +23203,14 @@ Version: v${version}`;
         if (busy2) return;
         busy2 = true;
         go.disabled = true;
-        show("Checking\u2026", true);
+        show2("Checking\u2026", true);
         try {
           if (isDeviceCode(input.value)) throw new Error("That's a device code: use the \u{1F4F1} button next to this one.");
           const me = await redeemKey(input.value);
           draw2();
-          show(me.role === "judge" ? `Redeemed. You're judging as ${me.name}: press Review ${reviewWhere}.` : `Redeemed. You're reviewing as ${me.name}.`, true);
+          show2(me.role === "judge" ? `Redeemed. You're judging as ${me.name}: press Review ${reviewWhere}.` : `Redeemed. You're reviewing as ${me.name}.`, true);
         } catch (e) {
-          show(e.message, false);
+          show2(e.message, false);
         }
         busy2 = false;
         go.disabled = false;
@@ -21581,7 +23229,7 @@ Version: v${version}`;
           h("p", {}, button2("Remove key", () => {
             forgetKey();
             draw2();
-            show("Key removed.", true);
+            show2("Key removed.", true);
           }, { cls: "wz-key-danger" }))
         );
       } else {
@@ -21628,10 +23276,10 @@ Version: v${version}`;
   };
   function deviceBox({ notLinked = "Link your account first (Link my account), then make the code here." } = {}) {
     const wrap = h("div", { class: "wz-key-box wz-dev-box" });
-    let timer = null;
+    let timer2 = null;
     const stop = () => {
-      clearInterval(timer);
-      timer = null;
+      clearInterval(timer2);
+      timer2 = null;
     };
     const back = () => button2("Back", () => {
       stop();
@@ -21689,7 +23337,7 @@ Version: v${version}`;
         }
         left.textContent = `Expires in ${fmtLeft2(ms)}. Works once.`;
       };
-      timer = setInterval(tick, 1e3);
+      timer2 = setInterval(tick, 1e3);
       tick();
       wrap.replaceChildren(
         h("p", { text: `A code for ${linkedAccount() || r.account}:` }),
@@ -21706,7 +23354,7 @@ Version: v${version}`;
       const acct = linkedAccount();
       const input = h("input", { type: "text", placeholder: "WZL-XXXX-XXXX", autocomplete: "off", spellcheck: false, class: "wz-dev-input" });
       const status = h("p", { class: "wz-key-status" });
-      const show = (text, ok) => {
+      const show2 = (text, ok) => {
         status.textContent = text;
         status.style.color = ok ? "#7f7" : "#f77";
       };
@@ -21714,18 +23362,18 @@ Version: v${version}`;
       const submit = async () => {
         if (busy2) return;
         if (!isDeviceCode(input.value)) {
-          show("Codes look like WZL-XXXX-XXXX.", false);
+          show2("Codes look like WZL-XXXX-XXXX.", false);
           return;
         }
         busy2 = true;
         go.disabled = true;
-        show("Checking\u2026", true);
+        show2("Checking\u2026", true);
         try {
           const r = await redeemDeviceCode(input.value);
           input.value = "";
-          show(`Linked as ${r.account}.${r.key ? ` Your gallery key came too (${r.key.name}, ${ROLE_NAMES[r.key.role] || r.key.role}).` : ""}`, true);
+          show2(`Linked as ${r.account}.${r.key ? ` Your gallery key came too (${r.key.name}, ${ROLE_NAMES[r.key.role] || r.key.role}).` : ""}`, true);
         } catch (e) {
-          show(e.message, false);
+          show2(e.message, false);
         }
         busy2 = false;
         go.disabled = false;
@@ -22042,6 +23690,14 @@ Version: v${version}`;
 .wz-gl-revpost .wz-gl-item { align-items: flex-start; display: inline-flex; }
 .wz-gl-revactions { margin: 8px 0 0; }
 .wz-gl-revactions input { flex: 1 1 240px; }
+.wz-gl-edit { margin-top: 8px; padding: 8px; border: 1px dashed #666; display: flex; flex-direction: column; gap: 8px; }
+.wz-gl-edcard { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid #333; }
+.wz-gl-edrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.wz-gl-edf { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #bbb; }
+.wz-gl-edf input[type=number] { width: 56px; }
+.wz-gl-edf textarea { width: 100%; box-sizing: border-box; }
+.wz-gl-was { margin: 4px 0 6px 14px; padding-left: 8px; border-left: 2px solid #555; font-size: 13px; }
+.wz-gl-wastext { color: #ccc; white-space: pre-wrap; }
 .wz-gl-hreason { color: #ffb4b4; }
 .wz-gl-done.failed { border-color: #e07a7a; background: #241010; }
 .wz-gl-upload { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border: 2px solid #2f6b3a; background: #0f1a11; }
@@ -22132,7 +23788,7 @@ ${NOTES_CSS}
     const listeners8 = [];
     const notify2 = () => listeners8.forEach((f) => f());
     let browseCtl = null;
-    let read3 = null;
+    let read5 = null;
     let readTimer = null;
     let reviewing = false;
     let lastUpload = null;
@@ -22178,7 +23834,9 @@ ${NOTES_CSS}
       adding: false,
       sectionError: "",
       ctx: {},
-      ctxOpen: {}
+      ctxOpen: {},
+      edit: {},
+      wasOpen: {}
     });
     let rev = blankRev();
     const realRole = () => rev.who ? rev.who.role : null;
@@ -22222,13 +23880,15 @@ ${NOTES_CSS}
       }
     }
     async function decide(id, approve) {
+      const edits = approve ? editsFor(id) : null;
       rev.busy[id] = approve ? "Approving\u2026" : "Rejecting\u2026";
       render3();
       try {
-        await reviewDecide(reviewerKey2(), id, approve, rev.reasons[id]);
+        const r = await reviewDecide(reviewerKey2(), id, approve, rev.reasons[id], edits);
         rev.list = rev.list.filter((p) => p.id !== id);
         delete rev.posts[id];
-        say(approve ? `Approved ${id}. It's in the gallery now.` : rev.reasons[id] ? `Rejected ${id}. The reason went to them as a note (Review \u2192 Notes).` : `Rejected ${id}.`);
+        delete rev.edit[id];
+        say(approve && r && r.changed ? `Approved ${id} with your changes. The author got a note saying what changed.` : approve ? `Approved ${id}. It's in the gallery now.` : rev.reasons[id] ? `Rejected ${id}. The reason went to them as a note (Review \u2192 Notes).` : `Rejected ${id}.`);
         notes.refreshStaff(true);
         if (approve) gal.at = 0;
       } catch (e) {
@@ -22237,6 +23897,122 @@ ${NOTES_CSS}
       delete rev.busy[id];
       notify2();
       render3();
+    }
+    const editedPart = (c, e) => {
+      if (!e) return c;
+      const out = { ...c, ...e };
+      if (e.art) delete out.picture;
+      if (e.picture) delete out.art;
+      return out;
+    };
+    function editsFor(id) {
+      const ed = rev.edit[id], post = rev.posts[id];
+      if (!ed || !post) return null;
+      const parts = post.parts.map((c, i) => {
+        const d = {};
+        for (const [k, v] of Object.entries(ed.parts[i] || {})) if (v !== c[k]) d[k] = v;
+        return Object.keys(d).length ? d : null;
+      });
+      const title = post.kind === "set" && ed.title && ed.title !== post.title ? ed.title : "";
+      return parts.some(Boolean) || title ? { parts, ...title ? { title } : {} } : null;
+    }
+    const readPng = (file) => new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result);
+      fr.onerror = rej;
+      fr.readAsDataURL(file);
+    });
+    const RARITIES5 = ["COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"];
+    const rarityList = (c) => {
+      if (c.type === "Artifact") return RARITIES5.filter((r) => r !== "TOKEN" && r !== "DETERMINATION");
+      const set2 = /^([A-Z0-9]+)_/.exec(c.rarity || "");
+      return RARITIES5.map((r) => `${set2 ? set2[1] : "BASE"}_${r}`);
+    };
+    const SOULS8 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+    function editBox(p, post) {
+      const ed = rev.edit[p.id];
+      const cur = (i) => editedPart(post.parts[i], ed.parts[i]);
+      const set2 = (i, k, v) => {
+        const e = ed.parts[i];
+        if (v === void 0 || v === post.parts[i][k]) delete e[k];
+        else e[k] = v;
+      };
+      const field = (label2, input) => h("label", { class: "wz-gl-edf" }, h("span", { text: label2 }), input);
+      const text = (i, k, max) => h("input", { type: "text", maxLength: max, value: cur(i)[k] || "", onchange: (ev) => {
+        set2(i, k, ev.target.value.trim() || void 0);
+        render3();
+      } });
+      const num = (i, k) => {
+        var _a;
+        return h("input", { type: "number", min: 0, max: 99, step: 1, value: (_a = cur(i)[k]) != null ? _a : "", onchange: (ev) => {
+          const n = parseInt(ev.target.value, 10);
+          set2(i, k, Number.isInteger(n) ? Math.max(0, Math.min(99, n)) : void 0);
+          render3();
+        } });
+      };
+      const pick = (i, k, list) => h(
+        "select",
+        { onchange: (ev) => {
+          set2(i, k, ev.target.value || void 0);
+          render3();
+        } },
+        [.../* @__PURE__ */ new Set(["", ...list, cur(i)[k] || ""])].map((v) => h("option", { value: v, text: v || "(none)", selected: (cur(i)[k] || "") === v }))
+      );
+      const cards2 = post.parts.map((c, i) => {
+        const stats = c.type === "Monster" || c.type === "Spell";
+        const pic = h("input", { type: "file", accept: "image/png", onchange: async (ev) => {
+          const f = ev.target.files[0];
+          if (!f) return;
+          if (f.type !== "image/png") return say("The picture must be a PNG.");
+          if (f.size > 150 * 1024) return say("That picture is over 150 KB.");
+          const e = ed.parts[i];
+          delete e.art;
+          delete e.picture;
+          e[c.picture ? "picture" : "art"] = await readPng(f);
+          render3();
+        } });
+        return h(
+          "div",
+          { class: "wz-gl-edcard" },
+          h("b", { text: `${post.parts.length > 1 ? `Card ${i + 1}: ` : ""}${c.type}` }),
+          h(
+            "div",
+            { class: "wz-gl-edrow" },
+            field("Name", text(i, "name", 40)),
+            stats ? field("Cost", num(i, "cost")) : null,
+            c.type === "Monster" ? [field("ATK", num(i, "atk")), field("HP", num(i, "hp"))] : null,
+            field("Rarity", pick(i, "rarity", rarityList(c))),
+            field("Soul", pick(i, "soul", SOULS8))
+          ),
+          field("Text", h("textarea", { rows: 2, maxLength: 600, text: cur(i).desc || "", onchange: (ev) => {
+            set2(i, "desc", ev.target.value.trim());
+            render3();
+          } })),
+          field(c.picture ? "Picture (full card PNG)" : "Art (PNG)", pic)
+        );
+      });
+      return h(
+        "div",
+        { class: "wz-gl-edit" },
+        h("div", { class: "wz-gl-note", text: "Your changes show above. Approving sends the author a note saying what changed (and your reason, if you wrote one)." }),
+        post.kind === "set" ? field("Set name", h("input", { type: "text", maxLength: 40, value: ed.title || post.title, onchange: (ev) => {
+          ed.title = ev.target.value.trim();
+          render3();
+        } })) : null,
+        cards2,
+        h(
+          "div",
+          { class: "wz-gl-bar" },
+          button2("Undo my changes", () => {
+            rev.edit[p.id] = { parts: post.parts.map(() => ({})), title: "" };
+            render3();
+          }),
+          button2("Close", () => {
+            delete rev.edit[p.id];
+            render3();
+          }, { title: "Stop changing it (your changes are dropped)" })
+        )
+      );
     }
     const uploadList = () => rev.list;
     const uploadPost = (p) => rev.posts[p.id];
@@ -22252,11 +24028,14 @@ ${NOTES_CSS}
       if (rev.error) return h("div", {}, head, h("div", { class: "wz-gl-issues", text: rev.error }));
       if (!list.length && rev.at) return h("div", {}, head, h("p", { class: "wz-gl-note", text: "Nothing to review. New uploads appear here." }));
       const one = (p) => {
-        const post = uploadPost(p);
+        const raw = uploadPost(p);
+        const ed = rev.edit[p.id];
+        const changed5 = !!editsFor(p.id);
+        const post = raw && ed ? { ...raw, title: raw.kind === "set" && ed.title || raw.title, parts: raw.parts.map((c, i) => editedPart(c, ed.parts[i])) } : raw;
         const reason = h("input", { type: "text", placeholder: "Reason (optional; sent to them as a note they can answer)", maxLength: 300, value: rev.reasons[p.id] || "", oninput: (e) => {
           rev.reasons[p.id] = e.target.value;
         } });
-        const approveBtn = button2(rev.busy[p.id] || "Approve", () => decide(p.id, true), { primary: true, title: p.contest ? "Accept it into the contest" : "Add it to the gallery (one commit on the gallery branch)" });
+        const approveBtn = button2(rev.busy[p.id] || (changed5 ? "Approve with changes" : "Approve"), () => decide(p.id, true), { primary: true, title: changed5 ? "Add it with your changes; the author gets a note" : p.contest ? "Accept it into the contest" : "Add it to the gallery (one commit on the gallery branch)" });
         const rejectBtn = button2("Reject", () => decide(p.id, false), { title: "Don't add it; the author sees it as not approved" });
         approveBtn.disabled = rejectBtn.disabled = !!rev.busy[p.id] || !post;
         return h(
@@ -22283,8 +24062,13 @@ ${NOTES_CSS}
             approveBtn,
             rejectBtn,
             reason,
-            button2("Note\u2026", () => noteOn({ id: p.id, title: p.title }), { title: "Ask the author something before deciding (they can answer)" })
+            button2("Note\u2026", () => noteOn({ id: p.id, title: p.title }), { title: "Ask the author something before deciding (they can answer)" }),
+            isOwner() && raw && !ed ? button2("Change\u2026", () => {
+              rev.edit[p.id] = { parts: raw.parts.map(() => ({})), title: "" };
+              render3();
+            }, { title: "Change its name, text, picture or stats before approving" }) : null
           ),
+          isOwner() && raw && ed ? editBox(p, raw) : null,
           contextBox(p, post)
         );
       };
@@ -22464,6 +24248,16 @@ ${NOTES_CSS}
       note_close: "closed the note on",
       pause: "set"
     };
+    const statLine = (c) => [c.type, c.cost !== void 0 ? `${c.cost} cost` : "", c.atk !== void 0 ? `${c.atk}/${c.hp}` : "", c.rarity || "", c.soul || ""].filter(Boolean).join(" \xB7 ");
+    function wasBox(l) {
+      const w = l.was;
+      return h(
+        "div",
+        { class: "wz-gl-was" },
+        h("div", { class: "dim", text: `${w.kind === "set" ? `Set "${w.title}", ` : ""}by ${w.author}` }),
+        w.parts.map((c) => h("div", {}, h("b", { text: c.name || "(no name)" }), h("span", { class: "dim", text: ` \xB7 ${statLine(c)}` }), c.desc ? h("div", { class: "wz-gl-wastext", text: c.desc }) : null))
+      );
+    }
     function logLine(l) {
       const canUndo2 = realRole() === "owner" && !viewAs && l.undo && l.undo.ok;
       const what = l.action === "score" && !l.detail ? "cleared their score on" : ACTIONS[l.action] || l.action;
@@ -22483,7 +24277,12 @@ ${NOTES_CSS}
         l.post && !/^note_/.test(l.action) && staffNotes() ? [" ", h("button", { type: "button", class: "wz-nt-btn", text: "\u2709", title: "Start a note with the post's author", onclick: () => noteOn({ id: l.post, title: l.title }) })] : null,
         h("span", { class: "dim", text: ` \xB7 ${ago2(l.at)}` }),
         l.undoneAt ? h("span", { class: "dim", text: ` \xB7 undone by ${l.undoneBy || "the owner"}` }) : null,
-        canUndo2 ? removeButton({ rerender: render3 }, l, { label: "Undo", confirm: "Undo it?", title: l.action === "approve" ? "Take it out of the gallery and put it back in Uploads" : l.action === "reject" ? "Put it back in Uploads" : l.action === "remove" ? "Put it back where it was" : "Give back the judge's score before this", run: undoEntry }) : null
+        canUndo2 ? removeButton({ rerender: render3 }, l, { label: "Undo", confirm: "Undo it?", title: l.action === "approve" ? "Take it out of the gallery and put it back in Uploads" : l.action === "reject" ? "Put it back in Uploads" : l.action === "remove" ? "Put it back where it was" : "Give back the judge's score before this", run: undoEntry }) : null,
+        l.was ? [" ", h("button", { type: "button", class: "wz-nt-btn", text: rev.wasOpen[l.n] ? "\u25BE What it was" : "\u25B8 What it was", title: "Its names, stats and text (pictures aren't kept)", onclick: () => {
+          rev.wasOpen[l.n] = !rev.wasOpen[l.n];
+          render3();
+        } })] : null,
+        l.was && rev.wasOpen[l.n] ? wasBox(l) : null
       );
     }
     function logView() {
@@ -22665,6 +24464,7 @@ ${NOTES_CSS}
         h("p", { class: "wz-gl-note", text: "Stop the server answering players, one area at a time. Your key keeps working, so you can switch it back from here. Browsing approved posts still works (they're on GitHub)." }),
         row2("gallery", "Card Gallery", "Uploads, votes, totals, notes, contests, and review for every key but yours."),
         row2("stats", "Usage Statistics", "Statistics, sending games, Profile and History extras. Games wait on players' devices; Download / Delete My Data still work."),
+        row2("watch", "Live matches", "Watching Boss Mode matches: new rooms, watching, the home page list. Live ones are closed."),
         h("div", { class: "wz-gl-bar", style: { marginTop: "8px" } }, note),
         h("p", { class: "dim", text: rev.pause.at ? `Last changed ${ago2(rev.pause.at)}${rev.pause.by ? ` by ${rev.pause.by}` : ""}. A flood of traffic needs Cloudflare's own switch (see the handbook).` : "A flood of traffic needs Cloudflare's own switch (see the handbook)." })
       );
@@ -22728,7 +24528,7 @@ ${NOTES_CSS}
         if (open && (tab === "contest" || tab === "review" || tab === "submit")) render3();
       },
       errText,
-      hoverable: (el4, p, e) => hoverable(el4, p, e),
+      hoverable: (el5, p, e) => hoverable(el5, p, e),
       acct,
       draft: draft2,
       reviewerKey: reviewerKey2,
@@ -22965,8 +24765,8 @@ ${NOTES_CSS}
       );
     }
     function refit() {
-      content.querySelectorAll(".wz-gl-name, .wz-gl-text > div, .wz-gl-arttext").forEach((el4) => {
-        el4.style.fontSize = "";
+      content.querySelectorAll(".wz-gl-name, .wz-gl-text > div, .wz-gl-arttext").forEach((el5) => {
+        el5.style.fontSize = "";
       });
       fitText(content);
     }
@@ -23002,12 +24802,12 @@ ${NOTES_CSS}
       hoverFor = null;
       hover.classList.remove("on");
     }
-    const hoverable = (el4, p, e) => {
-      el4.addEventListener("mouseenter", () => showHover(el4, p, e));
-      el4.addEventListener("mouseleave", () => {
-        if (hoverFor === el4) hideHover();
+    const hoverable = (el5, p, e) => {
+      el5.addEventListener("mouseenter", () => showHover(el5, p, e));
+      el5.addEventListener("mouseleave", () => {
+        if (hoverFor === el5) hideHover();
       });
-      return el4;
+      return el5;
     };
     panel.addEventListener("scroll", hideHover, { passive: true });
     function setViewAs(v) {
@@ -23127,8 +24927,8 @@ ${NOTES_CSS}
       });
     }
     const rich = (t2) => esc2(t2).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
-    const setGuide = (show) => {
-      draft2.hideGuide = !show;
+    const setGuide = (show2) => {
+      draft2.hideGuide = !show2;
       saveDraft();
       render3();
     };
@@ -23182,7 +24982,7 @@ ${NOTES_CSS}
       if (sel.length > SET_CAP) bar.children[2].title = `Sets can have up to ${SET_CAP} cards`;
       bar.children[3].disabled = !sel.some((p) => p.group);
       const note = h("p", { class: "wz-gl-note", text: draft2.parts.length ? "Click parts to select them, then Link selected to make a set. Anything not in a set is submitted on its own." : submitNote || "Make cards in the editor, then Read from this editor and tick the ones to add. Files work too." });
-      return h("div", {}, guideBox(), bar, note, lastUpload ? uploadedBox() : null, draft2.parts.length ? uploadBox() : null, read3 && !reviewing ? picker() : null, setsRow(), tray());
+      return h("div", {}, guideBox(), bar, note, lastUpload ? uploadedBox() : null, draft2.parts.length ? uploadBox() : null, read5 && !reviewing ? picker() : null, setsRow(), tray());
     }
     let removeArmed = false;
     function removeAllButton() {
@@ -23209,8 +25009,8 @@ ${NOTES_CSS}
       return b;
     }
     function picker() {
-      const n = read3.groups.reduce((s, g) => s + g.parts.length, 0);
-      const added = (g, raw) => draft2.parts.some((p) => sameCard(p, read3.source, g.name, raw));
+      const n = read5.groups.reduce((s, g) => s + g.parts.length, 0);
+      const added = (g, raw) => draft2.parts.some((p) => sameCard(p, read5.source, g.name, raw));
       const free = (g) => g.parts.filter((raw) => !added(g, raw));
       const box = h(
         "div",
@@ -23218,18 +25018,18 @@ ${NOTES_CSS}
         h(
           "div",
           { class: "wz-gl-bar" },
-          h("b", { text: `In ${read3.label}: ${n} card${n === 1 ? "" : "s"} in ${read3.groups.length} group${read3.groups.length === 1 ? "" : "s"}` }),
+          h("b", { text: `In ${read5.label}: ${n} card${n === 1 ? "" : "s"} in ${read5.groups.length} group${read5.groups.length === 1 ? "" : "s"}` }),
           button2("Add ticked", () => addTicked(false), { primary: true }),
           button2("Add ticked as one set", () => addTicked(true)),
           h("span", { class: "wz-gl-grow" }),
           button2("Close list", () => {
-            read3 = null;
+            read5 = null;
             render3();
           })
         )
       );
       if (!n) box.appendChild(h("p", { class: "wz-gl-note", text: "Nothing saved in this editor yet." }));
-      read3.groups.forEach((g) => {
+      read5.groups.forEach((g) => {
         const open2 = free(g);
         const all = h("input", {
           type: "checkbox",
@@ -23253,7 +25053,7 @@ ${NOTES_CSS}
             }
             return b;
           })(button2("Add this group as a set", () => {
-            read3.groups.forEach((x) => x.parts.forEach((r) => {
+            read5.groups.forEach((x) => x.parts.forEach((r) => {
               r.pick = x === g && !added(g, r);
             }));
             addTicked(g.name);
@@ -23280,21 +25080,21 @@ ${NOTES_CSS}
     }
     async function addTicked(asSet) {
       const picked = [];
-      read3.groups.forEach((g) => g.parts.forEach((raw) => {
-        if (raw.pick && !draft2.parts.some((p) => sameCard(p, read3.source, g.name, raw))) picked.push({ raw, group: g.name });
+      read5.groups.forEach((g) => g.parts.forEach((raw) => {
+        if (raw.pick && !draft2.parts.some((p) => sameCard(p, read5.source, g.name, raw))) picked.push({ raw, group: g.name });
       }));
       if (!picked.length) return say("Tick some cards first.");
       if (asSet && picked.length > SET_CAP) return say(`Sets can have up to ${SET_CAP} cards. Untick some, or add them on their own.`);
       say(`Adding ${picked.length}\u2026`);
       const added = [];
       for (const { raw, group } of picked) {
-        const part = await partFromRaw(raw, { source: read3.source, from: read3.label, editorGroup: group });
+        const part = await partFromRaw(raw, { source: read5.source, from: read5.label, editorGroup: group });
         part.id = nextId();
         draft2.parts.push(part);
         added.push(part);
       }
       if (asSet && added.length > 1) makeSet(added, typeof asSet === "string" ? asSet : "");
-      read3.groups.forEach((g) => g.parts.forEach((r) => {
+      read5.groups.forEach((g) => g.parts.forEach((r) => {
         r.pick = false;
       }));
       say(`Added ${added.length} part${added.length === 1 ? "" : "s"}${asSet && added.length > 1 ? " as a set" : ""}.`);
@@ -23472,7 +25272,7 @@ ${NOTES_CSS}
       uploading = false;
       if (sent.length) markUploaded(sent);
       reviewing = !!error && !sent.length;
-      read3 = null;
+      read5 = null;
       lastUpload = sent.length || error ? { posts: sent, error, contest: sent.length && sent[0].contest ? contests.active() : null } : null;
       say(error ? sent.length ? `Uploaded ${sent.length}; the rest didn't go: ${error}` : `Upload failed: ${error}` : `Uploaded ${sent.length} entr${sent.length === 1 ? "y" : "ies"}.`);
       if (sent.length) {
@@ -23538,12 +25338,12 @@ ${NOTES_CSS}
             });
             const n = groups.reduce((k, g) => k + g.parts.length, 0), nNew = groups.reduce((k, g) => k + g.parts.filter((r) => r.pick).length, 0);
             const noArt = groups.reduce((k, g) => k + g.parts.filter((r) => r.artNote).length, 0);
-            read3 = { source: "feildmaster", label: `${f.name} (feildmaster's editor file)`, groups };
+            read5 = { source: "feildmaster", label: `${f.name} (feildmaster's editor file)`, groups };
             say(!n ? `${f.name}: no cards or artifacts in it.` : nNew ? `${f.name}: ${nNew} new card(s), ticked.${noArt ? ` ${noArt} use his built-in art, which couldn't be loaded yet: add them as PNG pictures instead.` : ""} Untick any you don't want, then Add ticked.` : `${f.name}: all ${n} card(s) are in your draft already.`);
           } else if (/\.uceditor$/i.test(f.name)) {
             const g = readUcEditorFile(await readFile(f, "readAsText"));
             const fresh = g.parts.filter((r) => !draft2.parts.some((p) => sameCard(p, "sernon", g.name, r)));
-            read3 = { source: "sernon", label: `${f.name} (UC Editor file)`, groups: [{ name: g.name, parts: g.parts.map((r) => ({ ...r, pick: fresh.includes(r) })) }] };
+            read5 = { source: "sernon", label: `${f.name} (UC Editor file)`, groups: [{ name: g.name, parts: g.parts.map((r) => ({ ...r, pick: fresh.includes(r) })) }] };
             say(fresh.length ? `${f.name}: ${fresh.length} new card(s), ticked. Untick any you don't want, then Add ticked.` : `${f.name}: all ${g.parts.length} card(s) are in your draft already.`);
           } else {
             const stem = f.name.replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)$/, "").trim();
@@ -23637,8 +25437,8 @@ ${NOTES_CSS}
       flush: () => voteQueue.flush(),
       receiveCards(data2) {
         clearTimeout(readTimer);
-        read3 = { source: data2.source, label: editorLabel(data2.source), groups: (data2.groups || []).map((g) => ({ name: g.name, parts: (g.parts || []).map((p) => ({ ...p, pick: false })) })) };
-        const n = read3.groups.reduce((s, g) => s + g.parts.length, 0);
+        read5 = { source: data2.source, label: editorLabel(data2.source), groups: (data2.groups || []).map((g) => ({ name: g.name, parts: (g.parts || []).map((p) => ({ ...p, pick: false })) })) };
+        const n = read5.groups.reduce((s, g) => s + g.parts.length, 0);
         say(`Found ${n} card${n === 1 ? "" : "s"}. Tick what to add.`);
         tab = "submit";
         if (open) render3();
@@ -23719,14 +25519,14 @@ ${NOTES_CSS}
     if (mounted2) hideCardMaker();
     else showCardMaker();
   }
-  function unloadFrame(el4, then) {
+  function unloadFrame(el5, then) {
     setTimeout(() => {
       try {
-        el4.src = "about:blank";
+        el5.src = "about:blank";
       } catch (e) {
       }
       setTimeout(() => {
-        el4.remove();
+        el5.remove();
         if (then) then();
       }, UNLOAD_MS);
     }, SAVE_GRACE_MS);
@@ -23744,7 +25544,7 @@ ${NOTES_CSS}
       closing.win.root.remove();
     };
     if (!frames.length) finish();
-    else frames.forEach((el4, i) => unloadFrame(el4, i === frames.length - 1 ? finish : null));
+    else frames.forEach((el5, i) => unloadFrame(el5, i === frames.length - 1 ? finish : null));
     updateFooterButton();
   }
   function showCardMaker() {
@@ -23758,12 +25558,12 @@ ${NOTES_CSS}
     document.querySelectorAll(".chat-box").forEach((box) => {
       let layer = null;
       let top = box;
-      for (let el4 = box; el4 && el4 !== document.body; el4 = el4.parentElement) {
-        const style = getComputedStyle(el4);
+      for (let el5 = box; el5 && el5 !== document.body; el5 = el5.parentElement) {
+        const style = getComputedStyle(el5);
         if (style.display === "none") return;
         const z = parseInt(style.zIndex, 10);
         if (style.position !== "static" && Number.isFinite(z)) layer = z;
-        top = el4;
+        top = el5;
       }
       if (top.parentElement !== document.body || top.classList.contains("wz-cm") || layer === null) return;
       if (!best || layer < best.z || layer === best.z && best.el.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_PRECEDING) best = { el: top, z: layer };
@@ -23881,11 +25681,11 @@ ${NOTES_CSS}
       delete frames[k];
     });
     if (!frames[key3]) {
-      const el4 = document.createElement("iframe");
-      el4.title = EDITORS[key3].label;
-      el4.allow = "clipboard-read; clipboard-write";
-      frames[key3] = { el: el4, status: "loading", noReport: null };
-      win2.body.insertBefore(el4, win2.loading);
+      const el5 = document.createElement("iframe");
+      el5.title = EDITORS[key3].label;
+      el5.allow = "clipboard-read; clipboard-write";
+      frames[key3] = { el: el5, status: "loading", noReport: null };
+      win2.body.insertBefore(el5, win2.loading);
       loadEditor(key3);
     }
     updateNote();
@@ -24106,32 +25906,32 @@ ${NOTES_CSS}
     const type = hit[1];
     return { key: `${type}:${file}`, type, file, name: nameFromFile(file) };
   }
-  function srcOf(el4) {
-    if (!(el4 instanceof Element)) return "";
-    if (el4.tagName === "IMG") return el4.getAttribute("src") || "";
-    const bg = getComputedStyle(el4).backgroundImage || "";
+  function srcOf(el5) {
+    if (!(el5 instanceof Element)) return "";
+    if (el5.tagName === "IMG") return el5.getAttribute("src") || "";
+    const bg = getComputedStyle(el5).backgroundImage || "";
     const m = bg.match(/url\(["']?([^"')]+)/);
     return m ? m[1] : "";
   }
-  function detectElement(el4) {
-    return fromSrc(srcOf(el4));
+  function detectElement(el5) {
+    return fromSrc(srcOf(el5));
   }
   function findCosmetic(target) {
     if (!(target instanceof Element)) return null;
     let found = null;
-    let el4 = null;
+    let el5 = null;
     const profile = target.closest("table.profile");
     if (profile) {
       found = detectElement(profile);
-      el4 = profile;
+      el5 = profile;
     }
     for (let n = target, i = 0; !found && n && i < 5; n = n.parentElement, i++) {
       found = detectElement(n);
-      el4 = n;
+      el5 = n;
     }
     if (!found) return null;
-    found.rarity = rarityOf(el4);
-    found.own = isOwnEquipped(found, el4);
+    found.rarity = rarityOf(el5);
+    found.own = isOwnEquipped(found, el5);
     const box = target.closest(".col-sm-1, tr");
     const form = box && box.querySelector("form.cosmetic-purchase[data-name]");
     const boxImg = box && box.querySelector("img");
@@ -24142,17 +25942,17 @@ ${NOTES_CSS}
     return found;
   }
   var RARITIES = ["COMMON", "BASE", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "MYTHIC", "TOKEN"];
-  function rarityOf(el4) {
-    if (!(el4 instanceof Element) || el4.tagName !== "IMG") return null;
-    return RARITIES.find((r) => el4.classList.contains(r)) || null;
+  function rarityOf(el5) {
+    if (!(el5 instanceof Element) || el5.tagName !== "IMG") return null;
+    return RARITIES.find((r) => el5.classList.contains(r)) || null;
   }
-  function isOwnEquipped(item2, el4) {
-    if (!(el4 instanceof Element) || location.pathname.startsWith("/Spectate")) return false;
-    if (item2.type === "avatar") return el4.id === "yourAvatar";
+  function isOwnEquipped(item2, el5) {
+    if (!(el5 instanceof Element) || location.pathname.startsWith("/Spectate")) return false;
+    if (item2.type === "avatar") return el5.id === "yourAvatar";
     if (item2.type === "profile-skin") {
       try {
-        const selfId = getPageWindow().selfId;
-        return selfId != null && el4.id === `user${selfId}`;
+        const selfId2 = getPageWindow().selfId;
+        return selfId2 != null && el5.id === `user${selfId2}`;
       } catch (e) {
         return false;
       }
@@ -24175,8 +25975,8 @@ ${NOTES_CSS}
 
   // packages/misc/wishlist/shop.js
   var SECTIONS = { "cosmetics-daily": "Daily", "cosmetics-new": "New", "cosmetics-sales": "Sale" };
-  function i18nKey(el4) {
-    return (el4.getAttribute("data-i18n") || "").replace(/^\[[a-z]+\]/i, "");
+  function i18nKey(el5) {
+    return (el5.getAttribute("data-i18n") || "").replace(/^\[[a-z]+\]/i, "");
   }
   function parseTimer(text) {
     const t2 = String(text == null ? "" : text).trim();
@@ -24760,8 +26560,8 @@ ${NOTES_CSS}
   function showAdvancedRows(on) {
     const keys = advancedRows.map((r) => "floweryMode.odds." + r.key).concat(["floweryMode.oddsReset"]);
     keys.forEach((k) => {
-      const el4 = document.getElementById(LS_PREFIX4 + k);
-      const row2 = el4 && el4.closest(".flex-start");
+      const el5 = document.getElementById(LS_PREFIX4 + k);
+      const row2 = el5 && el5.closest(".flex-start");
       if (row2) row2.style.display = on ? "" : "none";
     });
   }
@@ -24782,8 +26582,8 @@ ${NOTES_CSS}
       default: false,
       onChange: (v) => showAdvancedRows(!!v)
     });
-    const hideUnlessOn = (el4) => {
-      const row2 = el4.closest(".flex-start");
+    const hideUnlessOn = (el5) => {
+      const row2 = el5.closest(".flex-start");
       if (row2) row2.style.display = advancedSetting.value() ? "" : "none";
     };
     const compiledNow = cachedRules();
@@ -24797,13 +26597,13 @@ ${NOTES_CSS}
     const resetButton = asButton("Restore Defaults", () => {
       advancedRows.forEach((r) => {
         r.setting.set("default");
-        const el4 = document.getElementById(LS_PREFIX4 + "floweryMode.odds." + r.key);
-        if (el4) el4.value = "default";
+        const el5 = document.getElementById(LS_PREFIX4 + "floweryMode.odds." + r.key);
+        if (el5) el5.value = "default";
       });
     });
-    registerSettingWidget("floweryMode.oddsReset", (el4) => {
-      resetButton(el4);
-      hideUnlessOn(el4);
+    registerSettingWidget("floweryMode.oddsReset", (el5) => {
+      resetButton(el5);
+      hideUnlessOn(el5);
     });
     defaults.forEach((d) => {
       const esc5 = (t2) => String(t2).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -24941,9 +26741,9 @@ ${NOTES_CSS}
         }
         return;
       }
-      const show = t2 && t2.closest && t2.closest("#hubDecks .show-button");
+      const show2 = t2 && t2.closest && t2.closest("#hubDecks .show-button");
       const sw = document.getElementById("truehub-switch");
-      if (show && sw && /classic/i.test(sw.textContent)) wiz("thbDeckLoad");
+      if (show2 && sw && /classic/i.test(sw.textContent)) wiz("thbDeckLoad");
     }, true);
     const loggedIn = () => {
       try {
@@ -25105,6 +26905,9 @@ ${NOTES_CSS}
     },
     { id: "gallerytest", name: "Gallery card test", soul: "GALLERY", hp: 30, secret: true, test: true }
   ];
+  function bossById(id) {
+    return BOSSES.find((b) => b.id === id) || SECRET_BOSSES.find((b) => b.id === id) || null;
+  }
 
   // packages/boss-mode/secret.js
   var BOSS = "gallery";
@@ -25177,10 +26980,10 @@ ${NOTES_CSS}
     if (newTab) getPageWindow().open(url, "_blank");
     else location.href = url;
   }
-  function addChallenge(tries = 0) {
+  function addChallenge(tries2 = 0) {
     const row2 = document.querySelector("#underscript-profile .us-profile-buttons");
     if (!row2) {
-      if (tries < 15) setTimeout(() => addChallenge(tries + 1), 100);
+      if (tries2 < 15) setTimeout(() => addChallenge(tries2 + 1), 100);
       return;
     }
     if (row2.querySelector(".wz-challenge")) return;
@@ -25206,9 +27009,9 @@ ${NOTES_CSS}
   }
   function onChatClick(e) {
     if (e.button !== 0 || !isPluginEnabled("bossMode")) return;
-    const el4 = e.target && e.target.closest && e.target.closest("[data-underscript-user]");
-    if (!el4 || idTag(el4.getAttribute("data-underscript-user")) !== TAG2) return;
-    remember((el4.textContent || "").trim());
+    const el5 = e.target && e.target.closest && e.target.closest("[data-underscript-user]");
+    if (!el5 || idTag(el5.getAttribute("data-underscript-user")) !== TAG2) return;
+    remember((el5.textContent || "").trim());
     if (!localStorage.getItem(MET) && !isBusy()) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -25336,15 +27139,15 @@ ${NOTES_CSS}
     let openTimer = null;
     let say = null;
     let fighting = false;
-    const place = () => {
+    const place2 = () => {
       const select = document.getElementById("playDecks");
       if (!select || !btn.isConnected) return;
       const y = select.getBoundingClientRect().top + select.offsetHeight / 2 - row2.getBoundingClientRect().top;
       btn.style.top = `${Math.round(y)}px`;
       if (say) say.style.top = `${Math.round(y) + 28}px`;
     };
-    place();
-    window.addEventListener("resize", place);
+    place2();
+    window.addEventListener("resize", place2);
     const speak = (text, mad) => {
       if (!say) {
         say = document.createElement("div");
@@ -25353,7 +27156,7 @@ ${NOTES_CSS}
         row2.appendChild(say);
       }
       say.classList.toggle("wz-mad", !!mad);
-      place();
+      place2();
       say.textContent = "";
       let i = 0;
       clearInterval(say._typing);
@@ -25405,26 +27208,339 @@ ${NOTES_CSS}
   }
   function initPlayButton() {
     if (!matchesPage("/Play")) return;
-    let tries = 0;
+    let tries2 = 0;
     const tryAttach = () => {
       const row2 = findRow();
       if (row2) {
         attachPlayButton(row2);
         return;
       }
-      if (++tries < 100) setTimeout(tryAttach, 100);
+      if (++tries2 < 100) setTimeout(tryAttach, 100);
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tryAttach, { once: true });
     else tryAttach();
   }
 
+  // packages/boss-mode/look.js
+  var BOSS_LOOK = {
+    sans: {
+      background: "9",
+      // Judgement Hall (locked)
+      music: "1",
+      customMusic: "musics/themes/Boss_Sans.ogg",
+      // placeholder music
+      avatar: { image: "Ketchup_Sans", rarity: "LEGENDARY" },
+      profileSkin: { name: "Ketchup Sans", image: "Ketchup_Sans" }
+    },
+    asgore: {
+      background: "Vaporwave",
+      customBackground: "images/backgrounds/Boss_Asgore.png",
+      // placeholder background
+      music: "9",
+      customMusic: "musics/themes/Boss_Asgore.ogg",
+      // his own track (user, 2026-12-07); UC 9 only if the file is missing
+      avatar: { image: "Souls_Collection", rarity: "LEGENDARY" },
+      profileSkin: { name: "Souls Collection", image: "Souls_Collection" }
+    },
+    toriel: {
+      background: "1",
+      music: "Fight5",
+      // locked
+      avatar: { image: "Young_Toriel", rarity: "LEGENDARY" },
+      profileSkin: { name: "Young Toriel", image: "Young_Toriel" }
+    },
+    jevil: {
+      background: "17",
+      music: "17",
+      // Jevil's Staircase (locked)
+      avatar: { image: "Little_Devil", rarity: "LEGENDARY" },
+      profileSkin: { name: "Little Devil", image: "Little_Devil" }
+    },
+    muffet: {
+      background: "Spider_Party",
+      music: "Spider_Party",
+      // locked
+      avatar: { image: "Golden_Muffet", rarity: "LEGENDARY" },
+      profileSkin: { name: "Golden Muffet", image: "Golden_Muffet" }
+    },
+    omega: {
+      background: "Vaporwave",
+      customBackground: "images/backgrounds/Boss_Omega_Flowey.png",
+      // placeholder
+      music: "1",
+      customMusic: "musics/themes/Boss_Omega_Flowey.ogg",
+      // placeholder
+      avatar: { image: "Flower_God", rarity: "LEGENDARY" },
+      profileSkin: { name: "Flower God", image: "Flower_God" }
+    },
+    gallery: {
+      background: "Vaporwave",
+      customBackground: "images/backgrounds/Boss_Gallery.png",
+      // Vaporwave until the file is up
+      music: "26",
+      // UC theme 26 (user, 2026-12-07)
+      // The user's own icon (assets/), served at these names by serveCustomArt.
+      avatar: { image: "Wz_Wiza", rarity: "DETERMINATION" },
+      profileSkin: { name: "Wiza", image: "Wz_Wiza" },
+      fitSkin: true
+    }
+  };
+  var bossLevel = (bossId) => bossId === "gallery" ? "???" : 999;
+
   // packages/boss-mode/assets/wiza-avatar.png
   var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAEvUlEQVR42u2by28bVRSHPX6P7bROHDe283CaphVpGspDTRM10AV9CJAAgdpFdyyR2j+ADQs2SEgUiRWI7pCKukAIWiEkREVDaAWCRq77SuM82iRNnNhJ/Ixn/GLZ+e6i/4DP7D57PGP/fH/nnHvuHW3mxy+bNsvhdWlWtLkcdrDT6QU3G0BbzTTARjkP3khvgadnV8HXkwnw4gavV6xUyQbf18w6uN7gF/R4dTB/XQseIkCrC6CdPTHWpCL0zJ72NvDhkSHwyVOv0/MNevSLry6DJ2/fBg8PHgS/MrgffHx0BNweCoLX1hhDllZXwMn7D8BTiRkZASKACGBJ64eH6cFSMQcOhzvBn339PXhw4iQ4V9gBX/n1D/ClTz8Gv33mOL9Rg/9JfjHNOmJlg3m9XAGPxGLgHp+PvyfUKyNABBABLDHgw/dP44WAj7V+qcCYsF0ywZcvfQMe6qLnAm5qHA25wZv3F8DpHO937bffwXcSPH+ov4t1RbwHHO+l5/tiMhcQAUQAawzw6PT85F83WTvf+BOcKlOz0QjrBHfmCbg/shv87z+PwA8rU7ze+AT4rSPjzOt6O7hcKYLnU0n+w40C6wZ/UEaACCACWGLAk8fzLMWr7KkdPPQi+OqVn8An9jLvGln2A8biUfAvN66DD3UHwP6kX5krvAuORHeBVxb4/Qv5DnClUgbfnVuQESACiACWGBAf6MYLsV7m9aVtB+cC337H+bXO95dqXFfocDY5N9AYY7KGB1x1kGcS/4EPvDBIz7dxblFX7m8YrEN+mJqUESACiADPDi334BpMulympz44+xH48/Pn6LkZ9vmX19jDqzYZAzZrdSVP8/3kIvv8PfG9rAMGyJk0e4TL61wXCAdZ+4/vk36ACCACWGPAqWOvwoRvjL2EE96Z4Nqcu8j1/kfT99gvmJ9X5us7iufJSnvB5nZxbhD0Mya99t6b4GJ2G+woK/sJCuwHlEo5GQEigAhgmQtc/OQCXgh5uT/AyNAzDifzaKCN+wcisaiy1sieXWGL19tKM+9rXtYFu2JxsE+pKwoGY4pZIjer5nP/c7GACNDqMcCoMa/vVLxKnz1FTyr77NYy6+DJm+zzu5zM4319/WCvl/cbPXoU3BlmjHl4h31/3cceYrVUYt1hMgYYyh4osYAI0OpzgVs/X0RiXUjc5Xy8aw94fe4xPehxglc3OD+fTc0xb1foSbcSA5wae3q+gE9Zt2AdsNvnAnco59s19ixNm0NGgAggAljrAKVW9geY5+tNzq8bTubZup15vruXe3bSmQy4VuDnjSrXEhu0uK2unG8qPcVsnvsE/fsGwB4HY0Q+l5cRIAKIANZHgFzM400bPb+ezip5lee3edzPfcboyDA9uZ3fVNYNWJvXlWeCZlNL4GA0xDpCZ8zR/Zw75JT+Q1GpQ8QCIkCrx4C64mm7n3tw9neyx6cp6++hHu4Rir58TPH8U9YBTXrctsk64d7ULcaYIPf/d4S5blBR6pinK4wx+QJ7kqb6e8UCIkCLxwCb4onOCD3tMllr63bu4cn8zT0801e5D9A0ysozRVzL00qsO7wh5vG+4QOsUzRTeXZZU+YejAHFHV7fobtkBIgAIsCz43+G1JYtQGRe0AAAAABJRU5ErkJggg==";
+
+  // packages/boss-mode/assets/wiza-profile.png
+  var wiza_profile_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAABQCAYAAAA3ICPMAAAGPUlEQVR42u3dS29UZRzH8ed0ztynpe20tB2mF0ohQql4CaUNKAu5RE3UaGThzqWJvgA3LtyYmIiJK43sTDAsjFGIMTE2UitEI5BSboXSAqW0004vc+2cufoahuR3Yprv5w18M+3M/OecZ55nrOkfv6wZsYDXUieM19Mgb9h2QN6oVeUJUy468oaTT8sbK4l1eePavUV5Y2xqUt54sKL/n2cLJX3D0T8Oq1iRNypV/QvdHwjKG/p3XQDAlsQAAQAwQAAADBAAwP+cderYSE0/pfQLRttbGuWNA0N75Y3jJ16WN5yqfrHzi6/OyhvjV6/KG4MD++SNFwZ2yxtHh4fkjZZos7yxtKT/UsP84oK8MXXrtrwxMTnNFQgAwHALCwDAAAEAMEAAAKiffWBQv0iYy6bkjfb2Nnnjs6+/lzcGjhyXN1KZTXnj3K9/yBtnPv1Y3nj93aP6V2FV/zku/SAhb6wsrMgb/nxB3hiKxeSNeCikf0+MdnMFAgAw3MICADBAAAAMEAAA6me///ZJeSQS0h+DnsvoF+o3ckV54+yZb+SNvR36BbyIT//ZpCvqkzfWbs3JG4mU/rl74bff5Y3rk/q/1d6+DnljsDcub/R26xe4e2Ic5w4AMNzCAgAwQAAADBAAAJ6C7Q/qF7jH/7okb0xc/FPemMnr5+1wp35HvS/5SN7o69wmb/z7z115405hQv8/Hz0ib7x2cFTeiAdb5I18IStvzM5M6T+5VzPyhj/czBUIAMBwCwsAwAABADBAAACon/3o4aw8Ui1V5I19+5+VN86f+0neOLZTvwvWWdX/JvpIb5e88cvFMXlj/46IvBGeChv9sfRvyhudXU3yxsKc/v0qk26VNwqFvLxx4/4cVyAAAMMtLAAAAwQAwAABAKB+dm//Dnkk1q3fXT2/4ZE3Nr79Tt5oD+ofx3zZkjda7Zq8EbH0X85YdfzyRsmjb0xPXpE39jwzIG9kGvVH+FdceH04jv6khh8mxrkCAQAYbmEBABggAAAGCAAA9bNSty/IVzsf5/ULX++c+kDe+PzD9+SNyvRVeePxUkLeKNX0i+hr5YoLO4b1j2PqwaK8Ee/dKW909usbycSK/vWxvCBvtDfrj1of3cVvogMADLewAAAMEAAAAwQAgKdgnTj8onyV8JWR5+QP5I0jQ/KGL5uWN+5euylvzMzOuvDb1ZtGv8Ctb+Rd+Ijl8+qPjG8O67/I8tJbr8ob2dUNecOTd/SPI6P/TfRcLsUVCADAcAsLAMAAAQAwQAAAqJ99+pOP5JFooCpvOEn9gpHH1u/sjDQ2yhudMf3vleeyWXkjs67/n68n9LvErYB+t3tTrFfeCLlw+kDG0X9xopjTN2ql4pa4PuAKBADAAAEAMEAAAAwQAMBWZDtl/e7qzUJA3pidmZE3mgL6RfSl5LK8MX5pQt7w2vqdzz09ffJGIKB/7g4fOiRvtLXrv5xx5/qUvBEMheWNUi4nbxSK+kV0x1S5AgEAGG5hAQAYIAAABggAAPWzLv98Wr59dG7yhvyBxDu2yxvL9x/KG0G/LW8sruh/V/rezH15I1PQL0T6XFhEty1L3ghFQvJGtaTfib4t5JU3Wl34WzVYHnmjaDxcgQAADLewAAAMEAAAAwQAAPMUO9FdOFY4HNHv4K7U9L9jXLX1O1QrDfod3Du6O+SNRDIpb5Qz+v+HUyrpn1f6tWdTceFvVSxX5I3VdEH/frWrX97we/RfBkin0lyBAAAMt7AAAAwQAAADBACA+tm2V7/zuWb0C9zLiVUXdo/q/1aNfv0iutej/9xwcFC/ELmRXpM3SjX9kdiVQsmFkwHm5Y3mrqi84QvqvwASDOuPvk+tp+SNrAsnNXAFAgBggAAAGCAAAAYIAGArsisuLAw3hJvkjd1tXfKGVdYfux2Nx+WNrucPG/0C9xN5o1zTLz6bNf2O+psTl+WNxuaYvNHaHpE3Ci6cnPFkQf/ljHQmK28U3XhvZ4YCABggAAAGCACAAQIA2IJs48JCS1unfmHYW9Qf8xxs8Msbyb+vyBvXzo/JG0UnL2+kMhvyhpXTn6IQiOp3PvcM7pE3apZ+gbtWtVz4KQL9Inp2U/+88gS9XIEAAAy3sAAADBAAAAMEAID6/QeX5pZNIe1WbAAAAABJRU5ErkJggg==";
+
+  // packages/boss-mode/watch-home.js
+  var RED = "#ff4b4b";
+  var SOULS4 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  var RARITIES2 = ["BASE", "COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN", "SHINY"];
+  var NAME_RE = /^[A-Za-z0-9_\-]{1,64}$/;
+  var RETRY = [15e3, 3e4, 6e4];
+  var rooms = /* @__PURE__ */ new Map();
+  var ws = null;
+  var tries = 0;
+  var timer = null;
+  var stopped = false;
+  function el2(tag, attrs = {}, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") n.className = v;
+      else if (k === "style") n.style.cssText = v;
+      else n.setAttribute(k, v);
+    }
+    for (const c of kids) if (c != null) n.append(c);
+    return n;
+  }
+  function clock(startedAt, now = Date.now()) {
+    const s = Math.max(0, Math.floor((now - Number(startedAt || now)) / 1e3));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+  function cell({ banner, avatar, rarity, soul, soulText, name, level, extra, href, title }) {
+    const td = el2("td", { class: "spectate-player", title });
+    td.style.backgroundImage = `url('${banner}')`;
+    td.style.cursor = "pointer";
+    td.addEventListener("click", () => {
+      location.href = href;
+    });
+    const group = el2("div", { class: "avatarGroup" });
+    if (avatar) group.append(el2("img", { class: `avatar ${rarity || "COMMON"}`, src: avatar }));
+    const nameSpan = el2("span", { class: soul });
+    nameSpan.append(document.createTextNode(`${name} `));
+    if (extra) nameSpan.append(extra, " ");
+    nameSpan.append(el2("span", { class: "blue" }, `LV ${level}`));
+    td.append(group, el2("span", { class: "playerInfo" }, el2("img", { src: `images/souls/${soulText}.png` }), nameSpan));
+    return td;
+  }
+  function buildRow(r) {
+    const b = bossById(r.boss);
+    if (!b || b.test) return null;
+    const look = BOSS_LOOK[r.boss] || {};
+    const soul = SOULS4.includes(r.soul) ? r.soul : "DETERMINATION";
+    const img = (kind, n, fallback) => NAME_RE.test(String(n || "")) ? `images/${kind}/${n}.png` : fallback;
+    const watch2 = (side) => `/Spectate?wzWatch=${encodeURIComponent(r.id)}&side=${side}`;
+    const player = cell({
+      banner: img("profiles", r.banner, "images/profiles/Base.png"),
+      avatar: img("avatars", r.avatar, null),
+      rarity: RARITIES2.includes(r.rarity) ? r.rarity : "COMMON",
+      soul,
+      soulText: soul,
+      name: String(r.name || "?").slice(0, 32),
+      level: Number.isInteger(r.level) && r.level > 0 ? r.level : "?",
+      href: watch2("player"),
+      title: "Watch from the player's side"
+    });
+    const gallery = r.boss === "gallery";
+    const bad = r.mode === "badtime" ? el2("span", { style: `color:${RED}` }, "Bad Time") : null;
+    const bossCell = cell({
+      banner: gallery ? wiza_profile_default : `images/profiles/${look.profileSkin && look.profileSkin.image || "Base"}.png`,
+      avatar: gallery ? wiza_avatar_default : `images/avatars/${b.avatar}.png`,
+      rarity: look.avatar && look.avatar.rarity || "LEGENDARY",
+      soul: "MONSTER",
+      soulText: "MONSTER",
+      name: b.name,
+      extra: bad,
+      level: bossLevel(r.boss),
+      href: watch2("boss"),
+      title: `Watch from ${b.name}'s side`
+    });
+    if (gallery) bossCell.style.backgroundSize = "100% 100%";
+    const time = el2("td", { class: "home-match-time WZBOSS", style: `color:${RED}` }, clock(r.startedAt));
+    const tr2 = el2("tr", { class: "wz-boss-live", "data-room": r.id }, player, bossCell, time);
+    tr2.dataset.started = String(r.startedAt || Date.now());
+    return tr2;
+  }
+  function homeBody() {
+    const t2 = document.querySelector("td.home-match-time");
+    return t2 && t2.closest("tbody") || document.querySelector('tbody[style*="648px"]');
+  }
+  function place() {
+    const body = homeBody();
+    if (!body) return;
+    const list = [...rooms.values()].filter((r) => {
+      const b = bossById(r.boss);
+      return b && !b.test;
+    }).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+    const want = list.map((r) => r.id);
+    const have = [...body.querySelectorAll("tr.wz-boss-live")];
+    const anchor = [...body.querySelectorAll("tr")].find((tr2) => !tr2.classList.contains("wz-boss-live") && tr2.querySelector("td.home-match-time.STORY")) || null;
+    const inOrder = have.length === want.length && have.every((tr2, i) => tr2.dataset.room === want[i] && tr2.nextElementSibling === (i < have.length - 1 ? have[i + 1] : anchor));
+    if (!inOrder) {
+      have.forEach((tr2) => tr2.remove());
+      for (const r of list) {
+        const tr2 = buildRow(r);
+        if (tr2) body.insertBefore(tr2, anchor);
+      }
+    }
+    for (const tr2 of body.querySelectorAll("tr.wz-boss-live")) {
+      const t2 = tr2.querySelector("td.home-match-time");
+      const c = clock(Number(tr2.dataset.started));
+      if (t2 && t2.textContent !== c) t2.textContent = c;
+    }
+  }
+  function connect() {
+    server().then((base) => {
+      try {
+        ws = new WebSocket(`${base.replace(/\/+$/, "").replace(/^http/, "ws")}/v1/watch/lobby`);
+      } catch (e) {
+        return;
+      }
+      let ping2 = null;
+      ws.onopen = () => {
+        tries = 0;
+        ping2 = setInterval(() => {
+          if (ws.readyState === 1) ws.send("ping");
+        }, 45e3);
+      };
+      ws.onmessage = (ev) => {
+        if (ev.data === "pong") return;
+        let m;
+        try {
+          m = JSON.parse(ev.data);
+        } catch (e) {
+          return;
+        }
+        if (m.t === "list") {
+          rooms.clear();
+          for (const r of m.rooms || []) if (r && r.id) rooms.set(String(r.id), r);
+        } else if (m.t === "add" && m.room && m.room.id) rooms.set(String(m.room.id), m.room);
+        else if (m.t === "del") rooms.delete(String(m.id));
+        else if (m.t === "stop") {
+          stopped = true;
+          rooms.clear();
+          try {
+            ws.close(1e3);
+          } catch (e) {
+          }
+        }
+        place();
+      };
+      ws.onclose = (ev) => {
+        clearInterval(ping2);
+        rooms.clear();
+        place();
+        if (stopped || ev.code === 4503 || ev.code === 1e3 || tries >= RETRY.length) return;
+        setTimeout(connect, RETRY[tries++]);
+      };
+    }, () => {
+    });
+  }
+  function initWatchHome() {
+    if (location.hostname !== "undercards.net" || !/^\/?$/.test(location.pathname)) return;
+    const v = localStorage.getItem("underscript.plugin.Wizascript.bossMode.showLive");
+    if (v === "0" || v === "false") return;
+    connect();
+    timer = setInterval(place, 1e3);
+    window.addEventListener("pagehide", () => {
+      clearInterval(timer);
+      try {
+        ws && ws.close(1e3);
+      } catch (e) {
+      }
+    });
+  }
+
+  // packages/core/self-look.js
+  var KEY4 = "wizascript.self";
+  var AVATAR_RE = /images\/avatars\/([^/?#"']+)\.(png|gif)/i;
+  var BANNER_RE = /images\/profiles\/([^/?#"']+)\.(png|gif)/i;
+  var RARITIES3 = ["BASE", "COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN", "UT", "DELTARUNE", "UTY", "SHINY"];
+  function read2() {
+    try {
+      const v = JSON.parse(GM_getValue(KEY4, "null"));
+      return v && typeof v === "object" ? v : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function write2(v) {
+    try {
+      GM_setValue(KEY4, JSON.stringify(v));
+    } catch (e) {
+    }
+  }
+  var selfId = (w) => {
+    const n = Number(w && w.selfId);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  };
+  function topBarAvatar(doc) {
+    const OTHER = "table, td, .avatarGroup, .chat-box, #game, .modal, .bootstrap-dialog, .profile, #enemyAvatar, #yourAvatar";
+    const pick = (root) => [...root.querySelectorAll("img.avatar")].find((img) => AVATAR_RE.test(img.getAttribute("src") || "") && !img.closest(OTHER));
+    const nav = doc.querySelector("nav, header, .navbar");
+    return nav && pick(nav) || pick(doc);
+  }
+  function ownProfile(w, loc) {
+    if (!/^\/profile\/?$/i.test(loc.pathname)) return false;
+    const q = new URLSearchParams(loc.search).get("id");
+    const me = selfId(w);
+    return !q || me !== null && Number(q) === me;
+  }
+  function noteSelfLook(doc = document, loc = location, w = getPageWindow()) {
+    if (isBossPage(loc) || isWatchPage(loc) || /^\/(spectate|game)/i.test(loc.pathname)) return false;
+    const id = selfId(w);
+    if (!id) return false;
+    const old = read2();
+    const v = old && old.id === id ? { ...old } : { id };
+    let changed4 = !old || old.id !== id;
+    const img = topBarAvatar(doc);
+    const m = img && AVATAR_RE.exec(img.getAttribute("src") || "");
+    if (m) {
+      const rarity = [...img.classList].find((c) => RARITIES3.includes(c.toUpperCase())) || "COMMON";
+      if (v.avatar !== m[1] || v.rarity !== rarity.toUpperCase()) {
+        v.avatar = m[1];
+        v.rarity = rarity.toUpperCase();
+        changed4 = true;
+      }
+    }
+    if (ownProfile(w, loc)) {
+      const sk = doc.querySelector("img.profileSkin");
+      const b = sk && BANNER_RE.exec(sk.getAttribute("src") || "");
+      if (b && v.banner !== b[1]) {
+        v.banner = b[1];
+        changed4 = true;
+      }
+    }
+    if (changed4) {
+      v.at = Date.now();
+      write2(v);
+    }
+    return changed4;
+  }
+  function initSelfLook() {
+    let n = 0;
+    const t2 = setInterval(() => {
+      noteSelfLook();
+      if (++n >= 5) clearInterval(t2);
+    }, 2e3);
+    noteSelfLook();
+  }
 
   // packages/boss-mode/index.js
   var TAB3 = "Boss Mode";
   var LAST_DECK2 = "underscript.plugin.Wizascript.bossMode.lastDeck";
-  var SOULS4 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  var SOULS5 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
   var styleAdded = false;
   function addStyle3() {
     if (styleAdded) return;
@@ -25447,7 +27563,7 @@ ${NOTES_CSS}
   `;
     document.head.appendChild(s);
   }
-  function el2(tag, attrs = {}, ...kids) {
+  function el3(tag, attrs = {}, ...kids) {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
       if (k === "class") n.className = v;
@@ -25493,7 +27609,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     try {
       const decks = await us.user.getDecks();
       const valid = [];
-      for (const soul of SOULS4) {
+      for (const soul of SOULS5) {
         const d = decks && decks[soul];
         if (!d) continue;
         const cards2 = Array.isArray(d.cards) ? d.cards : JSON.parse(d.cards || "[]");
@@ -25521,8 +27637,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
         return soul;
       }
     };
-    const select = el2("select", { class: "form-control", id: "wz-boss-deck" });
-    const note = el2("span", { class: "wz-boss-note" }, "Reading your decks\u2026");
+    const select = el3("select", { class: "form-control", id: "wz-boss-deck" });
+    const note = el3("span", { class: "wz-boss-note" }, "Reading your decks\u2026");
     const setSoulClass = () => {
       select.className = `form-control ${select.value || ""}`;
     };
@@ -25531,23 +27647,23 @@ ${html.replace(/<[^>]+>/g, "")}`);
       localStorage.setItem(LAST_DECK2, select.value);
       syncButtons();
     });
-    box.append(el2("div", { class: "wz-boss-deck" }, el2("b", {}, "Play deck"), select, note));
+    box.append(el3("div", { class: "wz-boss-deck" }, el3("b", {}, "Play deck"), select, note));
     const buttons2 = [];
     const syncButtons = () => buttons2.forEach((b) => {
       b.disabled = !select.value;
     });
     const addRow = (boss, avatarSrc) => {
-      const normal = el2("input", { type: "button", class: "btn btn-sm btn-success", value: "Normal", title: `Fight ${boss.name}` });
-      const bad = el2("input", { type: "button", class: "btn btn-sm btn-danger", value: "Bad Time", title: `Fight ${boss.name} on Bad Time` });
+      const normal = el3("input", { type: "button", class: "btn btn-sm btn-success", value: "Normal", title: `Fight ${boss.name}` });
+      const bad = el3("input", { type: "button", class: "btn btn-sm btn-danger", value: "Bad Time", title: `Fight ${boss.name} on Bad Time` });
       normal.addEventListener("click", () => select.value && startMatch(boss.id, "normal", select.value));
       bad.addEventListener("click", () => select.value && startMatch(boss.id, "badtime", select.value));
       buttons2.push(normal, bad);
-      const who = el2(
+      const who = el3(
         "div",
         { class: "wz-boss-who", title: "Show this boss's passive", role: "button", tabindex: "0" },
-        el2("img", { src: "/images/souls/MONSTER.png", alt: "" }),
-        el2("span", {}, boss.name),
-        el2("em", { class: "wz-boss-hp" }, ` ${boss.hp} HP`)
+        el3("img", { src: "/images/souls/MONSTER.png", alt: "" }),
+        el3("span", {}, boss.name),
+        el3("em", { class: "wz-boss-hp" }, ` ${boss.hp} HP`)
       );
       who.addEventListener("click", () => showPassive(boss));
       who.addEventListener("keydown", (e) => {
@@ -25556,10 +27672,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
           showPassive(boss);
         }
       });
-      box.append(el2(
+      box.append(el3(
         "div",
         { class: "wz-boss-row", "data-boss": boss.id },
-        el2("img", { class: "wz-boss-avatar", src: avatarSrc, alt: boss.name }),
+        el3("img", { class: "wz-boss-avatar", src: avatarSrc, alt: boss.name }),
         who,
         normal,
         bad
@@ -25568,22 +27684,22 @@ ${html.replace(/<[^>]+>/g, "")}`);
     for (const boss of BOSSES) addRow(boss, `/images/avatars/${boss.avatar}.png`);
     if (isUnlocked()) {
       addRow(SECRET_BOSSES.find((b) => b.id === "gallery"), wiza_avatar_default);
-      const play = el2("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match with a button to add any gallery card" });
+      const play = el3("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match where you can spawn any card or gallery artifact" });
       play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value));
       buttons2.push(play);
-      box.append(el2(
+      box.append(el3(
         "div",
         { class: "wz-boss-row", "data-boss": "gallerytest" },
-        el2(
+        el3(
           "div",
           { class: "wz-boss-who", style: "cursor:default" },
-          el2("span", { style: "text-decoration:none" }, "Test gallery cards"),
-          el2("em", { class: "wz-boss-hp" }, " vs a normal CPU, + Custom card")
+          el3("span", { style: "text-decoration:none" }, "Test gallery cards"),
+          el3("em", { class: "wz-boss-hp" }, " vs a normal CPU: spawn cards and artifacts")
         ),
         play
       ));
     }
-    if (opts.settings !== false) box.append(el2("div", { class: "wz-boss-settings" }, "Settings"));
+    if (opts.settings !== false) box.append(el3("div", { class: "wz-boss-settings" }, "Settings"));
     syncButtons();
     readDecks().then((r) => {
       if (r.error) {
@@ -25595,7 +27711,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         return;
       }
       note.textContent = "";
-      for (const soul of r.valid) select.append(el2("option", { class: soul, value: soul }, soulName2(soul)));
+      for (const soul of r.valid) select.append(el3("option", { class: soul, value: soul }, soulName2(soul)));
       const last = localStorage.getItem(LAST_DECK2);
       select.value = r.valid.includes(opts.preferDeck) ? opts.preferDeck : r.valid.includes(last) ? last : r.valid[0];
       setSoulClass();
@@ -25604,7 +27720,11 @@ ${html.replace(/<[^>]+>/g, "")}`);
   }
   function initBossMode(plugin2) {
     initSecretBoss(plugin2);
-    if (isPluginEnabled("bossMode")) initPlayButton(plugin2);
+    if (isPluginEnabled("bossMode")) {
+      initPlayButton(plugin2);
+      initSelfLook();
+      initWatchHome();
+    }
     const settings6 = createFeatureSettings(plugin2, "bossMode", {
       tab: TAB3,
       visible: () => isPluginEnabled("bossMode")
@@ -25622,6 +27742,18 @@ ${html.replace(/<[^>]+>/g, "")}`);
       type: "boolean",
       default: false
     });
+    settings6.add("allowWatch", {
+      name: "Let Others Watch My Boss Matches",
+      note: "Lists your boss matches on Wizascript home pages. Needs a linked account.",
+      type: "boolean",
+      default: true
+    });
+    settings6.add("showLive", {
+      name: "Show Live Boss Matches on Home",
+      note: "Wizascript players' boss matches in the home page's list of games.",
+      type: "boolean",
+      default: true
+    });
     settings6.add("omegaDebug", {
       name: "Enable Omega Flowey Debug UI",
       note: "Shows the board points Omega Flowey uses to choose Save and Load.",
@@ -25637,7 +27769,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const label2 = row2.querySelector("label");
       if (label2) label2.style.display = "none";
       row2.style.display = "block";
-      const box = el2("div", { class: "wz-boss" });
+      const box = el3("div", { class: "wz-boss" });
       row2.appendChild(box);
       buildPicker(box);
     });
@@ -25645,7 +27777,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
 
   // packages/usage-stats/common.js
   var PLUGIN_ID = "usageStats";
-  var SOULS5 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS6 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var LADDER = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   var TRUE_HUB_ELO = 1820;
   var DIV_NAMES = { TOTAL: "Total", LEGEND: "LEGEND", ULTIMATE_MASTER: "Ultimate Master", HIGH_MASTER: "High Master", MASTER: "Master", UNRANKED: "Unranked", TRUEHUB: "True Hub" };
@@ -25738,36 +27870,36 @@ ${html.replace(/<[^>]+>/g, "")}`);
   var MAX_QUEUE = 200;
   var MAX_AGE = 29 * 24 * 36e5;
   var GAMES_TTL = 10 * 6e4;
-  var read = (k, d) => {
+  var read3 = (k, d) => {
     try {
       return JSON.parse(GM_getValue(k, "null")) || d;
     } catch (e) {
       return d;
     }
   };
-  var write = (k, v) => {
+  var write3 = (k, v) => {
     try {
       GM_setValue(k, JSON.stringify(v));
     } catch (e) {
     }
   };
-  var queued2 = () => read(QUEUE, []);
+  var queued2 = () => read3(QUEUE, []);
   function rememberOpponent(gameId, name, at) {
     if (!gameId || !name) return;
     const cur = seasonOf(Date.now());
-    const all = read(OPPONENTS, {});
+    const all = read3(OPPONENTS, {});
     const keep = Object.entries(all).filter(([, v]) => v && v.s >= prevSeason(cur)).slice(-(MAX_OPPONENTS - 1));
-    write(OPPONENTS, { ...Object.fromEntries(keep), [gameId]: { n: String(name).slice(0, 30), s: seasonOf(at) } });
+    write3(OPPONENTS, { ...Object.fromEntries(keep), [gameId]: { n: String(name).slice(0, 30), s: seasonOf(at) } });
   }
   function pruneOpponents() {
-    const all = read(OPPONENTS, null);
+    const all = read3(OPPONENTS, null);
     if (!all) return;
     const min = prevSeason(seasonOf(Date.now()));
     const keep = Object.entries(all).filter(([, v]) => v && v.s >= min);
-    if (keep.length !== Object.keys(all).length) write(OPPONENTS, Object.fromEntries(keep));
+    if (keep.length !== Object.keys(all).length) write3(OPPONENTS, Object.fromEntries(keep));
   }
   var opponentOf = (gameId) => {
-    const v = read(OPPONENTS, {})[gameId];
+    const v = read3(OPPONENTS, {})[gameId];
     return v ? v.n : null;
   };
   var prevSeason = (s) => {
@@ -25779,7 +27911,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const q = queued2().filter((x) => x.game && Date.now() - x.game.at < MAX_AGE);
     if (q.some((x) => x.game.gameId === game.gameId)) return;
     q.push({ player: self.selfName, playerId: self.selfId, game });
-    write(QUEUE, q.slice(-MAX_QUEUE));
+    write3(QUEUE, q.slice(-MAX_QUEUE));
   }
   var flushing = null;
   function flush() {
@@ -25813,18 +27945,18 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }
       const done = new Set(batch.map((x) => x.game.gameId));
       q = queued2().filter((x) => !done.has(x.game.gameId));
-      write(QUEUE, q);
+      write3(QUEUE, q);
       batch.forEach((x) => dropGamesCache(seasonOf(x.game.at)));
     }
     log3(`sent ${sent} game(s)`);
     return sent;
   }
   function dropGamesCache(season) {
-    const c = read(GAMES_CACHE, {});
+    const c = read3(GAMES_CACHE, {});
     const keys = Object.keys(c).filter((k) => k === season || k.startsWith(season + "|"));
     if (keys.length) {
       keys.forEach((k) => delete c[k]);
-      write(GAMES_CACHE, c);
+      write3(GAMES_CACHE, c);
     }
   }
   var previewSource = null;
@@ -25834,7 +27966,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   async function myGames(season, { fresh = false, player = "" } = {}) {
     if (previewSource) return previewSource(season, player);
     const key3 = `${season}|${player}`;
-    const c = read(GAMES_CACHE, {});
+    const c = read3(GAMES_CACHE, {});
     const hit = c[key3];
     if (!fresh && hit && Date.now() - hit.at < GAMES_TTL) return hit.data;
     const data2 = await authed("GET", `/v1/games?season=${encodeURIComponent(season)}${player ? `&player=${encodeURIComponent(player)}` : ""}`);
@@ -25843,7 +27975,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       keep[k] = v;
     });
     keep[key3] = { at: Date.now(), data: data2 };
-    write(GAMES_CACHE, keep);
+    write3(GAMES_CACHE, keep);
     return data2;
   }
   function defaultPlayer(players, self) {
@@ -25857,13 +27989,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
     return r.deleted || 0;
   }
   var clearLocal = () => {
-    write(QUEUE, []);
-    write(GAMES_CACHE, {});
-    write(OPPONENTS, {});
+    write3(QUEUE, []);
+    write3(GAMES_CACHE, {});
+    write3(OPPONENTS, {});
   };
   async function exportMine() {
     const server2 = await authed("GET", "/v1/me/export");
-    return { ...server2, thisDevice: { opponents: read(OPPONENTS, {}), waitingToSend: queued2().map((x) => x.game) } };
+    return { ...server2, thisDevice: { opponents: read3(OPPONENTS, {}), waitingToSend: queued2().map((x) => x.game) } };
   }
   var statsCache = {};
   function getStats(w) {
@@ -25878,7 +28010,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   }
 
   // packages/usage-stats/preview.js
-  var SOULS6 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS7 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var DIVS = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   function rng(seed) {
     let s = seed >>> 0;
@@ -25893,7 +28025,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const pickA = arts.slice(0, 40);
     const sel = (players, games, spread) => {
       const pg = players;
-      const souls = SOULS6.map((s, i) => {
+      const souls = SOULS7.map((s, i) => {
         const g = Math.round(games * [0.24, 0.18, 0.15, 0.14, 0.11, 0.1, 0.08][i]);
         const p = Math.max(1, Math.round(pg * g / games));
         const w = Math.round(g * (0.44 + r() * 0.12));
@@ -25968,7 +28100,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       elo += win2 ? 12 + Math.round(r() * 6) : -(10 + Math.round(r() * 6));
       const div = (e) => e >= 2e3 ? "LEGEND" : e >= 1800 ? "ULTIMATE_MASTER" : e >= 1650 ? "HIGH_MASTER" : "MASTER";
       at += (i % 6 === 0 ? 20 * 36e5 : 0) + 9 * 6e4 + Math.round(r() * 8 * 6e4);
-      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS6[Math.floor(r() * 7)], deck: d, arts: ar });
+      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS7[Math.floor(r() * 7)], deck: d, arts: ar });
     }
     return games;
   }
@@ -25984,6 +28116,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
     return s && typeof s === "object" ? s.name || null : typeof s === "string" && /^[A-Z]+$/.test(s) ? s : null;
   };
+  var PVP_TYPES = ["RANKED", "STANDARD"];
+  var isPvp = (data2) => !!data2 && PVP_TYPES.includes(data2.gameType);
   var parse2 = (v) => {
     try {
       return typeof v === "string" ? JSON.parse(v) : v || {};
@@ -25996,7 +28130,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     plugin2.events.on("connect", (data2) => {
       try {
         const w = getPageWindow();
-        if (!data2 || data2.gameType !== "RANKED") {
+        if (!isPvp(data2)) {
           match = null;
           return;
         }
@@ -26034,7 +28168,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const onEnd = (win2) => (data2) => {
       var _a, _b;
       try {
-        if (!data2 || data2.gameType !== "RANKED") return;
+        if (!isPvp(data2)) return;
         const at = Date.now();
         const self = selfInfo();
         const m = match || {};
@@ -26043,7 +28177,9 @@ ${html.replace(/<[^>]+>/g, "")}`);
           at,
           soul: data2.soul || m.soul,
           win: win2,
-          rankedUnlocked: !!data2.rankedUnlocked,
+          gameType: data2.gameType,
+          // A STANDARD game is Unranked whatever the account's ranked status.
+          rankedUnlocked: data2.gameType === "RANKED" && !!data2.rankedUnlocked,
           oldDivision: data2.oldDivision || null,
           newDivision: data2.newDivision || null,
           oldElo: Number.isInteger(data2.oldElo) ? data2.oldElo : null,
@@ -26122,19 +28258,19 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const rows = [...table.querySelectorAll("tr")].slice(1);
     const original = rows.map((r) => [...r.children].slice(1).map((td) => ({ html: td.innerHTML, cls: td.className })));
     const rowSouls = rows.slice(1).map((r) => {
-      const el4 = r.querySelector('[data-i18n*="SOUL:"]');
-      const m = el4 && el4.getAttribute("data-i18n").match(/SOUL:(\w+)/);
+      const el5 = r.querySelector('[data-i18n*="SOUL:"]');
+      const m = el5 && el5.getAttribute("data-i18n").match(/SOUL:(\w+)/);
       return m ? m[1] : r.children[0].textContent.trim().toUpperCase();
     });
     let heading = null;
-    for (let el4 = table; el4 && !heading; el4 = el4.parentElement) {
-      for (let s = el4.previousElementSibling; s; s = s.previousElementSibling) {
+    for (let el5 = table; el5 && !heading; el5 = el5.parentElement) {
+      for (let s = el5.previousElementSibling; s; s = s.previousElementSibling) {
         if (/^H[1-6]$/.test(s.tagName) || /season/i.test(s.textContent)) {
           heading = s;
           break;
         }
       }
-      if (el4.parentElement === document.body) break;
+      if (el5.parentElement === document.body) break;
     }
     const bar = document.createElement("div");
     bar.id = "wz-season-bar";
@@ -26317,10 +28453,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       svg.setAttribute("viewBox", `0 0 ${W2} ${H2}`);
       svg.setAttribute("preserveAspectRatio", "none");
       const add = (tag, attrs) => {
-        const el4 = document.createElementNS(SVGNS, tag);
-        for (const k in attrs) el4.setAttribute(k, attrs[k]);
-        svg.appendChild(el4);
-        return el4;
+        const el5 = document.createElementNS(SVGNS, tag);
+        for (const k in attrs) el5.setAttribute(k, attrs[k]);
+        svg.appendChild(el5);
+        return el5;
       };
       const band = bucket === "TRUEHUB" ? [TRUE_HUB_ELO, Infinity] : MIN_ELOS[bucket] !== void 0 ? [MIN_ELOS[bucket], Math.min(...Object.values(MIN_ELOS).filter((v) => v > MIN_ELOS[bucket]), Infinity)] : null;
       if (band) {
@@ -26405,7 +28541,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
       if (state4.season === current && state4.div === "TOTAL" && isSelf()) restoreRows();
       else {
-        const per = Object.fromEntries(SOULS5.map((s) => [s, { w: 0, l: 0 }]));
+        const per = Object.fromEntries(SOULS6.map((s) => [s, { w: 0, l: 0 }]));
         for (const g of games) if ((state4.div === "TOTAL" || bucketsOf(g).includes(state4.div)) && per[g.soul]) per[g.soul][g.win ? "w" : "l"]++;
         const all = Object.values(per).reduce((a, x) => ({ w: a.w + x.w, l: a.l + x.l }), { w: 0, l: 0 });
         setRow(0, all.w, all.l);
@@ -26517,7 +28653,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       })()}</td>
       <td>${t("game-type-pvp", "PvP")}</td>
       <td>${timeText(g.at)}</td>
-      ${!ranked2 ? `<td class="wz-div-cell">${t("pvp-unranked", "Unranked")}</td>` : `<td class="wz-div-cell" title="${esc3(DIV_NAMES[g.oldDivision] || g.oldDivision)}${moved ? " \u2192 " + esc3(DIV_NAMES[g.newDivision] || g.newDivision) : ""}">${divIcon(g.oldDivision)}<span>${g.oldElo} \u2192 ${g.newElo}</span> <span class="${delta >= 0 ? "green" : "red"}">(${delta >= 0 ? "+" : ""}${delta})</span></td>`}`;
+      ${!ranked2 ? `<td class="wz-div-cell">${g.gameType === "STANDARD" ? "Standard" : t("pvp-unranked", "Unranked")}</td>` : `<td class="wz-div-cell" title="${esc3(DIV_NAMES[g.oldDivision] || g.oldDivision)}${moved ? " \u2192 " + esc3(DIV_NAMES[g.newDivision] || g.newDivision) : ""}">${divIcon(g.oldDivision)}<span>${g.oldElo} \u2192 ${g.newElo}</span> <span class="${delta >= 0 ? "green" : "red"}">(${delta >= 0 ? "+" : ""}${delta})</span></td>`}`;
       return tr2;
     };
     const pager = document.createElement("div");
@@ -26870,23 +29006,23 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const seasons = [.../* @__PURE__ */ new Set([ctx.current, ...st.seasons])].sort().reverse();
       const seasonSel = `<label class="uw-adv">Season <select class="uw-sel uw-season">${seasons.map((s) => `<option value="${s}"${s === st.season ? " selected" : ""}>${ctx.seasonLabel(s)}</option>`).join("")}</select></label>`;
       const views = [["OVERVIEW", "Overview"], ["DECKS", "Decks"], ["CARDS", "Cards"]].map(([k, t2]) => `<button type="button" class="uw-btn${st.view === k ? " on" : ""}" data-mv="${k}">${t2}</button>`).join("");
-      const el4 = document.createElement("div");
-      el4.className = "uw-bar";
-      el4.innerHTML = `${views}<span class="uw-sep"></span>${players}${seasonSel}`;
-      el4.querySelectorAll("[data-mv]").forEach((b) => b.addEventListener("click", () => {
+      const el5 = document.createElement("div");
+      el5.className = "uw-bar";
+      el5.innerHTML = `${views}<span class="uw-sep"></span>${players}${seasonSel}`;
+      el5.querySelectorAll("[data-mv]").forEach((b) => b.addEventListener("click", () => {
         st.view = b.dataset.mv;
         rerender();
       }));
-      const ps = el4.querySelector(".uw-player");
+      const ps = el5.querySelector(".uw-player");
       if (ps) ps.addEventListener("change", () => {
         st.player = ps.value;
         load4(rerender);
       });
-      el4.querySelector(".uw-season").addEventListener("change", (ev) => {
+      el5.querySelector(".uw-season").addEventListener("change", (ev) => {
         st.season = ev.target.value;
         load4(rerender);
       });
-      return el4;
+      return el5;
     }
     function overview(games) {
       const e = ctx.esc;
@@ -26983,9 +29119,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }
     function render3(container, rerender) {
       if (!cssDone) {
-        const el4 = document.createElement("style");
-        el4.textContent = CSS8;
-        document.head.appendChild(el4);
+        const el5 = document.createElement("style");
+        el5.textContent = CSS8;
+        document.head.appendChild(el5);
         cssDone = true;
       }
       container.replaceChildren();
@@ -27289,7 +29425,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     esc: esc3,
     soulHtml,
     divHtml,
-    SOULS: SOULS5,
+    SOULS: SOULS6,
     LADDER,
     NAMES: NAMES2,
     seasonLabel,
@@ -27498,7 +29634,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const off = info[id] && info[id].off;
       b.className = "uw-btn" + (state3[key3] === id ? " on" : "") + (id === "TRUEHUB" ? " th" : "") + (off ? " off" : "");
       b.innerHTML = labelFn ? labelFn(id) : esc3(text);
-      b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : labelFn ? NAMES2[id] : "";
+      b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : id === "UNRANKED" ? "Standard games (players below Master)" : labelFn ? NAMES2[id] : "";
       b.disabled = !!off;
       b.addEventListener("click", () => {
         state3[key3] = id;
@@ -27522,16 +29658,16 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }));
     const communityBars = [".uw-time", ".uw-div", ".uw-view", ".uw-sbar", ".uw-tools", ".uw-note"].map((c) => win.querySelector(c));
     if (state3.tab === "MINE") {
-      communityBars.forEach((el4) => {
-        el4.style.display = "none";
+      communityBars.forEach((el5) => {
+        el5.style.display = "none";
       });
       const n = contributors();
       win.querySelector(".uw-count").textContent = n ? `Built from ${n} players' games this month` : "";
       mine.render(win.querySelector(".uw-body"), render2);
       return;
     }
-    communityBars.forEach((el4) => {
-      el4.style.display = "";
+    communityBars.forEach((el5) => {
+      el5.style.display = "";
     });
     const ti = timeTabs();
     if (ti[state3.time] && ti[state3.time].off) {
@@ -27577,8 +29713,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const sbar = win.querySelector(".uw-sbar");
     sbar.style.display = state3.view === "SPELLS" ? "" : "none";
     if (state3.view === "SPELLS") {
-      if (!["ALL", ...SOULS5].includes(state3.spellSoul)) state3.spellSoul = "ALL";
-      buttons(sbar, [["ALL", "All spells"], ...SOULS5.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
+      if (!["ALL", ...SOULS6].includes(state3.spellSoul)) state3.spellSoul = "ALL";
+      buttons(sbar, [["ALL", "All spells"], ...SOULS6.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
       sbar.querySelectorAll(".uw-btn").forEach((b, i) => {
         b.title = i === 0 ? "Every spell" : "This soul's own spells, as a share of its decks";
       });
@@ -27632,6 +29768,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (nC && !preview) notes.unshift(`Built from ${nC} players' games this month.`);
     if (state3.time === "WEEK") notes.push(s.prev ? "\u25B2\u25BC: change since the week before." : "No trend yet (not enough players the week before).");
     if (priv) notes.push(`Shown only where at least ${minP} different players played, so no one's deck can be picked out.`);
+    else if (f.raw && state3.time === "ALL") notes.push("Every division is shown on its own, however few players.");
     notes.push(pp ? "Counting each player once." : "Counting every game.");
     noteEl.textContent = notes.join(" ");
     if (!s.games) {
@@ -27646,7 +29783,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const advHead = state3.adv ? "<th>Games</th><th>Players</th>" : "";
     if (state3.view === "SOULS") {
       const by = new Map(s.souls.map((r) => [r[0], r]));
-      const all = SOULS5.map((soul) => {
+      const all = SOULS6.map((soul) => {
         const r = by.get(soul) || [soul, 0, 0, 0, 0, 0];
         const use = (pp ? r[4] : r[1]) / total;
         return { soul, use, w: pp ? r[5] : r[2], n: pp ? r[4] : r[1], g: r[1], p: r[3], tr: trendOf(s, "souls", soul, use, pp) };
@@ -27680,7 +29817,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }
     const isCards = state3.view === "MONSTERS" || state3.view === "SPELLS";
     const spells = state3.view === "SPELLS";
-    const soulF = spells && SOULS5.includes(state3.spellSoul) ? state3.spellSoul : null;
+    const soulF = spells && SOULS6.includes(state3.spellSoul) ? state3.spellSoul : null;
     const fits = (c) => !spells ? !isSpell(c) : isSpell(c) && (!soulF || spellSoul(c) === soulF);
     const soulRow = soulF && (s.souls || []).find((x) => x[0] === soulF);
     const base = soulF ? soulRow ? pp ? soulRow[4] : soulRow[1] : 0 : total;
@@ -27765,7 +29902,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       set(COUNT_KEY, n);
       if (n % NUDGE_EVERY) return;
       log3(`nudge after ${n} PvP games`);
-      const show = (players) => {
+      const show2 = (players) => {
         try {
           plugin2.toast({
             title: "Usage Statistics",
@@ -27784,7 +29921,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const once = (p) => {
         if (!done) {
           done = true;
-          show(p);
+          show2(p);
         }
       };
       getStats("SEASON").then((f) => once(f && f.sel && f.sel.TOTAL ? f.sel.TOTAL.players : 0), () => once(0));
@@ -27878,14 +30015,14 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     bar.id = "wz-usage-preview-bar";
     bar.style.cssText = "background:#3a2a00;color:#ffd84a;border:1px solid #ffd84a;padding:6px 14px;margin:6px 0;font-size:14px;text-align:center;";
     bar.innerHTML = `<b>Preview with SAMPLE data</b>: not your real games. Turn on <b>Usage Statistics</b> in Wizascript's Plugins list to see your own. <a href="${location.pathname}" style="color:#fff;margin-left:8px;text-decoration:underline">Exit preview</a>`;
-    const place = (ok, anchorId) => {
+    const place2 = (ok, anchorId) => {
       const a = document.getElementById(anchorId);
       if (a) a.before(bar);
       else document.body.prepend(bar);
       return ok;
     };
-    if (onProfile) startOnTable("Profile (preview)", findStatsTable, () => place(startProfile({ showGraph: () => true }), "wz-season-bar"));
-    else startOnTable("History (preview)", findHistoryTable, () => place(startHistory({ wheelPaging: () => !wheelSetting2 || !!wheelSetting2.value(), mergePageOne: () => !pageOneSetting || !!pageOneSetting.value() }), "wz-hist-pager"));
+    if (onProfile) startOnTable("Profile (preview)", findStatsTable, () => place2(startProfile({ showGraph: () => true }), "wz-season-bar"));
+    else startOnTable("History (preview)", findHistoryTable, () => place2(startHistory({ wheelPaging: () => !wheelSetting2 || !!wheelSetting2.value(), mergePageOne: () => !pageOneSetting || !!pageOneSetting.value() }), "wz-hist-pager"));
     return true;
   }
   function offerDelete(fromButton = false) {
@@ -27993,14 +30130,14 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       type: "text",
       default: "Delete My Data"
     });
-    registerSettingWidget("usageStats.deleteData", (el4) => asButton(() => "Delete My Data", () => offerDelete(true))(el4));
+    registerSettingWidget("usageStats.deleteData", (el5) => asButton(() => "Delete My Data", () => offerDelete(true))(el5));
     settings6.add("downloadData", {
       name: "Download My Data",
       note: "Saves everything the Wizascript server keeps about you as a file.",
       type: "text",
       default: "Download My Data"
     });
-    registerSettingWidget("usageStats.downloadData", (el4) => asButton(() => "Download My Data", () => downloadData())(el4));
+    registerSettingWidget("usageStats.downloadData", (el5) => asButton(() => "Download My Data", () => downloadData())(el5));
     onPluginToggled(PLUGIN_ID, (on) => {
       if (undoing) return;
       if (on) confirmOptIn();
@@ -29339,26 +31476,26 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       holder.style.transform = "translate(0, -50%)";
     }
   }
-  function decorateCorner(el4, tags) {
-    const existing = el4.querySelector(":scope > [" + INDICATOR_ATTR + '="corner"]');
-    if (getComputedStyle(el4).position === "static") el4.style.position = "relative";
+  function decorateCorner(el5, tags) {
+    const existing = el5.querySelector(":scope > [" + INDICATOR_ATTR + '="corner"]');
+    if (getComputedStyle(el5).position === "static") el5.style.position = "relative";
     const holder = existing || document.createElement("div");
     if (!existing) {
       holder.setAttribute(INDICATOR_ATTR, "corner");
       Object.assign(holder.style, { position: "absolute", top: "2px", right: "2px", zIndex: "50", display: "flex", gap: "2px", pointerEvents: "none" });
-      el4.appendChild(holder);
+      el5.appendChild(holder);
     }
     fillDots(holder, tags.slice(0, 4));
   }
-  function decorateOneCardElement(el4, tags) {
-    const leftExisting = el4.querySelector(":scope > [" + INDICATOR_ATTR + '="left"]');
-    const rightExisting = el4.querySelector(":scope > [" + INDICATOR_ATTR + '="right"]');
-    const cornerExisting = el4.querySelector(":scope > [" + INDICATOR_ATTR + '="corner"]');
+  function decorateOneCardElement(el5, tags) {
+    const leftExisting = el5.querySelector(":scope > [" + INDICATOR_ATTR + '="left"]');
+    const rightExisting = el5.querySelector(":scope > [" + INDICATOR_ATTR + '="right"]');
+    const cornerExisting = el5.querySelector(":scope > [" + INDICATOR_ATTR + '="corner"]');
     if (!tags.length) {
       [leftExisting, rightExisting, cornerExisting].forEach((h2) => h2 && h2.remove());
       return;
     }
-    const anchor = findRarityAnchor(el4);
+    const anchor = findRarityAnchor(el5);
     if (!anchor) {
       if (!rarityAnchorWarned) {
         rarityAnchorWarned = true;
@@ -29366,29 +31503,29 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
       if (leftExisting) leftExisting.remove();
       if (rightExisting) rightExisting.remove();
-      decorateCorner(el4, tags);
+      decorateCorner(el5, tags);
       return;
     }
     if (cornerExisting) cornerExisting.remove();
-    if (getComputedStyle(el4).position === "static") el4.style.position = "relative";
+    if (getComputedStyle(el5).position === "static") el5.style.position = "relative";
     const leftTags = tags.slice(0, 2);
     const rightTags = tags.slice(2, 4);
     const leftHolder = leftExisting || makeFlankHolder("left");
     const rightHolder = rightExisting || makeFlankHolder("right");
-    if (!leftExisting) el4.appendChild(leftHolder);
-    if (!rightExisting) el4.appendChild(rightHolder);
+    if (!leftExisting) el5.appendChild(leftHolder);
+    if (!rightExisting) el5.appendChild(rightHolder);
     fillDots(leftHolder, leftTags);
     fillDots(rightHolder, rightTags);
     leftHolder.style.display = leftTags.length ? "flex" : "none";
     rightHolder.style.display = rightTags.length ? "flex" : "none";
-    positionFlank(el4, anchor, leftHolder, "left");
-    positionFlank(el4, anchor, rightHolder, "right");
+    positionFlank(el5, anchor, leftHolder, "left");
+    positionFlank(el5, anchor, rightHolder, "right");
   }
   function decorateCard(cardId) {
     const els = Array.from(document.getElementsByClassName("card-" + cardId));
     if (!els.length) return;
     const tags = tagObjectsForCard(cardId);
-    els.forEach((el4) => decorateOneCardElement(el4, tags));
+    els.forEach((el5) => decorateOneCardElement(el5, tags));
   }
   function decorateAllCards() {
     taggedCardIds().forEach(decorateCard);
@@ -29998,7 +32135,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var STATE_KEY2 = "wizascript.wishlist.state";
   var OWNED_KEY = "wizascript.wishlist.owned";
   var listeners6 = /* @__PURE__ */ new Set();
-  function read2(key3, fallback) {
+  function read4(key3, fallback) {
     try {
       const raw = GM_getValue(key3, null);
       if (!raw) return fallback;
@@ -30008,7 +32145,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       return fallback;
     }
   }
-  function write2(key3, value) {
+  function write4(key3, value) {
     GM_setValue(key3, JSON.stringify(value));
   }
   function emit() {
@@ -30020,7 +32157,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     });
   }
   function getItems() {
-    return read2(ITEMS_KEY, {});
+    return read4(ITEMS_KEY, {});
   }
   function getItemList() {
     return Object.entries(getItems()).map(([key3, v]) => ({ key: key3, ...v })).sort((a, b) => (a.added || 0) - (b.added || 0));
@@ -30029,10 +32166,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return Object.keys(getItems()).length > 0;
   }
   function isKnownOwned(key3) {
-    return !!read2(OWNED_KEY, {})[key3];
+    return !!read4(OWNED_KEY, {})[key3];
   }
   function recordOwnership(shopItems, now = Date.now()) {
-    const owned2 = read2(OWNED_KEY, {});
+    const owned2 = read4(OWNED_KEY, {});
     let changed4 = false;
     shopItems.forEach((i) => {
       if (i.owned && !owned2[i.key]) {
@@ -30043,7 +32180,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         changed4 = true;
       }
     });
-    if (changed4) write2(OWNED_KEY, owned2);
+    if (changed4) write4(OWNED_KEY, owned2);
   }
   function isPinned(key3) {
     return !!getItems()[key3];
@@ -30052,20 +32189,20 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const items = getItems();
     if (items[key3]) return;
     items[key3] = { type, file, name, added: Date.now() };
-    write2(ITEMS_KEY, items);
+    write4(ITEMS_KEY, items);
     emit();
   }
   function removeItem2(key3) {
     const items = getItems();
     if (!items[key3]) return;
     delete items[key3];
-    write2(ITEMS_KEY, items);
+    write4(ITEMS_KEY, items);
     emit();
   }
   function updateItems(fn) {
     const items = getItems();
     fn(items);
-    write2(ITEMS_KEY, items);
+    write4(ITEMS_KEY, items);
     emit();
   }
   function onItemsChange(fn) {
@@ -30073,10 +32210,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return () => listeners6.delete(fn);
   }
   function getState() {
-    return read2(STATE_KEY2, {});
+    return read4(STATE_KEY2, {});
   }
   function setState(patch) {
-    write2(STATE_KEY2, { ...getState(), ...patch });
+    write4(STATE_KEY2, { ...getState(), ...patch });
   }
 
   // packages/misc/wishlist/menu.js
@@ -30399,11 +32536,11 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     });
   }
   function registerTabWidgets() {
-    registerSettingWidget("wishlist.list", (el4) => {
-      el4.readOnly = true;
-      el4.tabIndex = -1;
-      el4.style.display = "none";
-      const row2 = el4.closest(".flex-start");
+    registerSettingWidget("wishlist.list", (el5) => {
+      el5.readOnly = true;
+      el5.tabIndex = -1;
+      el5.style.display = "none";
+      const row2 = el5.closest(".flex-start");
       if (!row2) return;
       const label2 = row2.querySelector("label");
       if (label2) label2.style.fontWeight = "bold";
@@ -30420,7 +32557,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       });
     });
     let checking4 = false;
-    registerSettingWidget("wishlist.checkNow", (el4) => {
+    registerSettingWidget("wishlist.checkNow", (el5) => {
       asButton("Check Shop Now", async (input) => {
         if (checking4) return;
         checking4 = true;
@@ -30444,7 +32581,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
           const next = getState().nextDailyAt;
           status.textContent = "Nothing from your wishlist is in the shop right now." + (next ? ` Next daily refresh in ${formatIn(next - Date.now())}.` : "");
         }
-      })(el4);
+      })(el5);
     });
   }
   function decorateShop(shop) {
@@ -30746,11 +32883,37 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return d.innerHTML;
   }
   var atSentenceStart = (before) => /(^|[.!?:]|\u0002)\s*$/.test(before);
-  function formatText2(text, f, verKey) {
+  var SWITCH_BODY = "WZSWITCHBODY";
+  function holdSwitches(text, fn) {
+    const open = /\{\{(SWITCH_(?:LEFT|RIGHT)):(\d+)\|/g;
+    let out = "", from = 0, m;
+    while (m = open.exec(text)) {
+      let depth = 1, i = open.lastIndex;
+      while (i < text.length && depth) {
+        if (text.startsWith("{{", i)) {
+          depth++;
+          i += 2;
+        } else if (text.startsWith("}}", i)) {
+          depth--;
+          i += 2;
+        } else i++;
+      }
+      if (depth) break;
+      out += text.slice(from, m.index) + fn(m[1], m[2], text.slice(open.lastIndex, i - 2));
+      from = open.lastIndex = i;
+    }
+    return out + text.slice(from);
+  }
+  function formatText2(text, f, verKey, nested = false) {
     if (!hasI18n()) return escHtml(text);
     const tokens = [];
     const hold = (code, raw, shown) => `${tokens.push({ code, raw, shown }) - 1}`;
-    let work = String(text).replace(/^[\s.,;:!?\-–—]+/, "");
+    let work = nested ? String(text) : String(text).replace(/^[\s.,;:!?\-–—]+/, "");
+    work = holdSwitches(work, (code, n, inner) => {
+      const body = formatText2(inner, f, verKey, true);
+      const box = render(`{{${code}:${n}|${SWITCH_BODY}}}`, inner);
+      return hold(box.includes(SWITCH_BODY) ? box.replace(SWITCH_BODY, () => body) : body, inner);
+    });
     f.plain.forEach((re) => {
       work = work.replace(re, (m) => hold(`<span>${escHtml(m)}</span>`, m));
     });
@@ -31018,14 +33181,14 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       return false;
     }
   }
-  var el3 = (tag, cls, text) => {
+  var el4 = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
     if (text !== void 0) e.textContent = text;
     return e;
   };
   var button3 = (label2, cls, fn) => {
-    const b = el3("button", `btn ${cls}`, label2);
+    const b = el4("button", `btn ${cls}`, label2);
     b.type = "button";
     b.addEventListener("click", fn);
     return b;
@@ -31036,20 +33199,20 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   async function openMyReports() {
     const api = dialogApi();
     if (!api) return;
-    const wrap = el3("div", "wz-ch-myreports");
+    const wrap = el4("div", "wz-ch-myreports");
     const chat = canOpenVoid();
     const render3 = () => {
       const list = load3().sort((a, b) => (a.sent ? 1 : 0) - (b.sent ? 1 : 0));
       wrap.replaceChildren();
       if (!list.length) {
-        const p = el3("p");
+        const p = el4("p");
         p.innerHTML = "No reports yet. Right-click a version that looks wrong and choose <b>Report as Bugged/Inaccurate</b>.";
         wrap.append(p);
         return;
       }
-      const table = el3("table", "wz-ch-myreports-list");
+      const table = el4("table", "wz-ch-myreports-list");
       list.forEach((r) => {
-        const tr2 = el3("tr");
+        const tr2 = el4("tr");
         tr2.innerHTML = `<td>${escHtml(r.name)}</td><td>${escHtml(r.label)}</td><td class="wz-ch-dim">${r.sent ? "sent" : "not sent"}</td><td></td>`;
         tr2.lastChild.appendChild(button3("\xD7", "btn-xs btn-default", () => {
           removeReport(r.key);
@@ -31059,15 +33222,15 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       });
       const unsent = list.filter((r) => !r.sent);
       const toSend = unsent.length ? unsent : list;
-      const intro = el3("p");
+      const intro = el4("p");
       intro.innerHTML = chat ? `${unsent.length ? "" : "Everything's been sent. "}<b>Send</b> opens the chat with ${toSend.length === 1 ? "your report" : "a report line"} typed in: press <b>Enter</b> to send it. ${encodeLines(toSend).length > 1 ? "Send one line, then come back for the next." : ""}` : "Open this on a page with chat (like Home) to send your reports.";
-      const lines = el3("div", "wz-ch-codelines");
-      const status = el3("div", "wz-ch-dim");
+      const lines = el4("div", "wz-ch-codelines");
+      const status = el4("div", "wz-ch-dim");
       const encoded = encodeLines(toSend);
       encoded.forEach(({ line, reports }) => {
         const keys = new Set(reports.map((r) => r.key));
-        const row2 = el3("div", "wz-ch-codeline");
-        const code = el3("input", "wz-ch-code");
+        const row2 = el4("div", "wz-ch-codeline");
+        const code = el4("input", "wz-ch-code");
         code.readOnly = true;
         code.value = line;
         code.addEventListener("focus", () => code.select());
@@ -31116,33 +33279,33 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     desc.appendChild(inner);
     gameFontSize(inner, 81);
   }
-  function setQuantity(el4, label2, note) {
-    let q = el4.querySelector(".cardQuantity");
+  function setQuantity(el5, label2, note) {
+    let q = el5.querySelector(".cardQuantity");
     if (!q) {
       q = document.createElement("div");
       q.className = "cardQuantity";
-      el4.appendChild(q);
+      el5.appendChild(q);
     }
     q.textContent = label2.text + (note || label2.uncertain ? " *" : "");
     q.title = label2.title + (note ? `
 ${note}` : "");
   }
-  function tidy(el4) {
-    [...el4.classList].filter((c) => /^col-/.test(c)).forEach((c) => el4.classList.remove(c));
-    el4.classList.remove("pointer");
-    el4.removeAttribute("id");
-    el4.style.margin = "0";
-    el4.style.float = "none";
+  function tidy(el5) {
+    [...el5.classList].filter((c) => /^col-/.test(c)).forEach((c) => el5.classList.remove(c));
+    el5.classList.remove("pointer");
+    el5.removeAttribute("id");
+    el5.style.margin = "0";
+    el5.style.float = "none";
   }
   function plainCard(card) {
     const ext = card.extension === "DELTARUNE" ? "DELTARUNE" : card.extension === "UTY" ? "UTY" : "BASE";
-    const el4 = document.createElement("div");
-    el4.className = `card ${card.typeCard === 0 ? "monster" : "spell"} undertale-frame standard-skin`;
+    const el5 = document.createElement("div");
+    el5.className = `card ${card.typeCard === 0 ? "monster" : "spell"} undertale-frame standard-skin`;
     const part = (cls, text) => {
       const d = document.createElement("div");
       d.className = cls;
       if (text !== void 0) d.textContent = text;
-      el4.appendChild(d);
+      el5.appendChild(d);
       return d;
     };
     part("cardFrame");
@@ -31161,7 +33324,7 @@ ${note}` : "");
     }
     part("cardRarity").style.background = `url("images/rarity/${ext}_${card.rarity}.png") no-repeat transparent`;
     part("cardQuantity");
-    return el4;
+    return el5;
   }
   var makeCard = (card) => appendCard(card) || plainCard(card);
   function drawVersion(base, ver, f, currentDescHtml) {
@@ -31186,9 +33349,9 @@ ${note}` : "");
     card.tribes = Array.isArray(ver.tribes) ? ver.tribes : [];
     card.statuses = Array.isArray(ver.statuses) ? ver.statuses.map((x) => ({ statusType: "POSITIVE", statusBehavior: x.displayCounter ? "STACKABLE" : "UNIQUE", ...x })) : [];
     if (ver.soul !== void 0) card.soul = ver.soul;
-    const el4 = makeCard(card);
-    tidy(el4);
-    const art = el4.querySelector(".cardImage");
+    const el5 = makeCard(card);
+    tidy(el5);
+    const art = el5.querySelector(".cardImage");
     if (ver.sprite && art) art.style.backgroundImage = `url("${spriteUrl(ver.sprite)}")`;
     const usedToday = ver.image && allCards().some((c) => c.image === ver.image);
     if (!ver.sprite && ver.image && ver.image !== base.image && !usedToday && art) {
@@ -31198,7 +33361,7 @@ ${note}` : "");
       };
       probe.src = `images/cards/${ver.image}.png`;
     }
-    const nameEl = el4.querySelector(".cardName");
+    const nameEl = el5.querySelector(".cardName");
     if (nameEl) {
       const nd = nameEl.firstElementChild || nameEl;
       if (nd.textContent !== ver.name) {
@@ -31206,25 +33369,25 @@ ${note}` : "");
         if (nd !== nameEl) gameFontSize(nd, 25);
       }
     }
-    const costEl = el4.querySelector(".cardCost");
+    const costEl = el5.querySelector(".cardCost");
     if (costEl && ver.cost != null) costEl.textContent = ver.cost;
     if (isMonster) {
-      el4.querySelectorAll('[class*="ATK" i], [class*="attack" i]').forEach((n) => {
+      el5.querySelectorAll('[class*="ATK" i], [class*="attack" i]').forEach((n) => {
         if (ver.atk != null && !n.children.length) n.textContent = ver.atk;
       });
-      el4.querySelectorAll('[class*="cardHP" i], [class*="health" i]').forEach((n) => {
+      el5.querySelectorAll('[class*="cardHP" i], [class*="health" i]').forEach((n) => {
         if (ver.hp != null && !n.children.length) n.textContent = ver.hp;
       });
     }
-    const desc = el4.querySelector(".cardDesc");
+    const desc = el5.querySelector(".cardDesc");
     if (desc) {
       if (ver.sameAsToday && !ver.legacy && currentDescHtml !== null) desc.innerHTML = currentDescHtml;
       else if (ver.textKnown && !ver.truncated && NO_EFFECT.test(ver.text || "")) desc.textContent = "";
       else if (ver.textKnown && !ver.truncated && ver.text) fitText2(desc, formatText2(ver.text, f, ver.version && ver.version.key));
       else fitText2(desc, "?");
     }
-    setQuantity(el4, versionLabel(ver.version), ver.note);
-    return el4;
+    setQuantity(el5, versionLabel(ver.version), ver.note);
+    return el5;
   }
   var plain2 = (t2) => String(t2 || "").replace(/\{\{[A-Z_]+:([^}]*)\}\}/g, "$1").replace(/\{\{([A-Z_]+)\}\}/g, "$1").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
   function seen(card, ver) {
@@ -31255,9 +33418,9 @@ ${note}` : "");
     grid.style.cssText = `display:grid;grid-template-columns:repeat(${PER_ROW},max-content);gap:38px 8px;justify-content:center;padding-bottom:28px;`;
     const built = index && index.builtAt || "";
     versions.forEach((v) => {
-      const el4 = drawVersion(base, v, f, currentDescHtml);
-      tagNode(el4, { kind: "c", id: base.id, name: base.name, label: versionLabel(v.version).text, shown: seen(base, v), built });
-      grid.appendChild(el4);
+      const el5 = drawVersion(base, v, f, currentDescHtml);
+      tagNode(el5, { kind: "c", id: base.id, name: base.name, label: versionLabel(v.version).text, shown: seen(base, v), built });
+      grid.appendChild(el5);
     });
     tagNode(nowEl, { kind: "c", id: base.id, name: base.name, label: "today", shown: seen(base, { ...base, atk: base.attack, textKnown: false }), built });
     grid.appendChild(nowEl);
@@ -31287,7 +33450,7 @@ ${note}` : "");
   }
 
   // packages/misc/card-history/artifacts-view.js
-  var RARITIES2 = ["COMMON", "LEGENDARY", "TOKEN"];
+  var RARITIES4 = ["COMMON", "LEGENDARY", "TOKEN"];
   var asRarity = (x) => {
     const s = String(x || "").toUpperCase();
     if (/LEGEND/.test(s)) return "LEGENDARY";
@@ -31318,7 +33481,7 @@ ${note}` : "");
 ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     const r = document.createElement("td");
     r.className = "wz-ch-art-rar";
-    r.innerHTML = RARITIES2.includes(rarity) ? render(`{{RARITY:${rarity}}}`, rarity) : "?";
+    r.innerHTML = RARITIES4.includes(rarity) ? render(`{{RARITY:${rarity}}}`, rarity) : "?";
     const t2 = document.createElement("td");
     t2.className = "wz-ch-art-txt";
     const oldName = ver.name && norm2(ver.name) !== norm2(todayName) ? `<span class="wz-ch-art-oldname">(${escHtml(ver.name)})</span>` : "";
@@ -31425,8 +33588,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     });
     return {
       step(text) {
-        const el4 = box.querySelector(".wz-ch-step");
-        if (el4) el4.textContent = text;
+        const el5 = box.querySelector(".wz-ch-step");
+        if (el5) el5.textContent = text;
       },
       fill(node, fit2, url) {
         if (url) state4.url = url;
@@ -31507,8 +33670,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
 
   // packages/misc/card-history/chat-codes.js
   function compact(root) {
-    const scan2 = (el4) => {
-      const walker = document.createTreeWalker(el4, NodeFilter.SHOW_TEXT);
+    const scan2 = (el5) => {
+      const walker = document.createTreeWalker(el5, NodeFilter.SHOW_TEXT);
       const hits = [];
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         if (n.parentElement && n.parentElement.closest(".wz-ch-chatcode")) continue;
@@ -31588,15 +33751,15 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
   }
   function cardUnder(e) {
     if (e.button !== 1 || !matchesPage(CARD_PAGES2) || !e.target.closest) return null;
-    const el4 = e.target.closest(".card");
-    if (!el4 || !el4.id || el4.closest(".modal")) return null;
-    return findCard(el4.id) ? el4.id : null;
+    const el5 = e.target.closest(".card");
+    if (!el5 || !el5.id || el5.closest(".modal")) return null;
+    return findCard(el5.id) ? el5.id : null;
   }
   function artifactUnder(e) {
     if (e.button !== 1 || !matchesPage(ARTIFACT_PAGES) || !e.target.closest || e.target.closest(".modal")) return null;
-    let el4 = e.target;
-    for (let i = 0; i < 4 && el4; i++, el4 = el4.parentElement) {
-      const img = el4.matches && el4.matches('img[src*="artifacts/"]') ? el4 : el4.querySelector && el4.querySelector('img[src*="artifacts/"]');
+    let el5 = e.target;
+    for (let i = 0; i < 4 && el5; i++, el5 = el5.parentElement) {
+      const img = el5.matches && el5.matches('img[src*="artifacts/"]') ? el5 : el5.querySelector && el5.querySelector('img[src*="artifacts/"]');
       if (img) {
         const m = img.getAttribute("src").match(/artifacts\/([^/?#]+)\.png/i);
         if (m) return decodeURIComponent(m[1]);
@@ -31650,8 +33813,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
   }
 
   // packages/controller/index.js
-  function isTabArrow(el4) {
-    return !!(el4 && el4.classList && (el4.classList.contains("wizascript-tab-arrow") || el4.classList.contains("tabArrow")));
+  function isTabArrow(el5) {
+    return !!(el5 && el5.classList && (el5.classList.contains("wizascript-tab-arrow") || el5.classList.contains("tabArrow")));
   }
   function initController(plugin2, controllerEnabledSetting2) {
     const pageWindow2 = getPageWindow();
@@ -31997,9 +34160,9 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       selectEl.appendChild(hint);
     }
     function updateSelectHighlight() {
-      selectRowEls.forEach((el4, i) => {
+      selectRowEls.forEach((el5, i) => {
         const active = i === selectIndex;
-        el4.style.boxShadow = active ? "inset 0 0 0 999px rgba(255,255,255,0.18)" : "none";
+        el5.style.boxShadow = active ? "inset 0 0 0 999px rgba(255,255,255,0.18)" : "none";
       });
     }
     function mount2() {
@@ -32025,7 +34188,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       for (const sel of def.containerSelectors) {
         const container = document.querySelector(sel);
         if (!container) continue;
-        const items = Array.from(container.querySelectorAll(def.itemSelector)).filter((el4) => el4.offsetParent !== null);
+        const items = Array.from(container.querySelectorAll(def.itemSelector)).filter((el5) => el5.offsetParent !== null);
         if (items.length) {
           if (isDebugTextEnabled()) console.log(`[Wizascript Controller] group "${def.name}" found via "${sel}": ${items.length} items`);
           return { name: def.name, container, items };
@@ -32063,7 +34226,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       if (!host2) return [];
       let els = Array.from(host2.querySelectorAll(".card"));
       if (!els.length) els = Array.from(host2.children);
-      return els.filter((el4) => el4.offsetParent !== null);
+      return els.filter((el5) => el5.offsetParent !== null);
     }
     function queryBoardMonsterCards() {
       const slots = Array.from(document.querySelectorAll(".droppableMonster.slot, .droppableMonster"));
@@ -32073,7 +34236,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       if (!rows.length) return [];
       let bestRow = rows[0], bestTop = -Infinity;
       for (const row2 of rows) {
-        const avgTop = row2.reduce((sum, el4) => sum + el4.getBoundingClientRect().top, 0) / row2.length;
+        const avgTop = row2.reduce((sum, el5) => sum + el5.getBoundingClientRect().top, 0) / row2.length;
         if (avgTop > bestTop) {
           bestTop = avgTop;
           bestRow = row2;
@@ -32084,11 +34247,11 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     function elArraysEqual(a, b) {
       if (a.length !== b.length) return false;
       const setA = new Set(a);
-      for (const el4 of b) if (!setA.has(el4)) return false;
+      for (const el5 of b) if (!setA.has(el5)) return false;
       return true;
     }
     function buildRowGrid(els, rowTolerance = 28) {
-      const withRect = els.map((el4) => ({ el: el4, r: el4.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top);
+      const withRect = els.map((el5) => ({ el: el5, r: el5.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top);
       const rows = [];
       for (const item2 of withRect) {
         let row2 = rows.find((r) => Math.abs(r.top - item2.r.top) <= rowTolerance);
@@ -32158,7 +34321,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       return null;
     }
     function queryModalItems(root) {
-      return Array.from(root.querySelectorAll(MODAL_ITEM_SELECTOR)).filter((el4) => el4.offsetParent !== null);
+      return Array.from(root.querySelectorAll(MODAL_ITEM_SELECTOR)).filter((el5) => el5.offsetParent !== null);
     }
     function queryScrollableListItems(root) {
       const scrollable = findScrollableDescendant(root);
@@ -32168,21 +34331,21 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         if (row2.tagName !== "DIV") return;
         Array.from(row2.children).filter((c) => c.tagName === "SPAN").forEach((s) => items.push(s));
       });
-      return items.filter((el4) => el4.offsetParent !== null);
+      return items.filter((el5) => el5.offsetParent !== null);
     }
     function sidebarLabels(view) {
       const out = [];
-      Array.from(view.children).forEach((el4) => {
-        if (el4.classList.contains("tabLabel")) out.push(el4);
-        else if (el4.classList.contains("tabContent") && el4.classList.contains("nested")) {
-          const inner = el4.querySelector(":scope > .tabbedView");
+      Array.from(view.children).forEach((el5) => {
+        if (el5.classList.contains("tabLabel")) out.push(el5);
+        else if (el5.classList.contains("tabContent") && el5.classList.contains("nested")) {
+          const inner = el5.querySelector(":scope > .tabbedView");
           if (inner) out.push(...sidebarLabels(inner));
         }
       });
       return out;
     }
     function queryCategoryItems(tabbedRoot) {
-      return sidebarLabels(tabbedRoot).filter((el4) => el4.offsetParent !== null).sort((a, b) => {
+      return sidebarLabels(tabbedRoot).filter((el5) => el5.offsetParent !== null).sort((a, b) => {
         const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
         if (Math.abs(ra.top - rb.top) > 2) return ra.top - rb.top;
         return ra.left - rb.left;
@@ -32208,12 +34371,12 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       return null;
     }
     function queryFieldRows(root) {
-      const flexRows = Array.from(root.querySelectorAll(".flex-start")).filter((row2) => row2.offsetParent !== null).map((row2) => Array.from(row2.querySelectorAll(MODAL_ITEM_SELECTOR)).filter((el4) => el4.offsetParent !== null)).filter((items) => items.length);
+      const flexRows = Array.from(root.querySelectorAll(".flex-start")).filter((row2) => row2.offsetParent !== null).map((row2) => Array.from(row2.querySelectorAll(MODAL_ITEM_SELECTOR)).filter((el5) => el5.offsetParent !== null)).filter((items) => items.length);
       const labelRows = /* @__PURE__ */ new Map();
-      Array.from(root.querySelectorAll(".tabLabel")).filter((el4) => el4.offsetParent !== null && !(isTabArrow(el4) && el4.classList.contains("disabled"))).forEach((el4) => {
-        const key3 = el4.parentElement;
+      Array.from(root.querySelectorAll(".tabLabel")).filter((el5) => el5.offsetParent !== null && !(isTabArrow(el5) && el5.classList.contains("disabled"))).forEach((el5) => {
+        const key3 = el5.parentElement;
         if (!labelRows.has(key3)) labelRows.set(key3, []);
-        labelRows.get(key3).push(el4);
+        labelRows.get(key3).push(el5);
       });
       const bareLabels = Array.from(labelRows.values()).map((row2) => row2.sort((a, b) => {
         const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
@@ -32284,7 +34447,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       return null;
     }
     function selectedColInTabRow(row2) {
-      if (!row2 || !row2.length || !row2.every((el4) => el4.classList && el4.classList.contains("tabLabel"))) return -1;
+      if (!row2 || !row2.length || !row2.every((el5) => el5.classList && el5.classList.contains("tabLabel"))) return -1;
       return row2.findIndex(isTabLabelChecked);
     }
     function findModalDismissButton(root) {
@@ -32335,15 +34498,15 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       const idx = itemIndexByGroupName[g.name] || 0;
       return g.items[idx] || null;
     }
-    function setHighlight(el4) {
-      if (!el4) return;
-      el4.style.outline = `${getHighlightThickness()}px solid ${getHighlightColor()}`;
-      el4.style.outlineOffset = "2px";
+    function setHighlight(el5) {
+      if (!el5) return;
+      el5.style.outline = `${getHighlightThickness()}px solid ${getHighlightColor()}`;
+      el5.style.outlineOffset = "2px";
     }
-    function clearHighlight(el4) {
-      if (!el4) return;
-      el4.style.outline = "";
-      el4.style.outlineOffset = "";
+    function clearHighlight(el5) {
+      if (!el5) return;
+      el5.style.outline = "";
+      el5.style.outlineOffset = "";
     }
     function refreshHighlight() {
       if (navInputMethod !== "dpad") {
@@ -32353,30 +34516,30 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         }
         return;
       }
-      const el4 = currentFocusedEl();
-      if (el4 === currentHighlightedEl) return;
+      const el5 = currentFocusedEl();
+      if (el5 === currentHighlightedEl) return;
       if (currentHighlightedEl) clearHighlight(currentHighlightedEl);
-      if (el4) setHighlight(el4);
-      currentHighlightedEl = el4;
+      if (el5) setHighlight(el5);
+      currentHighlightedEl = el5;
     }
-    function isTextInput(el4) {
-      if (!el4) return false;
-      if (el4.readOnly) return false;
-      if (el4.tagName === "TEXTAREA") return true;
-      if (el4.tagName === "INPUT") {
-        const type = (el4.type || "text").toLowerCase();
+    function isTextInput(el5) {
+      if (!el5) return false;
+      if (el5.readOnly) return false;
+      if (el5.tagName === "TEXTAREA") return true;
+      if (el5.tagName === "INPUT") {
+        const type = (el5.type || "text").toLowerCase();
         return ["text", "search", "email", "url", "tel", "password", "number"].includes(type);
       }
-      return !!el4.isContentEditable;
+      return !!el5.isContentEditable;
     }
-    function isSlider(el4) {
-      return !!el4 && el4.tagName === "INPUT" && (el4.type || "").toLowerCase() === "range";
+    function isSlider(el5) {
+      return !!el5 && el5.tagName === "INPUT" && (el5.type || "").toLowerCase() === "range";
     }
-    function isNativeSelect(el4) {
-      return !!el4 && el4.tagName === "SELECT";
+    function isNativeSelect(el5) {
+      return !!el5 && el5.tagName === "SELECT";
     }
-    function placeCaretAtPoint(el4, cx, cy) {
-      if (!el4 || !el4.isContentEditable) return;
+    function placeCaretAtPoint(el5, cx, cy) {
+      if (!el5 || !el5.isContentEditable) return;
       let range = null;
       if (document.caretRangeFromPoint) {
         range = document.caretRangeFromPoint(cx, cy);
@@ -32388,19 +34551,19 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
           range.collapse(true);
         }
       }
-      if (range && el4.contains(range.startContainer)) {
+      if (range && el5.contains(range.startContainer)) {
         const sel = pageWindow2.getSelection();
         sel.removeAllRanges();
         sel.addRange(range);
-        if (isDebugTextEnabled()) console.log("[Wizascript Controller] caret repositioned in", el4, "at", cx, cy);
+        if (isDebugTextEnabled()) console.log("[Wizascript Controller] caret repositioned in", el5, "at", cx, cy);
       }
     }
-    function firstTextNode(el4) {
-      const walker = document.createTreeWalker(el4, NodeFilter.SHOW_TEXT);
+    function firstTextNode(el5) {
+      const walker = document.createTreeWalker(el5, NodeFilter.SHOW_TEXT);
       return walker.nextNode();
     }
-    function lastTextNode(el4) {
-      const walker = document.createTreeWalker(el4, NodeFilter.SHOW_TEXT);
+    function lastTextNode(el5) {
+      const walker = document.createTreeWalker(el5, NodeFilter.SHOW_TEXT);
       let last = null, node;
       while (node = walker.nextNode()) last = node;
       return last;
@@ -32482,21 +34645,21 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       oskTarget = null;
       if (isDebugTextEnabled()) console.log("[Wizascript Controller] OSK closed");
     }
-    function dispatchEnterKey(el4) {
-      el4.focus();
-      const scope = el4.closest("form") || el4.closest(".chat-box") || el4.parentElement;
+    function dispatchEnterKey(el5) {
+      el5.focus();
+      const scope = el5.closest("form") || el5.closest(".chat-box") || el5.parentElement;
       const submitEl = scope && scope.querySelector('input[type="submit"]');
       if (submitEl) {
         submitEl.click();
         return;
       }
       const opts = { bubbles: true, cancelable: true, key: "Enter", code: "Enter", keyCode: 13, which: 13, view: pageWindow2 };
-      el4.dispatchEvent(new KeyboardEvent("keydown", opts));
-      el4.dispatchEvent(new KeyboardEvent("keypress", opts));
-      el4.dispatchEvent(new KeyboardEvent("keyup", opts));
+      el5.dispatchEvent(new KeyboardEvent("keydown", opts));
+      el5.dispatchEvent(new KeyboardEvent("keypress", opts));
+      el5.dispatchEvent(new KeyboardEvent("keyup", opts));
     }
     let scrollMirrorEl = null;
-    function measureTextWidth(el4, text) {
+    function measureTextWidth(el5, text) {
       if (!scrollMirrorEl) {
         scrollMirrorEl = document.createElement("span");
         Object.assign(scrollMirrorEl.style, {
@@ -32508,43 +34671,43 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         });
         document.body.appendChild(scrollMirrorEl);
       }
-      const cs = getComputedStyle(el4);
+      const cs = getComputedStyle(el5);
       scrollMirrorEl.style.font = cs.font;
       scrollMirrorEl.style.letterSpacing = cs.letterSpacing;
       scrollMirrorEl.style.textTransform = cs.textTransform;
       scrollMirrorEl.textContent = text;
       return scrollMirrorEl.getBoundingClientRect().width;
     }
-    function scrollFieldToCaret(el4) {
-      if (!el4 || el4.isContentEditable) return;
-      if (typeof el4.selectionEnd !== "number") return;
-      const pos = el4.selectionEnd;
-      const caretX = measureTextWidth(el4, el4.value.slice(0, pos));
-      const visibleWidth = el4.clientWidth;
+    function scrollFieldToCaret(el5) {
+      if (!el5 || el5.isContentEditable) return;
+      if (typeof el5.selectionEnd !== "number") return;
+      const pos = el5.selectionEnd;
+      const caretX = measureTextWidth(el5, el5.value.slice(0, pos));
+      const visibleWidth = el5.clientWidth;
       const margin = 12;
-      if (caretX - el4.scrollLeft > visibleWidth - margin) {
-        el4.scrollLeft = caretX - visibleWidth + margin;
-      } else if (caretX - el4.scrollLeft < margin) {
-        el4.scrollLeft = Math.max(0, caretX - margin);
+      if (caretX - el5.scrollLeft > visibleWidth - margin) {
+        el5.scrollLeft = caretX - visibleWidth + margin;
+      } else if (caretX - el5.scrollLeft < margin) {
+        el5.scrollLeft = Math.max(0, caretX - margin);
       }
     }
-    function typeChar(el4, ch) {
-      el4.focus();
+    function typeChar(el5, ch) {
+      el5.focus();
       const info = keyInfo(ch);
       const base = { bubbles: true, cancelable: true, key: ch, code: info.code, keyCode: info.keyCode, which: info.keyCode, view: pageWindow2 };
-      el4.dispatchEvent(new KeyboardEvent("keydown", base));
-      el4.dispatchEvent(new KeyboardEvent("keypress", base));
+      el5.dispatchEvent(new KeyboardEvent("keydown", base));
+      el5.dispatchEvent(new KeyboardEvent("keypress", base));
       document.execCommand("insertText", false, ch);
-      el4.dispatchEvent(new KeyboardEvent("keyup", base));
-      scrollFieldToCaret(el4);
+      el5.dispatchEvent(new KeyboardEvent("keyup", base));
+      scrollFieldToCaret(el5);
     }
-    function typeBackspace(el4) {
-      el4.focus();
+    function typeBackspace(el5) {
+      el5.focus();
       const base = { bubbles: true, cancelable: true, key: "Backspace", code: "Backspace", keyCode: 8, which: 8, view: pageWindow2 };
-      el4.dispatchEvent(new KeyboardEvent("keydown", base));
+      el5.dispatchEvent(new KeyboardEvent("keydown", base));
       document.execCommand("delete");
-      el4.dispatchEvent(new KeyboardEvent("keyup", base));
-      scrollFieldToCaret(el4);
+      el5.dispatchEvent(new KeyboardEvent("keyup", base));
+      scrollFieldToCaret(el5);
     }
     function pressKey(label2) {
       if (!oskTarget) return;
@@ -32557,11 +34720,11 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     }
     let sliderTarget = null;
     const nativeValueSetter = Object.getOwnPropertyDescriptor(pageWindow2.HTMLInputElement.prototype, "value").set;
-    function openSlider(el4) {
-      sliderTarget = el4;
-      setHighlight(el4);
+    function openSlider(el5) {
+      sliderTarget = el5;
+      setHighlight(el5);
       cursor.style.display = "none";
-      if (isDebugTextEnabled()) console.log("[Wizascript Controller] slider focused", el4, "value=", el4.value, "min=", el4.min, "max=", el4.max, "step=", el4.step);
+      if (isDebugTextEnabled()) console.log("[Wizascript Controller] slider focused", el5, "value=", el5.value, "min=", el5.min, "max=", el5.max, "step=", el5.step);
     }
     function closeSlider() {
       if (sliderTarget) clearHighlight(sliderTarget);
@@ -32569,37 +34732,37 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     }
     function adjustSlider(dir) {
       if (!sliderTarget) return;
-      const el4 = sliderTarget;
-      const step = parseFloat(el4.step) || 1;
-      const min = el4.min !== "" ? parseFloat(el4.min) : -Infinity;
-      const max = el4.max !== "" ? parseFloat(el4.max) : Infinity;
-      let val = parseFloat(el4.value) || 0;
+      const el5 = sliderTarget;
+      const step = parseFloat(el5.step) || 1;
+      const min = el5.min !== "" ? parseFloat(el5.min) : -Infinity;
+      const max = el5.max !== "" ? parseFloat(el5.max) : Infinity;
+      let val = parseFloat(el5.value) || 0;
       val = Math.max(min, Math.min(max, val + dir * step));
-      nativeValueSetter.call(el4, String(val));
-      el4.dispatchEvent(new Event("input", { bubbles: true }));
-      el4.dispatchEvent(new Event("change", { bubbles: true }));
+      nativeValueSetter.call(el5, String(val));
+      el5.dispatchEvent(new Event("input", { bubbles: true }));
+      el5.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    function setSliderValueFromPointer(el4, clientX) {
-      const rect2 = el4.getBoundingClientRect();
+    function setSliderValueFromPointer(el5, clientX) {
+      const rect2 = el5.getBoundingClientRect();
       if (!rect2.width) return;
-      const min = el4.min !== "" ? parseFloat(el4.min) : 0;
-      const max = el4.max !== "" ? parseFloat(el4.max) : 100;
-      const step = parseFloat(el4.step) || 1;
+      const min = el5.min !== "" ? parseFloat(el5.min) : 0;
+      const max = el5.max !== "" ? parseFloat(el5.max) : 100;
+      const step = parseFloat(el5.step) || 1;
       let frac = (clientX - rect2.left) / rect2.width;
       frac = Math.max(0, Math.min(1, frac));
       let val = min + frac * (max - min);
       val = Math.round(val / step) * step;
       val = Math.max(min, Math.min(max, val));
-      nativeValueSetter.call(el4, String(val));
-      el4.dispatchEvent(new Event("input", { bubbles: true }));
-      el4.dispatchEvent(new Event("change", { bubbles: true }));
+      nativeValueSetter.call(el5, String(val));
+      el5.dispatchEvent(new Event("input", { bubbles: true }));
+      el5.dispatchEvent(new Event("change", { bubbles: true }));
     }
     let selectTarget = null, selectOptions = [], selectIndex = 0;
-    function openSelectPicker(el4) {
-      selectTarget = el4;
-      selectOptions = Array.from(el4.options);
+    function openSelectPicker(el5) {
+      selectTarget = el5;
+      selectOptions = Array.from(el5.options);
       selectIndex = Math.max(0, selectOptions.findIndex((o) => o.selected));
-      const selCs = getComputedStyle(el4);
+      const selCs = getComputedStyle(el5);
       const selBg = selCs.backgroundColor;
       selectEl.style.background = selBg && selBg !== "rgba(0, 0, 0, 0)" ? selBg : "#000";
       selectEl.style.border = `${selCs.borderTopWidth} ${selCs.borderTopStyle} ${selCs.borderTopColor}`;
@@ -32608,10 +34771,10 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       selectEl.style.fontSize = selCs.fontSize;
       renderSelectOptions();
       selectEl.style.display = "block";
-      positionPanelNear(selectEl, el4);
+      positionPanelNear(selectEl, el5);
       updateSelectHighlight();
       cursor.style.display = "block";
-      if (isDebugTextEnabled()) console.log("[Wizascript Controller] select picker opened", el4, selectOptions.map((o) => o.text));
+      if (isDebugTextEnabled()) console.log("[Wizascript Controller] select picker opened", el5, selectOptions.map((o) => o.text));
     }
     function closeSelectPicker() {
       selectEl.style.display = "none";
@@ -32628,15 +34791,15 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       closeSelectPicker();
     }
     function activateHighlighted(button4) {
-      const el4 = currentFocusedEl();
-      if (!el4) return;
-      const rect2 = el4.getBoundingClientRect();
+      const el5 = currentFocusedEl();
+      if (!el5) return;
+      const rect2 = el5.getBoundingClientRect();
       const cx = rect2.left + rect2.width / 2, cy = rect2.top + rect2.height / 2;
-      if (isPatchMakerResetButton(el4)) {
-        activatePatchMakerResetButton(el4, cx, cy);
+      if (isPatchMakerResetButton(el5)) {
+        activatePatchMakerResetButton(el5, cx, cy);
         return;
       }
-      dispatchClick(el4, cx, cy, button4 === 2 ? 2 : 0);
+      dispatchClick(el5, cx, cy, button4 === 2 ? 2 : 0);
       const openPresetMenu = getPresetMenuState();
       if (openPresetMenu) {
         fieldSubmenu = {
@@ -32650,31 +34813,31 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         };
         return;
       }
-      if (isNativeSelect(el4)) {
-        openSelectPicker(el4);
+      if (isNativeSelect(el5)) {
+        openSelectPicker(el5);
         return;
       }
-      if (isSlider(el4)) {
-        openSlider(el4);
+      if (isSlider(el5)) {
+        openSlider(el5);
         return;
       }
-      if (el4.matches && el4.matches(".uc-section-label, .uc-card-item")) {
-        el4.focus();
+      if (el5.matches && el5.matches(".uc-section-label, .uc-card-item")) {
+        el5.focus();
         return;
       }
-      if (el4.readOnly && (el4.tagName === "INPUT" || el4.tagName === "TEXTAREA")) {
-        el4.focus();
+      if (el5.readOnly && (el5.tagName === "INPUT" || el5.tagName === "TEXTAREA")) {
+        el5.focus();
         return;
       }
-      if (isTextInput(el4)) {
-        openOsk(el4);
-        if (el4.isContentEditable) placeCaretAtPoint(el4, cx, cy);
+      if (isTextInput(el5)) {
+        openOsk(el5);
+        if (el5.isContentEditable) placeCaretAtPoint(el5, cx, cy);
         return;
       }
-      if (!activeSubmenu && el4.classList.contains("dropdown-toggle")) {
-        const items = findDropdownMenuNear(el4);
+      if (!activeSubmenu && el5.classList.contains("dropdown-toggle")) {
+        const items = findDropdownMenuNear(el5);
         if (items.length) {
-          activeSubmenu = { toggle: el4, items, index: 0 };
+          activeSubmenu = { toggle: el5, items, index: 0 };
           refreshHighlight();
         }
       }
@@ -32722,8 +34885,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     function currentCursorSpeedMult() {
       return Math.max(0.3, Math.min(3, 1 - cursorSensitivity * 2));
     }
-    function findRealScrollable(el4) {
-      let node = el4;
+    function findRealScrollable(el5) {
+      let node = el5;
       while (node && node !== document.documentElement) {
         const cs = getComputedStyle(node);
         if (/(auto|scroll)/.test(cs.overflowY) && node.scrollHeight > node.clientHeight) return node;
@@ -32751,7 +34914,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       }
       return rowEls.length - 1;
     }
-    function fire(el4, type, ctor, clientX, clientY, button4, buttons2) {
+    function fire(el5, type, ctor, clientX, clientY, button4, buttons2) {
       const opts = {
         bubbles: true,
         cancelable: true,
@@ -32766,56 +34929,56 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         opts.isPrimary = true;
         opts.pointerType = "mouse";
       }
-      el4.dispatchEvent(new ctor(type, opts));
+      el5.dispatchEvent(new ctor(type, opts));
     }
     function middleClickAtCursor() {
       if (document.getElementById("handCards")) return;
       const shown = cursor.style.display;
       cursor.style.display = "none";
-      const el4 = document.elementFromPoint(x, y);
+      const el5 = document.elementFromPoint(x, y);
       cursor.style.display = shown;
-      if (!el4) return;
-      fire(el4, "pointerdown", PointerEvent, x, y, 1, 4);
-      fire(el4, "mousedown", MouseEvent, x, y, 1, 4);
-      fire(el4, "pointerup", PointerEvent, x, y, 1, 0);
-      fire(el4, "mouseup", MouseEvent, x, y, 1, 0);
-      fire(el4, "auxclick", MouseEvent, x, y, 1, 0);
+      if (!el5) return;
+      fire(el5, "pointerdown", PointerEvent, x, y, 1, 4);
+      fire(el5, "mousedown", MouseEvent, x, y, 1, 4);
+      fire(el5, "pointerup", PointerEvent, x, y, 1, 0);
+      fire(el5, "mouseup", MouseEvent, x, y, 1, 0);
+      fire(el5, "auxclick", MouseEvent, x, y, 1, 0);
     }
-    function dispatchClick(el4, cx, cy, button4) {
+    function dispatchClick(el5, cx, cy, button4) {
       if (button4 === 2) {
-        fire(el4, "pointerdown", PointerEvent, cx, cy, 2, 2);
-        fire(el4, "mousedown", MouseEvent, cx, cy, 2, 2);
-        fire(el4, "pointerup", PointerEvent, cx, cy, 2, 0);
-        fire(el4, "mouseup", MouseEvent, cx, cy, 2, 0);
-        fire(el4, "contextmenu", MouseEvent, cx, cy, 2, 0);
+        fire(el5, "pointerdown", PointerEvent, cx, cy, 2, 2);
+        fire(el5, "mousedown", MouseEvent, cx, cy, 2, 2);
+        fire(el5, "pointerup", PointerEvent, cx, cy, 2, 0);
+        fire(el5, "mouseup", MouseEvent, cx, cy, 2, 0);
+        fire(el5, "contextmenu", MouseEvent, cx, cy, 2, 0);
         return;
       }
-      fire(el4, "pointerdown", PointerEvent, cx, cy, 0, 1);
-      fire(el4, "mousedown", MouseEvent, cx, cy, 0, 1);
-      fire(el4, "pointerup", PointerEvent, cx, cy, 0, 0);
-      fire(el4, "mouseup", MouseEvent, cx, cy, 0, 0);
-      fire(el4, "click", MouseEvent, cx, cy, 0, 0);
+      fire(el5, "pointerdown", PointerEvent, cx, cy, 0, 1);
+      fire(el5, "mousedown", MouseEvent, cx, cy, 0, 1);
+      fire(el5, "pointerup", PointerEvent, cx, cy, 0, 0);
+      fire(el5, "mouseup", MouseEvent, cx, cy, 0, 0);
+      fire(el5, "click", MouseEvent, cx, cy, 0, 0);
     }
-    function isPatchMakerResetButton(el4) {
-      return !!el4 && el4.tagName === "BUTTON" && el4.textContent && el4.textContent.trim() === "Reset Data";
+    function isPatchMakerResetButton(el5) {
+      return !!el5 && el5.tagName === "BUTTON" && el5.textContent && el5.textContent.trim() === "Reset Data";
     }
     let lastResetBtnPressTime = 0;
-    function activatePatchMakerResetButton(el4, cx, cy) {
+    function activatePatchMakerResetButton(el5, cx, cy) {
       const now = performance.now();
       const isConfirmPress = now - lastResetBtnPressTime < DOUBLE_TAP_WINDOW_MS2;
       const detail = isConfirmPress ? 2 : 1;
-      fire(el4, "pointerdown", PointerEvent, cx, cy, 0, 1);
-      fire(el4, "mousedown", MouseEvent, cx, cy, 0, 1);
-      fire(el4, "pointerup", PointerEvent, cx, cy, 0, 0);
-      fire(el4, "mouseup", MouseEvent, cx, cy, 0, 0);
-      el4.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: pageWindow2, clientX: cx, clientY: cy, button: 0, buttons: 0, detail }));
+      fire(el5, "pointerdown", PointerEvent, cx, cy, 0, 1);
+      fire(el5, "mousedown", MouseEvent, cx, cy, 0, 1);
+      fire(el5, "pointerup", PointerEvent, cx, cy, 0, 0);
+      fire(el5, "mouseup", MouseEvent, cx, cy, 0, 0);
+      el5.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: pageWindow2, clientX: cx, clientY: cy, button: 0, buttons: 0, detail }));
       lastResetBtnPressTime = isConfirmPress ? 0 : now;
       if (isDebugTextEnabled()) console.log("[Wizascript Controller] Reset Data pressed, detail =", detail, isConfirmPress ? "(confirmed - resetting)" : "(press again to confirm)");
     }
-    function triggerElementClick(el4) {
-      if (!el4) return;
-      const r = el4.getBoundingClientRect();
-      dispatchClick(el4, r.left + r.width / 2, r.top + r.height / 2, 0);
+    function triggerElementClick(el5) {
+      if (!el5) return;
+      const r = el5.getBoundingClientRect();
+      dispatchClick(el5, r.left + r.width / 2, r.top + r.height / 2, 0);
     }
     function triggerConcede() {
       const menu3 = document.querySelector(".menu-backdrop");
@@ -32941,11 +35104,11 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     }
     const hoverRules = collectHoverRules();
     const hoverStyleMap = /* @__PURE__ */ new Map();
-    function resolveHoverStyle(el4) {
+    function resolveHoverStyle(el5) {
       const finalProps = /* @__PURE__ */ new Map();
       for (const { selector, style } of hoverRules) {
         try {
-          if (!el4.matches(selector)) continue;
+          if (!el5.matches(selector)) continue;
         } catch (e) {
           continue;
         }
@@ -32955,8 +35118,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         }
       }
       if (!finalProps.size) return;
-      const originalProps = Array.from(finalProps.keys()).map((prop) => [prop, el4.style.getPropertyValue(prop), el4.style.getPropertyPriority(prop)]);
-      hoverStyleMap.set(el4, {
+      const originalProps = Array.from(finalProps.keys()).map((prop) => [prop, el5.style.getPropertyValue(prop), el5.style.getPropertyPriority(prop)]);
+      hoverStyleMap.set(el5, {
         finalProps: Array.from(finalProps.entries()).map(([p, [v, pr]]) => [p, v, pr]),
         originalProps
       });
@@ -32968,24 +35131,24 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       });
     });
     if (isDebugTextEnabled()) console.log(`[Wizascript Controller] resolved hover styles for ${hoverStyleMap.size} curated element(s)`);
-    function findHoverTarget(el4) {
-      if (!el4) return null;
-      if (hoverStyleMap.has(el4)) return el4;
-      const link = el4.closest && el4.closest("a");
+    function findHoverTarget(el5) {
+      if (!el5) return null;
+      if (hoverStyleMap.has(el5)) return el5;
+      const link = el5.closest && el5.closest("a");
       if (link && hoverStyleMap.has(link)) return link;
       return null;
     }
-    function applyCuratedHover(el4) {
-      const entry = hoverStyleMap.get(el4);
+    function applyCuratedHover(el5) {
+      const entry = hoverStyleMap.get(el5);
       if (!entry) return;
-      for (const [prop, val, pr] of entry.finalProps) el4.style.setProperty(prop, val, pr);
+      for (const [prop, val, pr] of entry.finalProps) el5.style.setProperty(prop, val, pr);
     }
-    function revertCuratedHover(el4) {
-      const entry = hoverStyleMap.get(el4);
+    function revertCuratedHover(el5) {
+      const entry = hoverStyleMap.get(el5);
       if (!entry) return;
       for (const [prop, val, pr] of entry.originalProps) {
-        if (val) el4.style.setProperty(prop, val, pr);
-        else el4.style.removeProperty(prop);
+        if (val) el5.style.setProperty(prop, val, pr);
+        else el5.style.removeProperty(prop);
       }
     }
     let hoverActiveEl = null;
@@ -32996,28 +35159,28 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       hoverActiveEl = target;
     }
     let lastHitEl = null;
-    function updateHover(el4, cx, cy) {
-      if (el4 !== lastHitEl) {
+    function updateHover(el5, cx, cy) {
+      if (el5 !== lastHitEl) {
         if (lastHitEl) {
           fire(lastHitEl, "pointerout", PointerEvent, cx, cy, 0, 0);
           fire(lastHitEl, "mouseout", MouseEvent, cx, cy, 0, 0);
           fire(lastHitEl, "pointerleave", PointerEvent, cx, cy, 0, 0);
           fire(lastHitEl, "mouseleave", MouseEvent, cx, cy, 0, 0);
         }
-        if (el4) {
-          fire(el4, "pointerover", PointerEvent, cx, cy, 0, 0);
-          fire(el4, "mouseover", MouseEvent, cx, cy, 0, 0);
-          fire(el4, "pointerenter", PointerEvent, cx, cy, 0, 0);
-          fire(el4, "mouseenter", MouseEvent, cx, cy, 0, 0);
+        if (el5) {
+          fire(el5, "pointerover", PointerEvent, cx, cy, 0, 0);
+          fire(el5, "mouseover", MouseEvent, cx, cy, 0, 0);
+          fire(el5, "pointerenter", PointerEvent, cx, cy, 0, 0);
+          fire(el5, "mouseenter", MouseEvent, cx, cy, 0, 0);
         }
-        lastHitEl = el4;
+        lastHitEl = el5;
       }
-      if (el4) {
-        fire(el4, "pointermove", PointerEvent, cx, cy, 0, 0);
-        fire(el4, "mousemove", MouseEvent, cx, cy, 0, 0);
+      if (el5) {
+        fire(el5, "pointermove", PointerEvent, cx, cy, 0, 0);
+        fire(el5, "mousemove", MouseEvent, cx, cy, 0, 0);
       }
       const focused = currentFocusedEl();
-      setHoverTarget(findHoverTarget(focused || el4));
+      setHoverTarget(findHoverTarget(focused || el5));
     }
     document.addEventListener("mousemove", (e) => {
       if (!e.isTrusted) return;
@@ -33253,18 +35416,18 @@ R1: resume typing   ${btnLabel(1)}: close` : ""}`;
               hud.textContent = `UC TV Guide loading\u2026
 release ${bindingToDisplay(guideBtn)} to cancel`;
             } else {
-              const playerSpans = Array.from(guideEl.querySelectorAll("span")).filter((el4) => el4.style.cursor === "pointer");
+              const playerSpans = Array.from(guideEl.querySelectorAll("span")).filter((el5) => el5.style.cursor === "pointer");
               const matches = [];
               const rows = [];
               const rowIndex = /* @__PURE__ */ new Map();
-              playerSpans.forEach((el4) => {
-                const row2 = el4.parentElement;
+              playerSpans.forEach((el5) => {
+                const row2 = el5.parentElement;
                 if (!rowIndex.has(row2)) {
                   rowIndex.set(row2, matches.length);
                   matches.push([]);
                   rows.push(row2);
                 }
-                matches[rowIndex.get(row2)].push(el4);
+                matches[rowIndex.get(row2)].push(el5);
               });
               if (!matches.length) {
                 guideMatchIndex = -1;
@@ -33531,7 +35694,7 @@ left/right = fine-tune   ${btnLabel(0)} hold = drag   ${btnLabel(1)} = done`;
           cursor.style.left = x + "px";
           cursor.style.top = y + "px";
           cursor.style.display = cursorRestingDisplay();
-          const mulliganCards = Array.from(mulliganHost.querySelectorAll(":scope > .card")).filter((el4) => el4.offsetParent !== null);
+          const mulliganCards = Array.from(mulliganHost.querySelectorAll(":scope > .card")).filter((el5) => el5.offsetParent !== null);
           const confirmBtn = document.querySelector(".bootstrap-dialog-footer-buttons .btn-primary") || document.querySelector(".modal-footer .btn-primary");
           const mulliganItems = confirmBtn ? [...mulliganCards, confirmBtn] : mulliganCards;
           if (!mulliganItems.length) {
@@ -33577,10 +35740,10 @@ left/right = fine-tune   ${btnLabel(0)} hold = drag   ${btnLabel(1)} = done`;
             updateHover(mulliganGrid[mulliganRow][mulliganCol], x, y);
           }
           if (btn(0) && !btnHeld[0]) {
-            const el4 = mulliganGrid[mulliganRow][mulliganCol];
-            const r = el4.getBoundingClientRect();
-            dispatchClick(el4, r.left + r.width / 2, r.top + r.height / 2, 0);
-            if (isDebugTextEnabled()) console.log("[Wizascript Controller] mulligan item clicked", el4);
+            const el5 = mulliganGrid[mulliganRow][mulliganCol];
+            const r = el5.getBoundingClientRect();
+            dispatchClick(el5, r.left + r.width / 2, r.top + r.height / 2, 0);
+            if (isDebugTextEnabled()) console.log("[Wizascript Controller] mulligan item clicked", el5);
           }
           btnHeld = { 0: btn(0), 1: btn(1), 2: btn(2), 3: btn(3) };
           const focusedIsConfirm = mulliganGrid[mulliganRow][mulliganCol] === confirmBtn;
@@ -33668,8 +35831,8 @@ ${btnLabel(0)} ${focusedIsConfirm ? "confirm" : "toggle swap"}`;
               findPrev:
                 for (let r = 0; r < fieldGrid.length; r++) {
                   for (let c = 0; c < fieldGrid[r].length; c++) {
-                    const el4 = fieldGrid[r][c];
-                    if (el4 === prevEl || prevArrowDir && isTabArrow(el4) && el4.dataset.dir === prevArrowDir) {
+                    const el5 = fieldGrid[r][c];
+                    if (el5 === prevEl || prevArrowDir && isTabArrow(el5) && el5.dataset.dir === prevArrowDir) {
                       fieldRow = r;
                       fieldCol = c;
                       break findPrev;
@@ -33690,8 +35853,8 @@ ${btnLabel(0)} ${focusedIsConfirm ? "confirm" : "toggle swap"}`;
               }
               if (isDebugTextEnabled()) {
                 const path = [];
-                for (let el4 = activeContent; el4 && el4 !== tabbedRoot; el4 = el4.parentElement) {
-                  if (el4.classList.contains("tabContent") && el4.previousElementSibling) path.unshift(el4.previousElementSibling.textContent.trim());
+                for (let el5 = activeContent; el5 && el5 !== tabbedRoot; el5 = el5.parentElement) {
+                  if (el5.classList.contains("tabContent") && el5.previousElementSibling) path.unshift(el5.previousElementSibling.textContent.trim());
                 }
                 console.log(
                   "[Wizascript Controller] settings: categories =",
@@ -33845,7 +36008,7 @@ ${btnLabel(0)} activate   ${btnLabel(3)} alt-activate   \u2190/${btnLabel(1)} ba
             return;
           }
           if (!modalGrid || !elArraysEqual(gridFlat(modalGrid), modalItems)) {
-            modalGrid = kind === "menu" ? modalItems.map((el4) => [el4]) : buildRowGrid(modalItems);
+            modalGrid = kind === "menu" ? modalItems.map((el5) => [el5]) : buildRowGrid(modalItems);
             modalRow = 0;
             modalCol = 0;
           }
@@ -34097,10 +36260,10 @@ ${btnLabel(0)} drop here   ${btnLabel(1)} cancel`;
             }
             if (btn(0) && !btnHeld[0]) {
               if (navInputMethod === "dpad") {
-                const el4 = resolveGrid[resolveRow][resolveCol];
-                const r = el4.getBoundingClientRect();
-                dispatchClick(el4, r.left + r.width / 2, r.top + r.height / 2, 0);
-                if (isDebugTextEnabled()) console.log("[Wizascript Controller] resolve target confirmed (d-pad)", el4);
+                const el5 = resolveGrid[resolveRow][resolveCol];
+                const r = el5.getBoundingClientRect();
+                dispatchClick(el5, r.left + r.width / 2, r.top + r.height / 2, 0);
+                if (isDebugTextEnabled()) console.log("[Wizascript Controller] resolve target confirmed (d-pad)", el5);
               } else {
                 cursor.style.display = "none";
                 const hitEl2 = document.elementFromPoint(x, y);
@@ -34399,6 +36562,7 @@ chrome: ${chromeStates[chromeIndex] ? chromeStates[chromeIndex].type : "?"}`;
     registerPluginGuides(plugin2);
     flushKeybindRegistrations();
     showWhatsNew(plugin2, installState);
+    initWzOnline();
   });
 })();
 });

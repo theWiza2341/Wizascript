@@ -2,6 +2,26 @@
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
 
+## 1.9.2
+
+### Changes
+- **Boss Mode: watch other players' boss matches.** Live boss matches of Wizascript players show up on the home page, right above Story Mode. Click the player's banner to watch from their side, or the boss's to watch from the boss's side.
+- **Boss Mode:** your boss matches can be watched too, if your account is linked (**Let Others Watch My Boss Matches** on the Boss Mode tab turns it off). You'll see "👁 N watching" while someone does.
+- **Boss Mode:** matches now show your real LV, avatar and banner (open your Profile once for the banner).
+- **WZ Users:** the home page now says how many players with a linked Wizascript account are online ("Online 105 | WZ Users 24 | Games 22"). It refreshes every few minutes.
+- **Boss Mode (gallery card test):** you no longer start with every gallery artifact. **+ Custom artifact** (next to + Custom card) adds any of them during the match; **Show UC Artifacts** lists the game's own too.
+- **Boss Mode (gallery card test):** a **Card Spawner** (above + Custom card): search any card, change its cost, ATK and HP, and spawn it into your hand. Right-click its button to have it open by itself.
+- **Usage Statistics:** after the ranked rework, players below Master play **Standard**. Standard games now count as **Unranked**; Ranked games count in their division as before.
+- **Usage Statistics:** **All Time** now shows every division on its own, however few players (no merging, nothing hidden). The other time ranges work as before.
+- **Card Gallery (owner):** **Change…** on an upload edits its name, text, picture, stats, rarity or soul before approving. The author gets a note saying what changed.
+- **Card Gallery (Review → Log):** rejected and removed posts have **What it was**: their author, names, stats and text.
+
+### Fixes
+- **Card History:** old versions of Switch cards (Mister Ruckus, Glitch, Spider Flower, Martlet and others) showed raw code like `{{SWITCH_RIGHT:1|…}}` in their text. Both halves now show with their highlight.
+- **Boss Mode:** bosses show **LV 999** instead of LV 1.
+- **Boss Mode:** now works in the Undercards app (the game engine loads from Cloudflare's CDN).
+- **Boss Mode:** more space between **Play again** and **Return Home** on the result screen.
+
 ## 1.9.1
 
 ### Changes

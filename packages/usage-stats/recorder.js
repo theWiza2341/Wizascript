@@ -1,7 +1,8 @@
 // packages/usage-stats/recorder.js
 //
 // Records the player's own PvP games on /Game (never CPU games, never while
-// spectating). Everything comes from what the game already shows the player:
+// spectating). Since UC's ranked rework (Dec 2026) players below Master play
+// STANDARD instead of RANKED; those games are this plugin's "Unranked". Everything comes from what the game already shows the player:
 //  - match start (`connect`): the opponent's name (kept on this device only,
 //    for History; never sent) and soul, and the player's
 //    own STARTING deck + artifacts, read from their saved deck for this soul
@@ -21,6 +22,9 @@ const nameOf = (s) => {
   if (typeof s === "string" && s.trim().startsWith("{")) { try { s = JSON.parse(s); } catch (e) { return null; } }
   return s && typeof s === "object" ? s.name || null : typeof s === "string" && /^[A-Z]+$/.test(s) ? s : null;
 };
+// The PvP modes recorded (the end message's gameType). STANDARD games carry no division or Elo.
+const PVP_TYPES = ["RANKED", "STANDARD"];
+const isPvp = (data) => !!data && PVP_TYPES.includes(data.gameType);
 const parse = (v) => { try { return typeof v === "string" ? JSON.parse(v) : v || {}; } catch (e) { return {}; } };
 
 export function startRecorder(plugin) {
@@ -28,7 +32,7 @@ export function startRecorder(plugin) {
   plugin.events.on("connect", (data) => {
     try {
       const w = getPageWindow();
-      if (!data || data.gameType !== "RANKED") { match = null; return; }
+      if (!isPvp(data)) { match = null; return; }
       const enemy = parse(data.enemy), you = parse(data.you);
       const soul = nameOf(w.yourSoul) || nameOf(data.yourSoul) || nameOf(you.soul);
       const prev = match && match.gameId === data.gameId ? match : null; // a reconnect keeps the deck read before
@@ -58,7 +62,7 @@ export function startRecorder(plugin) {
 
   const onEnd = (win) => (data) => {
     try {
-      if (!data || data.gameType !== "RANKED") return;
+      if (!isPvp(data)) return;
       const at = Date.now();
       const self = selfInfo();
       const m = match || {};
@@ -67,7 +71,9 @@ export function startRecorder(plugin) {
         at,
         soul: data.soul || m.soul,
         win,
-        rankedUnlocked: !!data.rankedUnlocked,
+        gameType: data.gameType,
+        // A STANDARD game is Unranked whatever the account's ranked status.
+        rankedUnlocked: data.gameType === "RANKED" && !!data.rankedUnlocked,
         oldDivision: data.oldDivision || null,
         newDivision: data.newDivision || null,
         oldElo: Number.isInteger(data.oldElo) ? data.oldElo : null,

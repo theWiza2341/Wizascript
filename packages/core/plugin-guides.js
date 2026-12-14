@@ -156,7 +156,8 @@ const GUIDES = {
       'Pick a <b>Play deck</b> (a full 25-card deck with artifacts), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.',
       'Click a boss\'s name to read its soul passive. Bad Time bosses have extra HP and a Bad Time effect.',
       'The first match loads the game engine (about 30 MB, then cached). Press <b>Play</b> when the bar is done.',
-      'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.'
+      'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.',
+      'With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it.'
     ]
   },
   usageStats: {

@@ -3,6 +3,7 @@ import { flushKeybindRegistrations, initKeybinds } from "./packages/core/keybind
 import { registerPluginToggles, runMigrations } from "./packages/core/plugins.js";
 import { registerAboutSection, showWhatsNew } from "./packages/core/about.js";
 import { registerAccountSetting } from "./packages/core/account.js";
+import { initWzOnline } from "./packages/core/wz-online.js";
 import { registerBackupSection } from "./packages/core/backup.js";
 import { registerDebugSetting } from "./packages/core/debug.js";
 import { registerPluginGuides } from "./packages/core/plugin-guides.js";
@@ -77,4 +78,5 @@ bootstrap(plugin => {
   flushKeybindRegistrations(); // must come after all of the above
 
   showWhatsNew(plugin, installState);
+  initWzOnline(); // "WZ Online" on the home page (linked accounts count; core/wz-online.js)
 });

@@ -8,11 +8,11 @@ import { cancelActiveCountdown } from './countdown.js';
 import { navigationReady } from './utils.js';
 import { registerKeybind, getPrimaryKeyDisplay } from '../core/keybinds.js';
 import { matchesPage } from '../core/page-match.js';
-import { isBossPage } from '../core/boss-page.js';
+import { isBossPage, isWatchPage } from '../core/boss-page.js';
 
 function isSpectatePage() {
   // Boss Mode's match page is on /Spectate too, but isn't someone else's match.
-  return matchesPage({ prefix: '/Spectate' }) && !isBossPage();
+  return matchesPage({ prefix: '/Spectate' }) && !isBossPage() && !isWatchPage();
 }
 
 // Undertale's canonical soul colors - these are real, well-known

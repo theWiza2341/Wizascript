@@ -29,21 +29,27 @@ import WIZA_AVATAR from './assets/wiza-avatar.png';
 import WIZA_PROFILE from './assets/wiza-profile.png';
 import BALANCE_ICON from './assets/balance-icon.png';
 import { bossById } from './bosses.js';
+import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
+import { createWatchHost } from './watch-host.js';
+import { createArtSwap, MISSING_GIF } from './art-swap.js';
+import { readSelfLook } from '../core/self-look.js';
 
 const LS = 'underscript.plugin.Wizascript.';
 const lsOn = (key) => { const v = localStorage.getItem(LS + key); return v === '1' || v === 'true'; };
 
 export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   const VERSION = version;
+  // Pyodide from cdnjs (Cloudflare) first: the Undercards app only allows some hosts, and cdnjs is one
+  // (feildmaster, 2026-12). cdnjs doesn't carry the standard library zip or the lock file, so those come
+  // from jsDelivr's copy of the same version. If cdnjs can't be reached, everything comes from jsDelivr.
+  const PYODIDE_CDNJS = 'https://cdnjs.cloudflare.com/ajax/libs/pyodide/314.0.8/';
   const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
   const DC_SHA = '88ecd0902f6386578403b070bbbde9e758a20425';
   const DC_SOURCES = [
     (p) => `https://raw.githubusercontent.com/rashidsh/deltacards/${DC_SHA}/${p}`,
     (p) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${DC_SHA}/${p}`,
   ];
-  const DEFAULT_ART_BASE = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/';
   const BOSS_FILES = { sans: SANS_PY, asgore: ASGORE_PY, toriel: TORIEL_PY, jevil: JEVIL_PY, muffet: MUFFET_PY, omega: OMEGA_PY, gallery: GALLERY_PY, gallerytest: GALLERY_PY };
-  const BOSS_SOULS = ['SANS', 'ASGORE', 'TORIEL', 'JEVIL', 'MUFFET', 'OMEGA_FLOWEY', 'GALLERY']; // they show UC's MONSTER soul icon
   // The Gallery boss's cards live on the repo (boss branch, gallery-boss/), their art on the gallery branch.
   const GALLERY_SRC = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/';
   const GALLERY_ART = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/';
@@ -109,83 +115,9 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
 
   // ---------- match look (STORY mode has no background/music of its own for us) ----------
 
-  // Each boss's look: UC background (number or name) and music (theme name; default: the background's own),
-  // enemy avatar (images/avatars/<image>.png) and profile skin (images/profiles/<image>.png).
-  // Picked by the user with wz-look-review.js (2026-12-03). UC names: background = images/backgrounds/<name>.png,
-  // music = musics/themes/<name>.ogg. "Vaporwave" backgrounds and music "1" are placeholders: the final ones are
-  // custom files in the GitHub art folder (customBackground / customMusic, paths under the art folder). When a
-  // custom file is there it's used; when it isn't (yet), the placeholder plays.
-  const BOSS_LOOK = {
-    sans: {
-      background: '9', // Judgement Hall (locked)
-      music: '1', customMusic: 'musics/themes/Boss_Sans.ogg', // placeholder music
-      avatar: { image: 'Ketchup_Sans', rarity: 'LEGENDARY' },
-      profileSkin: { name: 'Ketchup Sans', image: 'Ketchup_Sans' },
-    },
-    asgore: {
-      background: 'Vaporwave', customBackground: 'images/backgrounds/Boss_Asgore.png', // placeholder background
-      music: '9', customMusic: 'musics/themes/Boss_Asgore.ogg', // his own track (user, 2026-12-07); UC 9 only if the file is missing
-      avatar: { image: 'Souls_Collection', rarity: 'LEGENDARY' },
-      profileSkin: { name: 'Souls Collection', image: 'Souls_Collection' },
-    },
-    toriel: {
-      background: '1', music: 'Fight5', // locked
-      avatar: { image: 'Young_Toriel', rarity: 'LEGENDARY' },
-      profileSkin: { name: 'Young Toriel', image: 'Young_Toriel' },
-    },
-    jevil: {
-      background: '17', music: '17', // Jevil's Staircase (locked)
-      avatar: { image: 'Little_Devil', rarity: 'LEGENDARY' },
-      profileSkin: { name: 'Little Devil', image: 'Little_Devil' },
-    },
-    muffet: {
-      background: 'Spider_Party', music: 'Spider_Party', // locked
-      avatar: { image: 'Golden_Muffet', rarity: 'LEGENDARY' },
-      profileSkin: { name: 'Golden Muffet', image: 'Golden_Muffet' },
-    },
-    omega: {
-      background: 'Vaporwave', customBackground: 'images/backgrounds/Boss_Omega_Flowey.png', // placeholder
-      music: '1', customMusic: 'musics/themes/Boss_Omega_Flowey.ogg', // placeholder
-      avatar: { image: 'Flower_God', rarity: 'LEGENDARY' },
-      profileSkin: { name: 'Flower God', image: 'Flower_God' },
-    },
-    gallery: {
-      background: 'Vaporwave', customBackground: 'images/backgrounds/Boss_Gallery.png', // Vaporwave until the file is up
-      music: '26', // UC theme 26 (user, 2026-12-07)
-      // The user's own icon (assets/), served at these names by serveCustomArt.
-      avatar: { image: 'Wz_Wiza', rarity: 'DETERMINATION' },
-      profileSkin: { name: 'Wiza', image: 'Wz_Wiza' },
-      fitSkin: true,
-    },
-  };
-  const HIDE_BOSS_ARTIFACTS = true; // until the artifacts have their own sprites
-  // Which boss artifacts to hide: all of them, or (bosses whose artifacts have art) only these ids.
-  const HIDDEN_ARTIFACTS = { gallery: [7100901] };
+  // Each boss's look and the custom background/music check: look.js (shared with watch-view.js, 1.9.2).
   // Custom files found at match start: { background: url | null, music: url | null }.
   let customLook = { background: null, music: null };
-  async function resolveCustomLook(look, artBase) {
-    const out = { background: null, music: null };
-    if (!look) return out;
-    const base = (artBase || DEFAULT_ART_BASE).replace(/\/?$/, '/');
-    const check = async (path) => {
-      if (!path) return null;
-      const u = /^https?:/.test(path) ? path : base + path.replace(/^\.?\/+/, '');
-      try { const r = await fetch(u, { method: 'HEAD', cache: 'no-cache' }); return r.ok && !/text\/html/i.test(r.headers.get('content-type') || '') ? u : null; } catch { return null; }
-    };
-    [out.background, out.music] = await Promise.all([check(look.customBackground), check(look.customMusic)]);
-    // UC's audio player routes music through Web Audio: a file from another site (GitHub) plays as silence
-    // ("MediaElementAudioSource outputs zeroes due to CORS"). A blob: URL of a downloaded copy counts as
-    // this page's own, so the music is fetched once here and played from that.
-    if (out.music) {
-      try {
-        const r = await fetch(out.music, { cache: 'no-cache' });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        out.music = URL.createObjectURL(await r.blob());
-      } catch (e) { note('custom music download failed', String(e)); out.music = null; }
-    }
-    note('custom look', { background: out.background || 'placeholder', music: out.music ? 'custom' : 'placeholder' });
-    return out;
-  }
   // Custom music plays through game.js's own playBackgroundMusic (so its music toggle and volume work):
   // names starting with "wz:" are mapped to the custom file's URL.
   const CUSTOM_THEME = 'wz:custom-theme';
@@ -218,14 +150,17 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
         again.textContent = 'Play again';
         again.setAttribute('href', location.pathname + location.search);
         let home = again.nextElementSibling;
-        if (home && home.tagName === 'BR') home = home.nextElementSibling;
+        if (home && (home.tagName === 'BR' || home.classList.contains('wzReturnGap'))) home = home.nextElementSibling;
         if (!home || !home.classList.contains('wzReturnHome')) {
           home = again.cloneNode(false);
           home.classList.add('wzReturnHome');
           home.style.display = 'inline-block';
-          home.style.marginTop = '6px';
           again.after(home);
-          again.after(document.createElement('br'));   // on its own line, under "Play again"
+          // On its own line under "Play again", with a clear gap so the two don't read as one button.
+          const gap = document.createElement('div');
+          gap.className = 'wzReturnGap';
+          gap.style.height = '22px';
+          again.after(gap);
         }
         home.textContent = 'Return Home';
         home.setAttribute('href', '/');
@@ -248,18 +183,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   // game.js copes with an artifact effect whose icon isn't there (it just finds nothing to highlight).
   let hideBossArtifacts = false; // false, true (all) or a list of artifact ids
   function stripEnemyArtifacts(action, text) {
-    const keep = (list) => (Array.isArray(hideBossArtifacts) ? (list || []).filter((x) => !(x && hideBossArtifacts.includes(x.id))) : []);
-    try {
-      const m = JSON.parse(text);
-      if (action === 'connect' && m.enemyArtifacts) m.enemyArtifacts = JSON.stringify(keep(JSON.parse(m.enemyArtifacts)));
-      if (action === 'getPlayersStats' && m.artifacts) {
-        const a = JSON.parse(m.artifacts);
-        for (const k of Object.keys(a)) if (String(k) === '2') a[k] = keep(a[k]);
-        m.artifacts = JSON.stringify(a);
-      }
-      stats.hiddenArtifactMsgs = (stats.hiddenArtifactMsgs || 0) + 1;
-      return JSON.stringify(m);
-    } catch { return text; }
+    stats.hiddenArtifactMsgs = (stats.hiddenArtifactMsgs || 0) + 1;
+    return stripBossArtifacts(action, text, hideBossArtifacts);
   }
   // Put the boss's avatar and profile skin into the connect message before game.js reads it.
   function dressConnect(text) {
@@ -548,6 +473,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   }
 
   W.wzBossDeliver_ = (text) => {
+    if (watch) watch.player(text); // spectating (1.9.2): the engine's own output, before the pacing below
     deliveryQueue.push(text);
     if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
   };
@@ -558,6 +484,69 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     holdUntil = Math.max(holdUntil, performance.now() + jitter);
   }
   W.wzBossClosed_ = (code) => { note('engine closed the match socket', code); };
+
+  // ---------- spectating (1.9.2, watch-host.js) ----------
+  // The engine hands over the boss's side ('boss', a JSON list of events; only while someone watches it)
+  // and full views for people who start watching ('snap:player' / 'snap:boss').
+  let watch = null;
+  const snapWaiters = { player: [], boss: [] };
+  W.wzSpectate_ = (side, payload) => {
+    side = String(side);
+    if (side === 'boss') { if (watch) { try { watch.boss(JSON.parse(String(payload))); } catch (e) { note('watch: boss view failed', String(e)); } } return; }
+    const m = /^snap:(player|boss)$/.exec(side);
+    if (!m) return;
+    let list = [];
+    try { list = JSON.parse(String(payload)); } catch (e) { note('watch: snapshot unreadable', String(e)); }
+    for (const done of snapWaiters[m[1]].splice(0)) done(list);
+  };
+  function engineSnapshot(side) {
+    return new Promise((resolve) => {
+      snapWaiters[side].push(resolve);
+      try { py.globals.get('wz_snapshot_start')(side); } catch (e) { note('watch: snapshot failed', String(e)); }
+      setTimeout(() => { const i = snapWaiters[side].indexOf(resolve); if (i >= 0) { snapWaiters[side].splice(i, 1); resolve([]); } }, 8000);
+    });
+  }
+  // What a viewer's page needs to draw this boss's own cards (no engine there): their text, card data
+  // and, for gallery cards, where their pictures are.
+  let lastBuilt = null, watchContentCache = null;
+  const artUrls = {};          // page path (/images/cards/X.png) → public URL, for viewers
+  const galleryArtByHash = new Map(); // hash of a picture's bytes → its URL on the gallery branch
+  const hashBytes = (b) => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 0x01000193) >>> 0; } return `${b.length}:${h}`; };
+  function watchContent() {
+    if (watchContentCache) return watchContentCache;
+    const cards = ((customView && customView.cards) || []).map((c) => { const { imageUrl, baseImageUrl, ...rest } = c; return rest; });
+    const artifacts = ((customView && customView.artifacts) || []).map((a) => { const { imageUrl, overlayUrl, ...rest } = a; return rest; });
+    const enchants = ((customView && customView.enchantments) || []).map((e) => e && e.name).filter(Boolean);
+    watchContentCache = { boss: bossId, mode, translations: (lastBuilt && lastBuilt.translations) || {}, cards, artifacts, enchants, art: artUrls };
+    return watchContentCache;
+  }
+  function startWatch() {
+    if (bossId === 'gallerytest' || !boss) return; // the card test isn't a boss fight
+    const me = readSelfLook(W);
+    watch = createWatchHost({
+      W, RealWebSocket, note,
+      info: {
+        boss: bossId, mode, soul: deckSoul,
+        level: me.level, avatar: me.avatar && me.avatar.image, rarity: me.avatar && me.avatar.rarity, banner: me.banner && me.banner.image,
+      },
+      content: watchContent,
+      snapshot: engineSnapshot,
+      bossSide: (on) => { if (py) py.globals.get('wz_watch_sides')(!!on); },
+    });
+    watch.start().then((ok) => { if (!ok) watch = null; });
+    api.watch = () => (watch ? { room: watch.room(), ...watch.counts() } : null);
+  }
+  // The player's real LV, avatar and banner (core/self-look.js) and the boss's look, in the engine's
+  // player views (py/match.py wz_set_looks), so every message shows them, for viewers too.
+  function setLooks() {
+    const me = readSelfLook(W);
+    const p1 = {};
+    if (me.level) p1.level = me.level;
+    if (me.avatar) p1.avatar = me.avatar;
+    if (me.banner) p1.profileSkin = me.banner;
+    const p2 = bossLook ? { avatar: bossLook.avatar, profileSkin: bossLook.profileSkin } : {};
+    try { py.globals.get('wz_set_looks')(JSON.stringify({ 1: p1, 2: p2 })); } catch (e) { note('looks failed', String(e)); }
+  }
 
   function pushToEngine(text) {
     try { py.globals.get('wz_push')(text); } catch (e) { note('push failed', String(e)); }
@@ -695,8 +684,16 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   async function bootEngine() {
     try {
       setStage('Loading Python (first time: ~10 MB, then cached)…', 0.05);
-      if (typeof W.loadPyodide !== 'function') await loadScript(PYODIDE_URL + 'pyodide.js');
-      const pyP = W.loadPyodide({ indexURL: PYODIDE_URL });
+      let pyOpts = { indexURL: PYODIDE_CDNJS, stdLibURL: `${PYODIDE_URL}python_stdlib.zip`, lockFileURL: `${PYODIDE_URL}pyodide-lock.json` };
+      if (typeof W.loadPyodide !== 'function') {
+        try { await loadScript(PYODIDE_CDNJS + 'pyodide.js'); }
+        catch (e) { note('pyodide from cdnjs failed, trying jsDelivr', String(e)); await loadScript(PYODIDE_URL + 'pyodide.js'); pyOpts = { indexURL: PYODIDE_URL }; }
+      }
+      const pyP = W.loadPyodide(pyOpts).catch((e) => {
+        if (pyOpts.indexURL === PYODIDE_URL) throw e;
+        note('pyodide files from cdnjs failed, trying jsDelivr', String(e));
+        return W.loadPyodide({ indexURL: PYODIDE_URL });
+      });
 
       setStage('Loading the engine…', 0.15);
       const filesP = fetchEngineFiles((f) => { if (stage.startsWith('Loading the engine')) setStage(`Loading the engine… ${Math.round(f * 100)}%`, 0.15 + f * 0.45); });
@@ -921,7 +918,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       while (i < keys.length) {
         const k = keys[i++];
         let bytes = blank;
-        if (!skip.has(k)) try { bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer()); } catch { missing++; }
+        if (!skip.has(k)) try { bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer()); galleryArtByHash.set(hashBytes(bytes), `${GALLERY_ART}art/${k}.png`); } catch { missing++; }
         py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes);
       }
     };
@@ -929,25 +926,189 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     note('gallery loaded', { art: keys.length, missing, noArt });
   }
 
-  // Card test mode: plays Pick a Blueprint (gallery.py) on your turn: choose any gallery card for your hand.
+  // Card test mode (bottom left): "+ Custom card" plays Pick a Blueprint (gallery.py): choose a gallery
+  // card for your hand. 1.9.2: "+ Custom artifact" (a gallery artifact) and "Card Spawner" (any card in
+  // the engine, with your own cost/ATK/HP) add things straight away through the same command: the page
+  // sets the spawn (match.py wz_spawn) and match.py runs it instead of Pick a Blueprint. Your turn only.
+  const SP_STYLE = 'position:fixed;z-index:1001;width:300px;background:#1b1b1f;border:1px solid rgba(255,255,255,0.2);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,0.5);color:#eee;font-size:13px;display:none;overflow:hidden';
+  const SP_INPUT = 'width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:6px;background:#111;color:#eee;border:1px solid #444;border-radius:4px';
+  let spawnList = null;
+  function spawnables() {
+    if (spawnList) return spawnList;
+    try {
+      const raw = JSON.parse(String(py.globals.get('wz_spawn_list')()));
+      const $ = W.jQuery;
+      // (1: the singular name, e.g. "Jerry" not "Jerrys": card names are {{PLURAL:…}} in UC's text)
+      const tr = (key, fallback) => { try { const t = $ && $.i18n ? $.i18n(key, 1) : ''; return t && t !== key ? String(t).replace(/<[^>]*>/g, '').trim() : fallback; } catch { return fallback; } };
+      // An artifact whose text starts with "Goal" is a quest, whatever the engine calls its rarity.
+      const artRarity = (rarity, text) => (/^\s*goal\b/i.test(text) ? 'QUEST' : String(rarity || '').toUpperCase());
+      spawnList = {
+        cards: raw.cards.map(([id, name, monster, cost, atk, hp, rarity, custom]) => ({ id, name: tr('card-name-' + id, name), engineName: name, monster: !!monster, cost, atk, hp, rarity, custom: !!custom })),
+        artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => { const text = tr('artifact-' + id, ''); return { id, name: tr('artifact-name-' + id, name), rarity: artRarity(rarity, text), gallery: !!gallery, text }; })
+      };
+    } catch (e) { note('spawn list failed', String(e)); spawnList = { cards: [], artifacts: [] }; }
+    return spawnList;
+  }
+  function spawnState() { try { return JSON.parse(String(py.globals.get('wz_spawn_state')())); } catch { return { hand: 0, max: 7, myMove: true }; } }
+  // Returns '' when sent, or why not.
+  function spawnNow(spec) {
+    if (!started || !py) return 'The match hasn\'t started yet.';
+    const st = spawnState();
+    if (!st.myMove) return 'Wait for your turn.';
+    if (spec.card && st.hand >= st.max) return `Your hand is full (${st.max} cards).`;
+    py.globals.get('wz_spawn')(JSON.stringify(spec));
+    holdReplies('deltacardsAddCard');
+    pushToEngine(JSON.stringify({ action: 'deltacardsAddCard' }));
+    return '';
+  }
+  // A dark draggable panel: header (drag, ×), body. Opened by its button; shown at the button's right.
+  function spawnPanel(title, corner = false) {
+    const panel = el('div', { style: SP_STYLE });
+    const close = el('span', { style: 'float:right;cursor:pointer;opacity:.7', title: 'Close' }, '×');
+    const header = el('div', { style: 'padding:10px 12px;font-weight:600;cursor:move;background:rgba(255,255,255,0.06);border-bottom:1px solid rgba(255,255,255,0.15)' }, title, close);
+    const body = el('div', { style: 'padding:10px 12px' });
+    panel.append(header, body);
+    close.addEventListener('click', () => { panel.style.display = 'none'; });
+    let drag = null;
+    header.addEventListener('mousedown', (e) => { if (e.target === close) return; const r = panel.getBoundingClientRect(); drag = [e.clientX - r.left, e.clientY - r.top]; });
+    document.addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      panel.style.left = Math.max(0, Math.min(innerWidth - 60, e.clientX - drag[0])) + 'px';
+      panel.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - drag[1])) + 'px';
+      panel.style.bottom = 'auto';
+    });
+    document.addEventListener('mouseup', () => { drag = null; });
+    const log = el('div', { style: 'margin-top:8px;max-height:90px;overflow-y:auto;font-size:11px;color:#7fdc7f;font-family:ui-monospace,Consolas,monospace' });
+    const say = (text, bad) => { const line = el('div', bad ? { style: 'color:#ff8a8a' } : {}, text); log.append(line); log.scrollTop = log.scrollHeight; };
+    document.body.append(panel);
+    return { panel, body, log, say, toggle(btn) {
+      const open = panel.style.display === 'none';
+      if (open && !panel.style.top && !panel.style.bottom) {
+        if (corner) { panel.style.top = '80px'; panel.style.left = (innerWidth - 316) + 'px'; }   // top right, out of the artifacts' way
+        else { const r = btn.getBoundingClientRect(); panel.style.left = Math.min(innerWidth - 310, r.left) + 'px'; panel.style.bottom = (innerHeight - r.top + 8) + 'px'; }
+      }
+      panel.style.display = open ? 'block' : 'none';
+      return open;
+    } };
+  }
+  const resultsBox = () => el('div', { style: 'max-height:160px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px;margin-bottom:8px;display:none' });
+  function resultRow(text, title, onPick) {
+    const row = el('div', { style: 'padding:6px 8px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: title || '' }, text);
+    row.addEventListener('mouseenter', () => { row.style.background = 'rgba(255,255,255,0.1)'; });
+    row.addEventListener('mouseleave', () => { row.style.background = ''; });
+    row.addEventListener('click', onPick);
+    return row;
+  }
+
+  // Any card in the engine (UC's and the gallery's) to your hand, with your own cost/ATK/HP.
+  function cardSpawner() {
+    const ui = spawnPanel('Card Spawner', true);
+    let picked = null;
+    const search = el('input', { type: 'text', placeholder: 'Search cards…', style: SP_INPUT });
+    const results = resultsBox();
+    const label = el('div', { style: 'margin-bottom:8px;color:#9ab' }, 'No card selected.');
+    const field = (name) => {
+      const input = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'default', style: 'flex:1;padding:5px 7px;background:#111;color:#eee;border:1px solid #444;border-radius:4px' });
+      ui.body.append(el('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:6px' }, el('label', { style: 'width:60px;flex-shrink:0;color:#aaa' }, name), input));
+      return input;
+    };
+    ui.body.append(search, results, label);
+    const cost = field('Cost'), atk = field('Attack'), hp = field('HP');
+    const go = el('button', { type: 'button', style: 'width:100%;padding:8px;margin-top:4px;background:#2e7d32;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600' }, 'Spawn');
+    ui.body.append(go, ui.log);
+    const pick = (c) => {
+      picked = c;
+      label.textContent = `Selected: ${c.name} (${c.monster ? 'Monster' : 'Spell'})`;
+      for (const i of [atk, hp]) { i.disabled = !c.monster; i.style.opacity = c.monster ? '1' : '0.4'; }
+      // The card's own stats fill the boxes; change any of them before spawning.
+      cost.value = String(c.cost); atk.value = c.monster ? String(c.atk) : ''; hp.value = c.monster ? String(c.hp) : '';
+      atk.placeholder = hp.placeholder = c.monster ? '' : '-';
+      results.style.display = 'none';
+      search.value = c.name;
+    };
+    search.addEventListener('input', () => {
+      const q = search.value.trim().toLowerCase();
+      results.replaceChildren();
+      if (!q) { results.style.display = 'none'; return; }
+      const hits = spawnables().cards.filter((c) => c.name.toLowerCase().includes(q) || c.engineName.toLowerCase().includes(q))
+        .sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
+      for (const c of hits) results.append(resultRow(`${c.name}  ·  ${c.monster ? 'Monster' : 'Spell'}${c.custom ? '  ·  custom' : ''}`, c.rarity, () => pick(c)));
+      results.style.display = hits.length ? 'block' : 'none';
+    });
+    const num = (i) => { const v = i.value.trim(); if (!v || i.disabled) return null; const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= 99 ? n : NaN; };
+    go.addEventListener('click', () => {
+      if (!picked) { ui.say('Pick a card first.', true); return; }
+      const spec = { card: picked.id, cost: num(cost), attack: picked.monster ? num(atk) : null, hp: picked.monster ? num(hp) : null };
+      if ([spec.cost, spec.attack, spec.hp].some((n) => Number.isNaN(n))) { ui.say('Stats are whole numbers from 0 to 99.', true); return; }
+      const why = spawnNow(spec);
+      if (why) { ui.say(why, true); return; }
+      const shown = { cost: spec.cost ?? picked.cost, atk: spec.attack ?? picked.atk, hp: spec.hp ?? picked.hp };
+      ui.say(`Spawned ${picked.name} (${picked.monster ? `${shown.cost}G ${shown.atk}/${shown.hp}` : `${shown.cost}G`})`);
+    });
+    return ui;
+  }
+
+  // A gallery artifact (or any of the engine's, ticked) added to yours.
+  function artifactSpawner() {
+    const ui = spawnPanel('Custom Artifacts');
+    const search = el('input', { type: 'text', placeholder: 'Search artifacts…', style: SP_INPUT });
+    // Gallery artifacts only, until "Show UC Artifacts" (the button says what a click does).
+    let showUc = false;
+    const all = el('button', { type: 'button', style: 'display:block;margin-bottom:6px;padding:4px 8px;background:#2a2a30;color:#ddd;border:1px solid #555;border-radius:4px;cursor:pointer' }, 'Show UC Artifacts');
+    const list = el('div', { style: 'max-height:220px;overflow-y:auto;overflow-x:hidden;border:1px solid rgba(255,255,255,0.15);border-radius:4px' });
+    ui.body.append(search, all, list,
+      el('div', { style: 'margin-top:6px;color:#888;font-size:11px' }, 'Click one to add it to your artifacts (your turn).'), ui.log);
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      const arts = spawnables().artifacts.filter((a) => (showUc || a.gallery) && (!q || a.name.toLowerCase().includes(q)))
+        .sort((a, b) => b.gallery - a.gallery || a.name.localeCompare(b.name)).slice(0, 200);
+      list.replaceChildren(...arts.map((a) => resultRow(`${a.name}  ·  ${a.rarity}${a.gallery ? '' : '  ·  UC'}`, a.text, () => {
+        const why = spawnNow({ artifact: a.id });
+        ui.say(why || `Added ${a.name}`, !!why);
+      })));
+      if (!arts.length) list.append(el('div', { style: 'padding:6px 8px;color:#888' }, showUc || q ? 'No match.' : 'No gallery artifacts.'));
+    };
+    search.addEventListener('input', draw);
+    all.addEventListener('click', () => { showUc = !showUc; all.textContent = showUc ? 'Hide UC Artifacts' : 'Show UC Artifacts'; draw(); });
+    return { ...ui, draw };
+  }
+
   function addCustomButton() {
     if (!document.body) return;
-    const b = el('button', {
-      id: 'wzb-add',
-      style: 'position:fixed;left:8px;bottom:8px;z-index:1000;padding:6px 10px;background:#ff0;color:#000;border:0;font-weight:bold;cursor:pointer',
-      title: 'Choose a gallery card for your hand (your turn only)',
-    }, '+ Custom card');
+    const btn = (label, title, color) => el('button', { type: 'button', title, style: `padding:6px 10px;background:${color};color:#000;border:0;font-weight:bold;cursor:pointer` }, label);
+    const b = btn('+ Custom card', 'Choose a gallery card for your hand (your turn only)', '#ff0');
+    b.id = 'wzb-add';
+    const ba = btn('+ Custom artifact', 'Add a gallery artifact to yours (your turn only)', '#ff0');
+    ba.id = 'wzb-art';
+    const bs = btn('Card Spawner', 'Any card to your hand, with your own stats. Right-click: open by itself', '#9be7a0');
+    bs.id = 'wzb-spawner';
     // Groups of 20 (the choice window can't take every card at once): pick a group, then the button.
     const ids = ((customView && customView.cards) || []).map((c) => c.fixedId).filter((i) => i < 7100900).sort((x, y) => x - y);
     const pick = el('select', { id: 'wzb-group', title: 'Which 20 gallery cards the button shows', style: 'position:fixed;left:8px;bottom:42px;z-index:1000;padding:4px;background:#222;color:#fff;border:1px solid #ff0' });
     for (let g = 0; g * 20 < ids.length; g++) pick.append(el('option', { value: String(g) }, `Cards ${g * 20 + 1}–${Math.min(ids.length, g * 20 + 20)}`));
     b.addEventListener('click', () => {
       if (!started || !py) return;
-      try { py.globals.get('wz_gallery_group')(Number(pick.value) || 0); } catch (e) { note('card group failed', String(e)); }
+      try { py.globals.get('wz_spawn')(''); py.globals.get('wz_gallery_group')(Number(pick.value) || 0); } catch (e) { note('card group failed', String(e)); }
       holdReplies('deltacardsAddCard');
       pushToEngine(JSON.stringify({ action: 'deltacardsAddCard' }));
     });
-    document.body.append(pick, b);
+    let arts = null, spawner = null;
+    ba.addEventListener('click', () => { if (!arts) arts = artifactSpawner(); if (arts.toggle(ba)) arts.draw(); });
+    const AUTO = 'wzBossSpawnerOpen';
+    const openSpawner = () => { if (!spawner) spawner = cardSpawner(); return spawner.toggle(bs); };
+    bs.addEventListener('click', openSpawner);
+    bs.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      let on = false;
+      try { on = localStorage.getItem(AUTO) !== '1'; localStorage.setItem(AUTO, on ? '1' : '0'); } catch { /* no storage */ }
+      bs.style.outline = on ? '2px solid #2e7d32' : '';
+      bs.title = on ? 'Opens by itself in card tests. Right-click: stop that' : 'Any card to your hand, with your own stats. Right-click: open by itself';
+    });
+    // Card Spawner sits above the group picker and + Custom card (a third button in the row reached the hand).
+    bs.style.cssText += ';position:fixed;left:8px;bottom:76px;z-index:1000';
+    const bar = el('div', { id: 'wzb-tools', style: 'position:fixed;left:8px;bottom:8px;z-index:1000;display:flex;gap:6px' }, b, ba);
+    document.body.append(bs, pick, bar);
+    try { if (localStorage.getItem(AUTO) === '1') { bs.style.outline = '2px solid #2e7d32'; openSpawner(); } } catch { /* no storage */ }
   }
 
   // A boss's dialogue line text (sent by the engine just before UC's own getDialog event).
@@ -973,8 +1134,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     thinkRange = THINK.uc;
     latencyMs = 150;
     bossLook = BOSS_LOOK[bossId] || null;
-    customLook = await resolveCustomLook(bossLook, DEFAULT_ART_BASE);
-    hideBossArtifacts = bossId === 'gallerytest' ? false : (HIDDEN_ARTIFACTS[bossId] || HIDE_BOSS_ARTIFACTS);
+    customLook = await resolveCustomLook(bossLook, DEFAULT_ART_BASE, note);
+    hideBossArtifacts = hiddenBossArtifacts(bossId);
     waveCfg = BOSS_WAVES[bossId] || null;
     waveArmed = false; lastCounter = null;
     blackOutOn = !animationsOff;
@@ -982,6 +1143,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     let started_ = null;
     try {
       py.globals.get('wz_ai_set')(!lobotomized);
+      setLooks();
       started_ = JSON.parse(py.globals.get('wz_start')(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, 'none', true));
     } catch (e) {
       const msg = String(e && e.message || e);
@@ -997,105 +1159,30 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     ui.ov.remove();
     if (bossId === 'omega' && omegaDebug) startPointsOverlay();
     if (bossId === 'gallerytest') addCustomButton();
+    startWatch();
     for (const text of outbox.splice(0)) pushToEngine(text);
     if (fake) fake._open();
   }
 
   // ---------- custom art on the page: the game asks for images/cards/<name>.png ----------
-  const artMap = new Map(); // absolute URL of the image the game asks for → blob URL
-  const MISSING_GIF = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+  // (art-swap.js; registerArt also notes each gallery picture's public URL for viewers, watchContent)
+  const artSwap = createArtSwap(W, note);
+  const hookArt = artSwap.hookArt;
   function registerArt(path, blobUrl) {
-    try { artMap.set(new URL(path, location.origin + '/').href, blobUrl); } catch {}
+    artSwap.registerArt(path, blobUrl);
+    if (artPublic && artPublic[blobUrl]) artUrls[path] = artPublic[blobUrl];
   }
-  function swapUrl(u) {
-    if (typeof u !== 'string' || !artMap.size) return u;
-    try { return artMap.get(new URL(u, location.href).href) || u; } catch { return u; }
-  }
-  function swapHtml(html) {
-    if (typeof html !== 'string' || !artMap.size || !html.includes('images/')) return html;
-    return html.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/gi, (m, pre, q, u) => { const r = swapUrl(u); return r === u ? m : `${pre}"${r}"`; })
-      .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q, u) => { const r = swapUrl(u); return r === u ? m : `url("${r}")`; });
-  }
-  function swapElement(node) {
-    if (!(node instanceof Element)) return;
-    const els = node.matches('img[src], [style*="images/"]') ? [node] : [];
-    els.push(...node.querySelectorAll('img[src], [style*="images/"]'));
-    for (const e of els) {
-      if (e.tagName === 'IMG') { const s = e.getAttribute('src'), r = swapUrl(s); if (r !== s) e.setAttribute('src', r); }
-      const st = e.getAttribute('style');
-      if (st && st.includes('images/')) { const r = swapHtml(st); if (r !== st) e.setAttribute('style', r); }
-    }
-  }
-  let artHooked = false;
-  function hookArt() {
-    if (artHooked || !artMap.size) return;
-    artHooked = true;
-    // jQuery may not be on the page yet (Wizascript starts at document-start): hook it once it is.
-    const hookJq = () => {
-      const $ = W.jQuery;
-      if (!$ || $.__wzArt || typeof $.htmlPrefilter !== 'function') return false;
-      $.__wzArt = true;
-      const orig = $.htmlPrefilter;
-      $.htmlPrefilter = function (html) { return orig.call(this, swapHtml(html)); };
-      if (typeof $.attr === 'function') {
-        const origAttr = $.attr;
-        $.attr = function (el, name, value, ...rest) {
-          if (typeof value === 'string' && String(name).toLowerCase() === 'src') value = swapUrl(value);
-          return origAttr.call(this, el, name, value, ...rest);
-        };
-      }
-      return true;
-    };
-    if (!hookJq()) { const t = setInterval(() => { if (hookJq()) clearInterval(t); }, 50); setTimeout(() => clearInterval(t), 60000); }
-    // Catch URLs as they're set (img.src, setAttribute, inline CSS): an <img> starts loading the moment
-    // its src is set, before a MutationObserver sees it, which showed up as 404s for custom art.
-    try {
-      const imgProto = W.HTMLImageElement.prototype;
-      const srcDesc = Object.getOwnPropertyDescriptor(imgProto, 'src');
-      if (srcDesc && srcDesc.set) {
-        Object.defineProperty(imgProto, 'src', { ...srcDesc, set(v) { srcDesc.set.call(this, swapUrl(v)); } });
-      }
-      const elProto = W.Element.prototype;
-      // HTML strings (jQuery's .html()/.append() end up here; game.js draws card art this way).
-      for (const prop of ['innerHTML', 'outerHTML']) {
-        const d = Object.getOwnPropertyDescriptor(elProto, prop);
-        if (!d || !d.set) continue;
-        Object.defineProperty(elProto, prop, { ...d, set(v) { d.set.call(this, typeof v === 'string' && v.includes('images/') ? swapHtml(v) : v); } });
-      }
-      const insAdj = elProto.insertAdjacentHTML;
-      elProto.insertAdjacentHTML = function (pos, html) { return insAdj.call(this, pos, typeof html === 'string' && html.includes('images/') ? swapHtml(html) : html); };
-      const setAttr = elProto.setAttribute;
-      elProto.setAttribute = function (name, value) {
-        const n = String(name).toLowerCase();
-        if (n === 'src') value = swapUrl(value);
-        else if (n === 'style' && typeof value === 'string' && value.includes('images/')) value = swapHtml(value);
-        return setAttr.call(this, name, value);
-      };
-      const cssProto = W.CSSStyleDeclaration.prototype;
-      for (const prop of ['background', 'backgroundImage', 'cssText']) {
-        const d = Object.getOwnPropertyDescriptor(cssProto, prop);
-        if (!d || !d.set) continue;
-        Object.defineProperty(cssProto, prop, { ...d, set(v) { d.set.call(this, typeof v === 'string' && v.includes('images/') ? swapHtml(v) : v); } });
-      }
-      const setProp = cssProto.setProperty;
-      cssProto.setProperty = function (name, value, ...rest) {
-        return setProp.call(this, name, typeof value === 'string' && value.includes('images/') ? swapHtml(value) : value, ...rest);
-      };
-    } catch (e) { note('art hooks failed', String(e)); }
-    new MutationObserver((recs) => {
-      for (const r of recs) {
-        if (r.type === 'attributes') swapElement(r.target);
-        else for (const n of r.addedNodes) swapElement(n);
-      }
-    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'style'] });
-    swapElement(document.body);
-  }
+  let artPublic = null;
   function serveCustomArt(built) {
     const blobs = {};
+    const pub = {}; // asset URL → the same picture on the gallery branch (for viewers, watchContent)
     for (const [u, a] of Object.entries(built.assets || {})) {
       const bin = Uint8Array.from(atob(a.b64), (c) => c.charCodeAt(0));
       blobs[u] = URL.createObjectURL(new Blob([bin], { type: a.type || 'image/png' }));
+      const src = galleryArtByHash.get(hashBytes(bin));
+      if (src) pub[blobs[u]] = src;
     }
+    artPublic = pub;
     const v = built.view || {};
     for (const c of v.cards || []) {
       if (c.imageUrl && blobs[c.imageUrl]) {
@@ -1126,11 +1213,12 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     }
     // Boss souls have no icon on UC's server: bosses use UC's standard MONSTER soul icon.
     for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, '/images/souls/MONSTER.png');
-    note('custom art served', artMap.size);
-    if (artMap.size) hookArt();
+    note('custom art served', artSwap.size());
+    if (artSwap.size()) hookArt();
   }
 
   function showCustomOnPage(built) {
+    lastBuilt = built;
     customView = built.view;
     serveCustomArt(built);
     const $ = W.jQuery;

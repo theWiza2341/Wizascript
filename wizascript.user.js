@@ -8481,6 +8481,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Card Gallery (Review \u2192 Log):** rejected and removed posts have **What it was**: their author, names, stats and text.
 
 ### Fixes
+- **Card History:** old versions of Switch cards (Mister Ruckus, Glitch, Spider Flower, Martlet and others) showed raw code like \`{{SWITCH_RIGHT:1|\u2026}}\` in their text. Both halves now show with their highlight.
 - **Boss Mode:** bosses show **LV 999** instead of LV 1.
 - **Boss Mode:** now works in the Undercards app (the game engine loads from Cloudflare's CDN).
 - **Boss Mode:** more space between **Play again** and **Return Home** on the result screen.
@@ -32882,11 +32883,37 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return d.innerHTML;
   }
   var atSentenceStart = (before) => /(^|[.!?:]|\u0002)\s*$/.test(before);
-  function formatText2(text, f, verKey) {
+  var SWITCH_BODY = "WZSWITCHBODY";
+  function holdSwitches(text, fn) {
+    const open = /\{\{(SWITCH_(?:LEFT|RIGHT)):(\d+)\|/g;
+    let out = "", from = 0, m;
+    while (m = open.exec(text)) {
+      let depth = 1, i = open.lastIndex;
+      while (i < text.length && depth) {
+        if (text.startsWith("{{", i)) {
+          depth++;
+          i += 2;
+        } else if (text.startsWith("}}", i)) {
+          depth--;
+          i += 2;
+        } else i++;
+      }
+      if (depth) break;
+      out += text.slice(from, m.index) + fn(m[1], m[2], text.slice(open.lastIndex, i - 2));
+      from = open.lastIndex = i;
+    }
+    return out + text.slice(from);
+  }
+  function formatText2(text, f, verKey, nested = false) {
     if (!hasI18n()) return escHtml(text);
     const tokens = [];
     const hold = (code, raw, shown) => `${tokens.push({ code, raw, shown }) - 1}`;
-    let work = String(text).replace(/^[\s.,;:!?\-–—]+/, "");
+    let work = nested ? String(text) : String(text).replace(/^[\s.,;:!?\-–—]+/, "");
+    work = holdSwitches(work, (code, n, inner) => {
+      const body = formatText2(inner, f, verKey, true);
+      const box = render(`{{${code}:${n}|${SWITCH_BODY}}}`, inner);
+      return hold(box.includes(SWITCH_BODY) ? box.replace(SWITCH_BODY, () => body) : body, inner);
+    });
     f.plain.forEach((re) => {
       work = work.replace(re, (m) => hold(`<span>${escHtml(m)}</span>`, m));
     });

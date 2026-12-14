@@ -78,7 +78,8 @@ try:
     have = {a.definition_id for a in b.artifacts}
     check('the deck has 1 DT and its quest is set up', len(dt) == 1 and want <= have, (len(dt), want, have))
     check('the boss keeps Balance + its gallery artifact(s)', 7100901 in have, have)
-    # Balance: hand cards get counters at the boss's turn ends; at 3+, -1 cost each turn end (min 0)
+    # Balance: a card in hand gets Balance (1) at the boss's turn end, then +1 per turn end (max 3); a card in hand
+    # that already has 3 gets -1 cost instead (min 0). 4 turn ends: 1, 2, 3 counters, then -1 cost.
     def end_round():
         if r.game.turn_player.id is PlayerId.P1:
             r.p1.end_turn()
@@ -90,8 +91,8 @@ try:
         if r.game.turn_player.id is PlayerId.P2: r.p2.end_turn()
     bal = getattr(r.game, 'wz_balance', {})
     kept = [c for c in b.hand.cards if c.id in hand0 and hand0[c.id] > 0]
-    check('Balance: cards held 4 boss turn ends got 4 counters', kept and all(bal.get(c.id) == 4 for c in kept if hand0[c.id] > 1), [(c.template_name, bal.get(c.id)) for c in kept])
-    check('Balance: and -2 cost (3rd and 4th turn end), never below 0', kept and all(c.cost == max(0, hand0[c.id] - 2) for c in kept), [(c.template_name, hand0[c.id], c.cost) for c in kept])
+    check('Balance: cards held 4 boss turn ends have 3 counters (the max)', kept and all(bal.get(c.id) == 3 for c in kept), [(c.template_name, bal.get(c.id)) for c in kept])
+    check('Balance: and -1 cost (4th turn end), never below 0', kept and all(c.cost == max(0, hand0[c.id] - 1) for c in kept), [(c.template_name, hand0[c.id], c.cost) for c in kept])
 except Exception as e:
     check('boss game runs', False, traceback.format_exc()[-800:])
 

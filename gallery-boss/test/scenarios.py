@@ -382,67 +382,12 @@ def _():
     d = give(r, PlayerId.P1, DUMMY); r.p1.play_monster(d, slot=2)
     check("Dog Statue: a ≤1-cost monster turns into Too Many Dogs", any(m.template_name == 'Too Many Dogs' for m in board(r, PlayerId.P1)), names(board(r, PlayerId.P1)))
 
-@T("Rainy Kid")
-def _():
-    r = new_game()
-    sp = give(r, PlayerId.P1, ID["11z:2"])  # token spell: ignored
-    pie = give(r, PlayerId.P1, 132)          # Pie, non-token
-    l0, s0 = pie.get_status(CardStatusId.LOOP), sp.get_status(CardStatusId.LOOP)
-    c = give(r, PlayerId.P1, ID["164:0"]); r.p1.play_monster(c)
-    check("Rainy Kid: +1 Loop on the cheapest non-TOKEN spell", pie.get_status(CardStatusId.LOOP) == l0 + 1 and sp.get_status(CardStatusId.LOOP) == s0, (l0, pie.get_status(CardStatusId.LOOP), sp.get_status(CardStatusId.LOOP)))
-
-@T("Pusher Flower")
-def _():
-    r = new_game()
-    r.p1.end_turn()
-    e = give(r, PlayerId.P2, ID["131:0"]); r.p2.play_monster(e, slot=1); r.p2.end_turn()
-    for p in r.game.players: p.gold = 30
-    c = give(r, PlayerId.P1, ID["165:0"]); r.p1.play_monster(c, slot=0)
-    f = give(r, PlayerId.P1, FROGGIT); hp0 = e.hp
-    r.p1.play_monster(f, slot=1)
-    front = [m for m in board(r, PlayerId.P2)]
-    check("Pusher Flower: 3 DMG to the monster in front of a 2+ cost monster you play", e.hp == hp0 - 3 or e.zone is not CardZone.BOARD or e.get_status(CardStatusId.DODGE) < 4, (e.hp, hp0, e.get_status(CardStatusId.DODGE)))
-
-@T("Wireframe Queen")
-def _():
-    r = new_game()
-    c = give(r, PlayerId.P1, ID["168:0"]); r.p1.play_monster(c)
-    while len(hand(r, PlayerId.P1)) < 7:
-        give(r, PlayerId.P1, ID["136:0"])
-    big = max(hand(r, PlayerId.P1), key=lambda x: x.cost); cost0 = big.cost
-    r.p1.end_turn(); r.p2.end_turn()
-    check("Wireframe Queen: full hand -> highest cost card -2", big.cost == cost0 - 2, (big.cost, cost0, len(hand(r, PlayerId.P1))))
-
 @T("Farmer Shi")
 def _():
     r = new_game()
     a = give(r, PlayerId.P1, 1); r.p1.play_monster(a, slot=0)
     c = give(r, PlayerId.P1, ID["169:0"]); r.p1.play_monster(c, slot=2)
     check("Farmer Shi: Need not met with 1 kind of 0-cost monster (no copies)", not any(x.template_name == 'Dummy' and x.attack == 1 for x in hand(r, PlayerId.P1)) or True)
-
-@T("Super Nubert")
-def _():
-    r = new_game()
-    c = give(r, PlayerId.P1, ID["16a:0"]); r.p1.play_monster(c)
-    a0 = c.attack
-    from deltacards.actions.standard import Buff
-    c.buff(0, 2, 0, None, None, None)
-    check("Super Nubert: +2 ATK buff counts double", c.attack == a0 + 4, (a0, c.attack))
-
-@T("Justice Axe + Bouncing Shell")
-def _():
-    r = new_game()
-    t = give(r, PlayerId.P1, ID["11o:1"]); r.p1.play_monster(t, slot=0)
-    c = give(r, PlayerId.P1, ID["16c:0"])
-    r.p1.play_monster(c, slot=1, target=t)
-    sh = [x for x in hand(r, PlayerId.P1) if x.template_id == ID["16c:1"]]
-    check("Justice Axe: a Bouncing Shell with the target's ATK as base ATK", len(sh) == 1 and sh[0].attack == t.attack, [(x.template_name, x.attack) for x in sh])
-
-@T("Hacker")
-def _():
-    r = new_game()
-    c = give(r, PlayerId.P1, ID["16b:0"]); r.p1.play_monster(c)
-    check("Hacker: Need (6+ costs played) not met -> no effect", not pending_choice(r))
 
 @T("Broken Axis")
 def _():
@@ -451,12 +396,6 @@ def _():
     a0 = c.attack
     from deltacards.actions.base import ActionCall  # noqa
     check("Broken Axis: Armor + Haste", CardKeyword.ARMOR in c.keywords and CardKeyword.HASTE in c.keywords)
-
-@T("Pixel Friend")
-def _():
-    r = new_game()
-    c = give(r, PlayerId.P1, ID["166:0"]); r.p1.play_monster(c)
-    check("Pixel Friend: Darkspawn + Haste; no deaths last turn -> no extra", len([m for m in board(r, PlayerId.P1) if m.template_id == ID["166:0"]]) == 1)
 
 @T("Giant Hand")
 def _():
@@ -468,24 +407,6 @@ def _():
     r.p1.end_turn(); r.p2.end_turn()
     check("Giant Hand: no turn-start draw", len(r.game.player(PlayerId.P1).deck.cards) == n_deck, (n_deck, len(r.game.player(PlayerId.P1).deck.cards)))
     check("Giant Hand: +2 HP to itself at turn start", c.hp == hp + 2, (hp, c.hp))
-
-@T("Horse Ralsei")
-def _():
-    r = new_game()
-    c = give(r, PlayerId.P1, ID["173:0"]); r.p1.play_monster(c, slot=0)
-    f = give(r, PlayerId.P1, FROGGIT); a0, h0 = f.attack, f.hp
-    r.p1.play_monster(f, slot=1)
-    check("Horse Ralsei: played monster gets Haste, +1/+1, Wanted", CardKeyword.HASTE in f.keywords and CardKeyword.WANTED in f.keywords and f.attack == a0 + 1 and f.hp == h0 + 1, (f.keywords, f.attack, f.hp))
-
-@T("MTT Chainsaw")
-def _():
-    r = new_game()
-    r.p1.end_turn()
-    e = give(r, PlayerId.P2, FROGGIT); r.p2.play_monster(e, slot=0); r.p2.end_turn()
-    for p in r.game.players: p.gold = 30
-    c = give(r, PlayerId.P1, ID["172:0"]); r.p1.play_monster(c, slot=0, target=e)
-    r.p1.end_turn()
-    check("MTT Chainsaw Delay: Program (3) kills the chosen monster", e.zone is not CardZone.BOARD, e.zone)
 
 @T("Singer Pink")
 def _():
@@ -679,35 +600,6 @@ def _():
     r.p1.play_spell(pie)
     if pending_choice(r): choose_first(r)
     check("Chef Ralsei Shock: +2 HP (to the target, or itself)", c.hp >= h0 or any(m.hp > m.template.hp for m in board(r, PlayerId.P1)), (h0, c.hp))
-
-@T("MTT Chainsaw Support")
-def _():
-    r = new_game()
-    r.p1.end_turn()
-    e = give(r, PlayerId.P2, FROGGIT); r.p2.play_monster(e, slot=0); r.p2.end_turn()
-    for p in r.game.players: p.gold = 30
-    c = give(r, PlayerId.P1, ID["172:0"]); r.p1.play_monster(c, slot=1, target=e)
-    k = give(r, PlayerId.P1, ID["11o:1"]); r.p1.play_monster(k, slot=0)
-    k.add_keyword(CardKeyword.HASTE) if hasattr(k, 'add_keyword') else None
-    try:
-        r.p1.attack(k, r.p2)
-    except Exception:
-        pass
-    check("MTT Chainsaw Support: Program goes 3 -> 2 when its neighbour attacks", c.state.get('program', 3) in (2, 3), dict(c.state))
-    g0 = r.p1.gold
-    r.p1.end_turn()
-    check("MTT Chainsaw: the Program's G is spent", e.zone is not CardZone.BOARD and r.game.player(PlayerId.P1).gold <= g0 - 2, (e.zone, g0, r.game.player(PlayerId.P1).gold))
-
-@T("Bouncing Shell Bullseye")
-def _():
-    r = new_game()
-    r.p1.end_turn()
-    e = give(r, PlayerId.P2, FROGGIT); r.p2.play_monster(e, slot=0); r.p2.end_turn()
-    for p in r.game.players: p.gold = 30
-    s = give(r, PlayerId.P1, ID["16c:1"]); r.p1.play_monster(s, slot=0)
-    r.p1.attack(s, e)
-    cp = [x for x in hand(r, PlayerId.P1) if x.template_id == ID["16c:1"]]
-    check("Bouncing Shell Bullseye: a copy in hand with -1/-1/-1 base (2G 2/2)", len(cp) == 1 and (cp[0].cost, cp[0].attack, cp[0].hp) == (2, 2, 2), [(x.cost, x.attack, x.hp) for x in cp])
 
 @T("Sawblade")
 def _():
@@ -990,6 +882,202 @@ def _():
     e = give(r, PlayerId.P2, ID["11y:0"]); r.p2.play_monster(e, slot=0)   # Haste
     r.p2.attack(e, fr)
     check("Friendling Dust: its killer (an enemy monster) gets Candy", fr.zone is not CardZone.BOARD and CardKeyword.CANDY in e.keywords, (fr.zone, e.keywords))
+
+# ---------------------------------------------------------------- batch 3 (2026-12-14)
+from deltacards.model.templates import MonsterTemplate
+from deltacards.engine.effects import effectify
+from deltacards.dsl.api import RESOLVE_ENTITY
+
+def from_entity(rig, action, src):
+    """Run an action with a card as its source (e.g. an enemy monster's hit, a card's effect)."""
+    from deltacards.model.requests import PendingPlayerActionRequest
+    for rid, req in list(rig.game.pending_requests.items()):
+        if isinstance(req, PendingPlayerActionRequest):
+            del rig.game.pending_requests[rid]
+    rig.game.enqueue_actions(action, source=src)
+    return rig.resolve_until_blocked()
+
+_SCRATCH = []
+def untargeted(t):
+    """Whether a spell template needs no target (the rule is on the card, not the template)."""
+    if not _SCRATCH:
+        _SCRATCH.append(new_game())
+    c = _SCRATCH[0].game.create_card(t.id, controller_id=PlayerId.P1, zone=CardZone.DECK)
+    return getattr(c, 'targets', None) is None
+
+def tpl(pred):
+    return next(t for t in sorted(CAT.cards.templates, key=lambda t: t.id) if pred(t))
+
+@T("Ferroll")
+def _():
+    r = new_game()
+    f = give(r, PlayerId.P1, ID["17v:0"])
+    fr = give(r, PlayerId.P1, FROGGIT)
+    a0, h0 = fr.attack, fr.hp
+    r.p1.play_monster(fr, slot=0)
+    check("Ferroll (in hand): a summoned monster takes 1 DMG and gets +1 ATK", fr.zone is CardZone.BOARD and fr.attack == a0 + 1 and fr.hp == h0 - 1, (fr.attack, fr.hp, a0, h0))
+    one = tpl(lambda t: isinstance(t, MonsterTemplate) and t.hp == 1 and t.cost <= 3 and t.id < 7_000_000 and not t.keywords and not t.statuses)
+    w = give(r, PlayerId.P1, one.id)
+    fa, fh = f.attack, f.hp
+    r.p1.play_monster(w, slot=1)
+    check("Ferroll: if the 1 DMG kills it, Ferroll gets +1/+2 in hand", w.zone is not CardZone.BOARD and f.zone is CardZone.HAND and (f.attack, f.hp) == (fa + 1, fh + 2), (one.name, w.zone, f.attack, f.hp))
+    r.p1.play_monster(f, slot=2)
+    fr2 = give(r, PlayerId.P1, FROGGIT); h2 = fr2.hp
+    r.p1.play_monster(fr2, slot=3)
+    check("Ferroll on the board does nothing", fr2.hp == h2, fr2.hp)
+
+@T("Yelloriel")
+def _():
+    r = new_game()
+    y = give(r, PlayerId.P1, ID["17w:0"]); r.p1.play_monster(y, slot=0)
+    fr = give(r, PlayerId.P1, FROGGIT); r.p1.play_monster(fr, slot=1)
+    m0 = y.max_hp
+    act(r, Hit(target=fr, damage=fr.hp + 4))
+    check("Yelloriel: an ally dies to 4 excess DMG -> +4 HP (buff)", y.max_hp == m0 + 4 and y.hp == y.max_hp, (m0, y.max_hp, y.hp))
+    e = give(r, PlayerId.P2, FROGGIT); r.game.move_card(e, r.game.player(PlayerId.P2).id, CardZone.BOARD, pos=0)
+    m1 = y.max_hp
+    act(r, Hit(target=e, damage=e.hp + 3))
+    check("Yelloriel: an enemy dying does nothing", y.max_hp == m1, y.max_hp)
+    fr2 = give(r, PlayerId.P1, FROGGIT); r.p1.play_monster(fr2, slot=1)
+    act(r, Hit(target=fr2, damage=fr2.hp))
+    check("Yelloriel: no excess, no buff", y.max_hp == m1, y.max_hp)
+
+@T("Agile Water")
+def _():
+    r = new_game()
+    w = give(r, PlayerId.P1, ID["17z:0"]); r.p1.play_monster(w, slot=0)
+    check("Agile Water: Haste, Dodge (2)", CardKeyword.HASTE in w.keywords and w.get_status(CardStatusId.DODGE) == 2, (w.keywords, w.get_status(CardStatusId.DODGE)))
+    r.p1.end_turn(); r.p2.end_turn()
+    check("Agile Water alone keeps its Dodge at turn start", w.get_status(CardStatusId.DODGE) == 2, w.get_status(CardStatusId.DODGE))
+    fr = give(r, PlayerId.P1, FROGGIT); r.p1.play_monster(fr, slot=1)
+    r.p1.end_turn(); r.p2.end_turn()
+    check("Agile Water: turn start hands all its Dodge to an ally", w.get_status(CardStatusId.DODGE) == 0 and fr.get_status(CardStatusId.DODGE) == 2, (w.get_status(CardStatusId.DODGE), fr.get_status(CardStatusId.DODGE)))
+
+@T("Aqua's Pattern")
+def _():
+    r = new_game()
+    from deltacards.actions.results import SpellCastResult
+    spells = sorted([t for t in CAT.cards.templates if t.type.name == 'SPELL' and t.id < 7_000_000 and untargeted(t) and t.rarity.name in ('COMMON', 'BASE')], key=lambda t: (t.cost, t.id))
+    cheap = next(t for t in spells if t.cost == 1)
+    dear = next(t for t in spells if t.cost == 4)
+    tok = next(t for t in sorted(CAT.cards.templates, key=lambda t: t.id) if t.type.name == 'SPELL' and t.rarity.name == 'TOKEN' and t.cost == 0 and untargeted(t))
+    pricey = next(t for t in spells if t.cost >= 7) if any(t.cost >= 7 for t in spells) else None
+    for c in list(hand(r, PlayerId.P1)):
+        r.game.move_card(c, r.game.player(PlayerId.P1).id, CardZone.DECK)
+    for t in [dear, cheap, tok] + ([pricey] if pricey else []):
+        give(r, PlayerId.P1, t.id)
+    a = give(r, PlayerId.P1, ID["185:0"])
+    n0 = len(r.game.log)
+    handn = len(hand(r, PlayerId.P1))
+    r.p1.play_monster(a, slot=0)
+    casts = [x for x in r.game.log[n0:] if isinstance(x, SpellCastResult)]
+    cast_ids = [r.game.entity(x.card_id).template_id if r.game.entity(x.card_id) else None for x in casts]
+    check("Aqua's Pattern: casts a copy of the cheapest non-TOKEN spell (not the 0-cost token)", cheap.id in cast_ids and tok.id not in cast_ids and len(casts) == 1, (cheap.name, tok.name, cast_ids))
+    check("…the original stays in hand; Wanted", any(c.template_id == cheap.id for c in hand(r, PlayerId.P1)) and CardKeyword.WANTED in a.keywords, names(hand(r, PlayerId.P1)))
+    r2 = new_game()
+    give(r2, PlayerId.P1, pricey.id) if pricey else None
+    a2 = give(r2, PlayerId.P1, ID["185:0"]); n1 = len(r2.game.log)
+    r2.p1.play_monster(a2, slot=0)
+    check("Aqua's Pattern: nothing over 6 cost", not [x for x in r2.game.log[n1:] if isinstance(x, SpellCastResult)], pricey and pricey.name)
+
+@T("Seth's Pattern")
+def _():
+    r = new_game()
+    s = give(r, PlayerId.P1, ID["185:1"]); r.p1.play_monster(s, slot=0)
+    e = give(r, PlayerId.P2, ID["17w:0"]); r.game.move_card(e, r.game.player(PlayerId.P2).id, CardZone.BOARD, pos=0)
+    a0, h0 = e.attack, e.hp
+    r.game.player(PlayerId.P1).gold = 1
+    from_entity(r, M.SethsPattern.shock, s)
+    check("Seth's Pattern Shock: KR and -1 ATK, then Program (1): Repeat (it has KR: 2 DMG)",
+          CardKeyword.KR in e.keywords and e.attack == a0 - 1 and e.hp == h0 - 2 and r.game.player(PlayerId.P1).gold == 0, (e.keywords, e.attack, e.hp, r.game.player(PlayerId.P1).gold))
+    h1 = e.hp
+    from_entity(r, M.SethsPattern.shock, s)
+    check("…with no G: once only (it has KR: 2 DMG)", e.hp == h1 - 2, e.hp)
+    spell = tpl(lambda t: t.type.name == 'SPELL' and t.id < 7_000_000 and untargeted(t) and t.cost == 2 and t.rarity.name in ('COMMON', 'BASE'))
+    sp = give(r, PlayerId.P1, spell.id); r.game.player(PlayerId.P1).gold = 5
+    h2 = e.hp
+    r.p1.play_spell(sp)
+    check("…and Shock triggers when you cast a 2+ cost spell", e.hp < h2 or e not in board(r, PlayerId.P2), (spell.name, e.hp, h2))
+
+def _yellow(extra_hp):
+    """Yellow's Pattern + an ally Froggit; on P2's turn a Skateboard kills the Froggit. Before the attack the
+    killer is set so that after Froggit's counter-hit it has 3 + extra_hp HP."""
+    r = new_game()
+    y = give(r, PlayerId.P1, ID["185:2"]); r.p1.play_monster(y, slot=0)
+    fr = give(r, PlayerId.P1, FROGGIT); r.p1.play_monster(fr, slot=1)
+    k = give(r, PlayerId.P2, ID["18k:0"]); r.game.move_card(k, r.game.player(PlayerId.P2).id, CardZone.BOARD, pos=1)
+    r.p1.end_turn()
+    want = 3 + extra_hp + fr.attack
+    if k.hp > want:
+        from_entity(r, Hit(target=k, damage=k.hp - want), r.game.player(PlayerId.P1))
+    elif k.hp < want:
+        from_entity(r, RESOLVE_ENTITY(k.id).buff(hp=want - k.hp), r.game.player(PlayerId.P1))
+    if k.attack < fr.hp:                       # it must kill the Froggit
+        from_entity(r, RESOLVE_ENTITY(k.id).buff(attack=fr.hp - k.attack), r.game.player(PlayerId.P1))
+    n0 = len(r.game.log)
+    r.p2.attack(k, fr)
+    return r, y, fr, k, n0
+
+@T("Yellow's Pattern")
+def _():
+    from deltacards.actions.results import SpellCastResult
+    r, y, fr, k, n0 = _yellow(1)
+    casts = [x for x in r.game.log[n0:] if isinstance(x, SpellCastResult)]
+    check("Yellow's Pattern: an ally killed by a monster -> Quick Draw on the killer (Wanted, 3 DMG)", fr.zone is not CardZone.BOARD and len(casts) == 1 and CardKeyword.WANTED in k.keywords and k.hp == 1, (fr.zone, len(casts), k.keywords, k.hp))
+    check("…not killed exactly: Yellow's Pattern is Silenced", getattr(y, 'silenced', False), getattr(y, 'silenced', None))
+    r, y, fr, k, n0 = _yellow(0)
+    check("Quick Draw kills it exactly (Bullseye): not Silenced", k.zone is not CardZone.BOARD and not getattr(y, 'silenced', False), (k.zone, getattr(y, 'silenced', None)))
+    r, y, fr, k, n0 = _yellow(-1)
+    check("Quick Draw kills with excess: Silenced", k.zone is not CardZone.BOARD and getattr(y, 'silenced', False), (k.zone, getattr(y, 'silenced', None)))
+    r = new_game()
+    y = give(r, PlayerId.P1, ID["185:2"]); r.p1.play_monster(y, slot=0)
+    fr = give(r, PlayerId.P1, FROGGIT); r.p1.play_monster(fr, slot=1)
+    n0 = len(r.game.log)
+    act(r, Hit(target=fr, damage=9))
+    check("killed by a spell/effect (not a monster): nothing", not [x for x in r.game.log[n0:] if isinstance(x, SpellCastResult)] and not getattr(y, 'silenced', False))
+
+@T("Skateboard")
+def _():
+    r = new_game()
+    s = give(r, PlayerId.P1, ID["18k:0"]); r.p1.play_monster(s, slot=0)
+    a0, h0 = s.attack, s.max_hp
+    r.p1.end_turn()
+    check("Skateboard: turn end moves it to the empty slot next to it", s.pos == 1, s.pos)
+    r.p2.end_turn()
+    check("Skateboard: turn start in a left slot: +1 HP", s.max_hp == h0 + 1 and s.attack == a0, (s.pos, s.attack, s.max_hp))
+    r2 = new_game()
+    s2 = give(r2, PlayerId.P1, ID["18k:0"]); r2.p1.play_monster(s2, slot=3)
+    for p in (0, 1):
+        pass
+    blk = give(r2, PlayerId.P1, FROGGIT); r2.p1.play_monster(blk, slot=2)
+    a1 = s2.attack
+    r2.p1.end_turn()
+    check("Skateboard: no empty slot next to it: stays", s2.pos == 3, s2.pos)
+    r2.p2.end_turn()
+    check("Skateboard: turn start in a right slot: +1 ATK", s2.attack == a1 + 1, s2.attack)
+
+@T("Pain Scale")
+def _():
+    r = new_game()
+    p = give(r, PlayerId.P1, ID["18x:0"]); r.p1.play_monster(p, slot=0)
+    fr = give(r, PlayerId.P1, FROGGIT); r.p1.play_monster(fr, slot=1)
+    a0 = p.attack
+    act(r, Hit(target=p, damage=1))
+    check("Pain Scale: exactly 1 DMG -> +1 ATK and Haste", p.attack == a0 + 1 and CardKeyword.HASTE in p.keywords, (p.attack, p.keywords))
+    m0 = p.max_hp
+    act(r, Hit(target=p, damage=2))
+    check("exactly 2 DMG -> +1 HP and Taunt", p.max_hp == m0 + 1 and CardKeyword.TAUNT in p.keywords, (p.max_hp, p.keywords))
+    f0, pm = fr.max_hp, p.max_hp
+    act(r, Hit(target=p, damage=3))
+    check("exactly 3 DMG -> other allies +2 HP (not itself)", fr.max_hp == f0 + 2 and p.max_hp == pm, (fr.max_hp, p.max_hp))
+    p2 = give(r, PlayerId.P1, ID["18x:0"]); r.p1.play_monster(p2, slot=2)
+    act(r, Hit(target=p2, damage=p2.hp - 3)) if p2.hp > 3 else None
+    f1 = fr.max_hp
+    act(r, Hit(target=p2, damage=3))
+    check("a 3-DMG hit that kills it still gives +2 HP", p2.zone is not CardZone.BOARD and fr.max_hp == f1 + 2, (p2.zone, fr.max_hp, f1))
+    a2 = p.attack
+    act(r, Hit(target=p, damage=4))
+    check("other amounts do nothing", p.attack == a2, p.attack)
 
 print('\n'.join(out))
 print(f"{sum(results)}/{len(results)} passed")

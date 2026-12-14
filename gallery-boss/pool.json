@@ -1,6 +1,6 @@
 {
  "format": 1,
- "built": 1796419779545,
+ "built": 1797215575973,
  "cards": [
   {
    "key": "10f:0",
@@ -286,39 +286,6 @@
    "sig": "3036878fe833"
   },
   {
-   "key": "164:0",
-   "id": 7100026,
-   "name": "Rainy Kid",
-   "type": "Monster",
-   "rarity": "DELTARUNE_COMMON",
-   "copies": 3,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "313f3eb583f6"
-  },
-  {
-   "key": "165:0",
-   "id": 7100027,
-   "name": "Pusher Flower",
-   "type": "Monster",
-   "rarity": "DELTARUNE_COMMON",
-   "copies": 3,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "0ba780ca6796"
-  },
-  {
-   "key": "168:0",
-   "id": 7100028,
-   "name": "Wireframe Queen",
-   "type": "Monster",
-   "rarity": "DELTARUNE_RARE",
-   "copies": 3,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "c4d99b98cf96"
-  },
-  {
    "key": "169:0",
    "id": 7100029,
    "name": "Farmer Shi",
@@ -331,51 +298,6 @@
    "note": "Unique = different cards (by name)."
   },
   {
-   "key": "16a:0",
-   "id": 7100030,
-   "name": "Super Nubert",
-   "type": "Monster",
-   "rarity": "DELTARUNE_EPIC",
-   "copies": 2,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "4a3c914e9d32"
-  },
-  {
-   "key": "16c:0",
-   "id": 7100031,
-   "name": "Justice Axe",
-   "type": "Monster",
-   "rarity": "DELTARUNE_EPIC",
-   "copies": 2,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "1e214253ded8"
-  },
-  {
-   "key": "16c:1",
-   "id": 7100032,
-   "name": "Bouncing Shell",
-   "type": "Monster",
-   "rarity": "DELTARUNE_TOKEN",
-   "copies": 0,
-   "deck": false,
-   "author": "IceNovice4163",
-   "sig": "d7a10c59be5a"
-  },
-  {
-   "key": "16b:0",
-   "id": 7100033,
-   "name": "Hacker",
-   "type": "Monster",
-   "rarity": "DELTARUNE_EPIC",
-   "copies": 2,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "c1175a962a7f",
-   "note": "\"Other cards of unique cost\" = cards you played this game with 6+ different costs (this card not counted)."
-  },
-  {
    "key": "16g:0",
    "id": 7100034,
    "name": "Broken Axis",
@@ -385,17 +307,6 @@
    "deck": true,
    "author": "Legacy_03",
    "sig": "6b00a434bebe"
-  },
-  {
-   "key": "166:0",
-   "id": 7100035,
-   "name": "Pixel Friend",
-   "type": "Monster",
-   "rarity": "DELTARUNE_RARE",
-   "copies": 3,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "097655c0a835"
   },
   {
    "key": "16n:0",
@@ -420,28 +331,6 @@
    "author": "Legacy_03",
    "sig": "4ce3b5dffda2",
    "note": "\"2 cards in your hand\" = 2 random monsters in your hand."
-  },
-  {
-   "key": "173:0",
-   "id": 7100038,
-   "name": "Horse Ralsei",
-   "type": "Monster",
-   "rarity": "DELTARUNE_EPIC",
-   "copies": 2,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "0fcab07a89c8"
-  },
-  {
-   "key": "172:0",
-   "id": 7100039,
-   "name": "MTT Chainsaw",
-   "type": "Monster",
-   "rarity": "BASE_RARE",
-   "copies": 3,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "52a1e7101396"
   },
   {
    "key": "17g:0",
@@ -487,17 +376,6 @@
    "author": "IceNovice4163",
    "sig": "a7506fa66089",
    "note": "\"Deal 2 DMG\" (left side) hits a random enemy monster, or the enemy if there's none."
-  },
-  {
-   "key": "16y:0",
-   "id": 7100044,
-   "name": "Micro Castle",
-   "type": "Monster",
-   "rarity": "DELTARUNE_COMMON",
-   "copies": 3,
-   "deck": true,
-   "author": "IceNovice4163",
-   "sig": "312acc504d41"
   },
   {
    "key": "16z:0",
@@ -778,6 +656,102 @@
    "author": "Legacy_03",
    "sig": "59947dc58b00",
    "note": "Draws the top non-Friendling card of your deck."
+  },
+  {
+   "key": "17v:0",
+   "id": 7100077,
+   "name": "Ferroll",
+   "type": "Monster",
+   "rarity": "DELTARUNE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "5c3ca05f78b6",
+   "note": "Works while it's in your hand, for every monster you summon (played or by an effect)."
+  },
+  {
+   "key": "17w:0",
+   "id": 7100078,
+   "name": "Yelloriel",
+   "type": "Monster",
+   "rarity": "UTY_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "04dab555ce29",
+   "note": "\"Gains HP\" is a +HP buff, equal to the excess DMG that killed the ally."
+  },
+  {
+   "key": "17z:0",
+   "id": 7100079,
+   "name": "Agile Water",
+   "type": "Monster",
+   "rarity": "BASE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "7b90e4c636fd",
+   "note": "Hands all its Dodge to a random other ally (it loses it); with no other ally it keeps it."
+  },
+  {
+   "key": "185:0",
+   "id": 7100080,
+   "name": "Aqua's Pattern",
+   "type": "Monster",
+   "rarity": "DELTARUNE_RARE",
+   "copies": 3,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "f085ab8018f5",
+   "note": "The cheapest such spell (random if tied); the copy picks a random target if it needs one."
+  },
+  {
+   "key": "185:1",
+   "id": 7100081,
+   "name": "Seth's Pattern",
+   "type": "Monster",
+   "rarity": "DELTARUNE_RARE",
+   "copies": 3,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "e475eecd9834",
+   "note": "Program (1): if you have 1 G, spend it to do the effect once more."
+  },
+  {
+   "key": "185:2",
+   "id": 7100082,
+   "name": "Yellow's Pattern",
+   "type": "Monster",
+   "rarity": "DELTARUNE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "d0ec8b529a41",
+   "note": "Only when the killer is a monster. Not Silenced when Quick Draw kills it exactly (its Bullseye)."
+  },
+  {
+   "key": "18k:0",
+   "id": 7100083,
+   "name": "Skateboard",
+   "type": "Monster",
+   "rarity": "DELTARUNE_COMMON",
+   "copies": 3,
+   "deck": true,
+   "author": "gilzinPvP",
+   "sig": "ea548bbade18",
+   "note": "Switch by position, like the other Switch cards (left: +1 HP, right: +1 ATK)."
+  },
+  {
+   "key": "18x:0",
+   "id": 7100084,
+   "name": "Pain Scale",
+   "type": "Monster",
+   "rarity": "DELTARUNE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "ea4168cb6ad8",
+   "note": "Each hit on its own. The 3-DMG bonus applies even if the hit kills it."
   },
   {
    "key": "177:0",

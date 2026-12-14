@@ -67,6 +67,25 @@ def _wz_card_view(self, card):
     return r
 wz_ser.ViewSerializer.card_view = _wz_card_view
 
+# Every boss shows LV 999 (Wiza: LV ???), wherever the game shows the opponent's level (its
+# player views, and the owner of a caught card). Deltacards gives everyone LV 1. Set by wz_start.
+WZ_BOSS_LEVEL = None
+def _wz_boss_level(view, player_id):
+    if WZ_BOSS_LEVEL is not None and player_id is PlayerId.P2 and isinstance(view, dict):
+        view['level'] = WZ_BOSS_LEVEL
+    return view
+_wz_orig_conn_view = wz_ser.ViewSerializer.connection_player_view
+wz_ser.ViewSerializer.connection_player_view = lambda self, player: _wz_boss_level(_wz_orig_conn_view(self, player), player.id)
+_wz_orig_battle_view = wz_ser.ViewSerializer.battle_player_view
+wz_ser.ViewSerializer.battle_player_view = lambda self, player: _wz_boss_level(_wz_orig_battle_view(self, player), player.id)
+_wz_orig_caught_view = wz_ser.ViewSerializer._caught_card_view
+def _wz_caught_view(self, card):
+    r = _wz_orig_caught_view(self, card)
+    if r is not None and getattr(getattr(card, 'caught_card', None), 'controller_id', None) is PlayerId.P2 and WZ_BOSS_LEVEL is not None:
+        r['owner']['level'] = WZ_BOSS_LEVEL
+    return r
+wz_ser.ViewSerializer._caught_card_view = _wz_caught_view
+
 # Enemy monsters that can attack get UC's green outline on the CPU's turn too: UC's server sends a
 # getPlayableCards during the enemy's turn listing their ready monsters; Deltacards only sends the
 # viewer's own. After each update where the CPU is about to act, send its ready attackers (no
@@ -459,7 +478,8 @@ def wz_spawn_list():
     return json.dumps({'cards': cards, 'artifacts': arts})
 
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
-    global WZ_SOCK, WZ_TASK, WZ_HOSTED
+    global WZ_SOCK, WZ_TASK, WZ_HOSTED, WZ_BOSS_LEVEL
+    WZ_BOSS_LEVEL = None
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
     boss = None
     if bot_spec == 'gallerytest':
@@ -475,6 +495,7 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
     if bot_spec and bot_spec.startswith('boss:'):
         _, boss_id, mode = bot_spec.split(':')
         boss = dict(WZ_BOSSES[boss_id], mode=mode)
+        WZ_BOSS_LEVEL = '???' if boss.get('gallery') else 999
         arts = list(boss['artifacts'])
         if mode == 'badtime':
             arts += boss['hard']

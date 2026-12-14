@@ -14,6 +14,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Card Gallery (Review → Log):** rejected and removed posts have **What it was**: their author, names, stats and text.
 
 ### Fixes
+- **Boss Mode:** bosses show **LV 999** instead of LV 1.
 - **Boss Mode:** now works in the Undercards app (the game engine loads from Cloudflare's CDN).
 - **Boss Mode:** more space between **Play again** and **Return Home** on the result screen.
 

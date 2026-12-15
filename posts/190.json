@@ -1,0 +1,27 @@
+{
+  "id": "190",
+  "kind": "set",
+  "title": "Empty Disk",
+  "author": "Legacy_03",
+  "postedAt": 1797301512464,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Empty Disk",
+      "desc": "After your opponent summons/cast a Generated card, gain a counter. At 10 counters, add a {Loaded Disk} to your hand.",
+      "rarity": "LEGENDARY",
+      "art": "art/190-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Loaded Disk",
+      "desc": "Taunt. Magic: Gain +1/+1 for each card in your hand. Dust: Cast a random Bargain for the opponent.",
+      "cost": 5,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/190-1.png"
+    }
+  ]
+}

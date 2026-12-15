@@ -4,7 +4,7 @@ Built from the UC Report Hub (`theWiza2341/UC-Plugin-Report-Hub`, tag WZ) by `bu
 
 A version gets a ⚠ for every player once 2 different players report it, or when its key is in `confirmed`. Put a key in `ignored` once it's fixed or isn't a bug.
 
-6 reports read: 41 versions reported, 3 written bug reports.
+7 reports read: 41 versions reported, 4 written bug reports.
 
 ## Card History
 
@@ -56,6 +56,7 @@ A version gets a ⚠ for every player once 2 different players report it, or whe
 
 | When | From | Version | Report |
 |---|---|---|---|
+| 2026-12-13 23:41 | gilzinPvP | 1.9.1 | glitch, spider flower, small plug, mister elegance, recycle bin, animals, mew mew wand, sword emblem, martlet, mr ruckus and spade king all have the switch innacuaricy |
 | 2026-11-28 17:40 | gilzinPvP |  | CH 261116 646@76.0 glitch's card effect is formatted incorrectly |
 | 2026-11-22 18:31 | gilzinPvP | 1.8.2 | the 76.0 version of glitch in it's card history is badly formated |
 | 2026-10-09 14:06 | bantikat | 1.6.0 | <You can wishlist the free cosmetics <:Hue:1556086712470605906>> |

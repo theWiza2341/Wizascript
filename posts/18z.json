@@ -1,0 +1,19 @@
+{
+  "id": "18z",
+  "kind": "single",
+  "title": "Melting Undyne",
+  "author": "Legacy_03",
+  "postedAt": 1797300898068,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Melting Undyne",
+      "desc": "Armor. Turn end: Lose -2/-1.\nDust: Give a random enemy monster this cards stat debuffs (Min. 1 HP). Program (1): Repeat.",
+      "cost": 7,
+      "atk": 7,
+      "hp": 7,
+      "rarity": "BASE_EPIC",
+      "art": "art/18z-0.png"
+    }
+  ]
+}

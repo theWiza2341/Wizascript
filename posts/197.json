@@ -1,0 +1,18 @@
+{
+  "id": "197",
+  "kind": "single",
+  "title": "Mr. Sunshine",
+  "author": "Penumbral",
+  "postedAt": 1797400127789,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Mr. Sunshine",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/197-0-pic.png"
+    }
+  ]
+}

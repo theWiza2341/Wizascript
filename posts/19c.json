@@ -1,0 +1,18 @@
+{
+  "id": "19c",
+  "kind": "single",
+  "title": "Screenshot 2026-12-16 152542",
+  "author": "EthanielGaming",
+  "postedAt": 1797402363897,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Screenshot 2026-12-16 152542",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/19c-0-pic.png"
+    }
+  ]
+}

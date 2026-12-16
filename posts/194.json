@@ -1,0 +1,49 @@
+{
+  "id": "194",
+  "kind": "set",
+  "title": "kris outfits",
+  "author": "gilzinPvP",
+  "postedAt": 1797379521539,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Aqua Kris",
+      "desc": "Magic: Deal DMG to a monster equal to the amount of cards you have drawn this turn.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 2,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/194-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Yellow Kris",
+      "desc": "Shock: Deal 3 DMG to the lowest HP enemy monster and lose this Shock.\nBullseye: Draw a card and regain this Shock.",
+      "cost": 4,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/194-1.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Heal Prayer Kris",
+      "desc": "Candy.\n When this card heals HP, give the HP it healed to the lowest HP ally (except {Heal Prayer Kris}).",
+      "cost": 5,
+      "atk": 2,
+      "hp": 6,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/194-2.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Rude Buster Kris",
+      "desc": "Magic: Erase a card in your hand to trigger this card's Dust.\nDust: Deal 4 DMG to the highest HP enemy monster.",
+      "cost": 6,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/194-3.png"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "192",
+  "kind": "single",
+  "title": "Darkness",
+  "author": "bagels5899",
+  "postedAt": 1797342423219,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Darkness",
+      "desc": "",
+      "picture": "art/192-0-pic.png"
+    }
+  ]
+}

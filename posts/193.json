@@ -1,0 +1,16 @@
+{
+  "id": "193",
+  "kind": "single",
+  "title": "Oven",
+  "author": "bagels5899",
+  "postedAt": 1797342423219,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Oven",
+      "desc": "",
+      "picture": "art/193-0-pic.png"
+    }
+  ]
+}

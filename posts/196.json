@@ -1,0 +1,29 @@
+{
+  "id": "196",
+  "kind": "set",
+  "title": "My Plugroup #🔌",
+  "author": "Legacy_03",
+  "postedAt": 1797391465537,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Wig Plug",
+      "desc": "Magic: Choose a card in your hand to catch. Dust: Release it to your hand and draw a copy of it.",
+      "cost": 4,
+      "atk": 3,
+      "hp": 5,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/196-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Wall Plug Chain",
+      "desc": "Haste. Magic: Catch an ally plug to gain its ATK. Dust: Release it.",
+      "cost": 4,
+      "atk": 2,
+      "hp": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/196-1.png"
+    }
+  ]
+}

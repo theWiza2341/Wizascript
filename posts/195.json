@@ -1,0 +1,17 @@
+{
+  "id": "195",
+  "kind": "single",
+  "title": "Cheese Bank",
+  "author": "Legacy_03",
+  "postedAt": 1797390460581,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Cheese Bank",
+      "desc": "Turn end: Lose up to 3 G to gain an equal number of counters (Max. 15). At the start of every 5th turn, summon a random non-DT non-TOKEN monster with a cost equal to the amount of counters this has, gain G equal to half of this's counters, and lose all counters.",
+      "rarity": "COMMON",
+      "art": "art/195-0.png"
+    }
+  ]
+}

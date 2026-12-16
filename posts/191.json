@@ -1,0 +1,23 @@
+{
+  "id": "191",
+  "kind": "set",
+  "title": "Ultimate Attack",
+  "author": "bagels5899",
+  "postedAt": 1797342423219,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Ultimate Attack",
+      "desc": "",
+      "picture": "art/191-0-pic.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Slow Internet",
+      "desc": "",
+      "cost": null,
+      "picture": "art/191-1-pic.png"
+    }
+  ]
+}

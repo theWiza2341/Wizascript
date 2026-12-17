@@ -1,0 +1,16 @@
+{
+  "id": "19f",
+  "kind": "single",
+  "title": "My Group #1",
+  "author": "coffedout1225",
+  "postedAt": 1797531527659,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "My Group #1",
+      "desc": "",
+      "picture": "art/19f-0-pic.png"
+    }
+  ]
+}

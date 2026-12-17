@@ -1,0 +1,18 @@
+{
+  "id": "19d",
+  "kind": "single",
+  "title": "Ranger Ralsei",
+  "author": "Penumbral",
+  "postedAt": 1797460664210,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Ranger Ralsei",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/19d-0-pic.png"
+    }
+  ]
+}

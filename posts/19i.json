@@ -1,0 +1,19 @@
+{
+  "id": "19i",
+  "kind": "single",
+  "title": "Kris Manual",
+  "author": "Legacy_03",
+  "postedAt": 1797548131245,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Kris Manual",
+      "desc": "Haste. Dust: Draw a monster and give it this cards stat buffs.",
+      "cost": 4,
+      "atk": 4,
+      "hp": 2,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19i-0.png"
+    }
+  ]
+}

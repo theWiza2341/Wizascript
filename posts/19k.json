@@ -1,0 +1,27 @@
+{
+  "id": "19k",
+  "kind": "set",
+  "title": "Jigsaw Joe",
+  "author": "Legacy_03",
+  "postedAt": 1797548222519,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Jigsaw Joe",
+      "desc": "After you summon a BASE or COMMON monster, add a {Jigsaw Piece} to your deck. Delay: Silence this.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 4,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19k-0.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Jigsaw Piece",
+      "desc": "Give a monster in your hand +1/+1. Give it another +1/+1 for each other {Jigsaw Piece} you've cast this game.",
+      "cost": 1,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/19k-1.png"
+    }
+  ]
+}

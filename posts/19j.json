@@ -1,0 +1,19 @@
+{
+  "id": "19j",
+  "kind": "single",
+  "title": "Casette",
+  "author": "Legacy_03",
+  "postedAt": 1797548131245,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Casette",
+      "desc": "Loop (1). Magic: Draw a Turbo monster, send it to your deck, then draw it again.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19j-0.png"
+    }
+  ]
+}

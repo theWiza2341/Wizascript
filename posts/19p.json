@@ -1,0 +1,16 @@
+{
+  "id": "19p",
+  "kind": "single",
+  "title": "The Gallery",
+  "author": "floris",
+  "postedAt": 1797616445185,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "The Gallery",
+      "desc": "",
+      "picture": "art/19p-0-pic.png"
+    }
+  ]
+}

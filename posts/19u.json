@@ -1,0 +1,70 @@
+{
+  "id": "19u",
+  "kind": "set",
+  "title": "Multi-Soul Spells",
+  "author": "gilzinPvP",
+  "postedAt": 1797644446251,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Squeme",
+      "desc": "PATIENCE PERSEVERANCE \nSend the 3 rightmost cards in the enemy hand to the top of their deck. Delay: Add a {Change of Winds} to the opponent's hand.",
+      "cost": 1,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19u-0.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Grand Meal",
+      "desc": "KINDNESS BRAVERY \nHeal 5 HP to a damaged monster. Summon a monster with cost equal to excess HP healed.",
+      "cost": 3,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19u-1.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Harsh Rain",
+      "desc": "INTEGRITY JUSTICE Deal 1 DMG to an enemy monster. Repeat this on the monsters adjacent to it that haven't been damaged by this effect yet, dealing 1 more damage each time.\nBullseye: Earn 1 G.",
+      "cost": 5,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19u-2.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Overcome",
+      "desc": "DETERMINATION BRAVERY\nThis costs 1 less for each HP you are missing. Give every monster in your hand +1/+1, draw up to 3 cards and summon 2 random Lost Souls.",
+      "cost": 25,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19u-3.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Gift For You!",
+      "desc": "PATIENCE INTEGRITY Loop (1). Draw up to 3 cards. Send the copy to the opponent's hand.",
+      "cost": 1,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19u-4.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Deal Denied",
+      "desc": "PERSEVERANCE JUSTICE\nGive KR to every enemy monster with 3  ATK or less.\nKill every enemy monster with 3 HP or less.",
+      "cost": 5,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19u-5.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Selflessness",
+      "desc": "KINDNESS DETERMINATION\nKill an ally monster. Give it's remaining stats randomly split to monsters in your hand.",
+      "cost": 2,
+      "rarity": "UTY_RARE",
+      "art": "art/19u-6.png"
+    },
+    {
+      "type": "Enchantment",
+      "name": "Multi-Soul Spells (Concept)",
+      "desc": "All of these spells could be used by the souls listed on them (For example, Squeme could be maindecked in both PATIENCE and PERSEVERANCE.)"
+    }
+  ]
+}

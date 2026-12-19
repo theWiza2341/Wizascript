@@ -1,0 +1,25 @@
+{
+  "id": "19t",
+  "kind": "set",
+  "title": "Mail Whale",
+  "author": "floris",
+  "postedAt": 1797636679215,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Mail Whale",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/19t-0-pic.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Mail",
+      "desc": "",
+      "cost": null,
+      "picture": "art/19t-1-pic.png"
+    }
+  ]
+}

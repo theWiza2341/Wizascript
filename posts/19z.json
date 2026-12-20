@@ -1,0 +1,16 @@
+{
+  "id": "19z",
+  "kind": "single",
+  "title": "Lancer Controller",
+  "author": "pollytheparrot",
+  "postedAt": 1797765137645,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Lancer Controller",
+      "desc": "",
+      "picture": "art/19z-0-pic.png"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "19w",
+  "kind": "single",
+  "title": "Pixel Pippins",
+  "author": "clpb",
+  "postedAt": 1797710415685,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Pixel Pippins",
+      "desc": "After you spend G on spells, draw a monster with +1/+1. Turbo: Add a {Fortune} to your hand.",
+      "cost": 4,
+      "atk": 3,
+      "hp": 5,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/19w-0.png"
+    }
+  ]
+}

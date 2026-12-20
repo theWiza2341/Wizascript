@@ -1,0 +1,16 @@
+{
+  "id": "1a2",
+  "kind": "single",
+  "title": "Silver Ammo",
+  "author": "ElPapaFrita19",
+  "postedAt": 1797780110959,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Silver Ammo",
+      "desc": "",
+      "picture": "art/1a2-0-pic.png"
+    }
+  ]
+}

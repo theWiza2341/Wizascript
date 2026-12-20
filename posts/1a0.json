@@ -1,0 +1,16 @@
+{
+  "id": "1a0",
+  "kind": "single",
+  "title": "Glass Ammo",
+  "author": "ElPapaFrita19",
+  "postedAt": 1797780110959,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Glass Ammo",
+      "desc": "",
+      "picture": "art/1a0-0-pic.png"
+    }
+  ]
+}

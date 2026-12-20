@@ -1,0 +1,17 @@
+{
+  "id": "19x",
+  "kind": "single",
+  "title": "Mystic Band",
+  "author": "Homenvy1026",
+  "postedAt": 1797723991942,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Mystic Band",
+      "desc": "After you kill an enemy monster with a spell or a monster's effect, gain a counter. Enemy monsters take +1 DMG from spells for every 4 counters this artifact has.",
+      "rarity": "LEGENDARY",
+      "art": "art/19x-0.png"
+    }
+  ]
+}

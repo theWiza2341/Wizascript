@@ -1,0 +1,39 @@
+{
+  "id": "1a3",
+  "kind": "set",
+  "title": "Gerson's Attack Patterns",
+  "author": "gilzinPvP",
+  "postedAt": 1797785206969,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Shell",
+      "desc": "Haste. Bullseye: Add a {Shell} to your hand with base +1/+1/+2.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 1,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1a3-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Falling Hammer",
+      "desc": "Armor. Magic: Summon 2 {Falling Hammers} adjacent to this. They attack the monsters in front of them.",
+      "cost": 5,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1a3-1.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Detonation Hammer",
+      "desc": "In your hand, this has -1 cost for each enemy monster on the board. Magic: Silence and attack the monster in front of this.",
+      "cost": 8,
+      "atk": 6,
+      "hp": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1a3-2.png"
+    }
+  ]
+}

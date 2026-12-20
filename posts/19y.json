@@ -1,0 +1,49 @@
+{
+  "id": "19y",
+  "kind": "set",
+  "title": "I'm Old!",
+  "author": ":onu4head:",
+  "postedAt": 1797752465160,
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Old Man's Study",
+      "desc": "The first time you trigger a Program effect this game, gain 2 G. At the start of the game, enchant all ally slots with _Retirement Funds_.",
+      "rarity": "LEGENDARY",
+      "art": "art/19y-0.png"
+    },
+    {
+      "type": "Artifact",
+      "name": "Crab Apple",
+      "desc": "Turn start: Give +1 ATK to a random ally monster.",
+      "rarity": "TOKEN",
+      "art": "art/19y-1.png"
+    },
+    {
+      "type": "Artifact",
+      "name": "Cloudy Glasses",
+      "desc": "Turn start: Give +1 HP to a random ally monster.",
+      "rarity": "TOKEN",
+      "art": "art/19y-2.png"
+    },
+    {
+      "type": "Artifact",
+      "name": "Sea Tea",
+      "desc": "Turn start: Heal 3 HP to a random damaged ally monster.",
+      "rarity": "TOKEN",
+      "art": "art/19y-3.png"
+    },
+    {
+      "type": "Artifact",
+      "name": "Worn Notebook",
+      "desc": "Turn start: Deal 1 DMG to a random enemy monster.",
+      "rarity": "TOKEN",
+      "art": "art/19y-4.png"
+    },
+    {
+      "type": "Enchantment",
+      "name": "Retirement Funds",
+      "desc": "After a monster is played here, Program (2): Switch: Equip [[_Crab Apple_]] or [[_Worn Notebook_]]. If it was a central slot, gain [[_Cloudy Glasses_]] or [[_Sea Tea_]] instead. This effect expires."
+    }
+  ]
+}

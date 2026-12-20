@@ -1,0 +1,19 @@
+{
+  "id": "19v",
+  "kind": "single",
+  "title": "Reset Bell",
+  "author": "gilzinPvP",
+  "postedAt": 1797702470124,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Reset Bell",
+      "desc": "Magic: Summon an exact copy of an ally non-DT monster.\nDelay: Kill the original one.",
+      "cost": 7,
+      "atk": 4,
+      "hp": 6,
+      "rarity": "BASE_EPIC",
+      "art": "art/19v-0.png"
+    }
+  ]
+}

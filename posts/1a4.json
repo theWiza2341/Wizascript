@@ -1,0 +1,27 @@
+{
+  "id": "1a4",
+  "kind": "set",
+  "title": "Pixel Rouxls",
+  "author": "gilzinPvP",
+  "postedAt": 1797797903924,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Pixel Rouxls",
+      "desc": "Transparency Magic: Addeth a {Pixel Box} to your hand.",
+      "cost": 4,
+      "atk": 5,
+      "hp": 6,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1a4-0.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Pixel Box",
+      "desc": "If this card is in your hand at the end of your turn, give a random ally monster -1/-1.",
+      "cost": 2,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/1a4-1.png"
+    }
+  ]
+}

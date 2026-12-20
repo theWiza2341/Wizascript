@@ -1,0 +1,16 @@
+{
+  "id": "1a1",
+  "kind": "single",
+  "title": "Ice Pellets",
+  "author": "ElPapaFrita19",
+  "postedAt": 1797780110959,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Ice Pellets",
+      "desc": "",
+      "picture": "art/1a1-0-pic.png"
+    }
+  ]
+}

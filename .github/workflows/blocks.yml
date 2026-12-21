@@ -1,0 +1,85 @@
+# Blocks branch: keeps blocks/ (the card block code the DC Editor reads) up to date. Lives on the `blocks` branch;
+# copy it to `main` too if you want the "Run workflow" button (GitHub only shows it for workflows on main).
+#  - a new card dump (blocks/source/uc-live*.json) or engine commit (blocks/source/engine.txt), or a change in
+#    blocks/tools/: exports every game card, story/event piece and Card Gallery card again (blocks/tools/export.py)
+#  - a file dropped into blocks/inbox/ (a DC Editor export): added to the hand-made set (blocks/tools/add_pack.py)
+#  - always: rebuilds blocks/index.json, then commits what changed
+name: Blocks branch
+
+on:
+  push:
+    branches: [blocks]
+    paths:
+      - 'blocks/source/**'
+      - 'blocks/tools/**'
+      - 'blocks/inbox/**'
+      - 'blocks/*/set.json'
+      - 'blocks/custom/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blocks-branch
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: blocks
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: What changed
+        id: what
+        run: |
+          full=false
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then full=true
+          elif git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null | grep -qE '^blocks/(source|tools)/'; then full=true
+          elif ! git cat-file -e "${{ github.event.before }}" 2>/dev/null; then full=true
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "Full export: $full"
+
+      - name: Inbox to the hand-made set
+        run: |
+          shopt -s nullglob
+          for f in blocks/inbox/*.json; do
+            python blocks/tools/add_pack.py "$f" --set custom && git rm -q "$f"
+          done
+
+      - name: Export the game cards
+        if: steps.what.outputs.full == 'true'
+        run: |
+          read -r REPO SHA < <(grep -vE '^\s*(#|$)' blocks/source/engine.txt | head -1)
+          echo "Engine: $REPO @ $SHA"
+          git init -q /tmp/dc
+          git -C /tmp/dc fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+          git -C /tmp/dc checkout -q FETCH_HEAD
+          LIVE=$(ls blocks/source/uc-live*.json | sort | tail -1)
+          echo "Card data: $LIVE"
+          GALLERY=()
+          if git fetch -q origin boss && git show origin/boss:gallery-boss/cards.py > /tmp/gallery-cards.py; then
+            GALLERY=(--gallery /tmp/gallery-cards.py)
+          fi
+          python blocks/tools/export.py --dc /tmp/dc --live "$LIVE" --out blocks --engine "$REPO@$SHA" "${GALLERY[@]}"
+          for r in blocks/*/report.md; do echo "::group::$r"; cat "$r"; echo "::endgroup::"; done
+
+      - name: Rebuild the index
+        run: python blocks/tools/build_index.py blocks
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A blocks
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git commit -q -m "Blocks: rebuilt ($(date -u +%Y-%m-%d))"
+          git push -q origin HEAD:blocks

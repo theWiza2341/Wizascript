@@ -7289,6 +7289,1224 @@ IRCompiler._value = _i23_value
 IRCompiler._selector = _i23_selector
 IRCompiler._inferred_value_type = _i23_infer
 WZ_EXT_VERSION = 17
+
+
+# 24. DC Editor 0.28.0 (new mechanics). Each piece reads or changes only what the game already has, and all of it
+#     is ordinary card logic on the local engine.
+#   a. effect.stop: the rest of this power doesn't run. effect.break / effect.continue: leave the loop / go on
+#      with its next round (only inside a loop). Wrappers are added only to powers / loops that use them.
+#   b. effect.for_range {start, end, indexVariable, effect}: for every whole number from start to end (both
+#      included, at most 128 rounds), with the number in indexVariable.
+#   c. action.copy_keywords {target, source, which: all | positive}: the target gets every keyword the source has.
+#   d. action.buff_for {target, attack, hp, turns} / action.keyword_for {target, keyword, turns}: until the end of
+#      this turn (turns = 1) or of the Nth turn from now (both players' turns count). Undone then, if it's still there.
+#   e. effect.later {when: turn_end | next_turn_start | my_next_turn_start, effect}: once, at that time, with this
+#      card as its source (whatever zone it's in by then).
+#   f. action.send_signal {name, value}: event 'wz_signal' (fields name, value, sender) for "When signal \u2026 is sent".
+#   g. Text: variables of type "text" (start as ""); value.join {parts}: the parts as one text; selector.card_named
+#      {value}: the card with that name, for new copies.
+#   h. Card memory: action.set_tag {target, tag, value, visible}; value.tag {selector, tag} (0 when unmarked);
+#      predicate.tag_compare {tag, operator, value} for filters. A visible tag shows on the card as a counter.
+#   i. Shared numbers: action.set_shared {player, name, value}; value.shared {player, name}: one number all of a
+#      player's cards read and change (0 at first).
+#   j. insteadOf events 'damaged' (this monster), 'healed' (this card), 'drawing' (you draw): value.instead_amount
+#      (the damage or healing) and selector.instead_source (who dealt / healed it; the card for drawing). Inside the
+#      replacement the same thing happens normally (no loop).
+#   k. implementation.watchers [{condition, effect}]: "When \u2026 becomes true": checked after every step while the
+#      card is in play; runs once each time the condition turns from false to true.
+#   l. action.say {text}: the card says a line (Boss Mode shows UC's dialogue box; elsewhere it's only logged).
+#   m. action.cost_change {player, predicate, amount, mode: reduce | set, scope: next_one | this_turn}: the next
+#      matching card(s) that player plays cost less (or exactly amount). In hand only.
+#   n. value.fatigue {player} (fatigue damage taken so far); selector.creator {selector} (the card that made it).
+#   o. action.grant_power {target, ability, effect}: the target gains the power (after its own, if it has one).
+#   p. action.shuffle_deck {player}; action.move_slot {target, slot}: to that board slot (0-4) if it's free.
+#   q. action.change_tribe {target, tribe, mode: add | remove | clear} (on that card only).
+#   r. action.transform_keep {target, card, keep: none | buffs}: transform; "buffs" keeps the ATK / HP buffs.
+#   s. action.remove_artifact {artifact}: the artifact is gone (turn off stays action.toggle_artifact).
+#   t. action.take_control {target, player}: the monster moves to that player's first free board slot.
+import dataclasses as _dcs24
+from dataclasses import dataclass as _dc24
+from deltacards.scripted.ir import _CompileAbort as _Abort24
+from deltacards.actions.base import Action as _A24, Arg as _Arg24, ActionOutcome as _AO24, ActionCall as _AC24, bind_ctx_var as _bind24
+from deltacards.actions.results import ActionResult as _AR24
+from deltacards.actions import standard as _STD24
+from deltacards.engine import timing_windows as _TW24, modifiers as _M24
+from deltacards.engine.game import Game as _Game24
+from deltacards.engine.effects import EffectBase as _EB24, EffectResult as _ER24, effectify as _fx24
+from deltacards.model.entity import Entity as _Ent24
+from deltacards.model.cards import Card as _Card24, Monster as _Mon24
+from deltacards.model.player import Player as _P24
+from deltacards.model.enums import CardKeyword as _KW24, Ability as _Ab24, CardZone as _Z24, Tribe as _Tribe24
+from deltacards.dsl.vars import Var as _Var24
+import json as _json24
+import operator as _op24
+
+WZ_LOOP_CAP = 128
+_POSITIVE_KW24 = ('CHARGE', 'HASTE', 'TAUNT', 'KR', 'CANDY', 'ARMOR', 'TRANSPARENCY', 'INVULNERABLE', 'DARKSPAWN', 'FLOWERY_POWER')
+
+
+class _Stop24(Exception):
+    pass
+
+
+class _Break24(Exception):
+    pass
+
+
+class _Continue24(Exception):
+    pass
+
+
+_SIGNALS24 = {'effect.stop': _Stop24, 'effect.break': _Break24, 'effect.continue': _Continue24}
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class JumpEffect(_EB24):
+    kind: str
+
+    def __call__(self, *, ctx, **kwargs):
+        yield from ()
+        raise _SIGNALS24[self.kind]()
+
+    def __repr__(self):
+        return self.kind.split('.')[1].upper()
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class Catch24(_EB24):
+    """Runs an effect; the jump it catches ends it quietly (stop: the power; break: the loop; continue: a round)."""
+    effect: object
+    catches: type
+
+    def __post_init__(self):
+        object.__setattr__(self, 'effect', _fx24(self.effect))
+
+    def __call__(self, *, ctx, **kwargs):
+        try:
+            return (yield from self.effect(ctx=ctx, **kwargs))
+        except self.catches:
+            return _ER24(success=True)
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class ForRange(_EB24):
+    start: object
+    end: object
+    effect: object
+    index_var: object = None
+
+    def __post_init__(self):
+        object.__setattr__(self, 'effect', _fx24(self.effect))
+
+    def __call__(self, *, ctx, **kwargs):
+        a = int(evaluate_expr(self.start, ctx=ctx, **kwargs))
+        b = int(evaluate_expr(self.end, ctx=ctx, **kwargs))
+        results, oks = [], []
+        for n, i in enumerate(range(a, b + 1)):
+            if n >= WZ_LOOP_CAP:
+                break
+            if self.index_var is not None:
+                with _bind24(ctx, self.index_var.name, i):
+                    res = yield from self.effect(ctx=ctx, **kwargs)
+            else:
+                res = yield from self.effect(ctx=ctx, **kwargs)
+            oks.append(bool(res.success))
+            results.extend(res.results)
+        return _ER24(success=any(oks) if oks else True, results=tuple(results))
+
+
+def _has_node24(raw, names, stop_at=()):
+    if isinstance(raw, list):
+        return any(_has_node24(x, names, stop_at) for x in raw)
+    if isinstance(raw, dict):
+        if raw.get('node') in names:
+            return True
+        if raw.get('node') in stop_at:
+            return False
+        return any(_has_node24(v, names, stop_at) for k, v in raw.items() if k != 'nodeId')
+    return False
+
+
+_LOOP_NODES24 = ('effect.for', 'effect.for_each', 'effect.repeat', 'effect.while', 'effect.for_range')
+
+
+# ---- per-game lists: "later" effects, timed buffs / keywords, cost changes
+def _g24(game):
+    st = getattr(game, '_wz24', None)
+    if st is None:
+        st = {'later': [], 'timed': [], 'turn_ends': 0}
+        try:
+            game._wz24 = st
+        except AttributeError:
+            pass
+    return st
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class LaterEffect(_EB24):
+    when: str
+    effect: object
+
+    def __post_init__(self):
+        object.__setattr__(self, 'effect', _fx24(self.effect))
+
+    def __call__(self, *, ctx, **kwargs):
+        yield from ()
+        src = ctx.source
+        me = getattr(src, 'controller_id', getattr(src, 'id', None))
+        _g24(ctx.game)['later'].append({'when': self.when, 'source_id': src.id, 'player_id': me, 'effect': self.effect,
+                                         'env': dict(ctx.env), 'vars': dict(ctx.vars), 'turn': ctx.game.turn,
+                                         'turn_player': ctx.game.turn_player.id})
+        return _ER24(success=True)
+
+
+class BuffFor(_A24):
+    target: _Arg24['Card | Player'] = _Arg24(many=True)
+    attack: _Arg24[int] = _Arg24(default=0)
+    hp: _Arg24[int] = _Arg24(default=0)
+    turns: _Arg24[int] = _Arg24(default=1)
+
+    def execute(self, target, attack, hp, turns, *, ctx, **kwargs):
+        if not isinstance(target, _Mon24) or target.zone is not _Z24.BOARD or (not attack and not hp):
+            return _AO24(success=False)
+        _g24(ctx.game)['timed'].append({'kind': 'buff', 'id': target.id, 'attack': attack, 'hp': hp,
+                                         'left': max(1, min(int(turns), 20))})
+        return _AO24(success=True, action_calls=[_AC24(_STD24.Buff(target=target, attack=attack, hp=hp), source=ctx.source)])
+
+
+class KeywordFor(_A24):
+    target: _Arg24['Card'] = _Arg24(many=True)
+    keyword: _Arg24[_KW24] = _Arg24()
+    turns: _Arg24[int] = _Arg24(default=1)
+
+    def execute(self, target, keyword, turns, *, ctx, **kwargs):
+        if not isinstance(target, _Card24) or target.has_keyword(keyword):
+            return _AO24(success=False)
+        _g24(ctx.game)['timed'].append({'kind': 'keyword', 'id': target.id, 'keyword': keyword, 'left': max(1, min(int(turns), 20))})
+        return _AO24(success=True, action_calls=[_AC24(_STD24.AddKeyword(target=target, keyword=keyword), source=ctx.source)])
+
+
+def _turn_end24(ctx, player):
+    """At each turn end: timed buffs / keywords count down and undo; "at the end of this turn" effects run."""
+    game = ctx.game
+    st = _g24(game)
+    keep = []
+    for t in st['timed']:
+        t['left'] -= 1
+        if t['left'] > 0:
+            keep.append(t)
+            continue
+        try:
+            ent = game.entity(t['id'])
+        except KeyError:
+            continue
+        if t['kind'] == 'buff':
+            if isinstance(ent, _Mon24) and ent.zone is _Z24.BOARD:
+                yield _STD24.Buff(target=ent, attack=-t['attack'], hp=-t['hp'], min_hp=1 if t['hp'] > 0 else None)
+        elif isinstance(ent, _Card24) and ent.has_keyword(t['keyword']):
+            yield _STD24.RemoveKeyword(target=ent, keyword=t['keyword'])
+    st['timed'] = keep
+    yield from _run_later24(game, 'turn_end', player)
+    # cost changes that last "this turn"
+    changed = False
+    for p in game.players.values():
+        lst = p.state.get('wz:costs')
+        if lst:
+            p.state['wz:costs'] = [c for c in lst if c['scope'] != 'this_turn']
+            changed = True
+    if changed:
+        game.rules.invalidate()
+
+
+def _run_later24(game, when, player):
+    st = _g24(game)
+    due, keep = [], []
+    for it in st['later']:
+        ok = (it['when'] == when and (when != 'my_next_turn_start' or player.id == it['player_id'])
+              and (when != 'next_turn_start' or game.turn != it['turn'] or player.id != it['turn_player']))
+        (due if ok else keep).append(it)
+    st['later'] = keep
+    for it in due:
+        yield _RunLater24(item=it)
+
+
+class _RunLater24(_A24):
+    item: _Arg24[object] = _Arg24(raw=True)
+
+    def execute(self, item, *, ctx, **kwargs):
+        try:
+            src = ctx.game.entity(item['source_id'])
+        except KeyError:
+            return _AO24(success=False)
+        return _AO24(success=True, action_calls=[_AC24(item['effect'], source=src, env=item['env'], vars=item['vars'])])
+
+
+def _wrap_window24(orig, at_start):
+    def window(ctx, player, **kw):
+        gen = orig(ctx=ctx, player=player, **kw)
+        if at_start:
+            yield from _run_later24(ctx.game, 'next_turn_start', player)
+            yield from _run_later24(ctx.game, 'my_next_turn_start', player)
+        sent = None
+        try:
+            item = gen.send(None)
+            while True:
+                if not at_start and isinstance(item, _STD24.AdvanceTurn):
+                    yield from _turn_end24(ctx, player)
+                sent = yield item
+                item = gen.send(sent)
+        except StopIteration as e:
+            return e.value
+    window._wz24 = True
+    return window
+
+
+if not getattr(_TW24.run_player_end_turn_window, '_wz24', False):
+    _TW24.run_player_end_turn_window = _wrap_window24(_TW24.run_player_end_turn_window, False)
+    _TW24.run_player_start_turn_window = _wrap_window24(_TW24.run_player_start_turn_window, True)
+
+
+# ---- signals
+@_dc24(slots=True, kw_only=True)
+class SignalResult(_AR24):
+    history_subject_attr = 'sender'
+    sender_id: object = None
+    sender: object = None
+    player_id: object = None
+    name: str = ''
+    value: int = 0
+
+
+IR._EVENTS['wz_signal'] = IR.EventSpec(
+    SignalResult,
+    live_roles={'subject': ('sender_id',), 'sender': ('sender_id',), 'player': ('player_id',)},
+    snapshot_roles={'subject': 'history_subject', 'sender': 'sender'},
+    value_fields={'name': str, 'value': int, 'sender_id': int},
+)
+
+
+class SendSignal(_A24):
+    name: _Arg24[str] = _Arg24()
+    value: _Arg24[int] = _Arg24(default=0)
+
+    def execute(self, name, value, *, ctx, **kwargs):
+        src = ctx.source
+        pid = getattr(src, 'controller_id', getattr(src, 'id', None))
+        return _AO24(success=True, results=(SignalResult(source_id=src.id, sender_id=src.id, sender=src.to_snapshot() if hasattr(src, 'to_snapshot') else None,
+                                                         player_id=pid, name=str(name), value=int(value or 0)),))
+
+
+# ---- text
+@_dc24(frozen=True, slots=True, eq=False)
+class JoinValue(_VE):
+    parts: tuple
+
+    def eval(self, ctx, **kwargs):
+        out = []
+        for p in self.parts:
+            v = evaluate_expr(p, ctx=ctx, **kwargs)
+            if isinstance(v, list):
+                v = v[0] if v else ''
+            out.append(str(getattr(v, 'name', v)) if v is not None else '')
+        return ''.join(out)[:200]
+
+    def __repr__(self):
+        return f'JOIN{self.parts!r}'
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class CardNamedSelector(_TS):
+    name: object
+
+    def eval(self, ctx, **kwargs):
+        n = evaluate_expr(self.name, ctx=ctx, **kwargs)
+        try:
+            return [ctx.game.content.cards.get_by_name(str(n))]
+        except (KeyError, LookupError, ValueError):
+            return []
+
+    def __repr__(self):
+        return f'CARD_NAMED({self.name!r})'
+
+
+# ---- card memory (tags) and shared numbers
+def _tag_key24(tag):
+    return f'wz:tag:{str(tag).strip().lower()[:24]}'
+
+
+class SetTag(_A24):
+    target: _Arg24['Entity'] = _Arg24(many=True)
+    tag: _Arg24[str] = _Arg24()
+    value: _Arg24[int] = _Arg24()
+    visible: _Arg24[bool] = _Arg24(default=False)
+
+    def execute(self, target, tag, value, visible, *, ctx, **kwargs):
+        if not hasattr(target, 'state'):
+            return _AO24(success=False)
+        k = _tag_key24(tag)
+        target.state[k] = int(value)
+        shown = dict(target.state.get('wz:shown') or {})
+        if visible:
+            shown[str(tag).strip()[:24]] = k
+            target.state['wz:shown'] = shown
+        return _AO24(success=True, affected=[target])
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class TagValue(_VE):
+    selector: object
+    tag: str
+
+    def eval(self, ctx, **kwargs):
+        ents = self.selector.eval(ctx=ctx, **kwargs) if hasattr(self.selector, 'eval') else []
+        for e in ents or ():
+            st = getattr(e, 'state', None)
+            if st is not None:
+                return int(st.get(_tag_key24(self.tag), 0))
+        return 0
+
+    def __repr__(self):
+        return f'TAG({self.selector!r}, {self.tag!r})'
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class TagPredicate(_Pred):
+    tag: str
+    op: object
+    value: object
+
+    def test(self, entity, ctx, **kwargs):
+        st = getattr(entity, 'state', None)
+        v = int(st.get(_tag_key24(self.tag), 0)) if st is not None else 0
+        return bool(self.op(v, evaluate_expr(self.value, ctx=ctx)))
+
+    def __repr__(self):
+        return f'TAG({self.tag!r}) {self.op.__name__} {self.value!r}'
+
+
+def _player_of24(ent, game):
+    if isinstance(ent, _P24):
+        return ent
+    cid = getattr(ent, 'controller_id', None)
+    return game.player(cid) if cid is not None else None
+
+
+class SetShared(_A24):
+    player: _Arg24['Player'] = _Arg24()
+    name: _Arg24[str] = _Arg24()
+    value: _Arg24[int] = _Arg24()
+
+    def execute(self, player, name, value, *, ctx, **kwargs):
+        p = _player_of24(player, ctx.game)
+        if p is None:
+            return _AO24(success=False)
+        p.state[f'wz:shared:{str(name).strip().lower()[:24]}'] = int(value)
+        return _AO24(success=True)
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class SharedValue(_VE):
+    player: object
+    name: str
+
+    def eval(self, ctx, **kwargs):
+        ps = self.player.eval(ctx=ctx, **kwargs)
+        p = _player_of24(ps[0], ctx.game) if ps else None
+        return int(p.state.get(f'wz:shared:{self.name.strip().lower()[:24]}', 0)) if p is not None else 0
+
+    def __repr__(self):
+        return f'SHARED({self.player!r}, {self.name!r})'
+
+
+# ---- small readers
+@_dc24(frozen=True, slots=True, eq=False)
+class FatigueValue(_VE):
+    player: object
+
+    def eval(self, ctx, **kwargs):
+        ps = self.player.eval(ctx=ctx, **kwargs)
+        p = _player_of24(ps[0], ctx.game) if ps else None
+        # fatigue_counter is the next fatigue hit; the damage so far is 1 + 2 + \u2026 + (counter)
+        n = int(getattr(p, 'fatigue_counter', 0) or 0) if p is not None else 0
+        return n * (n + 1) // 2
+
+    def __repr__(self):
+        return f'FATIGUE({self.player!r})'
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class CreatorSelector(_TS):
+    selector: object
+
+    def eval(self, ctx, **kwargs):
+        out = []
+        for c in self.selector.eval(ctx=ctx, **kwargs):
+            cid = getattr(c, 'creator_id', None)
+            if cid is None:
+                continue
+            try:
+                out.append(ctx.game.entity(cid))
+            except KeyError:
+                pass
+        return out
+
+    def __repr__(self):
+        return f'CREATOR({self.selector!r})'
+
+
+# ---- insteadOf: damaged, healed, drawing
+_INSTEAD24 = ('damaged', 'healed', 'drawing')
+
+
+class _ClearBusy24(_A24):
+    holder: _Arg24[object] = _Arg24(raw=True)
+    key: _Arg24[str] = _Arg24(raw=True)
+
+    def execute(self, holder, key, *, ctx, **kwargs):
+        holder.state.pop(key, None)
+        return _AO24(success=True)
+
+
+def _instead_of24(game, event, subject, amount, other):
+    """The first card in play with an "instead of <event>" power that applies: [ActionCall\u2026] or None."""
+    for ent in game._iter_event_sources():
+        for ev, cond, eff in getattr(type(ent), 'wz_instead24', ()):
+            if ev != event:
+                continue
+            mine = (ent.id == getattr(subject, 'id', None)) if event != 'drawing' else (getattr(subject, 'id', None) == getattr(ent, 'controller_id', None))
+            if not mine:
+                continue
+            key = f'wz:busy:{event}'
+            if ent.state.get(key):
+                return None  # inside its own replacement: this one happens normally
+            vars_ = {'_wz_instead_amount': amount, '_wz_instead_source': [other] if other is not None else []}
+            if cond is not None and not bool(evaluate_expr(cond, ctx=ActionContext(game=game, source=ent, vars=dict(vars_)))):
+                continue
+            ent.state[key] = True
+            return [_AC24(eff, source=ent, vars=vars_), _AC24(_ClearBusy24(holder=ent, key=key), source=ent)]
+    return None
+
+
+_i24_orig_apply_damage = _Game24.apply_damage
+
+
+def _i24_apply_damage(self, target, damage, source, kind, **kw):
+    if damage > 0 and isinstance(target, _Mon24) and target.zone is _Z24.BOARD:
+        calls = _instead_of24(self, 'damaged', target, damage, source)
+        if calls:
+            return _G19.DamageApplyResult(prevented_by='instead', extra_actions=calls)
+    return _i24_orig_apply_damage(self, target, damage, source, kind, **kw)
+
+
+_Game24.apply_damage = _i24_apply_damage
+_i24_orig_heal = _STD24.Heal.execute
+
+
+def _i24_heal(self, target, amount, *, ctx, **kwargs):
+    if amount > 0 and isinstance(target, (_Mon24, _P24)):
+        calls = _instead_of24(ctx.game, 'healed', target, amount, ctx.source)
+        if calls:
+            return _AO24(success=True, action_calls=calls)
+    return _i24_orig_heal(self, target, amount, ctx=ctx, **kwargs)
+
+
+_STD24.Heal.execute = _i24_heal
+_i24_orig_draw = _STD24.perform_card_draw
+
+
+def _i24_draw(player, card, reason, *, ctx):
+    if reason not in ('game_start', 'mulligan') and getattr(card, 'zone', None) is _Z24.DECK:
+        calls = _instead_of24(ctx.game, 'drawing', player, 1, card)
+        if calls:
+            return _AO24(success=True, action_calls=calls)
+    return _i24_orig_draw(player, card, reason, ctx=ctx)
+
+
+_STD24.perform_card_draw = _i24_draw
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class InsteadAmount(_VE):
+    def eval(self, ctx, **kwargs):
+        return int(ctx.vars.get('_wz_instead_amount', 0) or 0)
+
+    def __repr__(self):
+        return 'INSTEAD_AMOUNT'
+
+
+@_dc24(frozen=True, slots=True, eq=False)
+class InsteadSource(_TS):
+    def eval(self, ctx, **kwargs):
+        return list(ctx.vars.get('_wz_instead_source') or [])
+
+    def __repr__(self):
+        return 'INSTEAD_SOURCE'
+
+
+# ---- watchers ("When \u2026 becomes true")
+_W24 = {'any': False}
+_i24_orig_resolve_one = _Game24._resolve_one
+
+
+def _i24_resolve_one(self, pending):
+    res = _i24_orig_resolve_one(self, pending)
+    if _W24['any']:
+        try:
+            sources = list(self._iter_event_sources())
+        except Exception:  # noqa: BLE001
+            sources = []
+        for ent in sources:
+            for i, (cond, eff) in enumerate(getattr(type(ent), 'wz_watchers24', ())):
+                try:
+                    now = bool(evaluate_expr(cond, ctx=ActionContext(game=self, source=ent)))
+                except Exception:  # noqa: BLE001
+                    now = False
+                key = f'wz:watch:{i}'
+                before = ent.state.get(key)
+                ent.state[key] = now
+                if now and before is False:
+                    self.enqueue_actions(eff, source=ent)
+    return res
+
+
+_Game24._resolve_one = _i24_resolve_one
+
+
+# ---- say
+class Say(_A24):
+    text: _Arg24[str] = _Arg24()
+
+    def execute(self, text, *, ctx, **kwargs):
+        line = str(text or '').strip()[:200]
+        if not line:
+            return _AO24(success=False)
+        game = ctx.game
+        n = getattr(game, '_wz_say_n', 0) + 1
+        try:
+            game._wz_say_n = n
+        except AttributeError:
+            pass
+        key = f'wz-say-{n}'
+        try:
+            import wz_text  # Boss Mode: UC's dialogue box shows the line
+            wz_text.ENTRIES[key] = line
+        except ImportError:
+            pass
+        q = getattr(game, 'wz_dialogs', None)
+        if q is None:
+            q = []
+            try:
+                game.wz_dialogs = q
+            except AttributeError:
+                pass
+        q.append({'translationId': key, 'avatar': None, 'sound': None, 'force': False})
+        return _AO24(success=True)
+
+
+# ---- cost changes
+class CostChange(_A24):
+    player: _Arg24['Player'] = _Arg24()
+    predicate: _Arg24[object] = _Arg24(raw=True)
+    amount: _Arg24[int] = _Arg24()
+    mode: _Arg24[str] = _Arg24(default='reduce')
+    scope: _Arg24[str] = _Arg24(default='next_one')
+
+    def execute(self, player, predicate, amount, mode, scope, *, ctx, **kwargs):
+        p = _player_of24(player, ctx.game)
+        if p is None:
+            return _AO24(success=False)
+        p.state['wz:costs'] = list(p.state.get('wz:costs') or []) + [{'pred': predicate, 'amount': int(amount), 'mode': mode, 'scope': scope,
+                                                                    'from': getattr(ctx.source, 'id', None)}]
+        ctx.game.rules.invalidate()
+        return _AO24(success=True)
+
+
+class _CostSource24:
+    __slots__ = ('id', 'player')
+
+    def __init__(self, player):
+        self.player = player
+        self.id = 2_000_000_000 + int(player.id)
+
+    def _ok(self, c, card, game):
+        if getattr(card, 'controller_id', None) != self.player.id or getattr(card, 'zone', None) is not _Z24.HAND:
+            return False
+        pred = c['pred']
+        if pred is None:
+            return True
+        try:
+            return bool(pred.test(entity=card, ctx=ActionContext(game=game, source=self.player)))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def iter_modifiers(self, game):
+        for i, c in enumerate(self.player.state.get('wz:costs') or ()):
+            layer = _M24.CostLayer.SET if c['mode'] == 'set' else _M24.CostLayer.ADD
+            n = c['amount']
+            yield _M24.IntModifier(kind=_M24.ModKind.COST, layer=layer, source=self, description=f'wz cost change {i}',
+                                   applies=lambda q, _c=c: self._ok(_c, q.card, q.game),
+                                   apply=(lambda v, q, _n=n: _n) if c['mode'] == 'set' else (lambda v, q, _n=n: v - _n))
+
+
+_i24_orig_sources = _M24.RulesEngine.iter_modifier_sources
+
+
+def _i24_sources(self):
+    yield from _i24_orig_sources(self)
+    for p in self.game.players.values():
+        if p.state.get('wz:costs'):
+            yield _CostSource24(p)
+
+
+_M24.RulesEngine.iter_modifier_sources = _i24_sources
+
+
+def _i24_used_costs(game, results):
+    for r in results or ():
+        if type(r).__name__ != 'CardPlayedResult':
+            continue
+        try:
+            card = game.entity(r.card_id)
+            p = game.player(card.controller_id)
+        except (KeyError, AttributeError):
+            continue
+        lst = p.state.get('wz:costs')
+        if not lst:
+            continue
+        src = _CostSource24(p)
+        for i, c in enumerate(lst):
+            if c['scope'] != 'next_one' or c.get('from') == card.id:  # (the card that made it doesn't use it up)
+                continue
+            pred = c['pred']
+            ok = True
+            if pred is not None:
+                try:
+                    ok = bool(pred.test(entity=card, ctx=ActionContext(game=game, source=p)))
+                except Exception:  # noqa: BLE001
+                    ok = False
+            if ok:
+                p.state['wz:costs'] = lst[:i] + lst[i + 1:]
+                game.rules.invalidate()
+                break
+
+
+_i24_prev_resolve = _Game24._resolve_one
+
+
+def _i24_resolve_costs(self, pending):
+    res = _i24_prev_resolve(self, pending)
+    if res:
+        _i24_used_costs(self, res)
+    return res
+
+
+_Game24._resolve_one = _i24_resolve_costs
+
+
+# ---- grant a power
+_i24_orig_get_ability = _Ent24.get_ability
+_i24_orig_has_ability = _Ent24.has_ability
+
+
+def _i24_get_ability(self, ability):
+    own = _i24_orig_get_ability(self, ability)
+    extra = (self.state.get('wz:grants') or {}).get(getattr(ability, 'value', ability)) if hasattr(self, 'state') else None
+    if not extra:
+        return own
+    effs = ([own] if own is not None else []) + list(extra)
+    out = effs[0]
+    for e in effs[1:]:
+        out = _fx24(out) >> _fx24(e)
+    return out
+
+
+def _i24_has_ability(self, ability):
+    if _i24_orig_has_ability(self, ability):
+        return True
+    return bool((self.state.get('wz:grants') or {}).get(getattr(ability, 'value', ability))) if hasattr(self, 'state') else False
+
+
+_Ent24.get_ability = _i24_get_ability
+_Ent24.has_ability = _i24_has_ability
+
+
+class GrantPower(_A24):
+    target: _Arg24['Entity'] = _Arg24(many=True)
+    ability: _Arg24[str] = _Arg24(raw=True)
+    effect: _Arg24[object] = _Arg24(raw=True)
+
+    def execute(self, target, ability, effect, *, ctx, **kwargs):
+        if not hasattr(target, 'state'):
+            return _AO24(success=False)
+        g = dict(target.state.get('wz:grants') or {})
+        g[ability] = list(g.get(ability) or []) + [effect]
+        target.state['wz:grants'] = g
+        return _AO24(success=True, affected=[target])
+
+
+# ---- deck, board, tribes, transform, artifacts
+class ShuffleDeck(_A24):
+    player: _Arg24['Player'] = _Arg24()
+
+    def execute(self, player, *, ctx, **kwargs):
+        p = _player_of24(player, ctx.game)
+        cards = list(p.deck.cards) if p is not None else []
+        if len(cards) < 2:
+            return _AO24(success=bool(cards))
+        ctx.game.rng.shuffle(cards)
+        for i, c in enumerate(cards):
+            p.deck.put(c.id, i)
+        return _AO24(success=True)
+
+
+class MoveSlot(_A24):
+    target: _Arg24['Monster'] = _Arg24()
+    slot: _Arg24[int] = _Arg24()
+
+    def execute(self, target, slot, *, ctx, **kwargs):
+        if not isinstance(target, _Mon24) or target.zone is not _Z24.BOARD:
+            return _AO24(success=False)
+        p = ctx.game.player(target.controller_id)
+        n = p.board.MAX_CARDS
+        slot = int(slot)
+        if not (0 <= slot < n) or p.board[slot] is not None or slot == target.pos or _slot_blocked19(ctx.game, p, slot):
+            return _AO24(success=False)
+        ctx.game.move_card(target, target.controller_id, _Z24.BOARD, pos=slot)
+        ctx.game.rules.invalidate()
+        return _AO24(success=True, affected=[target])
+
+
+_i24_orig_tribes = _Card24.tribes
+_i24_orig_has_tribe = _Card24.has_tribe
+
+
+def _i24_tribes_of(card):
+    base = tuple(_i24_orig_tribes.fget(card))
+    ch = card.state.get('wz:tribes') if hasattr(card, 'state') else None
+    if not ch:
+        return base
+    if ch.get('clear'):
+        base = ()
+    out = [t for t in base if t not in ch.get('removed', ())]
+    out += [t for t in ch.get('added', ()) if t not in out]
+    return tuple(out)
+
+
+def _i24_has_tribe(self, tribe):
+    if not (hasattr(self, 'state') and self.state.get('wz:tribes')):
+        return _i24_orig_has_tribe(self, tribe)
+    ts = _i24_tribes_of(self)
+    return tribe in ts or _Tribe24.ALL in ts
+
+
+_Card24.tribes = property(_i24_tribes_of)
+_Card24.has_tribe = _i24_has_tribe
+
+
+class ChangeTribe(_A24):
+    target: _Arg24['Card'] = _Arg24(many=True)
+    tribe: _Arg24[object] = _Arg24(default=None)
+    mode: _Arg24[str] = _Arg24(default='add')
+
+    def execute(self, target, tribe, mode, *, ctx, **kwargs):
+        if not isinstance(target, _Card24):
+            return _AO24(success=False)
+        ch = dict(target.state.get('wz:tribes') or {'added': (), 'removed': ()})
+        if mode == 'clear':
+            ch = {'clear': True, 'added': (), 'removed': ()}
+        elif tribe is not None:
+            t = tribe if isinstance(tribe, _Tribe24) else _Tribe24[str(tribe)]
+            if mode == 'add':
+                ch['added'] = tuple(x for x in ch.get('added', ()) if x != t) + (t,)
+                ch['removed'] = tuple(x for x in ch.get('removed', ()) if x != t)
+            else:
+                ch['removed'] = tuple(x for x in ch.get('removed', ()) if x != t) + (t,)
+                ch['added'] = tuple(x for x in ch.get('added', ()) if x != t)
+        target.state['wz:tribes'] = ch
+        ctx.game.rules.invalidate()
+        return _AO24(success=True, affected=[target])
+
+
+class TransformKeep(_A24):
+    target: _Arg24['Card'] = _Arg24(many=True)
+    new_card: _Arg24['Card'] = _Arg24()
+    keep: _Arg24[str] = _Arg24(default='none')
+
+    def execute(self, target, new_card, keep, *, ctx, **kwargs):
+        calls = [_AC24(_STD24.TransformCard(target=target, new_card=new_card), source=ctx.source)]
+        if keep == 'buffs' and isinstance(target, _Mon24) and isinstance(new_card, _Mon24):
+            b = target.buffs
+            if b.attack or b.max_hp or b.cost:
+                calls.append(_AC24(_STD24.Buff(target=new_card, attack=b.attack, hp=b.max_hp, cost=b.cost), source=ctx.source))
+        return _AO24(success=True, action_calls=calls)
+
+
+class TakeControl(_A24):
+    target: _Arg24['Monster'] = _Arg24(many=True)
+    player: _Arg24['Player'] = _Arg24()
+
+    def execute(self, target, player, *, ctx, **kwargs):
+        p = _player_of24(player, ctx.game)
+        if not isinstance(target, _Mon24) or target.zone is not _Z24.BOARD or p is None or target.controller_id == p.id:
+            return _AO24(success=False)
+        ok, pos, _why = ctx.game.resolve_summon_position(p, None)
+        if not ok:
+            return _AO24(success=False)
+        ctx.game.move_card(target, p.id, _Z24.BOARD, pos=pos)
+        ctx.game.rules.invalidate()
+        return _AO24(success=True, affected=[target])
+
+
+class RemoveArtifact(_A24):
+    artifact: _Arg24['Entity'] = _Arg24(many=True)
+
+    def execute(self, artifact, *, ctx, **kwargs):
+        try:
+            p = ctx.game.player(artifact.controller_id)
+        except (KeyError, AttributeError):
+            return _AO24(success=False)
+        if artifact not in (p.artifacts or []):
+            return _AO24(success=False)
+        artifact.active = False
+        p.artifacts = [a for a in p.artifacts if a is not artifact]
+        ctx.game.rules.invalidate()
+        return _AO24(success=True, affected=[artifact])
+
+
+class CopyKeywords(_A24):
+    target: _Arg24['Card'] = _Arg24(many=True)
+    source: _Arg24['Card'] = _Arg24(preserve_list=True)
+    which: _Arg24[str] = _Arg24(default='positive')
+
+    def execute(self, target, source, which, *, ctx, **kwargs):
+        srcs = source if isinstance(source, list) else [source]
+        if not isinstance(target, _Card24):
+            return _AO24(success=False)
+        calls = []
+        for kw in _KW24:
+            if kw is _KW24.NONE or (which == 'positive' and kw.name not in _POSITIVE_KW24):
+                continue
+            if any(isinstance(s, _Card24) and s is not target and s.has_keyword(kw) for s in srcs) and not target.has_keyword(kw):
+                calls.append(_AC24(_STD24.AddKeyword(target=target, keyword=kw), source=ctx.source))
+        return _AO24(success=bool(calls), action_calls=calls)
+
+
+for _n24, _spec24 in {
+    'action.copy_keywords': ActionSpec(CopyKeywords, selectors=('target', 'source'), choices=(('which', ('all', 'positive')),)),
+    'action.buff_for': ActionSpec(BuffFor, selectors=('target',), values=('attack', 'hp', 'turns')),
+    'action.keyword_for': ActionSpec(KeywordFor, selectors=('target',), values=('turns',), enums=(('keyword', _KW24),)),
+    'action.send_signal': ActionSpec(SendSignal, values=('name', 'value')),
+    'action.set_tag': ActionSpec(SetTag, selectors=('target',), values=('tag', 'value', 'visible')),
+    'action.set_shared': ActionSpec(SetShared, selectors=('player',), values=('name', 'value')),
+    'action.say': ActionSpec(Say, values=('text',)),
+    'action.shuffle_deck': ActionSpec(ShuffleDeck, selectors=('player',)),
+    'action.move_slot': ActionSpec(MoveSlot, selectors=('target',), values=('slot',)),
+    'action.change_tribe': ActionSpec(ChangeTribe, selectors=('target',), enums=(('tribe', _Tribe24),), choices=(('mode', ('add', 'remove', 'clear')),)),
+    'action.transform_keep': ActionSpec(TransformKeep, selectors=('target', 'new_card'), choices=(('keep', ('none', 'buffs')),)),
+    'action.remove_artifact': ActionSpec(RemoveArtifact, selectors=('artifact',)),
+    'action.take_control': ActionSpec(TakeControl, selectors=('target', 'player')),
+}.items():
+    IR._ACTIONS[_n24] = _spec24
+
+
+# ---- the compiler
+_i24_orig_effect = IRCompiler._effect
+_i24_orig_value24 = IRCompiler._value
+_i24_orig_selector24 = IRCompiler._selector
+_i24_orig_predicate24 = IRCompiler._predicate
+_i24_orig_infer24 = IRCompiler._inferred_value_type
+_OPS24 = {'eq': _op24.eq, 'ne': _op24.ne, 'lt': _op24.lt, 'le': _op24.le, 'gt': _op24.gt, 'ge': _op24.ge}
+_GRANT_ABILITIES24 = ('magic', 'dust', 'turn_start', 'turn_end', 'support', 'shock', 'bullseye', 'delay')
+
+
+def _txt24(self, raw, key, path, node_id, n=24):
+    v = raw.get(key)
+    if type(v) is not str or not v.strip() or len(v) > n:
+        self._fail('INVALID_IR_FIELD', f'{key!r} needs 1 to {n} characters.', path=f'{path}.{key}', node_id=node_id)
+    return v.strip()
+
+
+def _i24_effect(self, raw, *, path, depth, allow_target):
+    node = raw.get('node') if type(raw) is dict else None
+    if node in _SIGNALS24:
+        self._node(raw, path=path, depth=depth)
+        return JumpEffect(node)
+    if node == 'effect.for_range':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        a = self._value_input(raw, 'start', path=path, depth=depth, allow_target=allow_target)
+        b = self._value_input(raw, 'end', path=path, depth=depth, allow_target=allow_target)
+        idx = None
+        if raw.get('indexVariable') is not None:
+            idx = self._variable(raw['indexVariable'], path=f'{path}.indexVariable', node_id=node_id)
+        out = ForRange(a, b, self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=allow_target), idx)
+        return _loop_jumps24(raw, out)
+    if node == 'effect.later':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        when = raw.get('when')
+        if when not in ('turn_end', 'next_turn_start', 'my_next_turn_start'):
+            self._fail('INVALID_IR_FIELD', 'when must be turn_end, next_turn_start or my_next_turn_start.', path=f'{path}.when', node_id=node_id)
+        return LaterEffect(when, self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=False))
+    if node == 'action.cost_change':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        pred = None
+        if raw.get('predicate') is not None:
+            pred = self._predicate(raw['predicate'], path=f'{path}.predicate', depth=depth + 1, allow_target=allow_target)
+        if raw.get('mode', 'reduce') not in ('reduce', 'set') or raw.get('scope', 'next_one') not in ('next_one', 'this_turn'):
+            self._fail('INVALID_IR_FIELD', 'mode is reduce or set; scope is next_one or this_turn.', path=path, node_id=node_id)
+        act = CostChange(player=self._selector_input(raw, 'player', path=path, depth=depth, allow_target=allow_target),
+                         predicate=pred, amount=self._value_input(raw, 'amount', path=path, depth=depth, allow_target=allow_target),
+                         mode=raw.get('mode', 'reduce'), scope=raw.get('scope', 'next_one'))
+        return _Atomic(act)
+    if node == 'action.grant_power':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        ab = raw.get('ability')
+        if ab not in _GRANT_ABILITIES24:
+            self._fail('INVALID_IR_FIELD', f'ability must be one of {", ".join(_GRANT_ABILITIES24)}.', path=f'{path}.ability', node_id=node_id)
+        eff = self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=False)
+        return _Atomic(GrantPower(target=self._selector_input(raw, 'target', path=path, depth=depth, allow_target=allow_target), ability=ab, effect=eff))
+    out = _i24_orig_effect(self, raw, path=path, depth=depth, allow_target=allow_target)
+    if node in _LOOP_NODES24:
+        out = _loop_jumps24(raw, out)
+    return out
+
+
+def _loop_jumps24(raw, out):
+    body = raw.get('effect')
+    uses_c = _has_node24(body, ('effect.continue',), stop_at=_LOOP_NODES24)
+    uses_b = _has_node24(body, ('effect.break',), stop_at=_LOOP_NODES24)
+    if not (uses_b or uses_c):
+        return out
+    if uses_c and hasattr(out, 'effect'):
+        out = _dcs24.replace(out, effect=Catch24(out.effect, _Continue24))
+    return Catch24(out, _Break24) if uses_b else out
+
+
+def _i24_value(self, raw, *, path, depth, allow_target):
+    node = raw.get('node') if type(raw) is dict else None
+    if node == 'value.join':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        parts = raw.get('parts')
+        if type(parts) is not list or not 1 <= len(parts) <= 8:
+            self._fail('INVALID_IR_FIELD', 'join needs 1 to 8 parts.', path=f'{path}.parts', node_id=node_id)
+        return JoinValue(tuple(self._value(p, path=f'{path}.parts[{i}]', depth=depth + 1, allow_target=allow_target) for i, p in enumerate(parts)))
+    if node == 'value.tag':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        return TagValue(self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target), _txt24(self, raw, 'tag', path, node_id))
+    if node == 'value.shared':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        return SharedValue(self._selector_input(raw, 'player', path=path, depth=depth, allow_target=allow_target), _txt24(self, raw, 'name', path, node_id))
+    if node == 'value.fatigue':
+        self._node(raw, path=path, depth=depth)
+        return FatigueValue(self._selector_input(raw, 'player', path=path, depth=depth, allow_target=allow_target))
+    if node == 'value.instead_amount':
+        self._node(raw, path=path, depth=depth)
+        return InsteadAmount()
+    return _i24_orig_value24(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+def _i24_infer(self, raw):
+    node = raw.get('node') if type(raw) is dict else None
+    if node == 'value.join':
+        return str
+    if node in ('value.tag', 'value.shared', 'value.fatigue', 'value.instead_amount'):
+        return int
+    return _i24_orig_infer24(self, raw)
+
+
+def _i24_selector(self, raw, *, path, depth, allow_target):
+    node = raw.get('node') if type(raw) is dict else None
+    if node == 'selector.card_named':
+        self._node(raw, path=path, depth=depth)
+        return CardNamedSelector(self._value_input(raw, 'value', path=path, depth=depth, allow_target=allow_target))
+    if node == 'selector.creator':
+        self._node(raw, path=path, depth=depth)
+        return CreatorSelector(self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target))
+    if node == 'selector.instead_source':
+        self._node(raw, path=path, depth=depth)
+        return InsteadSource()
+    return _i24_orig_selector24(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+def _i24_predicate(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'predicate.tag_compare':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        op = _OPS24.get(raw.get('operator'))
+        if op is None:
+            self._fail('INVALID_IR_FIELD', 'Unknown operator.', path=f'{path}.operator', node_id=node_id)
+        return TagPredicate(_txt24(self, raw, 'tag', path, node_id), op,
+                            self._value_input(raw, 'value', path=path, depth=depth, allow_target=allow_target))
+    return _i24_orig_predicate24(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+IRCompiler._effect = _i24_effect
+IRCompiler._value = _i24_value
+IRCompiler._inferred_value_type = _i24_infer
+IRCompiler._selector = _i24_selector
+IRCompiler._predicate = _i24_predicate
+
+# text variables
+_i24_orig_vars = IRCompiler._compile_variables
+
+
+def _i24_compile_variables(self, raw_variables, *args, **kwargs):
+    texts = []
+    if type(raw_variables) is list:
+        fixed = []
+        for raw in raw_variables:
+            if type(raw) is dict and raw.get('type') == 'text':
+                texts.append((raw.get('name'), raw.get('initial')))
+                raw = dict(raw, type='integer')
+                raw.pop('initial', None)
+            fixed.append(raw)
+        raw_variables = fixed
+    out = _i24_orig_vars(self, raw_variables, *args, **kwargs)
+    for name, init in texts:
+        old = self.variables.get(name)
+        if old is None:
+            continue
+        v = _Var24(str, default=str(init) if type(init) is str else '')
+        v.name = old.name
+        self.variables[name] = v
+    return out
+
+
+IRCompiler._compile_variables = _i24_compile_variables
+
+
+# programs: stop catchers, break / continue only inside loops, insteadOf 24 events, watchers
+_i24_orig_compile = IRCompiler.compile
+
+
+def _jumps_ok24(self, raw, path, in_loop=False):
+    if isinstance(raw, list):
+        for i, x in enumerate(raw):
+            _jumps_ok24(self, x, f'{path}[{i}]', in_loop)
+        return
+    if not isinstance(raw, dict):
+        return
+    node = raw.get('node')
+    if node in ('effect.break', 'effect.continue') and not in_loop:
+        self._fail('JUMP_OUTSIDE_LOOP', f'"{node.split(".")[1]}" only works inside a repeat or for-every loop.', path=path, node_id=raw.get('nodeId'))
+    for k, v in raw.items():
+        if k != 'nodeId':
+            _jumps_ok24(self, v, f'{path}.{k}', in_loop or (node in _LOOP_NODES24 and k == 'effect'))
+
+
+def _i24_compile(self):
+    raw = self.entity.implementation
+    extra_instead, watchers_raw = [], []
+    if type(raw) is dict:
+        try:
+            _jumps_ok24(self, {k: raw.get(k) for k in ('abilities', 'reactions', 'insteadOf', 'watchers')}, f'{self.entity.path}.implementation')
+        except _Abort24:
+            return None
+        all_instead = raw.get('insteadOf')
+        if type(all_instead) is list:
+            extra_instead = [it for it in all_instead if type(it) is dict and it.get('event') in _INSTEAD24]
+            if extra_instead:
+                raw['insteadOf'] = [it for it in all_instead if it not in extra_instead]
+        watchers_raw = raw.get('watchers') or []
+    try:
+        prog = _i24_orig_compile(self)
+    finally:
+        if extra_instead:
+            raw['insteadOf'] = all_instead
+    if prog is None or type(raw) is not dict:
+        return prog
+    p = f'{self.entity.path}.implementation'
+    try:
+        inst = []
+        seen = set()
+        for i, it in enumerate(extra_instead):
+            ev = it['event']
+            if ev in seen:
+                self._fail('INVALID_INSTEAD', f'Only one "instead of {ev}".', path=f'{p}.insteadOf')
+            seen.add(ev)
+            if ev == 'damaged' and self.entity.kind != 'monster':
+                self._fail('INVALID_INSTEAD', '"Instead of being damaged" is for monsters.', path=f'{p}.insteadOf')
+            cond = None
+            if it.get('condition') is not None:
+                cond = self._condition(it['condition'], path=f'{p}.insteadOf.condition', depth=1, allow_target=False)
+            if it.get('effect') is None:
+                self._fail('MISSING_INPUT', '"Instead of" needs something to do.', path=f'{p}.insteadOf.effect')
+            inst.append((ev, cond, self._effect(it['effect'], path=f'{p}.insteadOf.effect', depth=1, allow_target=False)))
+        if type(watchers_raw) is not list or len(watchers_raw) > 4:
+            self._fail('INVALID_WATCHERS', 'watchers must be a list of at most 4.', path=f'{p}.watchers')
+        watchers = []
+        for i, w in enumerate(watchers_raw):
+            if type(w) is not dict or w.get('condition') is None or w.get('effect') is None:
+                self._fail('INVALID_WATCHERS', 'A "when \u2026 becomes true" needs a condition and something to do.', path=f'{p}.watchers[{i}]')
+            watchers.append((self._condition(w['condition'], path=f'{p}.watchers[{i}].condition', depth=1, allow_target=False),
+                             self._effect(w['effect'], path=f'{p}.watchers[{i}].effect', depth=1, allow_target=False)))
+    except _Abort24:
+        return None
+    if _has_node24(raw, ('effect.stop',)):
+        abilities = {k: Catch24(v, _Stop24) for k, v in prog.abilities.items()}
+        reactions = tuple(_dcs24.replace(r, effect=Catch24(r.effect, _Stop24)) for r in prog.reactions)
+        changes = {'abilities': abilities, 'reactions': reactions}
+        if hasattr(prog, 'instead'):
+            changes['instead'] = tuple((ev, c, Catch24(e, _Stop24)) for ev, c, e in prog.instead)
+        prog = _dcs24.replace(prog, **changes)
+        inst = [(ev, c, Catch24(e, _Stop24)) for ev, c, e in inst]
+        watchers = [(c, Catch24(e, _Stop24)) for c, e in watchers]
+    if inst or watchers:
+        base = {f.name: getattr(prog, f.name) for f in _dc_fields(type(prog))}
+        prog = WzProgram24(**base, instead24=tuple(inst), watchers=tuple(watchers))
+    return prog
+
+
+@_dc24(frozen=True, slots=True)
+class WzProgram24(WzCompiledProgram):
+    instead24: tuple = ()
+    watchers: tuple = ()
+
+
+IRCompiler.compile = _i24_compile
+_i24_orig_make = _RT.make_scripted_type
+
+
+def _i24_make_scripted_type(base, definition, *, attributes=None):
+    cls = _i24_orig_make(base, definition, attributes=attributes)
+    prog = definition.program
+    if getattr(prog, 'instead24', ()):
+        cls.wz_instead24 = prog.instead24
+    if getattr(prog, 'watchers', ()):
+        cls.wz_watchers24 = prog.watchers
+        _W24['any'] = True
+    return cls
+
+
+_RT.make_scripted_type = _i24_make_scripted_type
+_BLD.make_scripted_type = _i24_make_scripted_type
+
+
+# A visible card memory shows on the card as a counter ("WzCounter" power icon with its number). The match page
+# (Boss Mode) draws that icon; the serializer is only there when the bridge is loaded.
+def _i24_counters():
+    try:
+        from deltacards.app.websocket import serializers as _SER
+    except Exception:  # noqa: BLE001  (the editor's engine has no bridge)
+        return
+    cls = getattr(_SER, 'ViewSerializer', None)
+    if cls is None or getattr(cls, '_wz24', False):
+        return
+    orig = cls.__dict__.get('_status_views')
+    orig_fn = orig.__func__ if isinstance(orig, staticmethod) else orig
+
+    def _status_views(card):
+        out = list(orig_fn(card))
+        st = getattr(card, 'state', None)
+        if isinstance(st, dict):
+            for label, key in (st.get('wz:shown') or {}).items():
+                out.append({'name': 'WzCounter', 'counter': int(st.get(key, 0)), 'displayCounter': True, 'wzLabel': label})
+        return out
+
+    cls._status_views = staticmethod(_status_views)
+    cls._wz24 = True
+
+
+_i24_counters()
+WZ_EXT_VERSION = 18
 `;
 
   // packages/boss-mode/assets/wiza-avatar.png
@@ -7299,6 +8517,9 @@ WZ_EXT_VERSION = 17
 
   // packages/boss-mode/assets/balance-icon.png
   var balance_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA0UlEQVR4AZzQsQ3CMBQEUJOaklEYiSGYBDEDJaJgAgrEIBQooqCHPEsfGZTgBKTD5/Pd+cdN+uM3Xy6egckFgu5cH1eWNKmgDO8up2kFfWENoyboC7fnVr7+CUPh+/5aL6iFH5fbrGEqkWu7P1q3JK8dD2bsuFnYeX4DJiAIAk77FebJBdvNITEKEAGn4X030yEXGItJQBBwBrpzPMbGA02ITMyCwGBPx8OHl8gTxCGzEIPVHo9z/Bu5gBgmobFhuXeBTVlS7vEhfBQwKQnY1/ACAAD//3OJ2TkAAAAGSURBVAMA1Y67IQcbc2IAAAAASUVORK5CYII=";
+
+  // packages/boss-mode/assets/wz-counter-icon.png
+  var wz_counter_icon_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAmElEQVR4XmNgoDWIsmH4T7YdIM3/zxj/J8sQmGaQAfgMYcLmPJDmpROMUaRAfGwuwTAAQ7NKI9wgbIagGIBTMx5D4AbgsxkMcBjCCJIjqBkZ3KmH86ILzkJcsOwIAyOIAwdIivBpBumDe4GgIWg2g9RjTWDo8f//wxZ4WsCWHrCagi0dgADImzhtRgfEpkS8gKK8AAOEMhIA+vZ5sTgn68QAAAAASUVORK5CYII=";
 
   // packages/boss-mode/bosses.js
   var BOSSES = [
@@ -9514,6 +10735,7 @@ WZ_EXT_VERSION = 17
         registerArt("/images/profiles/Wz_Wiza.png", wiza_profile_default);
         registerArt("/images/powers/Balance.png", balance_icon_default);
       }
+      registerArt("/images/powers/WzCounter.png", wz_counter_icon_default);
       for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
       note("custom art served", artSwap.size());
       if (artSwap.size()) hookArt();
@@ -9795,6 +11017,7 @@ WZ_EXT_VERSION = 17
         artSwap.registerArt("/images/profiles/Wz_Wiza.png", wiza_profile_default);
         artSwap.registerArt("/images/powers/Balance.png", balance_icon_default);
       }
+      artSwap.registerArt("/images/powers/WzCounter.png", wz_counter_icon_default);
       for (const s of BOSS_SOULS) artSwap.registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
       artSwap.hookArt();
     }
@@ -10822,7 +12045,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Changes
 - **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the DC Editor (marked "yours", with your pictures). Click the empty search box to list them.
-- **Boss Mode (card test):** cards made with the DC Editor's new Logic & lists blocks (choices made by a check, emptying a list) play in the card test.
+- **Boss Mode (card test):** cards made with the DC Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when \u2026 becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
 - **Text boxes everywhere:** text you type in Wizascript's windows no longer turns invisible (light text on a white box). Every box is dark with light text unless a feature styles it itself.

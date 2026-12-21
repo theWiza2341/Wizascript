@@ -29,6 +29,7 @@ import WZ_IR_EXT_PY from './py/wz_ir_ext.py';
 import WIZA_AVATAR from './assets/wiza-avatar.png';
 import WIZA_PROFILE from './assets/wiza-profile.png';
 import BALANCE_ICON from './assets/balance-icon.png';
+import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
 import { createWatchHost } from './watch-host.js';
@@ -1323,6 +1324,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       // Balance's status icon (16×16 green check): UC draws images/powers/<status name>.png.
       registerArt('/images/powers/Balance.png', BALANCE_ICON);
     }
+    // A DC Editor card's visible counter (card memory shown on the card) has no UC icon: a small gold diamond.
+    registerArt('/images/powers/WzCounter.png', WZ_COUNTER_ICON);
     // Boss souls have no icon on UC's server: bosses use UC's standard MONSTER soul icon.
     for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, '/images/souls/MONSTER.png');
     note('custom art served', artSwap.size());

@@ -18,6 +18,7 @@ import { VIEWER_DROP } from "./watch-host.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
 import BALANCE_ICON from "./assets/balance-icon.png";
+import WZ_COUNTER_ICON from "./assets/wz-counter-icon.png";
 
 const LS = "underscript.plugin.Wizascript.";
 const lsOn = (key) => { const v = localStorage.getItem(LS + key); return v === "1" || v === "true"; };
@@ -167,6 +168,7 @@ export function startWatchView(W, { room, side }) {
       artSwap.registerArt("/images/profiles/Wz_Wiza.png", WIZA_PROFILE);
       artSwap.registerArt("/images/powers/Balance.png", BALANCE_ICON);
     }
+    artSwap.registerArt("/images/powers/WzCounter.png", WZ_COUNTER_ICON); // a DC Editor card's counter
     for (const s of BOSS_SOULS) artSwap.registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
     artSwap.hookArt();
   }

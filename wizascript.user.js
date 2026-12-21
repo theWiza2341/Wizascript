@@ -7220,6 +7220,75 @@ def _p22_predicate(self, raw, *, path, depth, allow_target):
 
 
 IRCompiler._predicate = _p22_predicate
+
+
+# 23. DC Editor 0.27.0 (control flow and data):
+#   a. value.if {condition, then, else}: "[A] if [condition] otherwise [B]", a value chosen by a condition (only the
+#      chosen side is worked out). Its type is the then-side's; both sides must be the same kind of value.
+#   b. selector.empty: no cards at all ("empty the list": set a card-list variable to it).
+@dataclass(frozen=True, slots=True, eq=False)
+class IfValue(_VE):
+    cond: object
+    then: object
+    other: object
+
+    def eval(self, ctx, **kwargs):
+        pick = self.then if bool(evaluate_expr(self.cond, ctx=ctx, **kwargs)) else self.other
+        return evaluate_expr(pick, ctx=ctx, **kwargs)
+
+    def __repr__(self):
+        return f'IF({self.cond!r}, {self.then!r}, {self.other!r})'
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class EmptySelector(_TS):
+    def eval(self, ctx, **kwargs):
+        return []
+
+    def __repr__(self):
+        return 'EMPTY'
+
+
+_i23_orig_value = IRCompiler._value
+_i23_orig_selector = IRCompiler._selector
+_i23_orig_infer = IRCompiler._inferred_value_type
+
+
+def _i23_value(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'value.if':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        for k in ('condition', 'then', 'else'):
+            if k not in raw:
+                self._fail('MISSING_IR_FIELD', f'value.if needs {k!r}.', path=f'{path}.{k}', node_id=node_id)
+        cond = self._boolean_condition(self._condition(raw['condition'], path=f'{path}.condition', depth=depth + 1,
+                                                       allow_target=allow_target))
+        then = self._value_input(raw, 'then', path=path, depth=depth, allow_target=allow_target)
+        other = self._value_input(raw, 'else', path=path, depth=depth, allow_target=allow_target)
+        t1, t2 = self._inferred_value_type(raw['then']), self._inferred_value_type(raw['else'])
+        if t1 is not t2 and object not in (t1, t2) and {t1, t2} != {int, bool}:
+            self._fail('VALUE_TYPE_MISMATCH', 'Both sides of "\u2026 if \u2026 otherwise \u2026" must be the same kind of value.',
+                       path=path, node_id=node_id)
+        return IfValue(cond, then, other)
+    return _i23_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+def _i23_selector(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'selector.empty':
+        self._node(raw, path=path, depth=depth)
+        return EmptySelector()
+    return _i23_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+def _i23_infer(self, raw):
+    if type(raw) is dict and raw.get('node') == 'value.if':
+        return self._inferred_value_type(raw.get('then'))
+    return _i23_orig_infer(self, raw)
+
+
+IRCompiler._value = _i23_value
+IRCompiler._selector = _i23_selector
+IRCompiler._inferred_value_type = _i23_infer
+WZ_EXT_VERSION = 17
 `;
 
   // packages/boss-mode/assets/wiza-avatar.png
@@ -10753,6 +10822,10 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Changes
 - **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the DC Editor (marked "yours", with your pictures). Click the empty search box to list them.
+- **Boss Mode (card test):** cards made with the DC Editor's new Logic & lists blocks (choices made by a check, emptying a list) play in the card test.
+
+### Fixes
+- **Text boxes everywhere:** text you type in Wizascript's windows no longer turns invisible (light text on a white box). Every box is dark with light text unless a feature styles it itself.
 
 ## 1.9.2
 
@@ -13906,6 +13979,29 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     window.addEventListener("resize", () => {
       if (observedView && observedView.isConnected) layout(observedView);
     });
+  }
+
+  // packages/core/dark-inputs.js
+  var STYLE_ID = "wizascript-dark-inputs";
+  var SCOPE = ':where([id^="wz"], [class*="wz-"], [class^="wz"], [class*=" wz"], [id^="wizascript"], [class*="wizascript"], [class*="truehub"], [id*="truehub"], [class*="uctv"], [id*="uctv"])';
+  var TEXTY = ":where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=image]):not([type=button]):not([type=submit]):not([type=reset]))";
+  var BOXES = [`html ${SCOPE} input${TEXTY}`, `html ${SCOPE} textarea`, `html ${SCOPE} select`];
+  var DARK_INPUTS_CSS = `
+${BOXES.join(", ")} { background-color: #111; color: #eee; caret-color: #ffcc33; border-color: #555; color-scheme: dark; }
+${BOXES.map((b) => b + "::placeholder").join(", ")} { color: #8b8fa3; opacity: 1; }
+html ${SCOPE} select option { background-color: #111; color: #eee; }
+html ${SCOPE} input[type=file] { color: #bbb; color-scheme: dark; }
+`;
+  function initDarkInputs() {
+    const add = () => {
+      if (document.getElementById(STYLE_ID)) return;
+      const s = document.createElement("style");
+      s.id = STYLE_ID;
+      s.textContent = DARK_INPUTS_CSS;
+      (document.head || document.documentElement).appendChild(s);
+    };
+    if (document.head) add();
+    else document.addEventListener("DOMContentLoaded", add, { once: true });
   }
 
   // packages/patch-maker/settings.js
@@ -19243,13 +19339,13 @@ Version: v${version}`;
   }
 
   // packages/misc/tier-list/styles.js
-  var STYLE_ID = "wizascript-tierlist-style";
+  var STYLE_ID2 = "wizascript-tierlist-style";
   var Z_WINDOW = 2147482e3;
   var Z_FLOATING = 2147483100;
   function injectTierListStyle() {
-    if (document.getElementById(STYLE_ID)) return;
+    if (document.getElementById(STYLE_ID2)) return;
     const style = document.createElement("style");
-    style.id = STYLE_ID;
+    style.id = STYLE_ID2;
     style.textContent = CSS2;
     (document.head || document.documentElement).appendChild(style);
   }
@@ -22261,7 +22357,7 @@ Version: v${version}`;
   }
 
   // packages/card-maker/styles.js
-  var STYLE_ID2 = "wizascript-cardmaker-style";
+  var STYLE_ID3 = "wizascript-cardmaker-style";
   var Z_WINDOW2 = 2147482e3;
   var Z_UNDER = 1e3;
   var BAR_H = 30;
@@ -22305,9 +22401,9 @@ Version: v${version}`;
 #wz-cardmaker-btn a[aria-pressed="true"] img { filter: drop-shadow(0 0 3px #fff); }
 `;
   function injectCardMakerStyle() {
-    if (document.getElementById(STYLE_ID2)) return;
+    if (document.getElementById(STYLE_ID3)) return;
     const style = document.createElement("style");
-    style.id = STYLE_ID2;
+    style.id = STYLE_ID3;
     style.textContent = CSS3;
     (document.head || document.documentElement).appendChild(style);
   }
@@ -25885,7 +25981,7 @@ Version: v${version}`;
   }
 
   // packages/card-maker/gallery/panel.js
-  var STYLE_ID3 = "wizascript-cardgallery-style";
+  var STYLE_ID4 = "wizascript-cardgallery-style";
   var TYPES3 = ["Monster", "Spell", "Enchantment", "Artifact"];
   var COLORS2 = ["#e6b422", "#4aa3df", "#e05a5a", "#5cc46a", "#b07de0", "#e08a3c", "#3cc8c0", "#d65ca8"];
   var TYPE_COLOR = { Monster: "#f0003c", Spell: "#41fcff", Enchantment: "#fca500", Artifact: "gold" };
@@ -26042,9 +26138,9 @@ ${BOSS_POOL_CSS}
 ${NOTES_CSS}
 `;
   function injectStyle2() {
-    if (document.getElementById(STYLE_ID3)) return;
+    if (document.getElementById(STYLE_ID4)) return;
     const s = document.createElement("style");
-    s.id = STYLE_ID3;
+    s.id = STYLE_ID4;
     s.textContent = CSS4;
     (document.head || document.documentElement).appendChild(s);
   }
@@ -27736,7 +27832,7 @@ ${NOTES_CSS}
 
   // packages/card-maker/gallery/nav.js
   var VIEWS = [["editor", "Editor", "\u270E"], ["browse", "Browse", "\u25A4"], ["contest", "Contest", "\u2605"], ["submit", "Submit", "\u2B06"], ["review", "Review", "\u2713"]];
-  var STYLE_ID4 = "wizascript-cardgallery-nav-style";
+  var STYLE_ID5 = "wizascript-cardgallery-nav-style";
   var DT3 = `"DTM-Mono", "DTM Mono", "WZ DTM Mono", monospace`;
   var CSS5 = `
 .wz-gn-seg { display: flex; flex: none; height: 24px; margin-left: 6px; border: 2px solid #fff; background: #000; }
@@ -27749,9 +27845,9 @@ ${NOTES_CSS}
 .wz-gn-seg button.on .count { background: #000; color: #ffd84a; }
 `;
   function injectStyle3() {
-    if (document.getElementById(STYLE_ID4)) return;
+    if (document.getElementById(STYLE_ID5)) return;
     const s = document.createElement("style");
-    s.id = STYLE_ID4;
+    s.id = STYLE_ID5;
     s.textContent = CSS5;
     (document.head || document.documentElement).appendChild(s);
   }
@@ -30502,7 +30598,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
 
   // packages/usage-stats/profile.js
   var GRAPH_KEY = "wizascript.usageStats.graph";
-  var STYLE_ID5 = "wz-us-profile-style";
+  var STYLE_ID6 = "wz-us-profile-style";
   var CSS6 = `
 #wz-season-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:10px 0 6px; position:relative; }
 #wz-season-bar .wz-divs { display:flex; gap:6px; flex-wrap:wrap; }
@@ -30541,9 +30637,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   function startProfile({ showGraph }) {
     const table = findStatsTable();
     if (!table) return null;
-    if (!document.getElementById(STYLE_ID5)) {
+    if (!document.getElementById(STYLE_ID6)) {
       const st = document.createElement("style");
-      st.id = STYLE_ID5;
+      st.id = STYLE_ID6;
       st.textContent = CSS6;
       document.head.appendChild(st);
     }
@@ -30872,7 +30968,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
 
   // packages/usage-stats/history.js
   var PER_PAGE = 20;
-  var STYLE_ID6 = "wz-us-history-style";
+  var STYLE_ID7 = "wz-us-history-style";
   var CSS7 = `
 .wz-hist-row .wz-div-cell img, .wz-hist-row .wz-div-cell .divisionIcon { height:16px !important; width:auto !important; max-height:16px !important; margin:0 4px 0 0 !important; vertical-align:middle; }
 .wz-hist-row .wz-div-cell { white-space:nowrap; }
@@ -30893,9 +30989,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   function startHistory({ wheelPaging, mergePageOne = () => false }) {
     const table = findHistoryTable();
     if (!table) return null;
-    if (!document.getElementById(STYLE_ID6)) {
+    if (!document.getElementById(STYLE_ID7)) {
       const st = document.createElement("style");
-      st.id = STYLE_ID6;
+      st.id = STYLE_ID7;
       st.textContent = CSS7;
       document.head.appendChild(st);
     }
@@ -31607,7 +31703,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
 
   // packages/usage-stats/usage.js
   var WIN_KEY = "wizascript.usageStats.window";
-  var STYLE_ID7 = "wz-us-usage-style";
+  var STYLE_ID8 = "wz-us-usage-style";
   var TOP = 40;
   var TIMES = [["TODAY", "Today"], ["WEEK", "This Week"], ["SEASON", "This Season"], ["ALL", "All Time"]];
   var TIME_NAMES = Object.fromEntries(TIMES);
@@ -31704,9 +31800,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return true;
   }
   function injectStyle4() {
-    if (document.getElementById(STYLE_ID7)) return;
+    if (document.getElementById(STYLE_ID8)) return;
     const st = document.createElement("style");
-    st.id = STYLE_ID7;
+    st.id = STYLE_ID8;
     st.textContent = CSS9;
     document.head.appendChild(st);
   }
@@ -34378,7 +34474,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   }
 
   // packages/misc/wishlist/styles.js
-  var STYLE_ID8 = "wizascript-wishlist-style";
+  var STYLE_ID9 = "wizascript-wishlist-style";
   var CSS10 = `
 .wz-wl-menu { position: fixed; z-index: 2147483000; min-width: 170px; max-width: 280px; background: #000; color: #fff;
   border: 1px solid #fff; font-size: 14px; user-select: none; box-shadow: 0 2px 8px rgba(0,0,0,.6); margin: 0; padding: 0; }
@@ -34415,9 +34511,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
 .wz-wl-status { flex-basis: 100%; color: #ccc; margin-top: 4px; white-space: normal; }
 `;
   function injectWishlistStyle() {
-    if (document.getElementById(STYLE_ID8)) return;
+    if (document.getElementById(STYLE_ID9)) return;
     const style = document.createElement("style");
-    style.id = STYLE_ID8;
+    style.id = STYLE_ID9;
     style.textContent = CSS10;
     (document.head || document.documentElement).appendChild(style);
   }
@@ -35905,7 +36001,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
   }
 
   // packages/misc/card-history/styles.js
-  var STYLE_ID9 = "wizascript-card-history-style";
+  var STYLE_ID10 = "wizascript-card-history-style";
   var CSS11 = `
 .wz-ch-loading { min-height: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
 .wz-ch-loading-title { font-size: 20px; }
@@ -35953,9 +36049,9 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
 .wz-ch-art-list .cardDesc.wz-ch-art-desc > div { font-size: 14px !important; }
 `;
   function injectCardHistoryStyle() {
-    if (document.getElementById(STYLE_ID9)) return;
+    if (document.getElementById(STYLE_ID10)) return;
     const st = document.createElement("style");
-    st.id = STYLE_ID9;
+    st.id = STYLE_ID10;
     st.textContent = CSS11;
     (document.head || document.documentElement).appendChild(st);
   }
@@ -38828,6 +38924,7 @@ chrome: ${chromeStates[chromeIndex] ? chromeStates[chromeIndex].type : "?"}`;
   }
 
   // manifest.js
+  initDarkInputs();
   bootstrap((plugin2) => {
     const installState = runMigrations();
     registerPluginToggles(plugin2);

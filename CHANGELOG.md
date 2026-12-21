@@ -9,6 +9,10 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Changes
 - **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the DC Editor (marked "yours", with your pictures). Click the empty search box to list them.
+- **Boss Mode (card test):** cards made with the DC Editor's new Logic & lists blocks (choices made by a check, emptying a list) play in the card test.
+
+### Fixes
+- **Text boxes everywhere:** text you type in Wizascript's windows no longer turns invisible (light text on a white box). Every box is dark with light text unless a feature styles it itself.
 
 ## 1.9.2
 

@@ -8,6 +8,7 @@ import { registerBackupSection } from "./packages/core/backup.js";
 import { registerDebugSetting } from "./packages/core/debug.js";
 import { registerPluginGuides } from "./packages/core/plugin-guides.js";
 import { initTabBar } from "./packages/core/tab-bar.js";
+import { initDarkInputs } from "./packages/core/dark-inputs.js";
 
 import { initPatchMaker } from "./packages/patch-maker/index.js";
 import { initTrueHubBridge } from "./packages/true-hub-bridge/index.js";
@@ -47,6 +48,9 @@ import { initController } from "./packages/controller/index.js";
 //   Controller tab  - only while Controller Support is enabled
 // Tabs appear in the order their first setting is registered, so the
 // order of calls here is the order players see.
+// 1.10.0: dark text boxes in every Wizascript window (light text on a white box looked empty)
+initDarkInputs();
+
 bootstrap(plugin => {
   // Must run before anything reads a plugin toggle.
   const installState = runMigrations();

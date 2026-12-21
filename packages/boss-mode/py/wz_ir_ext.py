@@ -2082,3 +2082,72 @@ def _p22_predicate(self, raw, *, path, depth, allow_target):
 
 
 IRCompiler._predicate = _p22_predicate
+
+
+# 23. DC Editor 0.27.0 (control flow and data):
+#   a. value.if {condition, then, else}: "[A] if [condition] otherwise [B]", a value chosen by a condition (only the
+#      chosen side is worked out). Its type is the then-side's; both sides must be the same kind of value.
+#   b. selector.empty: no cards at all ("empty the list": set a card-list variable to it).
+@dataclass(frozen=True, slots=True, eq=False)
+class IfValue(_VE):
+    cond: object
+    then: object
+    other: object
+
+    def eval(self, ctx, **kwargs):
+        pick = self.then if bool(evaluate_expr(self.cond, ctx=ctx, **kwargs)) else self.other
+        return evaluate_expr(pick, ctx=ctx, **kwargs)
+
+    def __repr__(self):
+        return f'IF({self.cond!r}, {self.then!r}, {self.other!r})'
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class EmptySelector(_TS):
+    def eval(self, ctx, **kwargs):
+        return []
+
+    def __repr__(self):
+        return 'EMPTY'
+
+
+_i23_orig_value = IRCompiler._value
+_i23_orig_selector = IRCompiler._selector
+_i23_orig_infer = IRCompiler._inferred_value_type
+
+
+def _i23_value(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'value.if':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        for k in ('condition', 'then', 'else'):
+            if k not in raw:
+                self._fail('MISSING_IR_FIELD', f'value.if needs {k!r}.', path=f'{path}.{k}', node_id=node_id)
+        cond = self._boolean_condition(self._condition(raw['condition'], path=f'{path}.condition', depth=depth + 1,
+                                                       allow_target=allow_target))
+        then = self._value_input(raw, 'then', path=path, depth=depth, allow_target=allow_target)
+        other = self._value_input(raw, 'else', path=path, depth=depth, allow_target=allow_target)
+        t1, t2 = self._inferred_value_type(raw['then']), self._inferred_value_type(raw['else'])
+        if t1 is not t2 and object not in (t1, t2) and {t1, t2} != {int, bool}:
+            self._fail('VALUE_TYPE_MISMATCH', 'Both sides of "… if … otherwise …" must be the same kind of value.',
+                       path=path, node_id=node_id)
+        return IfValue(cond, then, other)
+    return _i23_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+def _i23_selector(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'selector.empty':
+        self._node(raw, path=path, depth=depth)
+        return EmptySelector()
+    return _i23_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+def _i23_infer(self, raw):
+    if type(raw) is dict and raw.get('node') == 'value.if':
+        return self._inferred_value_type(raw.get('then'))
+    return _i23_orig_infer(self, raw)
+
+
+IRCompiler._value = _i23_value
+IRCompiler._selector = _i23_selector
+IRCompiler._inferred_value_type = _i23_infer
+WZ_EXT_VERSION = 17

@@ -5,6 +5,20 @@
 - Converted to blocks: **47**; not converted: **31**
 - Builds over the engine (after the sets before it): yes
 
+## Changed since the last export (0)
+
+Check each one against the patch notes.
+
+- none
+
+## New (0)
+
+- none
+
+## No longer in blocks (0)
+
+- none
+
 ## Not converted (31)
 
 These stay Python (gallery-boss/cards.py, Boss Mode's Gallery fight only) until they get a block version.

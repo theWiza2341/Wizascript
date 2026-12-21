@@ -19,6 +19,8 @@
 # card's own program (cards written in Python are compared to their DSL port, itself checked by seeded games).
 # Then every set is loaded over the engine (build_override_catalog), in order, to prove it builds.
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, uuid
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from simplify import simplify  # noqa: E402  (0.26.0: shorter conditions, Layer B)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NS = uuid.UUID('6f1c1d4e-5b8a-4c51-9a7e-77697a617363')  # fixed, so content ids stay the same between exports
@@ -274,7 +276,7 @@ def gallery_entities(G, gallery_dir, notes):
                 t = cat.cards.get(int(lid))
                 d['wzExtension'] = getattr(getattr(t, 'expansion', None), 'name', 'BASE')
             fix_definition(d, f'g:{key}', name, notes)
-            impl = stable_ids(res['impl'], f'gallery:{key}')
+            impl = stable_ids(simplify(res['impl']), f'gallery:{key}')
             ent = {'contentId': str(uuid.uuid5(NS, f'gallery:{key}')), 'kind': kind, 'definition': d, 'implementation': impl}
             eid = lid.split(':', 1)[-1]
             out.append((f'g:{key}', ent, res, art, int(eid) if eid.lstrip('-').isdigit() else eid))
@@ -327,7 +329,7 @@ def main():
             continue
         kind, replaces, d = entity_from(G, lid, res, live_text, live_img, art_text, ench_text, None)
         fix_definition(d, lid, name, S['notes'])
-        impl = stable_ids(res['impl'], f'{kind}:{replaces}')
+        impl = stable_ids(simplify(res['impl']), f'{kind}:{replaces}')
         ent = {'contentId': str(uuid.uuid5(NS, f'{kind}:{replaces}')), 'kind': kind, 'replaces': replaces,
                'definition': d, 'implementation': impl}
         S['entities'].append(ent)

@@ -771,7 +771,7 @@
   "173": {
    "contentId": "a708bf24-a5a5-5fe9-a2b1-ee7a25a097bc",
    "fromPython": true,
-   "hash": "46d4e6588e13",
+   "hash": "69393012213f",
    "kind": "monster",
    "loose": false,
    "name": "Temmie Statue"
@@ -1011,7 +1011,7 @@
   "214": {
    "contentId": "4a106815-84ef-58cf-92ac-c428a990059f",
    "fromPython": false,
-   "hash": "3f1d674846b2",
+   "hash": "ed3569932b64",
    "kind": "monster",
    "loose": false,
    "name": "Casual Undyne"
@@ -1411,7 +1411,7 @@
   "264": {
    "contentId": "80d4a954-c091-5906-b021-2abc4f169f5e",
    "fromPython": true,
-   "hash": "b485bf59798f",
+   "hash": "d707575672ec",
    "kind": "monster",
    "loose": false,
    "name": "Ralsei"
@@ -3307,7 +3307,7 @@
   "530": {
    "contentId": "68ff4320-3546-5f1f-8bf7-0f9eb8c00645",
    "fromPython": true,
-   "hash": "818ae47841eb",
+   "hash": "a86bb05799dc",
    "kind": "monster",
    "loose": false,
    "name": "Piranhas"
@@ -3611,7 +3611,7 @@
   "567": {
    "contentId": "e914b5a6-8cba-5edc-b35b-b2abc020afbf",
    "fromPython": true,
-   "hash": "dae7b0520162",
+   "hash": "db8b20078194",
    "kind": "monster",
    "loose": false,
    "name": "Blowing Rabbick"
@@ -3915,7 +3915,7 @@
   "604": {
    "contentId": "27cced43-9316-5168-8ce2-46123ecc63d7",
    "fromPython": true,
-   "hash": "3b36b11cee22",
+   "hash": "c8c32cdc09c7",
    "kind": "monster",
    "loose": false,
    "name": "Waterfall Sign"
@@ -6171,7 +6171,7 @@
   "864": {
    "contentId": "6d6344fc-287b-5c18-b257-0dcad78c9120",
    "fromPython": true,
-   "hash": "54d9710e7b40",
+   "hash": "3cf239e6ad03",
    "kind": "monster",
    "loose": false,
    "name": "Axis"
@@ -7227,7 +7227,7 @@
   "991": {
    "contentId": "e9129129-eeca-57c0-98a5-f345536a926d",
    "fromPython": true,
-   "hash": "ca131b7de171",
+   "hash": "60d7ac36f6a6",
    "kind": "monster",
    "loose": false,
    "name": "Raincoat Spider"
@@ -7275,7 +7275,7 @@
   "a:12": {
    "contentId": "8babd1b2-ffba-511b-955f-a7928091e0d1",
    "fromPython": true,
-   "hash": "21a0c9c9291b",
+   "hash": "d098ec1977b8",
    "kind": "artifact",
    "loose": false,
    "name": "Science"
@@ -7307,7 +7307,7 @@
   "a:17": {
    "contentId": "93849d0d-a76a-5956-984c-68c86a7f134d",
    "fromPython": true,
-   "hash": "01774460bb88",
+   "hash": "4d214ea2d4d0",
    "kind": "artifact",
    "loose": false,
    "name": "Spike Band"
@@ -7339,7 +7339,7 @@
   "a:20": {
    "contentId": "3df51277-0234-561a-a93c-7903c18d51f3",
    "fromPython": true,
-   "hash": "61ca7c9f327a",
+   "hash": "b0dc9c50afe0",
    "kind": "artifact",
    "loose": false,
    "name": "Silver Watch"
@@ -7379,7 +7379,7 @@
   "a:28": {
    "contentId": "8ab1d6bc-72b5-5811-aea3-d2e12d5ea6c3",
    "fromPython": true,
-   "hash": "39ff9569d3ed",
+   "hash": "fcf52602e244",
    "kind": "artifact",
    "loose": false,
    "name": "Collection"
@@ -7435,7 +7435,7 @@
   "a:34": {
    "contentId": "0f6b938c-b5c6-5de6-90f8-174c38bae1bf",
    "fromPython": true,
-   "hash": "162019e4fcd1",
+   "hash": "b47d0c0c10b4",
    "kind": "artifact",
    "loose": false,
    "name": "Dark Fountain"
@@ -7451,7 +7451,7 @@
   "a:36": {
    "contentId": "3aa1a2f5-eb3a-5b2f-bc60-25a5bf6d5903",
    "fromPython": true,
-   "hash": "70375539592e",
+   "hash": "fc2fb1f82a98",
    "kind": "artifact",
    "loose": false,
    "name": "Evil Plan"
@@ -7499,7 +7499,7 @@
   "a:43": {
    "contentId": "5c83d8b4-5def-59d0-914a-7eb08727a461",
    "fromPython": true,
-   "hash": "64abd855bbf5",
+   "hash": "3991dc534c07",
    "kind": "artifact",
    "loose": true,
    "name": "Ultimate Fusion"
@@ -7515,7 +7515,7 @@
   "a:45": {
    "contentId": "58fdbd72-4836-5a6a-92dc-ed20ebee6e12",
    "fromPython": true,
-   "hash": "c48797fc9f51",
+   "hash": "35b3d649fe81",
    "kind": "artifact",
    "loose": false,
    "name": "Freedom"
@@ -7747,7 +7747,7 @@
   "a:71": {
    "contentId": "a8f4e5ce-a7f4-54f1-b7cc-e4385fc64a84",
    "fromPython": true,
-   "hash": "5c0b6bb6df5a",
+   "hash": "07bd51954332",
    "kind": "artifact",
    "loose": false,
    "name": "Gold Widow"
@@ -7851,7 +7851,7 @@
   "a:91": {
    "contentId": "f2c89f94-be6b-590d-bbe3-0d85b1809d16",
    "fromPython": true,
-   "hash": "1a0ea95ba701",
+   "hash": "801e5973e763",
    "kind": "artifact",
    "loose": false,
    "name": "Blade Prophecy"
@@ -7859,7 +7859,7 @@
   "a:92": {
    "contentId": "5567a879-e8e7-55e4-8f9c-8c31ee12e045",
    "fromPython": true,
-   "hash": "c77388952098",
+   "hash": "aae7edfea290",
    "kind": "artifact",
    "loose": false,
    "name": "Roots Prophecy"
@@ -7867,7 +7867,7 @@
   "a:93": {
    "contentId": "19635852-e94e-5ab0-a95c-4d49e71b6a2d",
    "fromPython": true,
-   "hash": "13b3e8685354",
+   "hash": "b1129e9d592a",
    "kind": "artifact",
    "loose": false,
    "name": "Lancer Prophecy"
@@ -7915,7 +7915,7 @@
   "e:gersons-hammer": {
    "contentId": "d36217a0-78f3-5548-af82-fb9a0f517f77",
    "fromPython": true,
-   "hash": "403393c9269a",
+   "hash": "c738f9fb9860",
    "kind": "enchantment",
    "loose": false,
    "name": "Gerson's Hammer"
@@ -8019,7 +8019,7 @@
  },
  "meta": {
   "converted": 1002,
-  "engine": "rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae",
+  "engine": "rashidsh/deltacards 3f79412d417a1e27fad41082278fa8efbd0601ae",
   "liveData": "2026-12-18T02:21:52.536Z",
   "notConverted": 0,
   "packs": [

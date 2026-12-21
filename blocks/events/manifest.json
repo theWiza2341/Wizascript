@@ -179,7 +179,7 @@
   "a:83": {
    "contentId": "d68eca61-e335-5ae1-821b-4e3c38abc337",
    "fromPython": false,
-   "hash": "ef328bbd586b",
+   "hash": "ff45aa4d421e",
    "kind": "artifact",
    "loose": false,
    "name": "You're All Fired"
@@ -187,7 +187,7 @@
   "a:84": {
    "contentId": "afa8c081-b1cf-5130-997f-2f924d539460",
    "fromPython": true,
-   "hash": "b3cf1df4c55e",
+   "hash": "265b603f3c62",
    "kind": "artifact",
    "loose": false,
    "name": "Undying Soul"
@@ -195,7 +195,7 @@
   "a:85": {
    "contentId": "0df1a518-6ff7-585e-860a-84aae63e95c1",
    "fromPython": false,
-   "hash": "5349e32e01b5",
+   "hash": "3c6679480a92",
    "kind": "artifact",
    "loose": false,
    "name": "Respite"
@@ -203,7 +203,7 @@
   "a:86": {
    "contentId": "9dc214f4-6aa5-5e31-91d6-587d52b20ca1",
    "fromPython": false,
-   "hash": "95f870eece99",
+   "hash": "2dbe7f586251",
    "kind": "artifact",
    "loose": false,
    "name": "The Mantle"
@@ -227,7 +227,7 @@
   "a:89": {
    "contentId": "63f7c39b-cc31-5bd1-8972-3000c5547751",
    "fromPython": false,
-   "hash": "70d4621c7075",
+   "hash": "8cacadce2da7",
    "kind": "artifact",
    "loose": false,
    "name": "Black Shards"
@@ -259,7 +259,7 @@
  },
  "meta": {
   "converted": 32,
-  "engine": "rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae",
+  "engine": "rashidsh/deltacards 3f79412d417a1e27fad41082278fa8efbd0601ae",
   "eventsLoaded": true,
   "liveData": "2026-12-18T02:21:52.536Z",
   "notConverted": 0,

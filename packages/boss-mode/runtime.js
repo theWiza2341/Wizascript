@@ -25,6 +25,7 @@ import OMEGA_PY from './py/omega.py';
 import GALLERY_PY from './py/gallery.py';
 import CARDS_LIVE_PY from './py/cards_live.py';
 import AI_PY from './py/ai.py';
+import WZ_IR_EXT_PY from './py/wz_ir_ext.py';
 import WIZA_AVATAR from './assets/wiza-avatar.png';
 import WIZA_PROFILE from './assets/wiza-profile.png';
 import BALANCE_ICON from './assets/balance-icon.png';
@@ -712,6 +713,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       py.FS.mkdirTree('/dc/custom_content');
       py.FS.writeFile('/dc/deltacards/content/cards/cards_live.py', CARDS_LIVE_PY);
       py.FS.writeFile('/dc/wz_ai.py', AI_PY);   // boss AI (turn simulation), installed by setup.py
+      py.FS.writeFile('/dc/wz_ir_ext.py', WZ_IR_EXT_PY);   // the DC Editor's blocks (card test only)
       await sleep(30);
       const tc = performance.now();
       await py.runPythonAsync(SETUP_PY);
@@ -721,7 +723,9 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
 
       setStage('Loading the boss…', 0.9);
       await prepareBoss();
+      if (bossId === 'gallerytest') await prepareEditorCards();
       showCustomOnPage(JSON.parse(py.globals.get('wz_build')(true)));
+      if (bossId === 'gallerytest') noteEditorCards();
 
       engineReady = true;
       stats.times.engineReady = Math.round(performance.now() - t0);
@@ -887,6 +891,76 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     if (isGallery) await prepareGallery();
   }
 
+  // Card test (1.10.0): cards made in Wizascript's DC Editor live in this site's IndexedDB
+  // "deltacards-browser-content" (rashidsh's editor format). Read them (never creating the database
+  // when it isn't there), hand them to the engine, and keep their uploaded pictures for the page.
+  // Opened from the editor's "Test my Card" (?wzEditor=1), the cards ticked there (localStorage
+  // wzDcEditor.testPick, content ids) are listed first and the Card Spawner opens by itself.
+  const EDITOR_DB = 'deltacards-browser-content';
+  const editorArt = {};   // assetId → blob URL
+  const fromEditor = new URLSearchParams(location.search).get('wzEditor') === '1';
+  let editorPick = [];    // content ids ticked in the editor
+  let pickedIds = new Set();   // their engine ids, once loaded
+  function readEditorDb() {
+    return new Promise((resolve) => {
+      if (!W.indexedDB) { resolve(null); return; }
+      let req;
+      try { req = W.indexedDB.open(EDITOR_DB); } catch { resolve(null); return; }
+      req.onupgradeneeded = () => { try { req.transaction.abort(); } catch { /* gone */ } };   // not there: don't make it
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('entities') || !db.objectStoreNames.contains('assets')) { db.close(); resolve(null); return; }
+        const tx = db.transaction(['entities', 'assets'], 'readonly');
+        const out = {};
+        tx.objectStore('entities').getAll().onsuccess = (e) => { out.entities = e.target.result || []; };
+        tx.objectStore('assets').getAll().onsuccess = (e) => { out.assets = e.target.result || []; };
+        tx.oncomplete = () => { db.close(); resolve(out); };
+        tx.onerror = tx.onabort = () => { db.close(); resolve(null); };
+      };
+    });
+  }
+  let editorKeywords = {};   // translations for the editor's custom keywords (kw-wz-…), shown in card text
+  async function prepareEditorCards() {
+    try {
+      if (fromEditor) {
+        try { const p = JSON.parse(localStorage.getItem('wzDcEditor.testPick') || 'null'); if (p && Array.isArray(p.ids)) editorPick = p.ids.map(String); } catch { /* none */ }
+      }
+      const got = await readEditorDb();
+      const entities = ((got && got.entities) || []).filter((r) => r && r.contentId && r.definition && r.implementation && r.workspaceValid !== false);
+      if (!entities.length) { py.globals.get('wz_set_editor_pack')(''); return; }
+      for (const a of (got.assets || [])) if (a && a.assetId && a.blob) editorArt[a.assetId] = URL.createObjectURL(a.blob);
+      entities.sort((a, b) => a.contentId.localeCompare(b.contentId));
+      for (const r of entities) {
+        for (const k of (r.definition.wzKeywords || [])) {
+          if (!k || !k.name) continue;
+          const slug = String(k.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          editorKeywords[`kw-wz-${slug}`] = String(k.name);
+          editorKeywords[`kw-wz-${slug}-desc`] = String(k.text || '');
+        }
+      }
+      const pack = { schemaVersion: 1, packId: '00000000-0000-4000-8000-00000000c0de', name: 'DC Editor',
+        entities: entities.map((r) => ({ contentId: r.contentId, kind: r.kind, definition: r.definition, implementation: r.implementation })) };
+      py.globals.get('wz_set_editor_pack')(JSON.stringify(pack));
+    } catch (e) { note('editor cards not read', String(e)); }
+  }
+  let editorNote = '';
+  function noteEditorCards() {
+    try {
+      const st = JSON.parse(String(py.globals.get('wz_editor_state')()));
+      const left = st.skipped || [];
+      pickedIds = new Set(editorPick.map((cid) => (st.ids || {})[cid]).filter((x) => x != null));
+      editorNote = st.loaded || left.length ? `Your DC Editor cards: ${st.loaded}${left.length ? ` (${left.length} left out: ${left.map((x) => x.name).join(', ')})` : ''}` : '';
+      if (left.length) note('editor cards left out', left);
+      const $ = W.jQuery;
+      if ($ && $.i18n && Object.keys(editorKeywords).length) {
+        const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
+        $.i18n().load(Object.fromEntries(locales.map((l) => [l, editorKeywords])));
+      }
+    } catch (e) { note('editor state failed', String(e)); }
+  }
+
   // gallery-boss/cards.py + pool.json from the boss branch (fresh each minute), and every card's art
   // (art/<post>-<n>.png) from the gallery branch. Art that can't be fetched gets a blank stand-in, so
   // one missing picture never stops the fight.
@@ -943,8 +1017,9 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       // An artifact whose text starts with "Goal" is a quest, whatever the engine calls its rarity.
       const artRarity = (rarity, text) => (/^\s*goal\b/i.test(text) ? 'QUEST' : String(rarity || '').toUpperCase());
       spawnList = {
-        cards: raw.cards.map(([id, name, monster, cost, atk, hp, rarity, custom]) => ({ id, name: tr('card-name-' + id, name), engineName: name, monster: !!monster, cost, atk, hp, rarity, custom: !!custom })),
-        artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => { const text = tr('artifact-' + id, ''); return { id, name: tr('artifact-name-' + id, name), rarity: artRarity(rarity, text), gallery: !!gallery, text }; })
+        // custom / gallery: 2 = made in the DC Editor (1.10.0); picked = ticked in its Test my Card
+        cards: raw.cards.map(([id, name, monster, cost, atk, hp, rarity, custom]) => ({ id, name: tr('card-name-' + id, name), engineName: name, monster: !!monster, cost, atk, hp, rarity, custom: !!custom, mine: custom === 2, picked: pickedIds.has(id) })),
+        artifacts: raw.artifacts.map(([id, name, rarity, gallery]) => { const text = tr('artifact-' + id, ''); return { id, name: tr('artifact-name-' + id, name), rarity: artRarity(rarity, text), gallery: !!gallery, mine: gallery === 2, picked: pickedIds.has(id), text }; })
       };
     } catch (e) { note('spawn list failed', String(e)); spawnList = { cards: [], artifacts: [] }; }
     return spawnList;
@@ -1026,16 +1101,40 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       results.style.display = 'none';
       search.value = c.name;
     };
-    search.addEventListener('input', () => {
+    // An empty search lists your DC Editor cards (the ones ticked in Test my Card first); typing searches
+    // everything, yours first.
+    const list = () => {
       const q = search.value.trim().toLowerCase();
       results.replaceChildren();
-      if (!q) { results.style.display = 'none'; return; }
-      const hits = spawnables().cards.filter((c) => c.name.toLowerCase().includes(q) || c.engineName.toLowerCase().includes(q))
-        .sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
-      for (const c of hits) results.append(resultRow(`${c.name}  ·  ${c.monster ? 'Monster' : 'Spell'}${c.custom ? '  ·  custom' : ''}`, c.rarity, () => pick(c)));
+      const all = spawnables().cards;
+      const hits = (q ? all.filter((c) => c.name.toLowerCase().includes(q) || c.engineName.toLowerCase().includes(q)) : all.filter((c) => c.mine))
+        .sort((a, b) => b.picked - a.picked || b.mine - a.mine || (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
+      for (const c of hits) results.append(resultRow(`${c.picked ? '★ ' : ''}${c.name}  ·  ${c.monster ? 'Monster' : 'Spell'}${c.mine ? '  ·  yours' : c.custom ? '  ·  custom' : ''}`, c.rarity, () => pick(c)));
       results.style.display = hits.length ? 'block' : 'none';
-    });
+    };
+    search.addEventListener('input', list);
+    search.addEventListener('focus', () => { if (!search.value.trim()) list(); });
+    if (editorNote) ui.body.append(el('div', { style: 'margin-top:6px;color:#888;font-size:11px' }, editorNote));
     const num = (i) => { const v = i.value.trim(); if (!v || i.disabled) return null; const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= 99 ? n : NaN; };
+    // Test my Card (1.10.0): every card ticked in the editor, one after another, while the hand has room
+    const mineCards = () => spawnables().cards.filter((c) => c.picked);
+    if (mineCards().length) {
+      const addAll = el('button', { type: 'button', id: 'wzb-spawn-picked', style: 'width:100%;padding:8px;margin-top:6px;background:#1e5b8a;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600' }, 'Add all to my hand');
+      addAll.title = 'The cards you ticked in the DC Editor\'s Test my Card';
+      addAll.addEventListener('click', async () => {
+        addAll.disabled = true;
+        try {
+          for (const c of mineCards()) {
+            const before = spawnState().hand;
+            const why = spawnNow({ card: c.id, cost: null, attack: null, hp: null });
+            if (why) { ui.say(why, true); break; }
+            for (let i = 0; i < 30 && spawnState().hand === before; i++) await sleep(100);   // wait for it to land
+            ui.say(`Spawned ${c.name}`);
+          }
+        } finally { addAll.disabled = false; }
+      });
+      ui.body.insertBefore(addAll, ui.log);
+    }
     go.addEventListener('click', () => {
       if (!picked) { ui.say('Pick a card first.', true); return; }
       const spec = { card: picked.id, cost: num(cost), attack: picked.monster ? num(atk) : null, hp: picked.monster ? num(hp) : null };
@@ -1061,8 +1160,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     const draw = () => {
       const q = search.value.trim().toLowerCase();
       const arts = spawnables().artifacts.filter((a) => (showUc || a.gallery) && (!q || a.name.toLowerCase().includes(q)))
-        .sort((a, b) => b.gallery - a.gallery || a.name.localeCompare(b.name)).slice(0, 200);
-      list.replaceChildren(...arts.map((a) => resultRow(`${a.name}  ·  ${a.rarity}${a.gallery ? '' : '  ·  UC'}`, a.text, () => {
+        .sort((a, b) => b.picked - a.picked || b.mine - a.mine || b.gallery - a.gallery || a.name.localeCompare(b.name)).slice(0, 200);
+      list.replaceChildren(...arts.map((a) => resultRow(`${a.picked ? '★ ' : ''}${a.name}  ·  ${a.rarity}${a.mine ? '  ·  yours' : a.gallery ? '' : '  ·  UC'}`, a.text, () => {
         const why = spawnNow({ artifact: a.id });
         ui.say(why || `Added ${a.name}`, !!why);
       })));
@@ -1108,7 +1207,9 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     bs.style.cssText += ';position:fixed;left:8px;bottom:76px;z-index:1000';
     const bar = el('div', { id: 'wzb-tools', style: 'position:fixed;left:8px;bottom:8px;z-index:1000;display:flex;gap:6px' }, b, ba);
     document.body.append(bs, pick, bar);
-    try { if (localStorage.getItem(AUTO) === '1') { bs.style.outline = '2px solid #2e7d32'; openSpawner(); } } catch { /* no storage */ }
+    let auto = fromEditor && pickedIds.size > 0;   // 1.10.0: opened from the DC Editor's Test my Card
+    try { if (localStorage.getItem(AUTO) === '1') { bs.style.outline = '2px solid #2e7d32'; auto = true; } } catch { /* no storage */ }
+    if (auto) openSpawner();
   }
 
   // A boss's dialogue line text (sent by the engine just before UC's own getDialog event).
@@ -1197,6 +1298,17 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       }
     }
     for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
+    // DC Editor cards (card test): uploaded pictures come from the editor's own database (a picture
+    // that isn't there any more shows as nothing rather than asking UC's server for it)
+    const mine = (id) => editorArt[id] || MISSING_GIF;
+    for (const c of v.cards || []) if (c.clientAssetId) registerArt(`/images/cards/${c.image}.png`, mine(c.clientAssetId));
+    for (const a of v.artifacts || []) {
+      if (a.clientAssetId) registerArt(`/images/artifacts/${a.image}.png`, mine(a.clientAssetId));
+      if (a.clientAssetId || a.overlayClientAssetId) registerArt(`/images/artifacts/overlays/${a.image}.png`, editorArt[a.overlayClientAssetId] || mine(a.clientAssetId));
+    }
+    for (const en of v.enchantments || []) {
+      if (en.clientAssetId) for (const k of ['backgrounds', 'logs']) registerArt(`/images/enchants/${k}/${en.name}.png`, mine(en.clientAssetId));
+    }
     // Enchantments: slot background, overlay and battle-log icon (the log uses the background, as in
     // Deltacards' own bridge). Missing art gets a transparent pixel instead of a 404.
     for (const en of v.enchantments || []) {

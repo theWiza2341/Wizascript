@@ -177,6 +177,8 @@ export function initBossMode(plugin) {
     initPlayButton(plugin);
     initSelfLook();   // your avatar and banner for your boss matches (1.9.2)
     initWatchHome();  // live boss matches on the home page (1.9.2)
+    // 1.10.0: the DC Editor's "Test my Card" looks for this before opening the card test
+    try { document.documentElement.dataset.wzBossTest = "1"; } catch (e) { /* no page */ }
   }
   const settings = createFeatureSettings(plugin, "bossMode", {
     tab: TAB,

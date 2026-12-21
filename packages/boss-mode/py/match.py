@@ -311,6 +311,50 @@ def wz_points():
     except Exception as e:
         return json.dumps({'error': repr(e)})
 
+# Card test (1.10.0): cards made in Wizascript's DC Editor (the page reads its IndexedDB and hands the
+# pack over with wz_set_editor_pack) go into the catalog on top of the gallery's, so the Card Spawner
+# lists them. Their blocks need the editor's block extensions (wz_ir_ext.py). A card the engine
+# refuses is left out (named in WZ_EDITOR['skipped']); the rest still load.
+WZ_EDITOR = {'pack': None, 'ids': {}, 'skipped': []}
+
+def wz_set_editor_pack(text):
+    WZ_EDITOR['pack'] = json.loads(text) if text else None
+    WZ_EDITOR['ids'], WZ_EDITOR['skipped'] = {}, []
+    return True
+
+def _wz_add_editor_cards(base):
+    import wz_ir_ext  # noqa: F401  (the editor's new blocks)
+    from deltacards.scripted.builder import validate_scripted_pack, build_scripted_catalog
+    pack = dict(WZ_EDITOR['pack'])
+    ents = [e for e in pack.get('entities') or [] if isinstance(e, dict)]
+    names = {e.get('contentId'): (e.get('definition') or {}).get('name', '?') for e in ents}
+    skipped = []
+    while ents:
+        v = validate_scripted_pack(dict(pack, entities=ents), base=base)
+        if v.valid:
+            break
+        bad = {d.entity_id for d in v.diagnostics}
+        if not bad or None in bad:
+            skipped += [{'name': names.get(e.get('contentId')), 'why': v.diagnostics[0].message} for e in ents]
+            ents = []
+            break
+        why = {}
+        for d in v.diagnostics:
+            why.setdefault(d.entity_id, d.message)
+        skipped += [{'name': names.get(c), 'why': why[c]} for c in bad]
+        ents = [e for e in ents if e.get('contentId') not in bad]
+    WZ_EDITOR['skipped'] = skipped
+    if not ents:
+        return base
+    build = build_scripted_catalog(dict(pack, entities=ents), base=base)
+    WZ_EDITOR['ids'] = dict(build.assigned_ids)
+    return build.catalog
+
+def wz_editor_state():
+    # What the page shows: how many editor cards loaded, which were left out and why, and
+    # contentId -> engine id (Test my Card picks cards by content id).
+    return json.dumps({'loaded': len(WZ_EDITOR['ids']), 'skipped': WZ_EDITOR['skipped'], 'ids': WZ_EDITOR['ids']})
+
 def wz_build(with_custom):
     # Rebuild the catalog with /dc/custom_content (the user's cards + debug.py). Returns what the
     # page needs to show them: Deltacards' frontend view + translations.
@@ -318,6 +362,8 @@ def wz_build(with_custom):
     from pathlib import Path
     from deltacards.content.loader import load
     CATALOG = load(content_paths=[Path('/dc/custom_content')]) if with_custom else WZ_STANDARD
+    if with_custom and WZ_EDITOR['pack']:
+        CATALOG = _wz_add_editor_cards(CATALOG)
     view = CATALOG.frontend.custom_content_view()
     tr = CATALOG.presentation.localization_entries('en')
     tr = {k: (wz_display_name(v) if k.startswith('card-name-') else v) for k, v in tr.items()}
@@ -463,18 +509,19 @@ def wz_spawn_list():
     gm = _wz_gallery_module()
     own = getattr(gm, 'GALLERY_ID', 7_100_900) if gm else 7_100_900
     gallery_arts = {c['artifact'] for c in (gm.load_pool() if gm else []) if c.get('artifact')}
+    _wz_editor_ids = set(WZ_EDITOR['ids'].values())
     cards = []
     for t in CATALOG.cards.templates:
         if 1_500_000 <= t.id < 1_600_000 or own <= t.id < own + 100:
             continue
         m = isinstance(t, MonsterTemplate)
         cards.append([t.id, _WZ_TAG.sub('', t.name), 1 if m else 0, t.cost, t.attack if m else None, t.hp if m else None,
-                      t.rarity.name, 1 if CATALOG.is_custom('card', t.id) else 0])
+                      t.rarity.name, 2 if t.id in _wz_editor_ids else 1 if CATALOG.is_custom('card', t.id) else 0])
     arts = []
     for aid, a in CATALOG.artifacts.items():
         if 1_500_000 <= aid < 1_600_000 or own <= aid < own + 100:
             continue
-        arts.append([aid, _WZ_TAG.sub('', str(a.name)), getattr(getattr(a, 'rarity', None), 'name', ''), 1 if aid in gallery_arts else 0])
+        arts.append([aid, _WZ_TAG.sub('', str(a.name)), getattr(getattr(a, 'rarity', None), 'name', ''), 2 if aid in _wz_editor_ids else 1 if aid in gallery_arts else 0])
     return json.dumps({'cards': cards, 'artifacts': arts})
 
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):

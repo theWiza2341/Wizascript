@@ -1,0 +1,18 @@
+{
+  "id": "1a7",
+  "kind": "single",
+  "title": "Scarfmark",
+  "author": "Penumbral",
+  "postedAt": 1797835201831,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Scarfmark",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1a7-0-pic.png"
+    }
+  ]
+}

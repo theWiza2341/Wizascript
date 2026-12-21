@@ -1888,3 +1888,103 @@ def _p20_infer(self, raw):
 IRCompiler._predicate = _p20_predicate
 IRCompiler._value = _p20_value
 IRCompiler._inferred_value_type = _p20_infer
+
+
+# 21. Tribes on spells and custom tribes (DC Editor 0.24.0, 2026-12-21: the powers & tribes checklist).
+#   a. A spell's definition may have "tribes" (the game's own tribe names), like a monster's: the engine's spells
+#      have tribes (the Chaos weapons are CHAOS_WEAPON), only the block format left them out.
+#   b. A monster's or spell's definition may have "wzCustomTribes": [{"name": "Gizmo", "icon": "data:image/png..."}]
+#      (up to 8, names 1-24 characters; the editor keeps each card's own copy of the icon). The engine's tribe list
+#      is fixed, so custom tribes are kept beside it, by card id (copies and generated cards share the id).
+#   c. predicate.custom_tribe {name}: the candidate's card has this custom tribe (names match ignoring case).
+WZ_EXT_VERSION = 15
+import deltacards.scripted.validation as _val21
+import deltacards.scripted.builder as _bld21
+from deltacards.model.enums import Tribe as _Tribe21
+
+CUSTOM_TRIBES = {}  # card template id -> frozenset of custom tribe names (lower case)
+_CUSTOM_TRIBE_NAMES = {}  # lower case -> the name as written
+_p21_orig_parse = _val21._parse_definition
+
+
+def _custom_tribe_names(raw):
+    items = raw.get('wzCustomTribes') if type(raw) is dict else None
+    if items is None:
+        return []
+    if type(items) is not list or len(items) > 8:
+        raise ValueError('wzCustomTribes must be a list of up to 8 custom tribes.')
+    out = []
+    for it in items:
+        name = it.get('name') if type(it) is dict else it
+        if type(name) is not str or not (1 <= len(name.strip()) <= 24) or any(ch in name for ch in '<>{}'):
+            raise ValueError('A custom tribe needs a name of 1 to 24 characters (no < > { }).')
+        out.append(name.strip())
+    return out
+
+
+def _p21_parse(raw, kind, **kwargs):
+    result = _p21_orig_parse(raw, kind, **kwargs)
+    if kind == 'spell' and type(raw) is dict and raw.get('tribes'):
+        tribes = raw['tribes']
+        if type(tribes) is not list or any(type(t) is not str or t not in _Tribe21.__members__ for t in tribes):
+            raise ValueError('tribes must be a list of tribe names.')
+        result['tribes'] = list(tribes)
+    if kind in ('monster', 'spell'):
+        names = _custom_tribe_names(raw)
+        if names:
+            result['wzCustomTribes'] = names
+    return result
+
+
+_val21._parse_definition = _p21_parse
+_p21_orig_card_reg = _bld21._build_card_registration
+
+
+def _p21_card_reg(entity, assigned_id, program):
+    reg = _p21_orig_card_reg(entity, assigned_id, program)
+    d = entity.definition
+    if entity.kind == 'spell' and d.get('tribes'):
+        reg = _dcs.replace(reg, template=_dcs.replace(reg.template, tribes=tuple(_Tribe21[t] for t in d['tribes'])))
+    names = d.get('wzCustomTribes') or ()
+    if names:
+        CUSTOM_TRIBES[assigned_id] = frozenset(n.lower() for n in names)
+        for n in names:
+            _CUSTOM_TRIBE_NAMES.setdefault(n.lower(), n)
+    else:
+        CUSTOM_TRIBES.pop(assigned_id, None)
+    return reg
+
+
+_bld21._build_card_registration = _p21_card_reg
+
+
+def custom_tribes_of(entity):
+    t = getattr(entity, 'template', entity)
+    return CUSTOM_TRIBES.get(getattr(t, 'id', None), frozenset())
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class CustomTribePredicate(_Pred):
+    name: str
+
+    def test(self, entity, ctx, **kwargs):
+        return self.name.lower() in custom_tribes_of(entity)
+
+    def __repr__(self):
+        return f'CUSTOM_TRIBE({self.name!r})'
+
+
+_p21_orig_predicate = IRCompiler._predicate
+
+
+def _p21_predicate(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'predicate.custom_tribe':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        name = raw.get('name')
+        if type(name) is not str or not (1 <= len(name.strip()) <= 24):
+            self._fail('INVALID_IR_FIELD', 'A custom tribe name needs 1 to 24 characters.', path=f'{path}.name', node_id=node_id)
+        return CustomTribePredicate(name.strip())
+    return _p21_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+IRCompiler._predicate = _p21_predicate

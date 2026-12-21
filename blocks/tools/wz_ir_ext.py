@@ -1988,3 +1988,94 @@ def _p21_predicate(self, raw, *, path, depth, allow_target):
 
 
 IRCompiler._predicate = _p21_predicate
+
+
+# 22. Custom keywords (DC Editor 0.25.0, 2026-12-21). A keyword the player makes in the editor has its own blocks;
+#     the editor merges them into every card that has the keyword when the card is saved, so the engine never
+#     needs to know a keyword's rules. What it does need to know is which cards have one (for blocks like "for
+#     each ally with Gizmo Power"):
+#   a. A monster's or spell's definition may have "wzKeywords": [{"name": "Gizmo Power", "x": 2 | null, ...}] (up to
+#      8; names 1-24 characters, no < > { }; x 0-99 or null; the editor also keeps the icon, text and blocks there).
+#   b. predicate.custom_keyword {name}: the candidate's card has this custom keyword (names match ignoring case).
+WZ_EXT_VERSION = 16
+CUSTOM_KEYWORDS = {}  # card template id -> {lower case name: x or None}
+_p22_orig_parse = _val21._parse_definition
+
+
+def _custom_keywords(raw):
+    items = raw.get('wzKeywords') if type(raw) is dict else None
+    if items is None:
+        return []
+    if type(items) is not list or len(items) > 8:
+        raise ValueError('wzKeywords must be a list of up to 8 custom keywords.')
+    out, seen = [], set()
+    for it in items:
+        name = it.get('name') if type(it) is dict else None
+        if type(name) is not str or not (1 <= len(name.strip()) <= 24) or any(ch in name for ch in '<>{}'):
+            raise ValueError('A custom keyword needs a name of 1 to 24 characters (no < > { }).')
+        x = it.get('x')
+        if x is not None and (type(x) is not int or not 0 <= x <= 99):
+            raise ValueError('A custom keyword\'s number must be 0 to 99.')
+        if name.strip().lower() in seen:
+            raise ValueError(f'The keyword {name.strip()!r} is on this card twice.')
+        seen.add(name.strip().lower())
+        out.append((name.strip(), x))
+    return out
+
+
+def _p22_parse(raw, kind, **kwargs):
+    result = _p22_orig_parse(raw, kind, **kwargs)
+    if kind in ('monster', 'spell'):
+        kws = _custom_keywords(raw)
+        if kws:
+            result['wzKeywords'] = kws
+    return result
+
+
+_val21._parse_definition = _p22_parse
+_p22_orig_card_reg = _bld21._build_card_registration
+
+
+def _p22_card_reg(entity, assigned_id, program):
+    reg = _p22_orig_card_reg(entity, assigned_id, program)
+    kws = entity.definition.get('wzKeywords') or ()
+    if kws:
+        CUSTOM_KEYWORDS[assigned_id] = {n.lower(): x for n, x in kws}
+    else:
+        CUSTOM_KEYWORDS.pop(assigned_id, None)
+    return reg
+
+
+_bld21._build_card_registration = _p22_card_reg
+
+
+def custom_keywords_of(entity):
+    t = getattr(entity, 'template', entity)
+    return CUSTOM_KEYWORDS.get(getattr(t, 'id', None), {})
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class CustomKeywordPredicate(_Pred):
+    name: str
+
+    def test(self, entity, ctx, **kwargs):
+        return self.name.lower() in custom_keywords_of(entity)
+
+    def __repr__(self):
+        return f'CUSTOM_KEYWORD({self.name!r})'
+
+
+_p22_orig_predicate = IRCompiler._predicate
+
+
+def _p22_predicate(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'predicate.custom_keyword':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        name = raw.get('name')
+        if type(name) is not str or not (1 <= len(name.strip()) <= 24):
+            self._fail('INVALID_IR_FIELD', 'A custom keyword name needs 1 to 24 characters.', path=f'{path}.name', node_id=node_id)
+        return CustomKeywordPredicate(name.strip())
+    return _p22_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+IRCompiler._predicate = _p22_predicate

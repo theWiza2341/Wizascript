@@ -1,0 +1,31 @@
+{
+  "id": "1a6",
+  "kind": "set",
+  "title": "Mooncloud Stone",
+  "author": "Pancakes",
+  "postedAt": 1797828017527,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Mooncloud Stone",
+      "desc": "At the start of the game, split into _Moon_ and _Cloud_.",
+      "rarity": "LEGENDARY",
+      "art": "art/1a6-0.png"
+    },
+    {
+      "type": "Artifact",
+      "name": "Moon",
+      "desc": "After an ally is fully healed via a non-SOUL ally effect during your turn, gain a counter (once per turn, max. 6). While this has 6 counters, prevent _Cloud_ from gaining counters.\nTurn end: Heal 2 HP to the lowest HP damaged ally monster if it's an odd-turn. If this has 6 counters, heal 2 HP to all ally monsters instead.",
+      "rarity": "TOKEN",
+      "art": "art/1a6-1.png"
+    },
+    {
+      "type": "Artifact",
+      "name": "Cloud",
+      "desc": "After an enemy monster dies with exactly 0 HP during your turn, gain a counter (once per turn, max. 6). While this has 6 counters, prevent _Moon_ from gaining counters.\nTurn end: Deal 1 DMG to a random enemy monster if it's an even-turn. If this has 6 counters, deal 1 DMG to all enemy monsters instead.",
+      "rarity": "TOKEN",
+      "art": "art/1a6-2.png"
+    }
+  ]
+}

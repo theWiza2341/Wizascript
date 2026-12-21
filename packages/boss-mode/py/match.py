@@ -315,7 +315,21 @@ def wz_points():
 # pack over with wz_set_editor_pack) go into the catalog on top of the gallery's, so the Card Spawner
 # lists them. Their blocks need the editor's block extensions (wz_ir_ext.py). A card the engine
 # refuses is left out (named in WZ_EDITOR['skipped']); the rest still load.
-WZ_EDITOR = {'pack': None, 'ids': {}, 'skipped': []}
+WZ_EDITOR = {'pack': None, 'ids': {}, 'skipped': [], 'trace': False}
+
+def wz_trace(on):
+    # 1.10.0 (DC Editor 0.29.0): opened from the editor's Test my Card, the editor cards are compiled with block
+    # tracing on, so the editor can light up each block as it runs (wz_ir_ext 25; it changes nothing in the match)
+    WZ_EDITOR['trace'] = bool(on)
+    return True
+
+def wz_trace_take():
+    # The steps since the last call: [{cid, node, turn}] (the page sends them to the editor's tab)
+    try:
+        import wz_ir_ext
+        return json.dumps(wz_ir_ext.trace_take() if hasattr(wz_ir_ext, 'trace_take') else [])
+    except Exception:
+        return '[]'
 
 def wz_set_editor_pack(text):
     WZ_EDITOR['pack'] = json.loads(text) if text else None
@@ -346,7 +360,15 @@ def _wz_add_editor_cards(base):
     WZ_EDITOR['skipped'] = skipped
     if not ents:
         return base
-    build = build_scripted_catalog(dict(pack, entities=ents), base=base)
+    tr = getattr(wz_ir_ext, 'TRACE', None)
+    if tr is not None and WZ_EDITOR['trace']:
+        wz_ir_ext.trace_reset()
+        tr['on'] = True
+    try:
+        build = build_scripted_catalog(dict(pack, entities=ents), base=base)
+    finally:
+        if tr is not None:
+            tr['on'] = False
     WZ_EDITOR['ids'] = dict(build.assigned_ids)
     return build.catalog
 

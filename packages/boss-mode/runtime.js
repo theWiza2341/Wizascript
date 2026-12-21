@@ -944,7 +944,22 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       const pack = { schemaVersion: 1, packId: '00000000-0000-4000-8000-00000000c0de', name: 'DC Editor',
         entities: entities.map((r) => ({ contentId: r.contentId, kind: r.kind, definition: r.definition, implementation: r.implementation })) };
       py.globals.get('wz_set_editor_pack')(JSON.stringify(pack));
+      if (fromEditor) { try { py.globals.get('wz_trace')(true); startTrace(); } catch { /* older match.py */ } }
     } catch (e) { note('editor cards not read', String(e)); }
+  }
+  // DC Editor 0.29.0: the steps the editor cards' blocks took go to the editor's tab (same site), which lights
+  // those blocks up and lists them. Only in a card test opened from Test my Card; nothing leaves the browser.
+  let traceTimer = 0;
+  function startTrace() {
+    if (traceTimer || !W.BroadcastChannel) return;
+    let ch;
+    try { ch = new W.BroadcastChannel('wz-dceditor-trace'); } catch { return; }
+    traceTimer = setInterval(() => {
+      try {
+        const steps = JSON.parse(String(py.globals.get('wz_trace_take')()));
+        if (steps.length) ch.postMessage({ steps, at: Date.now() });
+      } catch { /* engine busy or gone */ }
+    }, 400);
   }
   let editorNote = '';
   function noteEditorCards() {

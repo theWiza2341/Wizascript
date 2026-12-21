@@ -6,6 +6,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### New
 - **Boss Mode, Test my Card:** the DC Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
+- **Boss Mode, Test my Card:** while you play, the DC Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 
 ### Changes
 - **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the DC Editor (marked "yours", with your pictures). Click the empty search box to list them.

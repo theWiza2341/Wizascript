@@ -3369,3 +3369,76 @@ def _i24_counters():
 
 _i24_counters()
 WZ_EXT_VERSION = 18
+
+
+# 25. DC Editor 0.29.0: block tracing in Test my Card. Off unless TRACE['on'] is set before a pack is compiled
+#     (Boss Mode's card test does it for DC Editor cards only). It changes nothing that's compiled: the compiler
+#     notes which engine action each block (nodeId) became, and running that action appends
+#     (content id, nodeId, turn) to TRACE['log'], which the page takes with trace_take(). Only actions are noted.
+from deltacards.actions.base import Action as _Act25
+from deltacards.engine.effects import Atomic as _Atom25
+
+TRACE = {'on': False, 'log': [], 'max': 400}
+_TRACE_MAP25 = {}  # id(action) -> (content id, nodeId)
+_TRACE_KEEP25 = []  # the noted actions, kept alive so their ids stay theirs
+
+_i25_orig_effect = IRCompiler._effect
+
+
+def _i25_note(obj, cid, node_id):
+    if isinstance(obj, _Act25):
+        act = obj
+    else:
+        act = getattr(obj, 'action', None)
+        if not isinstance(act, _Act25):
+            return
+    if id(act) not in _TRACE_MAP25:
+        _TRACE_MAP25[id(act)] = (cid, node_id)
+        _TRACE_KEEP25.append(act)
+
+
+def _i25_effect(self, raw, *, path, depth, allow_target):
+    out = _i25_orig_effect(self, raw, path=path, depth=depth, allow_target=allow_target)
+    if TRACE['on'] and type(raw) is dict and isinstance(raw.get('nodeId'), str) and str(raw.get('node', '')).startswith('action.'):
+        try:
+            _i25_note(out, getattr(self.entity, 'content_id', None), raw['nodeId'])
+        except Exception:  # noqa: BLE001  (tracing never stops a card from compiling)
+            pass
+    return out
+
+
+IRCompiler._effect = _i25_effect
+_i25_orig_atomic = _Game24._resolve_atomic_action
+
+
+def _i25_resolve_atomic(self, pending, *args, **kwargs):
+    hit = _TRACE_MAP25.get(id(pending.action)) if _TRACE_MAP25 else None
+    if hit is None:
+        return _i25_orig_atomic(self, pending, *args, **kwargs)
+    before = len(self.action_log)
+    out = _i25_orig_atomic(self, pending, *args, **kwargs)
+    if len(self.action_log) > before:  # it ran (not only split into one step per target, nor fizzled)
+        log = TRACE['log']
+        log.append({'cid': hit[0], 'node': hit[1], 'turn': getattr(self, 'turn', None)})
+        if len(log) > TRACE['max']:
+            del log[:len(log) - TRACE['max']]
+    return out
+
+
+_Game24._resolve_atomic_action = _i25_resolve_atomic
+
+
+def trace_take():
+    """The steps since the last call (and forgets them)."""
+    out = list(TRACE['log'])
+    TRACE['log'].clear()
+    return out
+
+
+def trace_reset():
+    TRACE['log'].clear()
+    _TRACE_MAP25.clear()
+    _TRACE_KEEP25.clear()
+
+
+WZ_EXT_VERSION = 19

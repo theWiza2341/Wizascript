@@ -618,7 +618,21 @@ def wz_points():
 # pack over with wz_set_editor_pack) go into the catalog on top of the gallery's, so the Card Spawner
 # lists them. Their blocks need the editor's block extensions (wz_ir_ext.py). A card the engine
 # refuses is left out (named in WZ_EDITOR['skipped']); the rest still load.
-WZ_EDITOR = {'pack': None, 'ids': {}, 'skipped': []}
+WZ_EDITOR = {'pack': None, 'ids': {}, 'skipped': [], 'trace': False}
+
+def wz_trace(on):
+    # 1.10.0 (DC Editor 0.29.0): opened from the editor's Test my Card, the editor cards are compiled with block
+    # tracing on, so the editor can light up each block as it runs (wz_ir_ext 25; it changes nothing in the match)
+    WZ_EDITOR['trace'] = bool(on)
+    return True
+
+def wz_trace_take():
+    # The steps since the last call: [{cid, node, turn}] (the page sends them to the editor's tab)
+    try:
+        import wz_ir_ext
+        return json.dumps(wz_ir_ext.trace_take() if hasattr(wz_ir_ext, 'trace_take') else [])
+    except Exception:
+        return '[]'
 
 def wz_set_editor_pack(text):
     WZ_EDITOR['pack'] = json.loads(text) if text else None
@@ -649,7 +663,15 @@ def _wz_add_editor_cards(base):
     WZ_EDITOR['skipped'] = skipped
     if not ents:
         return base
-    build = build_scripted_catalog(dict(pack, entities=ents), base=base)
+    tr = getattr(wz_ir_ext, 'TRACE', None)
+    if tr is not None and WZ_EDITOR['trace']:
+        wz_ir_ext.trace_reset()
+        tr['on'] = True
+    try:
+        build = build_scripted_catalog(dict(pack, entities=ents), base=base)
+    finally:
+        if tr is not None:
+            tr['on'] = False
     WZ_EDITOR['ids'] = dict(build.assigned_ids)
     return build.catalog
 
@@ -8507,6 +8529,79 @@ def _i24_counters():
 
 _i24_counters()
 WZ_EXT_VERSION = 18
+
+
+# 25. DC Editor 0.29.0: block tracing in Test my Card. Off unless TRACE['on'] is set before a pack is compiled
+#     (Boss Mode's card test does it for DC Editor cards only). It changes nothing that's compiled: the compiler
+#     notes which engine action each block (nodeId) became, and running that action appends
+#     (content id, nodeId, turn) to TRACE['log'], which the page takes with trace_take(). Only actions are noted.
+from deltacards.actions.base import Action as _Act25
+from deltacards.engine.effects import Atomic as _Atom25
+
+TRACE = {'on': False, 'log': [], 'max': 400}
+_TRACE_MAP25 = {}  # id(action) -> (content id, nodeId)
+_TRACE_KEEP25 = []  # the noted actions, kept alive so their ids stay theirs
+
+_i25_orig_effect = IRCompiler._effect
+
+
+def _i25_note(obj, cid, node_id):
+    if isinstance(obj, _Act25):
+        act = obj
+    else:
+        act = getattr(obj, 'action', None)
+        if not isinstance(act, _Act25):
+            return
+    if id(act) not in _TRACE_MAP25:
+        _TRACE_MAP25[id(act)] = (cid, node_id)
+        _TRACE_KEEP25.append(act)
+
+
+def _i25_effect(self, raw, *, path, depth, allow_target):
+    out = _i25_orig_effect(self, raw, path=path, depth=depth, allow_target=allow_target)
+    if TRACE['on'] and type(raw) is dict and isinstance(raw.get('nodeId'), str) and str(raw.get('node', '')).startswith('action.'):
+        try:
+            _i25_note(out, getattr(self.entity, 'content_id', None), raw['nodeId'])
+        except Exception:  # noqa: BLE001  (tracing never stops a card from compiling)
+            pass
+    return out
+
+
+IRCompiler._effect = _i25_effect
+_i25_orig_atomic = _Game24._resolve_atomic_action
+
+
+def _i25_resolve_atomic(self, pending, *args, **kwargs):
+    hit = _TRACE_MAP25.get(id(pending.action)) if _TRACE_MAP25 else None
+    if hit is None:
+        return _i25_orig_atomic(self, pending, *args, **kwargs)
+    before = len(self.action_log)
+    out = _i25_orig_atomic(self, pending, *args, **kwargs)
+    if len(self.action_log) > before:  # it ran (not only split into one step per target, nor fizzled)
+        log = TRACE['log']
+        log.append({'cid': hit[0], 'node': hit[1], 'turn': getattr(self, 'turn', None)})
+        if len(log) > TRACE['max']:
+            del log[:len(log) - TRACE['max']]
+    return out
+
+
+_Game24._resolve_atomic_action = _i25_resolve_atomic
+
+
+def trace_take():
+    """The steps since the last call (and forgets them)."""
+    out = list(TRACE['log'])
+    TRACE['log'].clear()
+    return out
+
+
+def trace_reset():
+    TRACE['log'].clear()
+    _TRACE_MAP25.clear()
+    _TRACE_KEEP25.clear()
+
+
+WZ_EXT_VERSION = 19
 `;
 
   // packages/boss-mode/assets/wiza-avatar.png
@@ -10271,9 +10366,33 @@ WZ_EXT_VERSION = 18
           entities: entities.map((r) => ({ contentId: r.contentId, kind: r.kind, definition: r.definition, implementation: r.implementation }))
         };
         py.globals.get("wz_set_editor_pack")(JSON.stringify(pack));
+        if (fromEditor) {
+          try {
+            py.globals.get("wz_trace")(true);
+            startTrace();
+          } catch {
+          }
+        }
       } catch (e) {
         note("editor cards not read", String(e));
       }
+    }
+    let traceTimer = 0;
+    function startTrace() {
+      if (traceTimer || !W.BroadcastChannel) return;
+      let ch;
+      try {
+        ch = new W.BroadcastChannel("wz-dceditor-trace");
+      } catch {
+        return;
+      }
+      traceTimer = setInterval(() => {
+        try {
+          const steps = JSON.parse(String(py.globals.get("wz_trace_take")()));
+          if (steps.length) ch.postMessage({ steps, at: Date.now() });
+        } catch {
+        }
+      }, 400);
     }
     let editorNote = "";
     function noteEditorCards() {
@@ -12042,6 +12161,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### New
 - **Boss Mode, Test my Card:** the DC Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
+- **Boss Mode, Test my Card:** while you play, the DC Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 
 ### Changes
 - **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the DC Editor (marked "yours", with your pictures). Click the empty search box to list them.

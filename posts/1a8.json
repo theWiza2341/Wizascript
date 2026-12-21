@@ -1,0 +1,16 @@
+{
+  "id": "1a8",
+  "kind": "single",
+  "title": "TripTicket",
+  "author": "Penumbral",
+  "postedAt": 1797837308092,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "TripTicket",
+      "desc": "",
+      "picture": "art/1a8-0-pic.png"
+    }
+  ]
+}

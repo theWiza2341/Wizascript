@@ -1,0 +1,4 @@
+# The Deltacards version the game cards are exported from: <owner/repo> <commit>
+# Changing it (or uploading a new uc-live-*.json here) makes the Action export every card again.
+# Keep it the same as DC_SHA in the DC Editor userscript.
+rashidsh/deltacards 3f79412d417a1e27fad41082278fa8efbd0601ae

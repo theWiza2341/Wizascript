@@ -1,0 +1,270 @@
+{
+ "entities": {
+  "1014": {
+   "contentId": "da819ab0-c073-5ad2-8e88-75162bd1d296",
+   "fromPython": false,
+   "hash": "8ebc13f9496b",
+   "kind": "spell",
+   "loose": false,
+   "name": "Tracking Swords"
+  },
+  "1015": {
+   "contentId": "ff039a90-31af-5e68-add8-f206764e72ea",
+   "fromPython": false,
+   "hash": "af33bb73fada",
+   "kind": "spell",
+   "loose": true,
+   "name": "The Stars"
+  },
+  "1016": {
+   "contentId": "ecb35723-fb94-57ad-9451-822503f9639b",
+   "fromPython": false,
+   "hash": "f55995555403",
+   "kind": "spell",
+   "loose": false,
+   "name": "Rotating Slash"
+  },
+  "1017": {
+   "contentId": "4b23d500-528a-5020-8623-9d137c1d0a37",
+   "fromPython": false,
+   "hash": "1e68921ace21",
+   "kind": "spell",
+   "loose": false,
+   "name": "Box Splitter"
+  },
+  "1018": {
+   "contentId": "7ec1c529-0b18-5943-a9dc-bf899ec12f5f",
+   "fromPython": false,
+   "hash": "9acf28cb31be",
+   "kind": "spell",
+   "loose": false,
+   "name": "Sword Tunnel"
+  },
+  "1019": {
+   "contentId": "77f3ce38-5916-5ece-8f22-800268e223be",
+   "fromPython": false,
+   "hash": "20715fa02cf9",
+   "kind": "spell",
+   "loose": false,
+   "name": "Roaring Fire"
+  },
+  "1020": {
+   "contentId": "b650eeb0-30c5-5b72-b15e-fa82fcb6a4ea",
+   "fromPython": false,
+   "hash": "66d74421c969",
+   "kind": "spell",
+   "loose": false,
+   "name": "Strike the Earth"
+  },
+  "1021": {
+   "contentId": "7af4e796-1f1d-5e09-9c82-2d80320467b4",
+   "fromPython": false,
+   "hash": "c3ce4118d12f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Sever Strings"
+  },
+  "1022": {
+   "contentId": "0d8ef221-f2d5-57b7-bfe9-65e33da00293",
+   "fromPython": false,
+   "hash": "fe05f6e2f6e1",
+   "kind": "spell",
+   "loose": false,
+   "name": "Roaring"
+  },
+  "1023": {
+   "contentId": "a17c6061-b96c-59df-b7a4-b65f98a06b6d",
+   "fromPython": false,
+   "hash": "2e248df11fe1",
+   "kind": "spell",
+   "loose": false,
+   "name": "Swoon"
+  },
+  "1024": {
+   "contentId": "fff8a626-85d9-517e-9905-daba03ec0c68",
+   "fromPython": false,
+   "hash": "6ec7a9e9893f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Knight's Blade"
+  },
+  "934": {
+   "contentId": "388e97b6-91ec-5610-aba6-85a81c4ad472",
+   "fromPython": false,
+   "hash": "08cfaef24801",
+   "kind": "spell",
+   "loose": false,
+   "name": "Fireball"
+  },
+  "938": {
+   "contentId": "ef041f47-91eb-5c2d-b859-3ff588d650e1",
+   "fromPython": true,
+   "hash": "d3dd1cee13c0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Suspicious Poff"
+  },
+  "939": {
+   "contentId": "c288c63a-3603-5150-b914-4dc761f7caee",
+   "fromPython": false,
+   "hash": "0cbd5537415b",
+   "kind": "spell",
+   "loose": false,
+   "name": "Throw the Stick"
+  },
+  "944": {
+   "contentId": "f63017f7-ff47-5fe4-b00c-f4b268e13067",
+   "fromPython": false,
+   "hash": "202f87e50125",
+   "kind": "spell",
+   "loose": false,
+   "name": "Absolute Pack"
+  },
+  "994": {
+   "contentId": "2303dce8-1450-5dbc-8901-f0babe1aea4f",
+   "fromPython": false,
+   "hash": "3c5a1faaa470",
+   "kind": "spell",
+   "loose": false,
+   "name": "Woshing Soap"
+  },
+  "995": {
+   "contentId": "a08fed00-ee44-546a-8697-20e8dea2e8af",
+   "fromPython": false,
+   "hash": "4c8b796c1abd",
+   "kind": "spell",
+   "loose": false,
+   "name": "Cotton Madness"
+  },
+  "996": {
+   "contentId": "9425cdca-04ba-58d4-956b-e0ece42eab7b",
+   "fromPython": false,
+   "hash": "77dbe08ebcec",
+   "kind": "monster",
+   "loose": false,
+   "name": "Magic Dummy"
+  },
+  "997": {
+   "contentId": "ab64e85e-8bd8-5a05-8584-6a01274cfe90",
+   "fromPython": false,
+   "hash": "ba758b31360b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dummy Bot"
+  },
+  "998": {
+   "contentId": "09e6f537-11bb-54be-9482-1a36c0d615a7",
+   "fromPython": false,
+   "hash": "4f9449e30239",
+   "kind": "spell",
+   "loose": false,
+   "name": "Flee!"
+  },
+  "a:81": {
+   "contentId": "4bd623ba-b4ec-56d0-9800-321be092601f",
+   "fromPython": false,
+   "hash": "d1c8cd6ce54c",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Chasing Spears"
+  },
+  "a:82": {
+   "contentId": "a15fe706-baff-5245-9e2e-7de4ae2476db",
+   "fromPython": false,
+   "hash": "73a0eae5bda6",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Ambushing Spears"
+  },
+  "a:83": {
+   "contentId": "d68eca61-e335-5ae1-821b-4e3c38abc337",
+   "fromPython": false,
+   "hash": "ef328bbd586b",
+   "kind": "artifact",
+   "loose": false,
+   "name": "You're All Fired"
+  },
+  "a:84": {
+   "contentId": "afa8c081-b1cf-5130-997f-2f924d539460",
+   "fromPython": true,
+   "hash": "b3cf1df4c55e",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Undying Soul"
+  },
+  "a:85": {
+   "contentId": "0df1a518-6ff7-585e-860a-84aae63e95c1",
+   "fromPython": false,
+   "hash": "5349e32e01b5",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Respite"
+  },
+  "a:86": {
+   "contentId": "9dc214f4-6aa5-5e31-91d6-587d52b20ca1",
+   "fromPython": false,
+   "hash": "95f870eece99",
+   "kind": "artifact",
+   "loose": false,
+   "name": "The Mantle"
+  },
+  "a:87": {
+   "contentId": "606cc9e0-6e35-53bb-a892-3796fa5c991b",
+   "fromPython": false,
+   "hash": "0bf4164aa452",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Strife"
+  },
+  "a:88": {
+   "contentId": "b93f5327-4fc7-5a33-9d52-eba2f0eb9165",
+   "fromPython": false,
+   "hash": "6ccac7089158",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Tempest"
+  },
+  "a:89": {
+   "contentId": "63f7c39b-cc31-5bd1-8972-3000c5547751",
+   "fromPython": false,
+   "hash": "70d4621c7075",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Black Shards"
+  },
+  "e:ambushing-spears": {
+   "contentId": "810ed2ae-6ce5-51fc-bc37-f916e609b2c7",
+   "fromPython": false,
+   "hash": "c9846076a89f",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Ambushing Spears"
+  },
+  "e:spear-of-courage": {
+   "contentId": "99fe33c5-e422-5296-b8d3-e9a2834e603e",
+   "fromPython": true,
+   "hash": "fc8f5820c088",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Spear of Courage"
+  },
+  "e:splitting-slash": {
+   "contentId": "42cb1839-4586-58be-84a8-b62e3a1ccb0f",
+   "fromPython": false,
+   "hash": "c0615f584629",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Splitting Slash"
+  }
+ },
+ "meta": {
+  "converted": 32,
+  "engine": "rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae",
+  "eventsLoaded": true,
+  "liveData": "2026-12-18T02:21:52.536Z",
+  "notConverted": 0,
+  "packs": [
+   "pack-01.json"
+  ]
+ }
+}

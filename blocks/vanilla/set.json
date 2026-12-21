@@ -1,0 +1,7 @@
+{
+ "title": "Undercards cards",
+ "tag": "",
+ "order": 10,
+ "layer": false,
+ "about": "The game's own cards with engine code, as blocks. The engine already has them, so the editor reads them only for the card library."
+}

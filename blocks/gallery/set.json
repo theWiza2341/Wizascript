@@ -1,0 +1,7 @@
+{
+ "title": "Card Gallery",
+ "tag": "Gallery",
+ "order": 30,
+ "layer": true,
+ "about": "Card Gallery cards built for Boss Mode's Gallery fight (boss branch gallery-boss/cards.py), as new cards."
+}

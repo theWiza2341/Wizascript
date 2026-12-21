@@ -1,0 +1,532 @@
+{
+ "entities": {
+  "g:10f:0": {
+   "art": "10f-0",
+   "bossId": 7100001,
+   "contentId": "ea99c744-b36e-51be-ba24-aba36ceb5172",
+   "fromPython": false,
+   "hash": "08b378e19d55",
+   "kind": "monster",
+   "loose": false,
+   "name": "Garden Fox"
+  },
+  "g:10j:0": {
+   "art": "10j-0",
+   "bossId": 7100003,
+   "contentId": "3d018752-c600-5acf-b1d3-c5f951d0e5d6",
+   "fromPython": false,
+   "hash": "60b1e338a98b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fortune Catti"
+  },
+  "g:10k:0": {
+   "art": "10k-0",
+   "bossId": "gallery-honey",
+   "contentId": "db117faf-7e29-5e08-ad72-c5eabb19958d",
+   "fromPython": true,
+   "hash": "ab40974fb204",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Honey"
+  },
+  "g:10k:1": {
+   "art": "10k-1",
+   "bossId": 7100004,
+   "contentId": "546ed520-d7c1-53fe-aa86-9a6f46ca4b41",
+   "fromPython": false,
+   "hash": "b54a556f3f59",
+   "kind": "monster",
+   "loose": false,
+   "name": "Honey Cooler"
+  },
+  "g:10k:2": {
+   "art": "10k-2",
+   "bossId": 7100005,
+   "contentId": "bc88ba4e-d343-58f2-932b-530823dbcca0",
+   "fromPython": false,
+   "hash": "525992035994",
+   "kind": "monster",
+   "loose": false,
+   "name": "Honeybear"
+  },
+  "g:10m:0": {
+   "art": "10m-0",
+   "bossId": 7100049,
+   "contentId": "7db30291-ba98-5c65-bda0-36cb5d3339a4",
+   "fromPython": false,
+   "hash": "e51554680f94",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jail Handcuff"
+  },
+  "g:10n:0": {
+   "art": "10n-0",
+   "bossId": 7100050,
+   "contentId": "ca6ef249-f41b-5369-ab95-a127883ae8fe",
+   "fromPython": false,
+   "hash": "e7ab3062eaff",
+   "kind": "monster",
+   "loose": false,
+   "name": "Castle Poster"
+  },
+  "g:11o:0": {
+   "art": "11o-0",
+   "bossId": 7100006,
+   "contentId": "940b0599-4783-52d2-bcdc-1bd18a2f2f39",
+   "fromPython": false,
+   "hash": "7ce777a72379",
+   "kind": "monster",
+   "loose": false,
+   "name": "Aqua's Danmaku"
+  },
+  "g:11o:1": {
+   "art": "11o-1",
+   "bossId": 7100007,
+   "contentId": "d9d9597d-d831-5d2b-aa1e-30eac9d5cf45",
+   "fromPython": false,
+   "hash": "9fc5b65988b1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Aqua Kris"
+  },
+  "g:11z:0": {
+   "art": "11z-0",
+   "bossId": 7100008,
+   "contentId": "142048fc-b370-509e-a57e-359ea258bb10",
+   "fromPython": false,
+   "hash": "b1dc64b129c7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shop Rouxls"
+  },
+  "g:11z:1": {
+   "art": "11z-1",
+   "bossId": 7100009,
+   "contentId": "de42eb05-2e99-5f5d-b2da-cade6ab19e91",
+   "fromPython": false,
+   "hash": "36dc6877a016",
+   "kind": "spell",
+   "loose": false,
+   "name": "Dainty Scarf"
+  },
+  "g:11z:2": {
+   "art": "11z-2",
+   "bossId": 7100010,
+   "contentId": "f705fc84-9d72-5257-af85-8f6b154f0166",
+   "fromPython": false,
+   "hash": "bf37831dab86",
+   "kind": "spell",
+   "loose": false,
+   "name": "Brave Axe"
+  },
+  "g:120:0": {
+   "art": "120-0",
+   "bossId": 7100011,
+   "contentId": "745fc89f-e83d-5b7d-8094-38781bcd8d9f",
+   "fromPython": false,
+   "hash": "72a856dfb374",
+   "kind": "monster",
+   "loose": false,
+   "name": "Coder Dog"
+  },
+  "g:126:0": {
+   "art": "126-0",
+   "bossId": 7100012,
+   "contentId": "9484fda8-1f3a-5a20-9b40-ff99d226049f",
+   "fromPython": true,
+   "hash": "7b5817bd2717",
+   "kind": "monster",
+   "loose": false,
+   "name": "Virus"
+  },
+  "g:127:0": {
+   "art": "127-0",
+   "bossId": 7100013,
+   "contentId": "0be28a97-72f9-54fa-ae8b-61b97a703fe3",
+   "fromPython": false,
+   "hash": "1cb932cd5c17",
+   "kind": "monster",
+   "loose": false,
+   "name": "Handsome Lancer"
+  },
+  "g:12d:2": {
+   "art": "12d-2",
+   "bossId": 7100065,
+   "contentId": "761a15c3-6cdb-56ba-8935-c43eeefa73b9",
+   "fromPython": false,
+   "hash": "67e90eeaff05",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pixel Friend​"
+  },
+  "g:12k:0": {
+   "art": "12k-0",
+   "bossId": 7100074,
+   "contentId": "5adcf8fd-3e19-5ad0-897e-23c5e361c359",
+   "fromPython": false,
+   "hash": "56c1c116a0c4",
+   "kind": "artifact",
+   "loose": false,
+   "name": "The SOUL"
+  },
+  "g:12w:0": {
+   "art": "12w-0",
+   "bossId": 7100021,
+   "contentId": "9f03aa2f-31b1-5524-9247-8d6133e64627",
+   "fromPython": true,
+   "hash": "de1047ba6503",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sound of Justice"
+  },
+  "g:12x:0": {
+   "art": "12x-0",
+   "bossId": 7100020,
+   "contentId": "91073d77-baf4-573b-a4f1-1d8f764e9cef",
+   "fromPython": true,
+   "hash": "bf9833b59f61",
+   "kind": "monster",
+   "loose": false,
+   "name": "Furnace"
+  },
+  "g:12z:0": {
+   "art": "12z-0",
+   "bossId": 7100019,
+   "contentId": "2b28b615-3c77-54d3-8e2f-f44ba82f550c",
+   "fromPython": false,
+   "hash": "85533f72ae36",
+   "kind": "monster",
+   "loose": false,
+   "name": "Color Switch"
+  },
+  "g:130:0": {
+   "art": "130-0",
+   "bossId": 7100018,
+   "contentId": "94e247b4-5454-52c5-b502-3c2559984930",
+   "fromPython": false,
+   "hash": "33b6fdd4580d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Kanako"
+  },
+  "g:131:0": {
+   "art": "131-0",
+   "bossId": 7100017,
+   "contentId": "fa804bd7-004b-5587-aadb-394b08577f7f",
+   "fromPython": true,
+   "hash": "56d652bb5306",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mr. Cursor"
+  },
+  "g:134:0": {
+   "art": "134-0",
+   "bossId": 7100016,
+   "contentId": "fa9e2380-3850-5b64-9d79-8d22e8cbc01e",
+   "fromPython": false,
+   "hash": "67e90eeaff05",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bubble Lad"
+  },
+  "g:135:0": {
+   "art": "135-0",
+   "bossId": 7100015,
+   "contentId": "ae856db5-bdbf-58f5-8383-a144c6b7a53a",
+   "fromPython": false,
+   "hash": "3c371b3170b6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Kangarufus"
+  },
+  "g:136:0": {
+   "art": "136-0",
+   "bossId": 7100014,
+   "contentId": "01014e85-c702-5004-9e53-95dc06df597d",
+   "fromPython": false,
+   "hash": "da36d173be9b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Old Man"
+  },
+  "g:13b:0": {
+   "art": "13b-0",
+   "bossId": 7100023,
+   "contentId": "8aa66821-511d-5047-8ecc-f6fa12f531fe",
+   "fromPython": false,
+   "hash": "5c31431c1713",
+   "kind": "monster",
+   "loose": false,
+   "name": "Undyne's House"
+  },
+  "g:13b:1": {
+   "art": "13b-1",
+   "bossId": 7100024,
+   "contentId": "2f118a4f-053e-5146-ae88-8e8ca478979e",
+   "fromPython": false,
+   "hash": "de8679a2e1cd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Burning House"
+  },
+  "g:14n:0": {
+   "art": "14n-0",
+   "bossId": 7100053,
+   "contentId": "6286929e-61ab-5132-99a9-42bd727e48bc",
+   "fromPython": false,
+   "hash": "1c8487610122",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Light"
+  },
+  "g:15a:0": {
+   "art": "15a-0",
+   "bossId": 7100025,
+   "contentId": "b2f76657-12de-5e02-906f-0f888e71db23",
+   "fromPython": true,
+   "hash": "d8975fce23c3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dog Statue"
+  },
+  "g:15h:0": {
+   "art": "15h-0",
+   "bossId": 7100054,
+   "contentId": "4bf6a560-7aa0-52d1-a53b-ac1882436fae",
+   "fromPython": false,
+   "hash": "a1de78800c34",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tri"
+  },
+  "g:15h:1": {
+   "art": "15h-1",
+   "bossId": 7100055,
+   "contentId": "39afd8f4-7cea-5154-9501-2683b7deddbb",
+   "fromPython": false,
+   "hash": "93f0475afd7e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hec"
+  },
+  "g:15h:2": {
+   "art": "15h-2",
+   "bossId": 7100056,
+   "contentId": "4b7387f3-c97e-5459-81bd-5811828e698b",
+   "fromPython": false,
+   "hash": "212e17a35894",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ta"
+  },
+  "g:15h:3": {
+   "art": "15h-3",
+   "bossId": 7100057,
+   "contentId": "044cf8b7-3418-5c19-802a-416575df8478",
+   "fromPython": false,
+   "hash": "9c7f2a452bcb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trihecta"
+  },
+  "g:169:0": {
+   "art": "169-0",
+   "bossId": 7100029,
+   "contentId": "0045e8c1-5970-55a2-a82c-01176cb76c37",
+   "fromPython": false,
+   "hash": "1342e31c4220",
+   "kind": "monster",
+   "loose": false,
+   "name": "Farmer Shi"
+  },
+  "g:16g:0": {
+   "art": "16g-0",
+   "bossId": 7100034,
+   "contentId": "04fbf192-0942-5eeb-b69a-81961353868c",
+   "fromPython": true,
+   "hash": "02816eeb5da0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Broken Axis"
+  },
+  "g:16l:3": {
+   "art": "16l-3",
+   "bossId": 7100068,
+   "contentId": "9fd4adbb-8bfb-5a2e-952d-7f5f32ca474e",
+   "fromPython": false,
+   "hash": "20b7fc2a3e6c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Friendling"
+  },
+  "g:16p:0": {
+   "art": "16p-0",
+   "bossId": 7100037,
+   "contentId": "e8c7de04-24c7-5ade-a959-7a859d751546",
+   "fromPython": false,
+   "hash": "24d677cee8a9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Giant Hand"
+  },
+  "g:16x:0": {
+   "art": "16x-0",
+   "bossId": 7100042,
+   "contentId": "eb6f2c2e-094b-5c7c-b955-a112b9e3823b",
+   "fromPython": false,
+   "hash": "71d9ebd18325",
+   "kind": "monster",
+   "loose": false,
+   "name": "Red"
+  },
+  "g:16x:1": {
+   "art": "16x-1",
+   "bossId": 7100043,
+   "contentId": "e0bf25a7-b26d-5c88-a558-6e77e1c71eda",
+   "fromPython": false,
+   "hash": "3e4a162744f6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sawblade"
+  },
+  "g:16z:0": {
+   "art": "16z-0",
+   "bossId": 7100045,
+   "contentId": "e3cf806a-b88f-5f37-9b1c-f3b0606db436",
+   "fromPython": false,
+   "hash": "c5e450311730",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shambling Miner"
+  },
+  "g:170:0": {
+   "art": "170-0",
+   "bossId": 7100046,
+   "contentId": "4cf0fe00-2654-5670-a119-abb1bda40c46",
+   "fromPython": false,
+   "hash": "092863136e5d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Twirl Flower"
+  },
+  "g:171:0": {
+   "art": "171-0",
+   "bossId": 7100047,
+   "contentId": "6b506d94-5b5a-54a2-8ab5-b41eb1277b75",
+   "fromPython": true,
+   "hash": "c99671b2f326",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chef Ralsei"
+  },
+  "g:177:0": {
+   "art": "177-0",
+   "bossId": 7100069,
+   "contentId": "435a35d5-2a38-5457-8963-b3cad31ad85b",
+   "fromPython": false,
+   "hash": "7e15db8fcce8",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Rainbow Petal"
+  },
+  "g:17g:0": {
+   "art": "17g-0",
+   "bossId": 7100040,
+   "contentId": "7833f567-15f5-5c2f-bfb7-c5858dfbcd1e",
+   "fromPython": false,
+   "hash": "2f1a6a6eb2e5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Singer Pink"
+  },
+  "g:17g:1": {
+   "art": "17g-1",
+   "bossId": 7100041,
+   "contentId": "836c4e35-cbde-5cae-88cd-e8dc8058437d",
+   "fromPython": false,
+   "hash": "67e90eeaff05",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cheering Dummy"
+  },
+  "g:17r:0": {
+   "art": "17r-0",
+   "bossId": 7100048,
+   "contentId": "3f192c13-7c5e-52e6-9d6f-86de587d4656",
+   "fromPython": false,
+   "hash": "72ef90e37e02",
+   "kind": "monster",
+   "loose": false,
+   "name": "Prophecy Panel"
+  },
+  "g:17z:0": {
+   "art": "17z-0",
+   "bossId": 7100079,
+   "contentId": "26ac3f10-3f7e-58c2-933d-0ba0e087d3eb",
+   "fromPython": false,
+   "hash": "9097078b0870",
+   "kind": "monster",
+   "loose": false,
+   "name": "Agile Water"
+  }
+ },
+ "meta": {
+  "assets": {
+   "0f8a73fc-93a9-5963-8313-1c50d80acf68": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/14n-0.png",
+   "11c1a1c7-7ff6-569f-b7ac-f412b49c2df2": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/17r-0.png",
+   "19d2cebf-fad3-5ac7-88e5-ba40fc6f597c": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/11o-1.png",
+   "1e5ef39e-5a65-5064-8604-9998db334d8c": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/11z-1.png",
+   "21242e73-9259-5722-a9ce-064534c44ad0": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/16x-0.png",
+   "235fb9fd-103a-5a90-8fe6-59cfe0ad3d5f": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/16z-0.png",
+   "2606e858-32c1-58aa-94a4-4f05b1321b55": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/120-0.png",
+   "27aa4ec0-05d6-56dd-9d27-77f95ffa8b20": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/11z-2.png",
+   "28d32b25-0338-5054-bb79-a0f9c6dbf0bc": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/17g-0.png",
+   "2ae2bbfa-0bd6-5c11-9182-ef93fc259162": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/10m-0.png",
+   "3c4084da-5998-5b24-8e3e-08e96f9f19c6": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/15a-0.png",
+   "43246310-d69a-5c69-8397-8efafb04b200": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/16g-0.png",
+   "447c8735-bb41-559e-bae3-dee43d025d12": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/10j-0.png",
+   "46397ff6-52b7-5d1b-89f4-18a32a9358da": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/171-0.png",
+   "4a091f99-ea47-57f4-9cba-fb74b770953d": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/126-0.png",
+   "4bbe2e62-262d-577f-a2b7-67dc6a90fa34": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/15h-3.png",
+   "4ec36f04-aad2-5ab6-8905-103cacae62d9": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/16x-1.png",
+   "55b1c119-dfbd-5491-98ae-9e374eac48cd": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/10k-1.png",
+   "5af41000-ea3b-55d3-93f2-d5ddeb98f5ec": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/17g-1.png",
+   "5dc8c3f8-0574-5521-bde1-cfebf132613b": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/177-0.png",
+   "6966a2ca-ad3b-5105-ac67-ea2968a8ff78": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/170-0.png",
+   "6bff626f-7916-5bc7-8769-018ab86e61f5": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/135-0.png",
+   "7baab2eb-be04-5e7c-8af2-298bda4a3dbb": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/16l-3.png",
+   "80fba995-1261-552b-9deb-311fc3968d30": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/12z-0.png",
+   "81ade3de-7555-559a-ae87-704c28a945c2": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/12k-0.png",
+   "84bbeb1f-d10b-5b32-8c70-dc152a4ee52f": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/134-0.png",
+   "89c3ef49-abd2-56dd-92b7-a9adaa6a391c": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/15h-0.png",
+   "8f4875e5-a241-55b3-9b41-f3ac2006e86f": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/10k-0.png",
+   "94b09d87-753b-5fd0-b59e-a8f5ed9dbd2d": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/13b-1.png",
+   "9a9e1b82-25ff-57ef-a73c-3f6d32a90b87": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/11z-0.png",
+   "9dcc39c8-00d8-5978-98ee-b80f00745611": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/136-0.png",
+   "aad6dc50-1661-5e4d-a97a-2cd50de9544c": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/169-0.png",
+   "ae7cca53-fbd1-5fe0-a126-01e53f7c5077": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/130-0.png",
+   "b3e124d3-db42-508f-8216-77a807cdf149": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/10f-0.png",
+   "b6cd67f5-1c59-5ad0-b95e-27b8ea43c964": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/11o-0.png",
+   "c4e6bc4e-b6a1-5df7-9fb4-560a48f5e937": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/16p-0.png",
+   "c537bf60-63b4-593f-beca-746e91c217a7": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/12w-0.png",
+   "d2a38c02-c60b-579f-81a3-70e65f87e6e9": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/15h-1.png",
+   "d3a15c7a-2c01-59cd-8d6e-047de053cbfe": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/131-0.png",
+   "d7977406-cf21-5421-889a-47d8466eccce": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/12d-2.png",
+   "d8ec6bfc-377b-5684-9daf-a650c659787a": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/15h-2.png",
+   "e32c660b-7abd-5e54-9f54-ebc02b6fb3eb": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/13b-0.png",
+   "e68f9511-d408-535a-ae7b-efe7d32dcaca": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/17z-0.png",
+   "e83268ab-2683-56a5-a85d-c55f028f7cdc": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/12x-0.png",
+   "e86a7b44-3a30-5b90-ba08-008a8b1a5478": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/10k-2.png",
+   "eee45c17-85d6-528e-bde9-1b948ebdb8aa": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/127-0.png",
+   "f07ba038-9fd8-5175-a405-a283500ef182": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/10n-0.png"
+  },
+  "converted": 47,
+  "engine": "rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae",
+  "liveData": "2026-12-18T02:21:52.536Z",
+  "notConverted": 31,
+  "packs": [
+   "pack-01.json"
+  ]
+ }
+}

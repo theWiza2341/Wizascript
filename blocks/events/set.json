@@ -1,0 +1,7 @@
+{
+ "title": "Story and event pieces",
+ "tag": "Event",
+ "order": 20,
+ "layer": true,
+ "about": "Story, Mad Dummy, Spears and The Knight pieces. The engine has no code for them: the editor loads these into its engine."
+}

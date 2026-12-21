@@ -1,0 +1,8037 @@
+{
+ "entities": {
+  "10": {
+   "contentId": "df98ded2-f136-5053-9f50-f7a2844b3e2b",
+   "fromPython": false,
+   "hash": "739b1bda41c0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ice"
+  },
+  "100": {
+   "contentId": "7541e0d3-1137-55c7-9450-e746d816e355",
+   "fromPython": false,
+   "hash": "ac20ad0a00a1",
+   "kind": "spell",
+   "loose": false,
+   "name": "Headshot"
+  },
+  "1000": {
+   "contentId": "03a66bcb-cb0c-52fb-8479-c21384106fc2",
+   "fromPython": false,
+   "hash": "b936c413ba3e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Armored Undyne"
+  },
+  "1001": {
+   "contentId": "b0351c59-812f-54d7-bb47-4388b4c0a679",
+   "fromPython": false,
+   "hash": "442a3352aa0e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Balthizard"
+  },
+  "1002": {
+   "contentId": "eb366373-2515-548a-8d99-755b457172ca",
+   "fromPython": false,
+   "hash": "982ae1b199bc",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Tropical"
+  },
+  "1003": {
+   "contentId": "3eff7899-6b41-5de4-8630-c3bf85d2a537",
+   "fromPython": true,
+   "hash": "b57595e1a6d6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sousborg"
+  },
+  "1004": {
+   "contentId": "edf854a9-829b-5dcf-b212-3effb5c80d56",
+   "fromPython": false,
+   "hash": "cc6431aca352",
+   "kind": "monster",
+   "loose": false,
+   "name": "Addison"
+  },
+  "1005": {
+   "contentId": "18e08597-8f80-548e-865c-c5299d954b02",
+   "fromPython": false,
+   "hash": "25fe060e6224",
+   "kind": "monster",
+   "loose": false,
+   "name": "Steam Vent"
+  },
+  "1006": {
+   "contentId": "64bbb409-db29-5a11-9f2b-881fb55bcc58",
+   "fromPython": false,
+   "hash": "0e0968e5b4e4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bibliox"
+  },
+  "1007": {
+   "contentId": "354368a9-56e4-53e8-9ca3-018b545e5187",
+   "fromPython": false,
+   "hash": "b4e6ef45b730",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shuttah"
+  },
+  "1008": {
+   "contentId": "dd3999d0-68a3-5e3b-8281-4995a124ddd9",
+   "fromPython": false,
+   "hash": "9e0fd91e830c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Titan Maw"
+  },
+  "1009": {
+   "contentId": "5c58d5c3-1a74-5794-9138-87a64271b474",
+   "fromPython": false,
+   "hash": "11f3633f7836",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sweet"
+  },
+  "101": {
+   "contentId": "4c506bdb-4824-57e2-bc1f-39c9e62d1377",
+   "fromPython": false,
+   "hash": "dc8a3aa7c44d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Nacarat Jester"
+  },
+  "1010": {
+   "contentId": "6d8e5b2c-b307-548e-b9fb-ce7789a5de1d",
+   "fromPython": false,
+   "hash": "522d7cdf4162",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cakes"
+  },
+  "1011": {
+   "contentId": "03772917-cd53-5f67-b51e-351ddb3be506",
+   "fromPython": true,
+   "hash": "61c4a9c42354",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hermit"
+  },
+  "1012": {
+   "contentId": "8ff59f68-e91b-5dac-81b4-019248ea1092",
+   "fromPython": false,
+   "hash": "ab4986541c49",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dina"
+  },
+  "1013": {
+   "contentId": "7561f63b-953d-5abe-b920-762405c66c08",
+   "fromPython": false,
+   "hash": "af1a150d0e51",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cap'n"
+  },
+  "102": {
+   "contentId": "85e1eefc-c77e-55e7-9e5f-867293a70204",
+   "fromPython": false,
+   "hash": "1db475ae5061",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sad Customer"
+  },
+  "1025": {
+   "contentId": "e6e38762-a4d5-5c1d-8f42-1f4a3abcacc8",
+   "fromPython": false,
+   "hash": "32d8bae9dc2e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Red Wisp"
+  },
+  "1026": {
+   "contentId": "9f3a0e81-ce9d-5330-9885-1bf64564004d",
+   "fromPython": false,
+   "hash": "73f3d54962eb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Titan Hand"
+  },
+  "1027": {
+   "contentId": "e23915f1-5e97-5bae-bc6b-075dd68c3ebc",
+   "fromPython": false,
+   "hash": "464f342ae7e2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pixel Monster"
+  },
+  "1028": {
+   "contentId": "9a7b0eb2-335d-5302-a842-d13b8d9cbc29",
+   "fromPython": false,
+   "hash": "4a89414f11fe",
+   "kind": "monster",
+   "loose": false,
+   "name": "Battle Ball"
+  },
+  "1029": {
+   "contentId": "520c48fe-90f1-5e52-9a49-cbdee13fd572",
+   "fromPython": false,
+   "hash": "4ad8e57913a7",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Shufflers"
+  },
+  "103": {
+   "contentId": "a7a328bb-ba71-5d82-9244-5e8e31f9e360",
+   "fromPython": false,
+   "hash": "2d9ede3abdab",
+   "kind": "monster",
+   "loose": false,
+   "name": "Muffet's Pet"
+  },
+  "1030": {
+   "contentId": "5fd9e378-9ccc-57ba-8f9f-5fe21178f2db",
+   "fromPython": true,
+   "hash": "0aa9c75e34eb",
+   "kind": "spell",
+   "loose": false,
+   "name": "Rude Buster"
+  },
+  "1031": {
+   "contentId": "e504600e-0a2d-5986-a3f5-783fd98bb67a",
+   "fromPython": false,
+   "hash": "f17b5fc9f353",
+   "kind": "spell",
+   "loose": false,
+   "name": "Red Buster"
+  },
+  "1032": {
+   "contentId": "117890a4-3c27-50da-8dc4-c61145bfde61",
+   "fromPython": false,
+   "hash": "1497a1a6128a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Town Hall Hand"
+  },
+  "1033": {
+   "contentId": "ac0cd05c-4a5f-586f-9bf9-506a4c9b0e42",
+   "fromPython": false,
+   "hash": "c25c954dd58a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Muttler Tombstone"
+  },
+  "104": {
+   "contentId": "8013c434-71d6-5570-9616-4fab188978b4",
+   "fromPython": false,
+   "hash": "a55eed0b5e32",
+   "kind": "monster",
+   "loose": false,
+   "name": "Grillby"
+  },
+  "105": {
+   "contentId": "0effb70a-97d6-5c2d-a6d3-7ad9fb1bf6ff",
+   "fromPython": false,
+   "hash": "d4119958abbd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Echo Flower"
+  },
+  "106": {
+   "contentId": "80c08595-c988-59d8-8fd0-0320a539790d",
+   "fromPython": true,
+   "hash": "f5130ce0f288",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Heroine"
+  },
+  "107": {
+   "contentId": "bac34c8a-4f13-5d44-b684-401acc148fa3",
+   "fromPython": false,
+   "hash": "7e62efd015ba",
+   "kind": "monster",
+   "loose": false,
+   "name": "Water Cooler"
+  },
+  "108": {
+   "contentId": "bcda154a-3f65-5349-a5ff-e92c1904f637",
+   "fromPython": false,
+   "hash": "103fc95def71",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rock"
+  },
+  "109": {
+   "contentId": "f591fcb7-7b3d-54d4-b9a6-9914f38eb782",
+   "fromPython": false,
+   "hash": "a1f513259ada",
+   "kind": "monster",
+   "loose": false,
+   "name": "Everyman"
+  },
+  "11": {
+   "contentId": "89056c15-2b2a-5d46-80b0-d65cee661c3d",
+   "fromPython": false,
+   "hash": "afb5a1794314",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snowdrake"
+  },
+  "110": {
+   "contentId": "f69fd090-498c-5973-a28c-a9e6c42ba4de",
+   "fromPython": false,
+   "hash": "769f1940a0b2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mettaton NEO"
+  },
+  "111": {
+   "contentId": "0cdf76b0-8c7f-55b9-a233-10a998772585",
+   "fromPython": true,
+   "hash": "6129fe2e1bb8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Memorial Statue"
+  },
+  "112": {
+   "contentId": "5c47b806-a010-525d-b1da-344cae8f45af",
+   "fromPython": false,
+   "hash": "9348b776e8ff",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ice Wolf"
+  },
+  "113": {
+   "contentId": "a230e5b7-cec9-5a3e-a4c7-dd12f58a008b",
+   "fromPython": false,
+   "hash": "eb0b596d930b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Igloo"
+  },
+  "114": {
+   "contentId": "6afcc872-ddfa-5e30-ad05-19852c77e9a0",
+   "fromPython": false,
+   "hash": "2bfc08d10f82",
+   "kind": "monster",
+   "loose": false,
+   "name": "Glad Dummy"
+  },
+  "116": {
+   "contentId": "edae162f-c6e0-5569-92b1-77fd53eb9e0c",
+   "fromPython": false,
+   "hash": "eba19563d364",
+   "kind": "monster",
+   "loose": false,
+   "name": "Small Bird"
+  },
+  "117": {
+   "contentId": "ef0ba9a8-02b8-51bb-aa35-ecf16aec0844",
+   "fromPython": false,
+   "hash": "cf780df35181",
+   "kind": "monster",
+   "loose": false,
+   "name": "Omega Flowey"
+  },
+  "118": {
+   "contentId": "b060d7c5-de2a-5d77-afda-03bece942b8f",
+   "fromPython": false,
+   "hash": "2e76f20e9b20",
+   "kind": "monster",
+   "loose": false,
+   "name": "G Follower 1"
+  },
+  "119": {
+   "contentId": "4f7bec85-1c80-506f-8b58-7b35ca60aa14",
+   "fromPython": false,
+   "hash": "f8a91bda055d",
+   "kind": "monster",
+   "loose": false,
+   "name": "G Follower 2"
+  },
+  "12": {
+   "contentId": "7bfeb8ee-e8c3-5545-9688-071db3ce7b77",
+   "fromPython": false,
+   "hash": "84eb05c50854",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chilldrake"
+  },
+  "120": {
+   "contentId": "4bc04927-d689-5e3b-93ee-923f238210a4",
+   "fromPython": false,
+   "hash": "71613ee2faf9",
+   "kind": "monster",
+   "loose": false,
+   "name": "G Follower 3"
+  },
+  "121": {
+   "contentId": "29dbad06-1707-5fab-a641-c7b554b8bf4d",
+   "fromPython": false,
+   "hash": "9c749fff1051",
+   "kind": "monster",
+   "loose": false,
+   "name": "Goner Kid"
+  },
+  "122": {
+   "contentId": "cb312d25-a5fa-5277-833e-9e92ab2270da",
+   "fromPython": false,
+   "hash": "1524023c7291",
+   "kind": "monster",
+   "loose": false,
+   "name": "Janitor"
+  },
+  "123": {
+   "contentId": "d1fd5d50-14c5-5245-a282-526531417704",
+   "fromPython": false,
+   "hash": "62704402899e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Onionsan"
+  },
+  "124": {
+   "contentId": "ba5eb706-fab9-5e46-9f1c-32b68c34355d",
+   "fromPython": false,
+   "hash": "276b02e1a79f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Golden Flowers"
+  },
+  "125": {
+   "contentId": "f1926035-9a10-5600-96e4-a3e569baf222",
+   "fromPython": false,
+   "hash": "070a2d37c55f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Heats Flamesman"
+  },
+  "126": {
+   "contentId": "bfbe2f2f-72fe-5a70-a1d6-bc5743f5c492",
+   "fromPython": false,
+   "hash": "c273b375b2cc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Papyrus Statue"
+  },
+  "127": {
+   "contentId": "6518d41e-2f59-5c1c-ae1e-99291a4c615b",
+   "fromPython": false,
+   "hash": "bd73998f186d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Garbage"
+  },
+  "128": {
+   "contentId": "2dcf5605-a594-52e9-b89d-15ad14c02407",
+   "fromPython": false,
+   "hash": "bc10f499db39",
+   "kind": "spell",
+   "loose": false,
+   "name": "Froggit Trio"
+  },
+  "129": {
+   "contentId": "04c54509-5792-580e-be0f-eb170bebe56e",
+   "fromPython": false,
+   "hash": "bd505f032c1d",
+   "kind": "spell",
+   "loose": false,
+   "name": "Knife"
+  },
+  "13": {
+   "contentId": "04778b56-1dd0-56df-924f-1efc4911cf71",
+   "fromPython": false,
+   "hash": "ad7bd1696473",
+   "kind": "monster",
+   "loose": false,
+   "name": "Woshua"
+  },
+  "130": {
+   "contentId": "10f77d89-e367-5be8-a48a-e308d1899e48",
+   "fromPython": false,
+   "hash": "8efa9a659f14",
+   "kind": "spell",
+   "loose": false,
+   "name": "Investment"
+  },
+  "131": {
+   "contentId": "e0a320f4-cfa3-5ad9-93df-2eae6231a103",
+   "fromPython": false,
+   "hash": "540af52c22e7",
+   "kind": "spell",
+   "loose": false,
+   "name": "Energizer"
+  },
+  "132": {
+   "contentId": "5f27373d-c5ec-5ad5-aa0f-14c9750934e5",
+   "fromPython": false,
+   "hash": "41ef069d4613",
+   "kind": "spell",
+   "loose": false,
+   "name": "Pie"
+  },
+  "133": {
+   "contentId": "e0ff1816-60b5-5291-9e40-f78d8c1f99b6",
+   "fromPython": false,
+   "hash": "52a89e8d34fa",
+   "kind": "spell",
+   "loose": false,
+   "name": "Fridge"
+  },
+  "134": {
+   "contentId": "ee5616b8-9157-5487-8f4d-44d78a5f1aa0",
+   "fromPython": false,
+   "hash": "8bcb1a7eb9a9",
+   "kind": "spell",
+   "loose": false,
+   "name": "Spider Web"
+  },
+  "135": {
+   "contentId": "43dad7db-b794-554b-8f82-90340bb6cd4c",
+   "fromPython": false,
+   "hash": "6ad26349e2b1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Big Mouth"
+  },
+  "136": {
+   "contentId": "bf48798a-b1db-574a-8870-5059900f598e",
+   "fromPython": true,
+   "hash": "6268a4570891",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cactus"
+  },
+  "137": {
+   "contentId": "96831ce9-4c2e-5237-bf77-8588dfb259a6",
+   "fromPython": false,
+   "hash": "b7cca686e6c4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Big Bob"
+  },
+  "138": {
+   "contentId": "69d98f97-5208-5c4f-a504-3e0ba9c0986a",
+   "fromPython": false,
+   "hash": "59046029062e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ferry"
+  },
+  "139": {
+   "contentId": "79d2c7e5-f405-599e-a320-8c37a67040c0",
+   "fromPython": false,
+   "hash": "0f070e1447cb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trader Temmie"
+  },
+  "14": {
+   "contentId": "533ee0ff-1b57-5e59-b9b1-c6b25af731ec",
+   "fromPython": true,
+   "hash": "573d43d88ac7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jerry"
+  },
+  "140": {
+   "contentId": "bf0db581-7c99-5fb2-b3de-538d717eb67c",
+   "fromPython": true,
+   "hash": "5e151fefd6b2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Politics Bear"
+  },
+  "141": {
+   "contentId": "d4f4f527-4fd5-5c6a-bef7-d5537bef89f1",
+   "fromPython": false,
+   "hash": "e0a2cee52a88",
+   "kind": "monster",
+   "loose": false,
+   "name": "Gift Bear"
+  },
+  "142": {
+   "contentId": "46b9fa76-218f-5daf-b9a9-02ee6b2f7c58",
+   "fromPython": true,
+   "hash": "a25ed02e9083",
+   "kind": "monster",
+   "loose": false,
+   "name": "Blue Laser"
+  },
+  "143": {
+   "contentId": "2acf7821-788f-5a65-8d43-cfcbc91683bd",
+   "fromPython": false,
+   "hash": "742e3eab03dd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Orange Laser"
+  },
+  "144": {
+   "contentId": "4e68ec20-142d-5271-9b3f-271c56b83a43",
+   "fromPython": false,
+   "hash": "b8f208b2e828",
+   "kind": "monster",
+   "loose": false,
+   "name": "Scarf Mouse"
+  },
+  "145": {
+   "contentId": "ae8e1fce-897f-5fdb-b964-b1a5e033f932",
+   "fromPython": true,
+   "hash": "fe0bed4a2fe5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Diamond Boy 1"
+  },
+  "146": {
+   "contentId": "e3a369a7-7199-5e1a-9d6e-935e0bfd10fa",
+   "fromPython": true,
+   "hash": "a3ac7ca63ea3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Diamond Boy 2"
+  },
+  "147": {
+   "contentId": "d0e4f3c7-7d89-513f-8e68-79e2d6fd339f",
+   "fromPython": false,
+   "hash": "cb3dc88d9db4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fuku Fire"
+  },
+  "148": {
+   "contentId": "d2e5243e-4b98-5b06-8749-a42214857093",
+   "fromPython": false,
+   "hash": "7092354391a3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Faun"
+  },
+  "149": {
+   "contentId": "f210cefb-06e1-5022-9d45-ddbdd9af88d0",
+   "fromPython": false,
+   "hash": "a5f8b7593945",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dog House"
+  },
+  "150": {
+   "contentId": "3e14d776-53de-5de1-bfcf-cb8b557093e5",
+   "fromPython": true,
+   "hash": "6faad9f47316",
+   "kind": "monster",
+   "loose": false,
+   "name": "Nice Cream Guy"
+  },
+  "151": {
+   "contentId": "5826b2bc-916d-57f5-b5cf-71c1afaf66b4",
+   "fromPython": true,
+   "hash": "e7deebee9f63",
+   "kind": "monster",
+   "loose": false,
+   "name": "Echo Fish"
+  },
+  "152": {
+   "contentId": "fb9947ae-7d0e-5a31-bb30-685a1985331f",
+   "fromPython": false,
+   "hash": "8c494d0fa0cf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bratty"
+  },
+  "153": {
+   "contentId": "fe4ccbcc-8026-5737-9e27-0c92b36b0678",
+   "fromPython": true,
+   "hash": "0578720fa38d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Catty"
+  },
+  "154": {
+   "contentId": "fedf572a-67d2-578c-b0c9-f66541894f99",
+   "fromPython": false,
+   "hash": "7fb1339964c5",
+   "kind": "monster",
+   "loose": true,
+   "name": "River Person"
+  },
+  "16": {
+   "contentId": "546fad10-f8be-5e9a-8c0b-0605391e8e6c",
+   "fromPython": false,
+   "hash": "1ff8f4f213fe",
+   "kind": "monster",
+   "loose": false,
+   "name": "Madjick"
+  },
+  "160": {
+   "contentId": "a5be3f25-27a8-513d-bf0e-11cc1ff925e3",
+   "fromPython": false,
+   "hash": "e21815f4c620",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snow Poff"
+  },
+  "161": {
+   "contentId": "e38f904f-028e-58b9-8453-b5ae762a93f3",
+   "fromPython": false,
+   "hash": "26a1bc1e4d58",
+   "kind": "monster",
+   "loose": false,
+   "name": "Clam Girl"
+  },
+  "162": {
+   "contentId": "2734d501-cbff-535d-982c-0c3cdb67e0ce",
+   "fromPython": true,
+   "hash": "8db5c31fff06",
+   "kind": "monster",
+   "loose": false,
+   "name": "Clam Boy"
+  },
+  "163": {
+   "contentId": "ae0dd184-35c6-59e8-a13e-f304ab9dc677",
+   "fromPython": true,
+   "hash": "91bb0fc1eaa6",
+   "kind": "monster",
+   "loose": false,
+   "name": "MTT Fountain"
+  },
+  "164": {
+   "contentId": "834eea24-4085-570a-9ef0-fa78acba0cc9",
+   "fromPython": false,
+   "hash": "38a236c06408",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lamp"
+  },
+  "165": {
+   "contentId": "739afd84-db8c-5ca5-8c14-f9c6e7428e02",
+   "fromPython": false,
+   "hash": "9811586b92b9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Oni"
+  },
+  "166": {
+   "contentId": "610d50ed-368e-54b6-9f6a-3d66d705a2f2",
+   "fromPython": false,
+   "hash": "1ce13da9a2cf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Crazy Bun"
+  },
+  "167": {
+   "contentId": "9dbfa92f-8f20-5ea8-a0bf-818d9643b4a0",
+   "fromPython": true,
+   "hash": "380b47448dc8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fish Receptionist"
+  },
+  "169": {
+   "contentId": "084c1f7c-fadb-5253-89be-2f0b8cc60cb2",
+   "fromPython": false,
+   "hash": "086e93896537",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bunbun"
+  },
+  "17": {
+   "contentId": "85530848-c156-5794-9678-007266f8649d",
+   "fromPython": true,
+   "hash": "077e219ea85c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Knight Knight"
+  },
+  "170": {
+   "contentId": "da288089-0c8a-5268-8f64-38f5f855f899",
+   "fromPython": false,
+   "hash": "1b1b57d353e9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Loren"
+  },
+  "171": {
+   "contentId": "40ec987b-a57d-50b5-9721-eeaab6722ad6",
+   "fromPython": false,
+   "hash": "45a52d53953a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dimensional Box"
+  },
+  "172": {
+   "contentId": "23e528c8-6b7b-5a76-a5f4-fc4e05e14cb8",
+   "fromPython": false,
+   "hash": "4519272babf1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Allergic Temmie"
+  },
+  "173": {
+   "contentId": "a708bf24-a5a5-5fe9-a2b1-ee7a25a097bc",
+   "fromPython": true,
+   "hash": "46d4e6588e13",
+   "kind": "monster",
+   "loose": false,
+   "name": "Temmie Statue"
+  },
+  "174": {
+   "contentId": "c332688c-61d1-554a-bcce-b752e4494f99",
+   "fromPython": false,
+   "hash": "4b7ccbab22ab",
+   "kind": "monster",
+   "loose": false,
+   "name": "Diamond Receptionist"
+  },
+  "176": {
+   "contentId": "7dc8410a-c7b2-56e9-aab4-a996fa954aa5",
+   "fromPython": false,
+   "hash": "5740793879e9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ugly Fish"
+  },
+  "177": {
+   "contentId": "0c7c5a95-c01a-5cbd-a9e1-9831799e4875",
+   "fromPython": false,
+   "hash": "28a5ca9cbd7e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Redacted"
+  },
+  "178": {
+   "contentId": "817a972a-2ca4-5db4-ae06-e32c2f4e3486",
+   "fromPython": false,
+   "hash": "682408ee57c8",
+   "kind": "spell",
+   "loose": false,
+   "name": "Overheat"
+  },
+  "179": {
+   "contentId": "ed195977-7d98-5d1f-bcde-08970c206cdc",
+   "fromPython": false,
+   "hash": "0d8a89f93f27",
+   "kind": "spell",
+   "loose": false,
+   "name": "Last Dream"
+  },
+  "18": {
+   "contentId": "fbd7f761-7655-54d8-8769-1021a2704761",
+   "fromPython": true,
+   "hash": "0d1691c59b12",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pyrope"
+  },
+  "180": {
+   "contentId": "05b5bea8-c2ac-58bf-9929-014aca4df879",
+   "fromPython": false,
+   "hash": "f92d67f3f48c",
+   "kind": "spell",
+   "loose": false,
+   "name": "Inflation"
+  },
+  "181": {
+   "contentId": "8a7bd00f-693d-563b-9dda-2a096fb91d2d",
+   "fromPython": false,
+   "hash": "8c5f467042c2",
+   "kind": "spell",
+   "loose": true,
+   "name": "Multi Shot"
+  },
+  "182": {
+   "contentId": "b770409b-8ae2-53b4-8528-ce2ced9583f4",
+   "fromPython": false,
+   "hash": "1cc8c5c2194c",
+   "kind": "spell",
+   "loose": false,
+   "name": "Ice Prison"
+  },
+  "183": {
+   "contentId": "f4a8afa6-432e-5603-acf1-cb429173bab5",
+   "fromPython": false,
+   "hash": "1d22a682fd43",
+   "kind": "spell",
+   "loose": false,
+   "name": "Aftermath"
+  },
+  "184": {
+   "contentId": "62c1320c-f9b2-510e-abfd-07caee282368",
+   "fromPython": false,
+   "hash": "4ae9b8c8ca04",
+   "kind": "spell",
+   "loose": false,
+   "name": "Soothing"
+  },
+  "185": {
+   "contentId": "e7853b72-b77c-5061-93a1-47de57428b24",
+   "fromPython": false,
+   "hash": "cdc1e57b25e8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Librarian"
+  },
+  "186": {
+   "contentId": "2282e381-dc49-5d72-a466-5c637f685e43",
+   "fromPython": false,
+   "hash": "2f8b4e0ab788",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trash Tornado"
+  },
+  "188": {
+   "contentId": "52cff09d-c9a4-5a63-b587-e4b439caa63f",
+   "fromPython": false,
+   "hash": "b4ce28932b7e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bridge Seed"
+  },
+  "19": {
+   "contentId": "e205c7b8-3de2-5d1f-9064-033742354793",
+   "fromPython": false,
+   "hash": "717b0d39fdf9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Moldbygg"
+  },
+  "191": {
+   "contentId": "57832448-3c0d-5507-8846-261075946b02",
+   "fromPython": false,
+   "hash": "4dd3edf4ee50",
+   "kind": "monster",
+   "loose": false,
+   "name": "Vulkin's Cloud"
+  },
+  "192": {
+   "contentId": "00e66648-99aa-540d-8334-da5f1c836d24",
+   "fromPython": false,
+   "hash": "f66ab9982683",
+   "kind": "monster",
+   "loose": false,
+   "name": "Big Bomb"
+  },
+  "193": {
+   "contentId": "b9a66beb-3ea4-5e1c-90a7-9bb666b3bf00",
+   "fromPython": false,
+   "hash": "447fd7e19cf6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Disco Ball"
+  },
+  "194": {
+   "contentId": "fa72a2fd-15d1-56c3-ba07-fb7423e6bc54",
+   "fromPython": false,
+   "hash": "3b62cbdc9574",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shambling Mass"
+  },
+  "195": {
+   "contentId": "555ab652-73d2-5965-8d5a-bdf137e1a5e9",
+   "fromPython": false,
+   "hash": "d2af571e7b75",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dog Food"
+  },
+  "197": {
+   "contentId": "646c618e-15a1-589a-a270-9bfe8cfee4b9",
+   "fromPython": false,
+   "hash": "475aef2958a3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Elder Puzzler"
+  },
+  "198": {
+   "contentId": "96ec1075-3614-55ad-96cc-4857ffedfe85",
+   "fromPython": false,
+   "hash": "e3deadbd3b8b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Red Bird"
+  },
+  "199": {
+   "contentId": "c0934caf-f8ef-5a27-a098-a277c7d9fbeb",
+   "fromPython": false,
+   "hash": "30ef4da671f7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Manticore"
+  },
+  "20": {
+   "contentId": "005eff91-5667-5e1f-8b2b-4a849b2c2357",
+   "fromPython": false,
+   "hash": "a7fa223aa984",
+   "kind": "monster",
+   "loose": false,
+   "name": "Vulkin"
+  },
+  "200": {
+   "contentId": "242d1d21-6e8f-5ed3-85a6-9843242c8767",
+   "fromPython": false,
+   "hash": "0ef6288daaff",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bob"
+  },
+  "201": {
+   "contentId": "43f52540-50e9-58c2-8dbe-4e7ff20acf3d",
+   "fromPython": true,
+   "hash": "2b969b4746eb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dancer Mettaton"
+  },
+  "202": {
+   "contentId": "19066f48-bfe6-59a4-ab9c-80fa02289916",
+   "fromPython": false,
+   "hash": "cb6d031898cd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Innkeeper"
+  },
+  "203": {
+   "contentId": "4b88dd77-975b-5645-a297-43d914551634",
+   "fromPython": false,
+   "hash": "20f4905ae671",
+   "kind": "monster",
+   "loose": false,
+   "name": "Angel of Death"
+  },
+  "21": {
+   "contentId": "c5f2af43-b5be-5a8f-be46-f34da9f4685c",
+   "fromPython": false,
+   "hash": "17cdcdd81ad7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tsunderplane"
+  },
+  "214": {
+   "contentId": "4a106815-84ef-58cf-92ac-c428a990059f",
+   "fromPython": false,
+   "hash": "3f1d674846b2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Casual Undyne"
+  },
+  "215": {
+   "contentId": "c6950718-5734-5039-bf36-6b7a91a7ee52",
+   "fromPython": false,
+   "hash": "48706d197103",
+   "kind": "monster",
+   "loose": false,
+   "name": "Coffin"
+  },
+  "216": {
+   "contentId": "b13eaa70-87f5-5c70-860e-b6ccc62920c7",
+   "fromPython": false,
+   "hash": "306118139192",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fire Trap"
+  },
+  "217": {
+   "contentId": "54c48f68-bbc8-51cd-bf4a-9ce3a3f3b563",
+   "fromPython": false,
+   "hash": "2728de85c0c6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mace"
+  },
+  "218": {
+   "contentId": "b6330b3f-4af3-5456-9b33-3590556fb764",
+   "fromPython": false,
+   "hash": "bd3615cbff2b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hand Receptionist"
+  },
+  "219": {
+   "contentId": "58b0ade5-9b3a-59b8-9e72-4d76b7b8e9b3",
+   "fromPython": false,
+   "hash": "b30b1a371a07",
+   "kind": "monster",
+   "loose": false,
+   "name": "Gerson"
+  },
+  "22": {
+   "contentId": "9e9599f6-1ccf-51a5-9f17-3b0696f8a598",
+   "fromPython": false,
+   "hash": "e7ea56f2b6ac",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shyren"
+  },
+  "220": {
+   "contentId": "507257a2-23c1-5abb-93e7-6bf375d787f9",
+   "fromPython": false,
+   "hash": "b88b24fcb3bb",
+   "kind": "monster",
+   "loose": true,
+   "name": "Timer"
+  },
+  "221": {
+   "contentId": "59f8f555-a697-5b07-8d28-02f0d8085ea7",
+   "fromPython": false,
+   "hash": "4437c9c723a4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Skateboard Girl"
+  },
+  "222": {
+   "contentId": "f40019bd-e9b5-5cd5-93a2-78a51288fb9f",
+   "fromPython": false,
+   "hash": "1fbadda22a88",
+   "kind": "monster",
+   "loose": false,
+   "name": "Blue Snail"
+  },
+  "223": {
+   "contentId": "0a2c152d-93cd-53dc-8a65-ab851d6b5046",
+   "fromPython": false,
+   "hash": "94363e7ea46c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Yellow Snail"
+  },
+  "224": {
+   "contentId": "8dbc7f65-d492-57c4-a6e5-3eb094ea1cde",
+   "fromPython": false,
+   "hash": "af6c3648272c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Red Snail"
+  },
+  "225": {
+   "contentId": "6bfc065f-e324-56d5-bbcb-9b1f3d09ff76",
+   "fromPython": false,
+   "hash": "0df5b5e2bf95",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fishing Rod"
+  },
+  "226": {
+   "contentId": "9bad93bc-9e33-5d93-9914-5171a8edafa3",
+   "fromPython": false,
+   "hash": "fc5f0841e3bf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Microwave"
+  },
+  "227": {
+   "contentId": "e0f4e50e-f915-5aa0-b949-bb76aece7b25",
+   "fromPython": false,
+   "hash": "ca8b41a6d343",
+   "kind": "monster",
+   "loose": false,
+   "name": "Coffee Man"
+  },
+  "228": {
+   "contentId": "3ffe044f-2267-5e42-ae74-413b5ef50d91",
+   "fromPython": false,
+   "hash": "1e49933ee33f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tree"
+  },
+  "229": {
+   "contentId": "c32a0b6f-b11e-5884-861e-b45c1e7039aa",
+   "fromPython": false,
+   "hash": "09e2fef851b2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snail Trainer"
+  },
+  "23": {
+   "contentId": "aa33ba27-c8ef-5667-80ee-1fe6cb1d47ee",
+   "fromPython": false,
+   "hash": "42c90a856988",
+   "kind": "monster",
+   "loose": false,
+   "name": "Migospel"
+  },
+  "235": {
+   "contentId": "e5f8d6f3-2500-56bb-afa7-e1c1b781285f",
+   "fromPython": false,
+   "hash": "fbb7fb637419",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dad Slime"
+  },
+  "236": {
+   "contentId": "bfc5ce89-0834-5633-b6a5-cf74d4a6db7e",
+   "fromPython": false,
+   "hash": "5d0bdaccfc16",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hot Dog Vulkin"
+  },
+  "237": {
+   "contentId": "10993e75-9fa3-5b5c-a902-b64ee287911d",
+   "fromPython": false,
+   "hash": "b746fd8dccc6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Punk Hamster"
+  },
+  "238": {
+   "contentId": "09c18190-fcb5-5cd0-86cc-1626ff552848",
+   "fromPython": false,
+   "hash": "1d4d45c99476",
+   "kind": "monster",
+   "loose": false,
+   "name": "Script Bomb"
+  },
+  "239": {
+   "contentId": "52bbd97d-e1b6-5c59-9524-a2ede6addbbc",
+   "fromPython": false,
+   "hash": "535ca8f0abb7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snowdin Sign"
+  },
+  "24": {
+   "contentId": "2d0f65ae-0de0-55a6-920c-9ebc4e278cca",
+   "fromPython": false,
+   "hash": "fb1119b2419f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Final Froggit"
+  },
+  "240": {
+   "contentId": "618007ca-6fb4-5a13-8ef7-003170651f61",
+   "fromPython": false,
+   "hash": "c263d05f1218",
+   "kind": "monster",
+   "loose": false,
+   "name": "TV"
+  },
+  "241": {
+   "contentId": "dcb34943-c6c6-5813-a622-8094c383311d",
+   "fromPython": false,
+   "hash": "3ef5f006d707",
+   "kind": "monster",
+   "loose": false,
+   "name": "Eye"
+  },
+  "242": {
+   "contentId": "c4e52fcf-ef38-5ef8-8ec4-9dede96f8dea",
+   "fromPython": false,
+   "hash": "ce19cfb025f4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Burger Bush"
+  },
+  "243": {
+   "contentId": "90ba16d4-7963-54e1-90f7-e8bb323942d6",
+   "fromPython": false,
+   "hash": "4e4f48d740ea",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bench"
+  },
+  "244": {
+   "contentId": "1fb079bd-0cba-54ca-a68a-758afcbfd8f9",
+   "fromPython": false,
+   "hash": "70e9a23a7edc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fox Head"
+  },
+  "245": {
+   "contentId": "8890164b-c641-5954-954b-632509a635dd",
+   "fromPython": false,
+   "hash": "7f8de16e9f06",
+   "kind": "monster",
+   "loose": false,
+   "name": "Scarf Lady"
+  },
+  "246": {
+   "contentId": "349da65c-6ff0-5a7e-9811-2823efd5d280",
+   "fromPython": false,
+   "hash": "085d84b6fd68",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lady Garf"
+  },
+  "247": {
+   "contentId": "8d46a92b-f80b-5301-9023-7bdd3b490af6",
+   "fromPython": false,
+   "hash": "bc91a9853884",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dress Lion"
+  },
+  "248": {
+   "contentId": "af6e3a71-9c04-586d-9850-8aaf209287d7",
+   "fromPython": false,
+   "hash": "8fdc92a255c6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Business Dude"
+  },
+  "249": {
+   "contentId": "1422af71-6b85-587d-b066-47491a8a205e",
+   "fromPython": false,
+   "hash": "d9db9dda58d0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Robot 98"
+  },
+  "25": {
+   "contentId": "2b465806-b6bc-56b4-8de6-0450f8abd32c",
+   "fromPython": true,
+   "hash": "5adc57a092fb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Astigmatism"
+  },
+  "250": {
+   "contentId": "2c49d3f5-0470-5441-9a9f-9c163f3e79df",
+   "fromPython": false,
+   "hash": "4bbbe76441a4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hot Dog Harpy"
+  },
+  "251": {
+   "contentId": "a1588ff5-0a9a-5e6b-8a34-eab3b97ca5b1",
+   "fromPython": false,
+   "hash": "41e4f492de71",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ragel"
+  },
+  "252": {
+   "contentId": "6c94ab9d-b29c-50a9-a762-7e3574b03dec",
+   "fromPython": false,
+   "hash": "af4bebdc5d8a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Throne"
+  },
+  "253": {
+   "contentId": "86f7c250-a846-536e-b7b0-a0b07e82ca0d",
+   "fromPython": false,
+   "hash": "87982af2bacf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bone Painting"
+  },
+  "254": {
+   "contentId": "31daf543-fd25-5554-ae87-15c0ebf64fff",
+   "fromPython": true,
+   "hash": "0286e5607ba4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cool Papyrus"
+  },
+  "255": {
+   "contentId": "adff47c2-8e3f-5935-bd41-16732169e431",
+   "fromPython": false,
+   "hash": "ab1b1319ade8",
+   "kind": "spell",
+   "loose": false,
+   "name": "Overgrowth"
+  },
+  "256": {
+   "contentId": "10246e3e-f909-5e98-ae6c-00f621e0c3a0",
+   "fromPython": false,
+   "hash": "3463c2269ba4",
+   "kind": "spell",
+   "loose": false,
+   "name": "Soul Drain"
+  },
+  "257": {
+   "contentId": "294a434f-68fa-59e0-b6a1-663ebe523974",
+   "fromPython": false,
+   "hash": "24f48e76064f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Golden Hit"
+  },
+  "258": {
+   "contentId": "516f9e2e-5fe5-5679-ab91-d4cb4bfcb244",
+   "fromPython": false,
+   "hash": "95d93bdd91ad",
+   "kind": "spell",
+   "loose": false,
+   "name": "Blitz Quiz"
+  },
+  "259": {
+   "contentId": "6f56a3e9-1c28-5ebf-a9e3-c812b308ea03",
+   "fromPython": false,
+   "hash": "f574cec1ddc3",
+   "kind": "spell",
+   "loose": false,
+   "name": "Octofriend"
+  },
+  "26": {
+   "contentId": "fac34205-9c25-514e-90b9-0c187b6c18a9",
+   "fromPython": false,
+   "hash": "c36f2e47016c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Parsnik"
+  },
+  "260": {
+   "contentId": "33a205b1-66c5-526a-a026-58fffa0d3e47",
+   "fromPython": false,
+   "hash": "ee7aed49b033",
+   "kind": "spell",
+   "loose": false,
+   "name": "Ice Replica"
+  },
+  "261": {
+   "contentId": "abc20030-2c3b-5dc4-a146-153ef6ac5703",
+   "fromPython": false,
+   "hash": "ea14acc37fc8",
+   "kind": "spell",
+   "loose": false,
+   "name": "Siphoning"
+  },
+  "262": {
+   "contentId": "220fa574-f19b-588a-9ff5-4959681b0842",
+   "fromPython": false,
+   "hash": "af0b8676ee66",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mad Mew Mew"
+  },
+  "263": {
+   "contentId": "248a607b-5a21-5623-8642-4ef18a3bb255",
+   "fromPython": true,
+   "hash": "db180d02ab6b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Kris"
+  },
+  "264": {
+   "contentId": "80d4a954-c091-5906-b021-2abc4f169f5e",
+   "fromPython": true,
+   "hash": "b485bf59798f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ralsei"
+  },
+  "265": {
+   "contentId": "07741982-dc83-509e-895f-6a5acd60d959",
+   "fromPython": true,
+   "hash": "01d2fb9dcea3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lancer"
+  },
+  "266": {
+   "contentId": "e7264e1c-ee07-5756-98eb-f24978308a6d",
+   "fromPython": false,
+   "hash": "f664b0cca182",
+   "kind": "monster",
+   "loose": false,
+   "name": "Clover Hydra"
+  },
+  "267": {
+   "contentId": "917b588d-3dff-5003-8aba-4bf52ded3b85",
+   "fromPython": false,
+   "hash": "eca9e138ef93",
+   "kind": "monster",
+   "loose": false,
+   "name": "Crystal Tombstone"
+  },
+  "27": {
+   "contentId": "8bc0dfcc-5baa-5936-8b70-fd607f0126f7",
+   "fromPython": false,
+   "hash": "99e99fb8aec2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Whimsalot"
+  },
+  "271": {
+   "contentId": "4724eba3-8026-5bcb-9a24-e5a310dda446",
+   "fromPython": false,
+   "hash": "a304d65e9e9e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chaos Duck"
+  },
+  "272": {
+   "contentId": "91546228-665b-52c9-9abf-9e0f7ef55b35",
+   "fromPython": false,
+   "hash": "2429b8d84507",
+   "kind": "monster",
+   "loose": false,
+   "name": "Gardener Asgore"
+  },
+  "273": {
+   "contentId": "12976a0e-f3f4-55a5-8387-2bc516a3bf01",
+   "fromPython": false,
+   "hash": "8209ebcf5e25",
+   "kind": "monster",
+   "loose": false,
+   "name": "Noelle"
+  },
+  "274": {
+   "contentId": "c1d377fd-0471-5179-9178-4137fa48258c",
+   "fromPython": false,
+   "hash": "d464504ae988",
+   "kind": "monster",
+   "loose": false,
+   "name": "Starwalker"
+  },
+  "275": {
+   "contentId": "3cbfc2eb-e959-5e91-98c9-fcf0864b5e86",
+   "fromPython": false,
+   "hash": "8286e099dcee",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mister Society"
+  },
+  "276": {
+   "contentId": "3e54fa25-b182-5396-9bfc-2ccc67fc3578",
+   "fromPython": true,
+   "hash": "41a2779099f4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Catty's Dad"
+  },
+  "277": {
+   "contentId": "e2b94202-f011-59a8-8bec-81670dea33c4",
+   "fromPython": false,
+   "hash": "e05e10dacb45",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snailmobile"
+  },
+  "278": {
+   "contentId": "76607f6a-66c6-5975-9c70-1051983010d3",
+   "fromPython": false,
+   "hash": "16e567cfc8eb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dark Candy Tree"
+  },
+  "279": {
+   "contentId": "81db9dae-dae5-5316-98e6-282d3c7517b5",
+   "fromPython": false,
+   "hash": "5f4d08462ffe",
+   "kind": "monster",
+   "loose": false,
+   "name": "Berdly"
+  },
+  "28": {
+   "contentId": "f7935b5d-7f41-53b3-bd06-f9b8b25c214c",
+   "fromPython": false,
+   "hash": "3d25ebc73fe1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chara"
+  },
+  "280": {
+   "contentId": "8c65e966-3e95-5b9f-b720-2ba4a46247b3",
+   "fromPython": false,
+   "hash": "07dc87bc03e8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Susie"
+  },
+  "281": {
+   "contentId": "7f5c09bf-cd26-5e4b-b765-e8ee0250fd6b",
+   "fromPython": false,
+   "hash": "5ed80a3590cb",
+   "kind": "monster",
+   "loose": false,
+   "name": "School Tem"
+  },
+  "282": {
+   "contentId": "f68daf47-a9ec-5b86-9be8-8895c6abf2c8",
+   "fromPython": false,
+   "hash": "5c923b9e64cc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Great Door"
+  },
+  "285": {
+   "contentId": "c55493cf-3d5f-5820-841e-f8abcb99d604",
+   "fromPython": false,
+   "hash": "a6687368ea35",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tutorial Guy"
+  },
+  "286": {
+   "contentId": "bff64fd1-f954-5fbd-8c83-b6f85a74c26f",
+   "fromPython": true,
+   "hash": "ff464ab998e3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Nurse Mouth"
+  },
+  "287": {
+   "contentId": "a56f5a34-ea89-5688-93b3-77ac30eb94eb",
+   "fromPython": true,
+   "hash": "334fb5fae0c4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rouxls Kaard"
+  },
+  "288": {
+   "contentId": "b709962c-bf5c-5088-9f08-7267155104b7",
+   "fromPython": false,
+   "hash": "a216bccacb96",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pippin"
+  },
+  "289": {
+   "contentId": "48ebe12e-a9c1-534b-889f-0a0fd8561a99",
+   "fromPython": false,
+   "hash": "3d589ab6dff3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Red Wagon"
+  },
+  "29": {
+   "contentId": "b45deb3e-858e-50e1-a78d-c0b0f8f4f1da",
+   "fromPython": false,
+   "hash": "94475acc031c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bomb"
+  },
+  "290": {
+   "contentId": "59425133-d929-54a9-9f44-62d46760df30",
+   "fromPython": false,
+   "hash": "485061d2f0de",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snowy"
+  },
+  "291": {
+   "contentId": "5bf752e5-b525-517b-a0e0-dd9352d621b7",
+   "fromPython": true,
+   "hash": "4f8457fdfc98",
+   "kind": "monster",
+   "loose": false,
+   "name": "Normal NPC"
+  },
+  "292": {
+   "contentId": "29ae7c32-6013-50ac-9981-090587bf9385",
+   "fromPython": false,
+   "hash": "fe46f4bb8764",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Warrior"
+  },
+  "293": {
+   "contentId": "69c461c1-1487-59e0-9f9c-9f4ab518182b",
+   "fromPython": false,
+   "hash": "643b6aa36d6c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Forest Worm"
+  },
+  "294": {
+   "contentId": "480a488a-ffcc-5ffb-9ad0-5375f58c24df",
+   "fromPython": false,
+   "hash": "7825d271cc23",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rudinn"
+  },
+  "295": {
+   "contentId": "286c0eda-ccde-53fd-8db2-0fdea99bc70a",
+   "fromPython": false,
+   "hash": "29ff9646da96",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jigsawry"
+  },
+  "296": {
+   "contentId": "5ba5f7df-8cde-5c58-ab3f-bf317ea2f3f9",
+   "fromPython": false,
+   "hash": "8ad40b84338d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jar of Worms"
+  },
+  "297": {
+   "contentId": "1b478ba1-ff86-5a86-bf21-587d3942ec91",
+   "fromPython": false,
+   "hash": "8b926d98a86a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Starwalker Bird"
+  },
+  "298": {
+   "contentId": "b3ec3acb-cb26-5c70-a5ab-3e33a5da1a88",
+   "fromPython": false,
+   "hash": "b72f2db60ff8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rabbick"
+  },
+  "299": {
+   "contentId": "759fde74-ab7a-5d8b-bb76-ae0b0f9ca5d9",
+   "fromPython": false,
+   "hash": "7ba6066dea20",
+   "kind": "monster",
+   "loose": false,
+   "name": "Politician Bear"
+  },
+  "3": {
+   "contentId": "2a6cdce4-9c41-5a49-ab4d-da02830aaa06",
+   "fromPython": false,
+   "hash": "c1a523c57b2f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Whimsun"
+  },
+  "30": {
+   "contentId": "3b52652f-64f9-55cc-a8c3-dd5a3ed80159",
+   "fromPython": false,
+   "hash": "b994efdc61a4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Burgerpants"
+  },
+  "300": {
+   "contentId": "cc41b3e7-9217-5d8e-a975-3d6c58ee3236",
+   "fromPython": false,
+   "hash": "257a18e7991b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Flower Jar"
+  },
+  "301": {
+   "contentId": "6927a7e1-99cd-51a6-a8a8-fdd41d407127",
+   "fromPython": false,
+   "hash": "6315e9daf65b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Toy Block"
+  },
+  "303": {
+   "contentId": "4beeb2a2-3a31-56c1-877b-36c94d94eb7d",
+   "fromPython": true,
+   "hash": "60d9c5078682",
+   "kind": "monster",
+   "loose": false,
+   "name": "Red Bush"
+  },
+  "306": {
+   "contentId": "932c4ec5-847c-5a91-8d6d-3509d8a1c126",
+   "fromPython": false,
+   "hash": "c5017050d73b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Smolder Cake"
+  },
+  "307": {
+   "contentId": "6412be7f-51a2-5f0e-9b65-315eac0282de",
+   "fromPython": false,
+   "hash": "3d769b392c3c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bloody Tree"
+  },
+  "308": {
+   "contentId": "3c60ecdd-a40d-5a97-8a4e-aa4242694310",
+   "fromPython": false,
+   "hash": "aa903ef9e071",
+   "kind": "monster",
+   "loose": false,
+   "name": "Donation Stump"
+  },
+  "309": {
+   "contentId": "fc305a06-a836-59cc-9cae-145f21b3d49c",
+   "fromPython": false,
+   "hash": "3d6a18bca835",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lancer Painting"
+  },
+  "31": {
+   "contentId": "ccd6be91-3550-5667-aa7d-6f14009b9e5b",
+   "fromPython": false,
+   "hash": "c1687d8d397f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snowman"
+  },
+  "310": {
+   "contentId": "c3332cb2-9667-5a83-8c63-9a7ecfd7d206",
+   "fromPython": false,
+   "hash": "f44c3474a511",
+   "kind": "monster",
+   "loose": false,
+   "name": "Green Fire"
+  },
+  "311": {
+   "contentId": "2fb5f281-cf82-511e-af58-536fd0d57860",
+   "fromPython": false,
+   "hash": "a28bf060a4b6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chest"
+  },
+  "312": {
+   "contentId": "29bbf729-8664-5e0b-a39e-1fbd5c6c0278",
+   "fromPython": false,
+   "hash": "852c4f37304a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ponman"
+  },
+  "313": {
+   "contentId": "484ee493-6ba6-566a-ac67-6aab8710304f",
+   "fromPython": false,
+   "hash": "5ccda3838537",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ponman Statue"
+  },
+  "314": {
+   "contentId": "105bf1ea-939b-5994-b546-d31ea5ff2345",
+   "fromPython": false,
+   "hash": "f40d19cf6b37",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fan Rudinn"
+  },
+  "315": {
+   "contentId": "acb33d42-737c-5c92-8f35-2e6737062c2b",
+   "fromPython": false,
+   "hash": "5e7adbc4b8e6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Royal Guard 3"
+  },
+  "316": {
+   "contentId": "6d7bc00d-33fb-59d8-bad8-1b5593a75564",
+   "fromPython": false,
+   "hash": "018953ae8b1b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Royal Guard 4"
+  },
+  "317": {
+   "contentId": "9dbf197b-6bc4-5ac4-996b-8102ddcdb5d6",
+   "fromPython": false,
+   "hash": "80d6695e8384",
+   "kind": "monster",
+   "loose": false,
+   "name": "Flower Can"
+  },
+  "318": {
+   "contentId": "8789881f-60ec-5043-a0ee-a60fb3928bb4",
+   "fromPython": false,
+   "hash": "079bfc1cdf9f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Father Alvin"
+  },
+  "32": {
+   "contentId": "39c86256-0809-5b18-97ff-631b547a0134",
+   "fromPython": false,
+   "hash": "61ec5fad193d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Memory Head"
+  },
+  "33": {
+   "contentId": "fa324cfa-592d-5d5c-8813-962c61ebd9db",
+   "fromPython": false,
+   "hash": "cede6b10d615",
+   "kind": "monster",
+   "loose": false,
+   "name": "Endogeny"
+  },
+  "34": {
+   "contentId": "2ef8b662-16ec-5ba0-b91c-dadd210505f5",
+   "fromPython": false,
+   "hash": "59f029eb71bc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Reaper Bird"
+  },
+  "349": {
+   "contentId": "0616fd91-71f1-54f7-b62c-7389ffe02587",
+   "fromPython": false,
+   "hash": "623aa06b8482",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dog Residue"
+  },
+  "35": {
+   "contentId": "0cb5572b-34bb-5d0a-8ce7-8ce958895536",
+   "fromPython": false,
+   "hash": "741c79068637",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lemon Bread"
+  },
+  "350": {
+   "contentId": "f118125e-684f-55a4-8926-9a8bb886f7ee",
+   "fromPython": false,
+   "hash": "e42fe45038c0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Doodlebog"
+  },
+  "351": {
+   "contentId": "c145fd9d-ad01-54c1-88bc-2198656005b0",
+   "fromPython": false,
+   "hash": "6addd2442151",
+   "kind": "spell",
+   "loose": false,
+   "name": "Gaster Blaster"
+  },
+  "353": {
+   "contentId": "9cca8231-abd9-592c-bf23-8e81f59f689d",
+   "fromPython": false,
+   "hash": "4a845af2739b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Left Tentacle"
+  },
+  "354": {
+   "contentId": "af2134f5-54eb-5699-bb06-8123927bee6b",
+   "fromPython": false,
+   "hash": "2019f2657ecf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Right Tentacle"
+  },
+  "357": {
+   "contentId": "b33f3e21-683d-5d55-8924-e232611d03e6",
+   "fromPython": false,
+   "hash": "76dc52f7fdb8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bun"
+  },
+  "358": {
+   "contentId": "258308dd-3fa3-5d8c-ba81-b038efc4f144",
+   "fromPython": false,
+   "hash": "6c3ccbfcf807",
+   "kind": "spell",
+   "loose": false,
+   "name": "Load"
+  },
+  "36": {
+   "contentId": "ad5bccf1-4cf7-5368-b3be-74852d1af287",
+   "fromPython": false,
+   "hash": "90e7c834f2c0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snowdrake's Mom"
+  },
+  "360": {
+   "contentId": "cccc5d42-dece-5956-979e-c53aa744c43c",
+   "fromPython": false,
+   "hash": "9be349c156a5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lost Toriel"
+  },
+  "361": {
+   "contentId": "08325e44-cf21-5f0d-9dc6-159391fa7c70",
+   "fromPython": false,
+   "hash": "ac98ba3c8c9a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lost Asgore"
+  },
+  "362": {
+   "contentId": "e3e25ebe-9f73-5a3f-9676-95c24d5eb0ee",
+   "fromPython": false,
+   "hash": "b1ccf80abdc7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lost Sans"
+  },
+  "363": {
+   "contentId": "21dc8416-84d9-588f-91ce-7765b7f7b07c",
+   "fromPython": false,
+   "hash": "d9399c9ec646",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lost Papyrus"
+  },
+  "364": {
+   "contentId": "829607ab-58cd-512c-9efa-842c222cae04",
+   "fromPython": false,
+   "hash": "d2ef6c729e11",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lost Undyne"
+  },
+  "365": {
+   "contentId": "fde3e786-3e41-5674-ab83-068931801824",
+   "fromPython": false,
+   "hash": "800fe35b5f63",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lost Alphys"
+  },
+  "366": {
+   "contentId": "6d683c66-8c11-5c8f-bf4f-65b4dfc3af15",
+   "fromPython": false,
+   "hash": "78bd17e20115",
+   "kind": "spell",
+   "loose": false,
+   "name": "Little Mine"
+  },
+  "367": {
+   "contentId": "19c83b13-a855-522a-adf9-078f8624d45d",
+   "fromPython": false,
+   "hash": "2faec77775f5",
+   "kind": "spell",
+   "loose": false,
+   "name": "Explosion"
+  },
+  "368": {
+   "contentId": "6a50207c-ccd8-569f-a4b0-4bc6c0cdcd4a",
+   "fromPython": false,
+   "hash": "095ed9a1f445",
+   "kind": "spell",
+   "loose": false,
+   "name": "Big Mine"
+  },
+  "369": {
+   "contentId": "4b224f15-d78d-552e-8808-90caf9c7caa4",
+   "fromPython": false,
+   "hash": "52e0cddf7093",
+   "kind": "spell",
+   "loose": false,
+   "name": "Thundersnail"
+  },
+  "37": {
+   "contentId": "f4dfbd7c-2f62-57a0-b3ec-c4f3ce4ac591",
+   "fromPython": false,
+   "hash": "f9e2c9d35852",
+   "kind": "monster",
+   "loose": false,
+   "name": "Moldessa"
+  },
+  "371": {
+   "contentId": "2ec6120b-f92c-5b9e-a3ba-ca10a35dfc0a",
+   "fromPython": false,
+   "hash": "8e51090f00a4",
+   "kind": "spell",
+   "loose": false,
+   "name": "Spade"
+  },
+  "373": {
+   "contentId": "8a32626b-8685-5d23-b46c-4b878b44e0ee",
+   "fromPython": true,
+   "hash": "b6e48104c91d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Worm"
+  },
+  "376": {
+   "contentId": "5d16c243-07f8-5863-9275-45ee444841f3",
+   "fromPython": false,
+   "hash": "1698aee4f8a7",
+   "kind": "spell",
+   "loose": false,
+   "name": "Puzzle Box"
+  },
+  "378": {
+   "contentId": "5bd4bfbb-6408-53d9-9e4d-de4ff85fa38f",
+   "fromPython": false,
+   "hash": "4dfc126ac1c8",
+   "kind": "monster",
+   "loose": false,
+   "name": "C-Round"
+  },
+  "379": {
+   "contentId": "a3c4b6d0-af8d-5d4c-91c4-9b988d7d49e3",
+   "fromPython": false,
+   "hash": "0407d638ea3f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Crown"
+  },
+  "38": {
+   "contentId": "a4c1eaf4-7325-5397-936c-3852e39708a8",
+   "fromPython": false,
+   "hash": "dad505424126",
+   "kind": "monster",
+   "loose": false,
+   "name": "Royal Guard 1"
+  },
+  "381": {
+   "contentId": "413e7f4b-bf96-5981-877b-ef47c5042d17",
+   "fromPython": true,
+   "hash": "37f4eb939289",
+   "kind": "monster",
+   "loose": false,
+   "name": "Catti"
+  },
+  "384": {
+   "contentId": "9c0f0a07-1b26-5945-a27e-2468fdf4f139",
+   "fromPython": false,
+   "hash": "2d7160a9c1c4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Clover Head"
+  },
+  "385": {
+   "contentId": "66269d48-3b7d-570d-9059-3e6615c82a8f",
+   "fromPython": false,
+   "hash": "2498776d4c14",
+   "kind": "monster",
+   "loose": false,
+   "name": "Evil Eye"
+  },
+  "386": {
+   "contentId": "1b4ffbfb-89e7-5ea6-bbcb-422972eb36b4",
+   "fromPython": false,
+   "hash": "8c122990df7c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pizzapants"
+  },
+  "389": {
+   "contentId": "70cac0fa-f7b2-5cab-b7f4-3bfa5610d77a",
+   "fromPython": true,
+   "hash": "e5ff20c95d4c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mirror"
+  },
+  "39": {
+   "contentId": "d72261be-278e-5a87-a3cb-6e0845cfc67c",
+   "fromPython": false,
+   "hash": "aeddf3d2f524",
+   "kind": "monster",
+   "loose": false,
+   "name": "Royal Guard 2"
+  },
+  "390": {
+   "contentId": "50800f42-0ec1-57c2-8644-454bbf9cc118",
+   "fromPython": false,
+   "hash": "eb6fdbdb1038",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ball Person"
+  },
+  "391": {
+   "contentId": "5cc97162-8dda-5df0-994b-a733c967d1b8",
+   "fromPython": false,
+   "hash": "3f0cd86993ce",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sheary"
+  },
+  "392": {
+   "contentId": "3cae4ee9-e38d-52bc-a4e3-e7ad0fbbe67f",
+   "fromPython": true,
+   "hash": "478bad42f7c4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ghost Tree"
+  },
+  "393": {
+   "contentId": "755af01c-b0b1-5b01-bd98-4539f70387db",
+   "fromPython": false,
+   "hash": "d798395d262f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Coat Rack"
+  },
+  "394": {
+   "contentId": "c7fed046-4ffd-5b94-8022-1b76c9675adf",
+   "fromPython": false,
+   "hash": "35d71e1fdb30",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mister Elegance"
+  },
+  "395": {
+   "contentId": "9c9e5a9f-c33b-5434-be01-c931cb87dd37",
+   "fromPython": true,
+   "hash": "0bf49c5c9886",
+   "kind": "monster",
+   "loose": false,
+   "name": "Toriel's Car"
+  },
+  "396": {
+   "contentId": "a94548f7-d685-525d-af55-2f3f075bade8",
+   "fromPython": false,
+   "hash": "cba3a221d080",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hathy"
+  },
+  "398": {
+   "contentId": "7b0bfbf0-b3cc-55bd-8e9d-0917fefdddcc",
+   "fromPython": false,
+   "hash": "813aee090d78",
+   "kind": "spell",
+   "loose": false,
+   "name": "Scope"
+  },
+  "40": {
+   "contentId": "d40db614-620d-59e6-8c0a-b25994a25fcd",
+   "fromPython": false,
+   "hash": "893209750580",
+   "kind": "monster",
+   "loose": false,
+   "name": "Annoying Dog"
+  },
+  "400": {
+   "contentId": "4c530239-8b11-57b4-bf7f-dd73b8a46a16",
+   "fromPython": false,
+   "hash": "ee00001719a6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cogwheel"
+  },
+  "401": {
+   "contentId": "d2023246-c6db-54ea-bf1d-45b9e95260db",
+   "fromPython": false,
+   "hash": "61f510b66c3b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Certificate"
+  },
+  "402": {
+   "contentId": "3891a03c-aaad-5343-a94f-a5b1011456c5",
+   "fromPython": false,
+   "hash": "f2cc9ff24383",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bone Box"
+  },
+  "403": {
+   "contentId": "ecaeda8d-84a0-5b36-aed9-199ef51e991a",
+   "fromPython": false,
+   "hash": "9b952a8f1d8b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jukebox"
+  },
+  "404": {
+   "contentId": "ecad745c-8ce5-5dfa-9870-d676963bd2f2",
+   "fromPython": false,
+   "hash": "0bbe9dfe3c05",
+   "kind": "monster",
+   "loose": false,
+   "name": "Deflated Mascot"
+  },
+  "405": {
+   "contentId": "65920708-6085-58ff-8e7c-c7c465d9b210",
+   "fromPython": false,
+   "hash": "a12451e0296d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Telescope"
+  },
+  "406": {
+   "contentId": "bb006dd1-0948-5ab0-bbf0-fe1250f7d4f9",
+   "fromPython": false,
+   "hash": "59537e1fb1e4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sugar Pot"
+  },
+  "407": {
+   "contentId": "604e6ed9-38ec-574d-99db-6ef980730a72",
+   "fromPython": false,
+   "hash": "8581c075c94d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cash Register"
+  },
+  "408": {
+   "contentId": "1edcdb99-0f2f-59ed-92bb-060550a59299",
+   "fromPython": false,
+   "hash": "8a3afe9cef67",
+   "kind": "monster",
+   "loose": false,
+   "name": "Space Cooler"
+  },
+  "409": {
+   "contentId": "15148019-2c54-5772-aff6-9279f549ce1e",
+   "fromPython": false,
+   "hash": "16671c1bcb30",
+   "kind": "monster",
+   "loose": false,
+   "name": "Action Figures"
+  },
+  "41": {
+   "contentId": "63094e89-17a0-51db-bb46-caaacb209519",
+   "fromPython": true,
+   "hash": "1f534903a8ca",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mad Dummy"
+  },
+  "410": {
+   "contentId": "06476149-5b8c-5d48-a38f-4a90275aa992",
+   "fromPython": false,
+   "hash": "88246a92ff18",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bloxer"
+  },
+  "411": {
+   "contentId": "d0ccc219-99c4-57fe-b9a6-604e559f5440",
+   "fromPython": false,
+   "hash": "1bf5111adcc7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Animals"
+  },
+  "412": {
+   "contentId": "8f3545a3-21ff-52bb-8bc8-b57c72051175",
+   "fromPython": false,
+   "hash": "9cb4ba7a9d74",
+   "kind": "monster",
+   "loose": false,
+   "name": "Evil Blueprints"
+  },
+  "413": {
+   "contentId": "95193674-057d-53ab-952f-8c0304dceee9",
+   "fromPython": false,
+   "hash": "de250973b37d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jumping Rabbit"
+  },
+  "414": {
+   "contentId": "66dc0a09-8d7d-572d-8dde-58661a53be93",
+   "fromPython": false,
+   "hash": "7beef6b96c76",
+   "kind": "monster",
+   "loose": false,
+   "name": "Purple Mascot"
+  },
+  "415": {
+   "contentId": "99fa97bc-f56a-58e0-b288-5a5f5c7a2b82",
+   "fromPython": false,
+   "hash": "6966b3731621",
+   "kind": "monster",
+   "loose": false,
+   "name": "Goner Clam"
+  },
+  "416": {
+   "contentId": "8bd6ad65-6225-59b1-a543-99bb7d2eb41e",
+   "fromPython": true,
+   "hash": "0cd0bcabeaf0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dad Dragon"
+  },
+  "417": {
+   "contentId": "2ca1316b-19c9-59b4-8622-27da8d7f867f",
+   "fromPython": false,
+   "hash": "ea69164d8600",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jockington"
+  },
+  "418": {
+   "contentId": "c9066c43-cffe-545a-8c30-7510730ea42b",
+   "fromPython": false,
+   "hash": "2c3efbc00c2e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Malius"
+  },
+  "419": {
+   "contentId": "927db27b-8d7d-577b-bc8b-7c13802f416a",
+   "fromPython": false,
+   "hash": "9ffca84b503f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spade King"
+  },
+  "42": {
+   "contentId": "e22d5eaa-4ca2-50da-8945-265c2fc655bd",
+   "fromPython": false,
+   "hash": "ed3d25f3d98b",
+   "kind": "monster",
+   "loose": false,
+   "name": "So Sorry"
+  },
+  "420": {
+   "contentId": "d754b354-98ec-5292-911f-8e119a1ea1cf",
+   "fromPython": true,
+   "hash": "0240f2fd74d4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spike Trap"
+  },
+  "421": {
+   "contentId": "76b1f00c-1d8b-53cd-9e05-3f53b3c23151",
+   "fromPython": false,
+   "hash": "26ef7cdcd749",
+   "kind": "monster",
+   "loose": false,
+   "name": "Asgore's Truck"
+  },
+  "422": {
+   "contentId": "bd03971a-7861-5574-a247-c97061f4dfc0",
+   "fromPython": false,
+   "hash": "9e27309b950a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Flower Fingers"
+  },
+  "423": {
+   "contentId": "21673877-be5d-5e55-a4f4-c852f31a437d",
+   "fromPython": false,
+   "hash": "b78ea1035774",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ice Drink Wolf"
+  },
+  "424": {
+   "contentId": "45f6913a-4627-5a1f-bea1-55f51cfee609",
+   "fromPython": false,
+   "hash": "d852d1263a55",
+   "kind": "monster",
+   "loose": false,
+   "name": "Christmas Tree"
+  },
+  "425": {
+   "contentId": "10db2504-bf5d-5fde-98f3-0bd47cc0579b",
+   "fromPython": false,
+   "hash": "85058a4d36c2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dark Throne"
+  },
+  "426": {
+   "contentId": "92d922c4-7ce3-5516-84c6-d85630f62689",
+   "fromPython": false,
+   "hash": "9fcdde710071",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rabbick Hole"
+  },
+  "427": {
+   "contentId": "520bac7c-e718-5c87-8864-96796f576103",
+   "fromPython": true,
+   "hash": "9c3de773d9d9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Killer Cook"
+  },
+  "428": {
+   "contentId": "8238d5d9-278b-5df0-bd19-ef62905d9cdf",
+   "fromPython": false,
+   "hash": "e35979b210a7",
+   "kind": "monster",
+   "loose": true,
+   "name": "Eggs"
+  },
+  "429": {
+   "contentId": "a38d9379-6891-55fb-9307-d6277deab678",
+   "fromPython": false,
+   "hash": "608ca4c3f429",
+   "kind": "monster",
+   "loose": true,
+   "name": "Flour"
+  },
+  "43": {
+   "contentId": "a7a25b62-1314-56a5-8d67-f5aae0678c52",
+   "fromPython": false,
+   "hash": "330132e0b568",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lesser Dog"
+  },
+  "430": {
+   "contentId": "36395867-f7a7-5229-8088-f14edd4d6631",
+   "fromPython": false,
+   "hash": "613d648a4727",
+   "kind": "monster",
+   "loose": true,
+   "name": "Milk"
+  },
+  "431": {
+   "contentId": "bead9911-86e7-5f77-b14e-775491dd685a",
+   "fromPython": false,
+   "hash": "c54713a9a696",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cake"
+  },
+  "432": {
+   "contentId": "5c1d971c-f77b-51bb-8883-9c992fc8123f",
+   "fromPython": false,
+   "hash": "63db088533b7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Popumeter"
+  },
+  "433": {
+   "contentId": "5b612b93-d910-5546-9be0-04c9204487bd",
+   "fromPython": false,
+   "hash": "715b7c656077",
+   "kind": "monster",
+   "loose": false,
+   "name": "Butterflies"
+  },
+  "434": {
+   "contentId": "06a09dd4-0f6a-5364-b115-78cdfa2d3a71",
+   "fromPython": false,
+   "hash": "4d741fffa64d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dark Ponman"
+  },
+  "435": {
+   "contentId": "fa9a0db7-4c1a-5447-b457-712569700292",
+   "fromPython": false,
+   "hash": "ee31210e8d1c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ficus Licker"
+  },
+  "436": {
+   "contentId": "368f222c-abc5-5e5d-aec7-fbc50b83e990",
+   "fromPython": false,
+   "hash": "e6d30cee5f96",
+   "kind": "monster",
+   "loose": false,
+   "name": "Town Hall Guy"
+  },
+  "437": {
+   "contentId": "07a8b499-e819-5ffd-a37d-c0b89d953f22",
+   "fromPython": false,
+   "hash": "7d5d4c24d6dd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shyren's Agent"
+  },
+  "438": {
+   "contentId": "102c8c41-1420-5b95-bded-96c764d02225",
+   "fromPython": false,
+   "hash": "b928f05d9dbc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Battleflies"
+  },
+  "439": {
+   "contentId": "1915e4a1-afba-564d-809e-d9320dc57cfe",
+   "fromPython": false,
+   "hash": "9bcc8f6aeec1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Candle"
+  },
+  "44": {
+   "contentId": "93f02d93-9a2b-54c7-b817-4b95294d83cb",
+   "fromPython": false,
+   "hash": "ff21d102e8f2",
+   "kind": "monster",
+   "loose": true,
+   "name": "Gyftrot"
+  },
+  "440": {
+   "contentId": "15a9cfa7-344f-5786-89fd-642d06212c9c",
+   "fromPython": false,
+   "hash": "7cc121f089ce",
+   "kind": "monster",
+   "loose": false,
+   "name": "Crystal Cheese"
+  },
+  "441": {
+   "contentId": "de69af66-a785-562f-8c27-3d1a93442442",
+   "fromPython": true,
+   "hash": "058f1ee4de38",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sword Emblem"
+  },
+  "442": {
+   "contentId": "add0795f-4fa1-59b9-8540-c47348139fb2",
+   "fromPython": false,
+   "hash": "75e82512c631",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sand Dog"
+  },
+  "443": {
+   "contentId": "b16af54a-58be-54ea-9ad5-6bb6ce0fd14e",
+   "fromPython": false,
+   "hash": "b65b8f7783f0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spade Chain"
+  },
+  "444": {
+   "contentId": "66db2be4-a225-537a-be85-4db7cd852965",
+   "fromPython": false,
+   "hash": "2432210745c4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jevil"
+  },
+  "445": {
+   "contentId": "45daec11-b8e8-58df-81b5-ce660d590dc3",
+   "fromPython": false,
+   "hash": "3af892c47947",
+   "kind": "spell",
+   "loose": false,
+   "name": "Devilsknife"
+  },
+  "446": {
+   "contentId": "82c8d6e5-5458-550a-8f6d-88b8be901943",
+   "fromPython": false,
+   "hash": "2099a3696228",
+   "kind": "spell",
+   "loose": true,
+   "name": "Diamond Chaos"
+  },
+  "447": {
+   "contentId": "d52240e3-d109-5164-a782-5b7e0a98f65f",
+   "fromPython": false,
+   "hash": "fb3966586b85",
+   "kind": "spell",
+   "loose": false,
+   "name": "Club Chaos"
+  },
+  "448": {
+   "contentId": "9452403a-f130-5109-b9b0-fb0b1df16e6b",
+   "fromPython": false,
+   "hash": "7cf92174d709",
+   "kind": "spell",
+   "loose": false,
+   "name": "Heart Chaos"
+  },
+  "449": {
+   "contentId": "275bfd0d-9efa-5ca1-ad9f-462de7552c61",
+   "fromPython": false,
+   "hash": "9f7294826dde",
+   "kind": "spell",
+   "loose": false,
+   "name": "Spade Chaos"
+  },
+  "45": {
+   "contentId": "4eaa7db0-4899-5e0b-b923-aa7b215b70e6",
+   "fromPython": false,
+   "hash": "bb777d90ed86",
+   "kind": "monster",
+   "loose": false,
+   "name": "Doggo"
+  },
+  "450": {
+   "contentId": "9af0744b-e8af-511f-80de-b7983d700d96",
+   "fromPython": false,
+   "hash": "fd2a484a235e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Desk Lamp"
+  },
+  "452": {
+   "contentId": "b1ecd932-3190-5bae-8452-b7deade9dc76",
+   "fromPython": false,
+   "hash": "8490e05b62a9",
+   "kind": "spell",
+   "loose": false,
+   "name": "Recruitment"
+  },
+  "453": {
+   "contentId": "7ddf6779-a3de-5033-9987-e2d33bc519a5",
+   "fromPython": false,
+   "hash": "3a7dbe4688da",
+   "kind": "spell",
+   "loose": false,
+   "name": "Call of the Grave"
+  },
+  "454": {
+   "contentId": "667b532f-9421-52db-a8a5-6f11dd314df6",
+   "fromPython": false,
+   "hash": "661a3ff7c740",
+   "kind": "spell",
+   "loose": false,
+   "name": "Acceleration"
+  },
+  "455": {
+   "contentId": "2be41ad4-3f7b-5746-8968-7533f046923b",
+   "fromPython": false,
+   "hash": "0ed137d95d9a",
+   "kind": "spell",
+   "loose": true,
+   "name": "Powerhouse"
+  },
+  "456": {
+   "contentId": "c64f5664-e1bb-5b7b-ad9e-a743ca870097",
+   "fromPython": false,
+   "hash": "5d75a436316a",
+   "kind": "spell",
+   "loose": false,
+   "name": "Campfire"
+  },
+  "457": {
+   "contentId": "f02df7fc-91ad-5aed-bb44-29e474b2e8cc",
+   "fromPython": false,
+   "hash": "9d6de2a26128",
+   "kind": "spell",
+   "loose": false,
+   "name": "Exploration"
+  },
+  "458": {
+   "contentId": "36e4c865-b40a-5a89-89d9-f54ebe7120a3",
+   "fromPython": false,
+   "hash": "7f3fef682c75",
+   "kind": "spell",
+   "loose": false,
+   "name": "Carousel"
+  },
+  "46": {
+   "contentId": "0e4c92e4-ff71-53ad-a312-ab3b4d1b8a9c",
+   "fromPython": false,
+   "hash": "101637ee92e5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dogamy"
+  },
+  "460": {
+   "contentId": "4925c31a-3154-56b8-bb70-0629b31b4699",
+   "fromPython": false,
+   "hash": "0d362500de2c",
+   "kind": "spell",
+   "loose": false,
+   "name": "Worm Infusion"
+  },
+  "461": {
+   "contentId": "dd35ac8d-02d7-5c0e-b296-a7f8972d0168",
+   "fromPython": true,
+   "hash": "80029e66892a",
+   "kind": "spell",
+   "loose": false,
+   "name": "Instant Noodles"
+  },
+  "463": {
+   "contentId": "41a23c59-bb10-510d-860a-f0af729b9d36",
+   "fromPython": false,
+   "hash": "9e6095be1377",
+   "kind": "spell",
+   "loose": false,
+   "name": "Trick Question"
+  },
+  "464": {
+   "contentId": "7816fb86-7b1e-5154-9b95-509b37aecb71",
+   "fromPython": false,
+   "hash": "2e30907f8608",
+   "kind": "spell",
+   "loose": false,
+   "name": "Zap Cannon"
+  },
+  "465": {
+   "contentId": "321b6be2-38f0-5014-b16e-591895f16638",
+   "fromPython": true,
+   "hash": "8e4707c601e8",
+   "kind": "monster",
+   "loose": false,
+   "name": "MTT TV"
+  },
+  "466": {
+   "contentId": "93cbb086-db58-534d-a9b7-ade1f80e6ec9",
+   "fromPython": false,
+   "hash": "63422e63c972",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bookshelf"
+  },
+  "467": {
+   "contentId": "3761db3c-9edb-52bf-9199-918345decea5",
+   "fromPython": false,
+   "hash": "95725dd66d48",
+   "kind": "monster",
+   "loose": false,
+   "name": "Top Chef"
+  },
+  "468": {
+   "contentId": "aa31e45b-48ee-56d4-a8b2-aa8536ab7f9e",
+   "fromPython": false,
+   "hash": "fafc840f560f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rudolph"
+  },
+  "469": {
+   "contentId": "ef581290-414a-5d3a-964f-af0b8bb2202c",
+   "fromPython": false,
+   "hash": "fe5f1ef05fc4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Blockler B"
+  },
+  "47": {
+   "contentId": "5264035b-f22a-542a-8060-e3da68e58585",
+   "fromPython": false,
+   "hash": "fd608add60a0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dogaressa"
+  },
+  "471": {
+   "contentId": "c2544da8-426c-5f2f-b2b5-b1fcbc8bd988",
+   "fromPython": false,
+   "hash": "374a2e596398",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chaos Blaster"
+  },
+  "472": {
+   "contentId": "fbba7424-3350-540b-be93-9fa284507228",
+   "fromPython": true,
+   "hash": "24dfd88d66d9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Seam"
+  },
+  "473": {
+   "contentId": "884a1807-5aa6-5862-b966-4e0680ee2381",
+   "fromPython": false,
+   "hash": "02b9b0d8826d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spider Reporter"
+  },
+  "474": {
+   "contentId": "84b88891-8e63-5502-a6b2-fe29097fba59",
+   "fromPython": false,
+   "hash": "778246e2e8c7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spider Sign"
+  },
+  "475": {
+   "contentId": "aba644e5-a585-5fbd-beec-6cb172f33146",
+   "fromPython": false,
+   "hash": "c2a02c334ff6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spider Donut"
+  },
+  "476": {
+   "contentId": "15e96143-12f7-5b4f-927d-dde051ad7b4f",
+   "fromPython": false,
+   "hash": "1d0ea3e375a3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spider Croissant"
+  },
+  "477": {
+   "contentId": "8870063f-ff78-5145-bc3d-1e58c27cd1d8",
+   "fromPython": false,
+   "hash": "2b886462294c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spider Flower"
+  },
+  "478": {
+   "contentId": "0a266d3b-bdfe-5ba4-b0e0-dcee8ba25845",
+   "fromPython": false,
+   "hash": "8703ed1af69a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spider Bakery"
+  },
+  "479": {
+   "contentId": "80e6e61b-0633-5ad8-9d75-1705448adc22",
+   "fromPython": false,
+   "hash": "2f4a6992dc98",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fly"
+  },
+  "48": {
+   "contentId": "6267ad7a-ba0b-5887-8a94-b048b78cdd30",
+   "fromPython": false,
+   "hash": "6e2e88fae929",
+   "kind": "monster",
+   "loose": false,
+   "name": "Greater Dog"
+  },
+  "480": {
+   "contentId": "d0b12362-7127-55f6-8fd2-b9791589cb8a",
+   "fromPython": false,
+   "hash": "ac99ca8a5bc6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chessboard"
+  },
+  "481": {
+   "contentId": "56d88704-e2b6-5baa-8350-bd7d062ff283",
+   "fromPython": false,
+   "hash": "7f430aede30e",
+   "kind": "spell",
+   "loose": false,
+   "name": "Royal Kindness"
+  },
+  "482": {
+   "contentId": "9feefacb-5249-56b3-81d3-9d59040f2998",
+   "fromPython": false,
+   "hash": "28d2140369d1",
+   "kind": "spell",
+   "loose": false,
+   "name": "Royal Bravery"
+  },
+  "483": {
+   "contentId": "4bce3606-fefb-5028-9988-0e77698ab828",
+   "fromPython": false,
+   "hash": "41ecc02bfdfc",
+   "kind": "spell",
+   "loose": false,
+   "name": "Royal Determination"
+  },
+  "484": {
+   "contentId": "cd2cb1d2-6852-546f-90d7-23494a4eebdf",
+   "fromPython": false,
+   "hash": "5ad8d40a4175",
+   "kind": "spell",
+   "loose": false,
+   "name": "Royal Perseverance"
+  },
+  "485": {
+   "contentId": "f14b1b83-700f-57f5-8be2-890f3ff5118c",
+   "fromPython": false,
+   "hash": "6a2b1f0bad49",
+   "kind": "spell",
+   "loose": false,
+   "name": "Royal Patience"
+  },
+  "486": {
+   "contentId": "d6c86029-c2e6-5a22-9a4a-f669fa58562c",
+   "fromPython": false,
+   "hash": "796833d84c25",
+   "kind": "spell",
+   "loose": true,
+   "name": "Royal Integrity"
+  },
+  "487": {
+   "contentId": "acff16d5-7eee-52c5-bd6e-51d3c2fa80ea",
+   "fromPython": false,
+   "hash": "dec2f94f69aa",
+   "kind": "spell",
+   "loose": false,
+   "name": "Royal Justice"
+  },
+  "488": {
+   "contentId": "bd98e4c6-2e8f-53da-af44-cd794c08598e",
+   "fromPython": false,
+   "hash": "129943b79457",
+   "kind": "spell",
+   "loose": false,
+   "name": "Spying"
+  },
+  "489": {
+   "contentId": "acd61fc2-8ee5-5497-b979-b6ce2e2fe345",
+   "fromPython": false,
+   "hash": "6aec16095218",
+   "kind": "monster",
+   "loose": false,
+   "name": "Water Sausage"
+  },
+  "49": {
+   "contentId": "f7bad994-ed10-5181-9b9d-9c4e8dc58ef5",
+   "fromPython": false,
+   "hash": "3ce55c1f6afe",
+   "kind": "monster",
+   "loose": false,
+   "name": "Glyde"
+  },
+  "490": {
+   "contentId": "87375f91-ed70-5520-a3db-4d5385426b4e",
+   "fromPython": false,
+   "hash": "bdb323213e8a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pile of Dust"
+  },
+  "491": {
+   "contentId": "fb5b2c4a-1805-59af-b76c-7110111011ae",
+   "fromPython": false,
+   "hash": "7b381817b19c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Moldstack"
+  },
+  "492": {
+   "contentId": "9f76a15c-6d6f-50a8-a63d-613825c748cf",
+   "fromPython": false,
+   "hash": "e6e0a14a4dcd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Burning Snail"
+  },
+  "493": {
+   "contentId": "0a6cca3d-8668-5642-a902-15acb98a5a61",
+   "fromPython": false,
+   "hash": "a7a66ce992aa",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snail Bucket"
+  },
+  "494": {
+   "contentId": "d9e725ed-743a-5436-8e70-ef6cf6fd1f5a",
+   "fromPython": false,
+   "hash": "1099f8540609",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jumping Frog"
+  },
+  "495": {
+   "contentId": "ef5ad31d-f575-5516-8a0b-b189c8631b10",
+   "fromPython": true,
+   "hash": "090691284a8e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cross Bomb"
+  },
+  "496": {
+   "contentId": "4e4523d2-602e-5f3e-ae26-8ed42522569f",
+   "fromPython": true,
+   "hash": "e1795844b2fd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Business Snail"
+  },
+  "497": {
+   "contentId": "573babe3-2564-5755-a1d4-f7fa720ae6a8",
+   "fromPython": false,
+   "hash": "698b1bb45d27",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fire Chimney"
+  },
+  "498": {
+   "contentId": "1b042597-55c0-5fdc-b9a4-be605b36483a",
+   "fromPython": false,
+   "hash": "2155dcfd7e25",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snail Pen"
+  },
+  "499": {
+   "contentId": "9c31ef27-67d9-57d9-87ef-4d875eab76fc",
+   "fromPython": false,
+   "hash": "2e4c88188032",
+   "kind": "monster",
+   "loose": false,
+   "name": "Anime Sword"
+  },
+  "5": {
+   "contentId": "17bfe311-c5ae-5291-b554-417638e7eb5f",
+   "fromPython": false,
+   "hash": "d4929f8e28dc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Migosp"
+  },
+  "50": {
+   "contentId": "88724f8b-8568-5261-b5ef-827a1fac2acc",
+   "fromPython": false,
+   "hash": "e88dd795cead",
+   "kind": "monster",
+   "loose": false,
+   "name": "Temmie"
+  },
+  "500": {
+   "contentId": "37ac6e97-66bc-5c8f-89bd-48e14f3c706a",
+   "fromPython": true,
+   "hash": "deba93a3d311",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ice-E Mascot"
+  },
+  "501": {
+   "contentId": "6cf4dcfb-75fd-5331-824b-8146ce9699f7",
+   "fromPython": true,
+   "hash": "7a4d549842ea",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cool Bone"
+  },
+  "502": {
+   "contentId": "61e35c1f-d239-5712-a0ea-9a7866777e99",
+   "fromPython": false,
+   "hash": "a438cc10973c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mystery Machine"
+  },
+  "503": {
+   "contentId": "2e07b76b-3727-524d-8849-083c524af916",
+   "fromPython": false,
+   "hash": "2a9138c7039b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Library Loox"
+  },
+  "504": {
+   "contentId": "1c5d14c2-11ad-55e4-b45e-ab5091592945",
+   "fromPython": true,
+   "hash": "071e78d41238",
+   "kind": "monster",
+   "loose": false,
+   "name": "Biker Lancer"
+  },
+  "505": {
+   "contentId": "cadcdcdf-4c9c-5191-84df-00ae3c6c14a6",
+   "fromPython": false,
+   "hash": "1157396291be",
+   "kind": "monster",
+   "loose": false,
+   "name": "Soulless Kris"
+  },
+  "506": {
+   "contentId": "68082857-6dc8-5ba5-bcaf-315394a49bde",
+   "fromPython": false,
+   "hash": "640cf0e75c65",
+   "kind": "monster",
+   "loose": false,
+   "name": "Soul Cage"
+  },
+  "507": {
+   "contentId": "acba472a-239f-50d0-9a85-20765c96778c",
+   "fromPython": false,
+   "hash": "a33d5af01900",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fireplace"
+  },
+  "508": {
+   "contentId": "f165c778-9e96-5ce1-a115-0be8f7cd9dd3",
+   "fromPython": true,
+   "hash": "1502150bdadc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hooded Ralsei"
+  },
+  "509": {
+   "contentId": "70ae7967-9a3f-5915-8172-7365fc678b89",
+   "fromPython": false,
+   "hash": "41f8ab24c53c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Long Sink"
+  },
+  "51": {
+   "contentId": "298f9ac4-34c9-5136-8526-ad5e27f4e2e5",
+   "fromPython": false,
+   "hash": "2b50d46550b7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Monster Kid"
+  },
+  "510": {
+   "contentId": "131b94b3-0e1f-51b1-a3a7-3bce98448553",
+   "fromPython": false,
+   "hash": "f45baf39ffe5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cracked Table"
+  },
+  "511": {
+   "contentId": "813c64ed-3441-5f3a-b780-9ab30713cc77",
+   "fromPython": false,
+   "hash": "57a106c7affc",
+   "kind": "spell",
+   "loose": false,
+   "name": "Tea Set"
+  },
+  "512": {
+   "contentId": "a1ce368a-51ee-5bf7-bd85-370399929144",
+   "fromPython": true,
+   "hash": "b1b4f4e35ea3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Game Bomb"
+  },
+  "513": {
+   "contentId": "0903bc4a-5748-58f3-bdce-37d08bf97be8",
+   "fromPython": false,
+   "hash": "5eb9eeb235c2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dynamite Stick"
+  },
+  "514": {
+   "contentId": "89c263c5-7d4c-5737-b62a-391a3b1afa4f",
+   "fromPython": false,
+   "hash": "9f7601824039",
+   "kind": "monster",
+   "loose": false,
+   "name": "Date Alphys"
+  },
+  "515": {
+   "contentId": "ffa04ae9-33f9-50d3-8ee7-407e1f6e03da",
+   "fromPython": false,
+   "hash": "640e84518b1e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Head Hathy"
+  },
+  "516": {
+   "contentId": "3e0f7366-b797-5d38-8f32-f236109434b7",
+   "fromPython": false,
+   "hash": "5b4e5a5b72a9",
+   "kind": "spell",
+   "loose": false,
+   "name": "Breaking Love"
+  },
+  "517": {
+   "contentId": "2ea732fb-ff0a-561e-a276-24704d82badb",
+   "fromPython": false,
+   "hash": "b3472930178a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Stuffed Doll"
+  },
+  "518": {
+   "contentId": "a17dd65c-0fdd-598b-a46d-9f4e4bbe593d",
+   "fromPython": false,
+   "hash": "be880b69d771",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Vessel"
+  },
+  "519": {
+   "contentId": "f0e2e030-3284-5cff-a6b6-5b8da7f81d60",
+   "fromPython": true,
+   "hash": "e780bb314ced",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ficus"
+  },
+  "52": {
+   "contentId": "87e96804-0175-5811-b298-63e504e3d4cb",
+   "fromPython": false,
+   "hash": "edff32f8afc2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Alphys"
+  },
+  "520": {
+   "contentId": "94b69bc8-dfca-5fca-a75f-e820b1cf65b5",
+   "fromPython": false,
+   "hash": "cebdd5df217b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Abstract Art"
+  },
+  "521": {
+   "contentId": "f85abab7-1aac-5637-98aa-0f5dacd27349",
+   "fromPython": false,
+   "hash": "d5040648d42e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pillar"
+  },
+  "522": {
+   "contentId": "133d267c-6539-5464-b51b-09d2078aa18e",
+   "fromPython": false,
+   "hash": "a999eccd088c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Broken Pillar"
+  },
+  "523": {
+   "contentId": "91548cea-7ab7-530c-a623-de406cd3c8e2",
+   "fromPython": true,
+   "hash": "a43a70fb6abc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snoring Monsters"
+  },
+  "524": {
+   "contentId": "a7e1e1a3-580f-5580-a2b4-a5e0915e89f2",
+   "fromPython": false,
+   "hash": "a9c3968ef1c9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Legendary Artifact"
+  },
+  "525": {
+   "contentId": "66231ebd-f35f-53e9-bc10-451b3f41fbfa",
+   "fromPython": false,
+   "hash": "80a5b63d4ca1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Too Many Dogs"
+  },
+  "526": {
+   "contentId": "b112fcd3-af53-59cc-aeb3-be2adbd8f5c5",
+   "fromPython": true,
+   "hash": "136c2d99d499",
+   "kind": "monster",
+   "loose": false,
+   "name": "Plated Pipe"
+  },
+  "527": {
+   "contentId": "41869501-1979-5f4c-b034-bda140305e35",
+   "fromPython": false,
+   "hash": "e2e0815d88d0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Devil Doll"
+  },
+  "528": {
+   "contentId": "e42a56d6-2fb2-5077-a63d-ae5772caaece",
+   "fromPython": true,
+   "hash": "b2c3bf16768e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rope Dog"
+  },
+  "529": {
+   "contentId": "b42b8e8c-ecbc-5d5e-8be2-72c653e75965",
+   "fromPython": true,
+   "hash": "956753e9fb66",
+   "kind": "monster",
+   "loose": false,
+   "name": "Vine"
+  },
+  "53": {
+   "contentId": "88ea9339-95f0-50c1-8674-4b43f6112110",
+   "fromPython": false,
+   "hash": "c7482a4dde63",
+   "kind": "monster",
+   "loose": false,
+   "name": "Napstablook"
+  },
+  "530": {
+   "contentId": "68ff4320-3546-5f1f-8bf7-0f9eb8c00645",
+   "fromPython": true,
+   "hash": "818ae47841eb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Piranhas"
+  },
+  "531": {
+   "contentId": "946f012a-5ea6-54b2-9c15-3a28b85be417",
+   "fromPython": false,
+   "hash": "038b434060df",
+   "kind": "monster",
+   "loose": false,
+   "name": "Teacher Toriel"
+  },
+  "532": {
+   "contentId": "c57cc537-1ffc-5b34-8c97-817d06f666ee",
+   "fromPython": true,
+   "hash": "c90a6d6b8c4a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Easy to Draw Bed"
+  },
+  "533": {
+   "contentId": "16bf7f49-b57c-55fc-ab2b-3746e84f4110",
+   "fromPython": false,
+   "hash": "fa19c0071a7d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Gerson Tombstone"
+  },
+  "534": {
+   "contentId": "4553ab35-75fd-5f89-94df-5e5c2e8f823f",
+   "fromPython": true,
+   "hash": "a64c26a5cc89",
+   "kind": "monster",
+   "loose": false,
+   "name": "Carbed"
+  },
+  "535": {
+   "contentId": "0dd0723e-8d36-54d9-a1d9-3e5cbd19818b",
+   "fromPython": false,
+   "hash": "bb58540a18a2",
+   "kind": "spell",
+   "loose": false,
+   "name": "Create a Machine"
+  },
+  "536": {
+   "contentId": "1a31b1cd-24e1-54be-b8f6-637c9dadb7a6",
+   "fromPython": false,
+   "hash": "a3e30585da34",
+   "kind": "spell",
+   "loose": false,
+   "name": "Dream"
+  },
+  "537": {
+   "contentId": "66e389da-38d3-5456-96bd-2051fa21fa65",
+   "fromPython": false,
+   "hash": "2da3d8a2821f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Real Knife"
+  },
+  "538": {
+   "contentId": "b47a78fd-e7ff-5a32-8eab-dfd22dc8bc4f",
+   "fromPython": false,
+   "hash": "aa2b0285f276",
+   "kind": "monster",
+   "loose": false,
+   "name": "Wobbly Thing"
+  },
+  "539": {
+   "contentId": "00137bb7-d0a5-59af-8fe5-cc3595c4318b",
+   "fromPython": false,
+   "hash": "d3039b2031b2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bone Drawer"
+  },
+  "54": {
+   "contentId": "7dd7d48e-bac7-5d4c-ab2f-06bb135e2cc6",
+   "fromPython": false,
+   "hash": "f3ca944b40ef",
+   "kind": "monster",
+   "loose": false,
+   "name": "Flowey"
+  },
+  "540": {
+   "contentId": "5fe4dcbb-a0a4-5bd2-b7ae-0cc541b7f373",
+   "fromPython": false,
+   "hash": "6abaef26eaf8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pile of Bones"
+  },
+  "541": {
+   "contentId": "0e5da42b-b407-516c-8a94-3f36b77037ef",
+   "fromPython": false,
+   "hash": "29a2d7687ba7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Painting"
+  },
+  "542": {
+   "contentId": "0e767296-6e8e-554f-bdb3-c99ce35ce2bb",
+   "fromPython": true,
+   "hash": "67e8335ea05c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trash Ball"
+  },
+  "543": {
+   "contentId": "1cdf1d15-cea5-5740-9e48-930fad6133d3",
+   "fromPython": false,
+   "hash": "d01425bd791f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Vending Machine"
+  },
+  "544": {
+   "contentId": "a6a74ebf-d546-5bf8-9048-45e85a206a52",
+   "fromPython": false,
+   "hash": "b5fc2a89a7cc",
+   "kind": "spell",
+   "loose": false,
+   "name": "Popato Chisps"
+  },
+  "545": {
+   "contentId": "302fed61-96c4-5c94-b48d-3d63ab47cf1b",
+   "fromPython": false,
+   "hash": "f17e96c4fccf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Totem"
+  },
+  "546": {
+   "contentId": "59c910a8-326c-51fd-ac95-a63a8559c7b9",
+   "fromPython": false,
+   "hash": "e43283789962",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sadmobile"
+  },
+  "547": {
+   "contentId": "b57576a6-38fd-5ff9-a00f-968df7a74324",
+   "fromPython": false,
+   "hash": "a380b3194134",
+   "kind": "monster",
+   "loose": false,
+   "name": "Magic Lantern"
+  },
+  "548": {
+   "contentId": "9ce3f7a3-63c6-5fee-8a4b-2ee1242e45bc",
+   "fromPython": false,
+   "hash": "555128a7c6d6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Magic Crystal"
+  },
+  "549": {
+   "contentId": "73970701-0f1e-56c6-8642-fb4819d0decd",
+   "fromPython": true,
+   "hash": "5b8f5c82b8e2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cop Undyne"
+  },
+  "55": {
+   "contentId": "07a1a5e4-a6bb-5315-9c30-f15e25f13aa9",
+   "fromPython": false,
+   "hash": "1177649180e9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Muffet"
+  },
+  "550": {
+   "contentId": "9f9c4bae-a47f-5b64-83f9-a629d614a3f4",
+   "fromPython": false,
+   "hash": "fa429eebdd84",
+   "kind": "monster",
+   "loose": false,
+   "name": "Demon Flowey"
+  },
+  "551": {
+   "contentId": "6702dd09-a0e4-5d58-aa49-ce450e6a16c2",
+   "fromPython": false,
+   "hash": "688e501f1515",
+   "kind": "spell",
+   "loose": false,
+   "name": "True Self"
+  },
+  "552": {
+   "contentId": "131b0b7f-be4f-5101-b25c-cf4a9aa0f6d4",
+   "fromPython": false,
+   "hash": "c832be247bfb",
+   "kind": "spell",
+   "loose": false,
+   "name": "Change of Winds"
+  },
+  "555": {
+   "contentId": "592949c0-2175-5703-aed1-64a70d5f4022",
+   "fromPython": false,
+   "hash": "e866cb7d86f3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cool Vulkin"
+  },
+  "556": {
+   "contentId": "78b15b9b-6985-54aa-b74c-1928e532f6fe",
+   "fromPython": false,
+   "hash": "c83b5e0fb36c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Baron"
+  },
+  "557": {
+   "contentId": "60c8c00a-4e30-59c8-ba36-25dbbca56a69",
+   "fromPython": true,
+   "hash": "eee65a96cc74",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mad Dragon"
+  },
+  "558": {
+   "contentId": "4eb376a6-d744-585f-8ede-c49a3d2a4bed",
+   "fromPython": false,
+   "hash": "2d286cdc78eb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sushipants"
+  },
+  "559": {
+   "contentId": "0132e427-382e-5cae-947a-af0f5a15c347",
+   "fromPython": true,
+   "hash": "4edd4f309743",
+   "kind": "monster",
+   "loose": false,
+   "name": "Laggy TV"
+  },
+  "56": {
+   "contentId": "33fa46f9-64f2-5198-bed5-cddec27af841",
+   "fromPython": true,
+   "hash": "9b283a3daf87",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mettaton"
+  },
+  "560": {
+   "contentId": "766d3630-2a8f-5272-8cca-5e7e1e477f0a",
+   "fromPython": true,
+   "hash": "e356e4381f2e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mom Slime"
+  },
+  "561": {
+   "contentId": "76a72a48-2304-57be-a040-e7e4385494f0",
+   "fromPython": true,
+   "hash": "eef3dad4561a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Royal Loox"
+  },
+  "562": {
+   "contentId": "fbb0bfd7-7ce0-5988-aa04-1bc5cee1d5eb",
+   "fromPython": true,
+   "hash": "ba7f2934521d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Overlord Migosp"
+  },
+  "563": {
+   "contentId": "35e85162-d1bf-56b4-964c-9470114c24b1",
+   "fromPython": false,
+   "hash": "68d7f1668dd1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Iced Butterfly"
+  },
+  "564": {
+   "contentId": "3e5963e7-e7be-5652-a99e-4b4afadb695e",
+   "fromPython": false,
+   "hash": "ad7c3ba15736",
+   "kind": "monster",
+   "loose": false,
+   "name": "Grilling King"
+  },
+  "565": {
+   "contentId": "0b95339d-ca29-59f2-a4cc-e0e6ca93188e",
+   "fromPython": false,
+   "hash": "2eff13dcc053",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lancer's Bike"
+  },
+  "566": {
+   "contentId": "319aa356-c5c6-5067-b753-752ca323b058",
+   "fromPython": false,
+   "hash": "b72a17a7051e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fox Bodyguard"
+  },
+  "567": {
+   "contentId": "e914b5a6-8cba-5edc-b35b-b2abc020afbf",
+   "fromPython": true,
+   "hash": "dae7b0520162",
+   "kind": "monster",
+   "loose": false,
+   "name": "Blowing Rabbick"
+  },
+  "568": {
+   "contentId": "ef486319-05b3-5628-8a58-41c88a074a55",
+   "fromPython": false,
+   "hash": "dd07286a0303",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sans Dog"
+  },
+  "569": {
+   "contentId": "9665c016-b8a3-5bf2-8f75-00b84b65bca1",
+   "fromPython": true,
+   "hash": "c05b271ccc4e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bone"
+  },
+  "57": {
+   "contentId": "4bd240aa-2134-5ff3-adff-429171f2c2ea",
+   "fromPython": false,
+   "hash": "955c7b7059c0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Gaster"
+  },
+  "570": {
+   "contentId": "427bbd7e-8194-5b3f-bb14-ecf616ba5781",
+   "fromPython": false,
+   "hash": "d795a2e81ea0",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Original"
+  },
+  "572": {
+   "contentId": "7f84e33c-8924-5a69-acdc-4b0a0da3e07c",
+   "fromPython": false,
+   "hash": "6ddf5f243621",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pink Laser"
+  },
+  "573": {
+   "contentId": "bdbc6448-fc31-5f51-867e-36b274336249",
+   "fromPython": false,
+   "hash": "f371bd5162b5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Elimination Duck"
+  },
+  "575": {
+   "contentId": "085c1528-1514-5cad-8e06-a4391878d26c",
+   "fromPython": false,
+   "hash": "38276ee5cdab",
+   "kind": "spell",
+   "loose": false,
+   "name": "Time Warp"
+  },
+  "576": {
+   "contentId": "ddccab10-25e2-5392-af1a-a6e84d293a81",
+   "fromPython": false,
+   "hash": "8d9c4db4dac8",
+   "kind": "spell",
+   "loose": false,
+   "name": "Shield"
+  },
+  "577": {
+   "contentId": "1d354a0a-6c95-5e68-83a6-2cf7481a8009",
+   "fromPython": false,
+   "hash": "ac0ab787d996",
+   "kind": "spell",
+   "loose": false,
+   "name": "Draft"
+  },
+  "578": {
+   "contentId": "a0afb342-a1f5-513c-8079-489ef87a13a8",
+   "fromPython": false,
+   "hash": "b2e9ec788872",
+   "kind": "spell",
+   "loose": false,
+   "name": "Crystal Shard"
+  },
+  "579": {
+   "contentId": "46329de2-c5aa-5757-9acc-32896bcdcdb7",
+   "fromPython": false,
+   "hash": "560ef7ed3488",
+   "kind": "monster",
+   "loose": false,
+   "name": "Baking Queen"
+  },
+  "58": {
+   "contentId": "3e9fb88b-cd78-59f4-b2ac-3b97a1b94d1f",
+   "fromPython": false,
+   "hash": "fa6a1e6a81f1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Asriel"
+  },
+  "580": {
+   "contentId": "eba193e1-66e8-5157-8c43-be11bbc02dc0",
+   "fromPython": false,
+   "hash": "ef6758f082a2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Totemic Guard"
+  },
+  "581": {
+   "contentId": "f76f23e8-8a13-5710-8d94-b753e81f2f07",
+   "fromPython": false,
+   "hash": "8460d8a908b5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Golden Mascot"
+  },
+  "582": {
+   "contentId": "63242ec6-3369-5329-ae3d-e277cd60f90d",
+   "fromPython": false,
+   "hash": "58e5a0aac9fe",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tiny Bookshelf"
+  },
+  "583": {
+   "contentId": "e02d896e-fe42-5dc7-bf4f-10601b73cba6",
+   "fromPython": false,
+   "hash": "ecbb96a84556",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cracked Geode"
+  },
+  "584": {
+   "contentId": "b8ed20cd-d034-5176-a2bc-5bc64b69b659",
+   "fromPython": false,
+   "hash": "37acf8e88322",
+   "kind": "monster",
+   "loose": false,
+   "name": "Caged Kings"
+  },
+  "585": {
+   "contentId": "84958b7e-248d-5a39-b8e3-ec5f65b1860c",
+   "fromPython": false,
+   "hash": "7adfe7c58dd5",
+   "kind": "spell",
+   "loose": false,
+   "name": "Broken Key"
+  },
+  "586": {
+   "contentId": "e829af92-338b-5cad-9254-08896e77420c",
+   "fromPython": false,
+   "hash": "07a243a44b73",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cell Key"
+  },
+  "587": {
+   "contentId": "816d5937-5434-5d69-8aab-5b5ba3fb489c",
+   "fromPython": true,
+   "hash": "177a24e38e01",
+   "kind": "monster",
+   "loose": false,
+   "name": "Glowing Shroom"
+  },
+  "588": {
+   "contentId": "0e38d11f-d1d5-5345-98fe-5ab0f3c009d5",
+   "fromPython": false,
+   "hash": "4ecfd9ba489c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spaghetti"
+  },
+  "589": {
+   "contentId": "55acb5fa-cd9f-5302-ab77-4f9433d7ab66",
+   "fromPython": false,
+   "hash": "3612c807719e",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Mascot"
+  },
+  "59": {
+   "contentId": "46b10890-4581-59e3-8da5-85a2595a077d",
+   "fromPython": false,
+   "hash": "0b7230f28837",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sans"
+  },
+  "590": {
+   "contentId": "669a29d1-8ba9-5880-a0e4-92291203b259",
+   "fromPython": false,
+   "hash": "9727e2157c98",
+   "kind": "monster",
+   "loose": false,
+   "name": "Moldmega"
+  },
+  "591": {
+   "contentId": "51b8a6a0-608d-50c1-8a0b-3e291cbad8ac",
+   "fromPython": false,
+   "hash": "9a34168cb936",
+   "kind": "monster",
+   "loose": false,
+   "name": "Memory Keeper"
+  },
+  "592": {
+   "contentId": "9be55ab8-7412-5b5c-a306-fbee9059af42",
+   "fromPython": false,
+   "hash": "71b00a1db948",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mio Mio San"
+  },
+  "593": {
+   "contentId": "9d279af2-b0ca-5bfc-8bea-5d200e10be35",
+   "fromPython": false,
+   "hash": "339a62ef7a46",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rapstablook"
+  },
+  "594": {
+   "contentId": "8bfea45a-aabd-52ff-8926-1a1fb921a02d",
+   "fromPython": false,
+   "hash": "2ca0e7978413",
+   "kind": "monster",
+   "loose": false,
+   "name": "Toy Bricks"
+  },
+  "596": {
+   "contentId": "66d3415f-4730-5ad7-bfa7-551ae060150f",
+   "fromPython": false,
+   "hash": "3ab4c09afa93",
+   "kind": "spell",
+   "loose": false,
+   "name": "Vegetables"
+  },
+  "597": {
+   "contentId": "d0b25de5-d2ec-5799-b330-61d636a7731f",
+   "fromPython": false,
+   "hash": "4c133dd6ac9a",
+   "kind": "monster",
+   "loose": false,
+   "name": "DT Extractor"
+  },
+  "598": {
+   "contentId": "e2e3b653-c77c-58a7-abd6-1001502e2991",
+   "fromPython": false,
+   "hash": "b7363e7af697",
+   "kind": "spell",
+   "loose": false,
+   "name": "Gemstone"
+  },
+  "599": {
+   "contentId": "1479d984-9cb6-5e13-a67f-08b532c20769",
+   "fromPython": true,
+   "hash": "ce13a36cb27a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Stalagmite"
+  },
+  "6": {
+   "contentId": "0abbea77-ac54-5993-bebd-edcaf6c40f78",
+   "fromPython": false,
+   "hash": "2278f5b3e3bc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Vegetoid"
+  },
+  "60": {
+   "contentId": "761b17a2-d2b7-508f-aaee-e4dee29dac11",
+   "fromPython": true,
+   "hash": "f7b11b937466",
+   "kind": "monster",
+   "loose": false,
+   "name": "Papyrus"
+  },
+  "600": {
+   "contentId": "9b69ac64-9d0a-549c-8e57-2cce9642521e",
+   "fromPython": false,
+   "hash": "f6c48e85c62a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bag o' Goodies"
+  },
+  "601": {
+   "contentId": "0d75551d-fc3d-5f0a-a8f5-a78191096592",
+   "fromPython": true,
+   "hash": "dacd76ad5f63",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pickaxe"
+  },
+  "603": {
+   "contentId": "abe84df8-8053-57b6-b970-f750f87321ea",
+   "fromPython": true,
+   "hash": "04cbf4ec9ead",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pink Crystals"
+  },
+  "604": {
+   "contentId": "27cced43-9316-5168-8ce2-46123ecc63d7",
+   "fromPython": true,
+   "hash": "3b36b11cee22",
+   "kind": "monster",
+   "loose": false,
+   "name": "Waterfall Sign"
+  },
+  "605": {
+   "contentId": "054a662d-cd90-507d-8b18-b8f2f9d059c6",
+   "fromPython": false,
+   "hash": "9cc568c70fae",
+   "kind": "monster",
+   "loose": true,
+   "name": "River Boat"
+  },
+  "606": {
+   "contentId": "a7796a88-54b1-5bc6-9d9f-5d332b338217",
+   "fromPython": false,
+   "hash": "b7fce0f22b92",
+   "kind": "monster",
+   "loose": false,
+   "name": "Librarby Sign"
+  },
+  "607": {
+   "contentId": "0ca058fb-6377-533b-9ad5-1e9e6acf21e8",
+   "fromPython": false,
+   "hash": "74030d4b09e5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Seat of Gods"
+  },
+  "608": {
+   "contentId": "f4adbbc6-ab44-5f2d-a877-64f17d7c809e",
+   "fromPython": false,
+   "hash": "394d9877891d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Void Laser"
+  },
+  "609": {
+   "contentId": "a1e9a5bf-fb10-54a5-b2da-864d55f2779c",
+   "fromPython": false,
+   "hash": "a285aced6c15",
+   "kind": "monster",
+   "loose": false,
+   "name": "G Machine"
+  },
+  "61": {
+   "contentId": "968a9f00-d96f-5022-91f2-82418b8bd1f0",
+   "fromPython": false,
+   "hash": "c99cfe3a9acc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Asgore"
+  },
+  "610": {
+   "contentId": "3dec59b3-9a95-5daa-bb70-332040db82f7",
+   "fromPython": false,
+   "hash": "54170e8d1cb4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trophy"
+  },
+  "611": {
+   "contentId": "3693ee52-a2c8-571d-852c-b011446b1a2c",
+   "fromPython": false,
+   "hash": "d07444f5c3f5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dog Treats"
+  },
+  "612": {
+   "contentId": "84878862-f01e-512b-a1ea-81f1bc63f665",
+   "fromPython": false,
+   "hash": "adc0b8b9af99",
+   "kind": "monster",
+   "loose": false,
+   "name": "Angel Doll"
+  },
+  "613": {
+   "contentId": "84907eb2-f3f7-5d36-92d5-8ce22c1ff540",
+   "fromPython": false,
+   "hash": "b06bdf5db115",
+   "kind": "spell",
+   "loose": false,
+   "name": "Totemic Carvings"
+  },
+  "614": {
+   "contentId": "5a2cf07e-74c8-54b1-b894-c91888ddb463",
+   "fromPython": false,
+   "hash": "b3b842506391",
+   "kind": "spell",
+   "loose": false,
+   "name": "Arcane Codes"
+  },
+  "615": {
+   "contentId": "e02ab658-82a1-58bb-a32e-b61ca04b3928",
+   "fromPython": false,
+   "hash": "dd86e5ee2f44",
+   "kind": "monster",
+   "loose": false,
+   "name": "Toxic Spores"
+  },
+  "617": {
+   "contentId": "bb97619c-bbd1-5d21-aa17-281006953663",
+   "fromPython": false,
+   "hash": "4c835d18a28a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Maus"
+  },
+  "618": {
+   "contentId": "4729215f-7f00-56cd-a992-d3485828b81f",
+   "fromPython": false,
+   "hash": "93e99f0c57c9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cheese Block"
+  },
+  "619": {
+   "contentId": "b142046e-9f83-5740-bc79-ea9382459926",
+   "fromPython": false,
+   "hash": "3c35ee0e2103",
+   "kind": "monster",
+   "loose": false,
+   "name": "Maus Hole"
+  },
+  "62": {
+   "contentId": "426ad30e-e80d-535f-a180-d717859cb59e",
+   "fromPython": false,
+   "hash": "06d52ad98793",
+   "kind": "monster",
+   "loose": false,
+   "name": "Undyne"
+  },
+  "620": {
+   "contentId": "536e12b9-cba3-57c4-9fc1-a599da3b0baf",
+   "fromPython": false,
+   "hash": "f14fe8fb399e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rotablock"
+  },
+  "621": {
+   "contentId": "ee6b89ed-bc56-50e7-a7f2-4d9ac3d308c4",
+   "fromPython": false,
+   "hash": "8426c8acd877",
+   "kind": "monster",
+   "loose": false,
+   "name": "Maus Cage"
+  },
+  "622": {
+   "contentId": "f9c0ed09-475f-5f8d-8503-73cce642c458",
+   "fromPython": false,
+   "hash": "11bb107c6bc2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mauswheel"
+  },
+  "623": {
+   "contentId": "dca62824-c2ec-558e-b5f0-baa119450c85",
+   "fromPython": false,
+   "hash": "e78675202e27",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cursor"
+  },
+  "624": {
+   "contentId": "efdc6734-e0f7-5a6c-b570-ca472cc3cc9d",
+   "fromPython": false,
+   "hash": "1e20d2432aa1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tasque"
+  },
+  "625": {
+   "contentId": "39e14912-2595-58b9-892b-50ca932032f3",
+   "fromPython": false,
+   "hash": "da4cb9f12ba4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Stuck Tasque"
+  },
+  "626": {
+   "contentId": "7a2fe188-9e43-5cd5-97e6-4e82b5933299",
+   "fromPython": false,
+   "hash": "e1aa891f1ab1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tasque Manager"
+  },
+  "627": {
+   "contentId": "ed118742-3dda-5e20-b462-319b011b49e4",
+   "fromPython": false,
+   "hash": "5ecb46994873",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cyber Cage"
+  },
+  "628": {
+   "contentId": "66aa3aed-903e-55d2-b627-a102279bffa0",
+   "fromPython": false,
+   "hash": "ed4e100f2359",
+   "kind": "monster",
+   "loose": false,
+   "name": "Yarn Ball"
+  },
+  "629": {
+   "contentId": "1f4062bb-c43f-5766-aca5-750102c90a8f",
+   "fromPython": false,
+   "hash": "19cdcacc2d18",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tasque Painting"
+  },
+  "63": {
+   "contentId": "5e2e965d-52a1-5011-a10c-71b24f76ae71",
+   "fromPython": false,
+   "hash": "fa6ea1370f2e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Asriel Dreemurr"
+  },
+  "630": {
+   "contentId": "c3d6823d-5c82-5a5c-819a-8a4022e7acd9",
+   "fromPython": false,
+   "hash": "e63a020e76e0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shovels x999"
+  },
+  "631": {
+   "contentId": "867b64c9-548d-53a9-86dc-e3069e7620c6",
+   "fromPython": false,
+   "hash": "46f79de43915",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shovel"
+  },
+  "632": {
+   "contentId": "872313c9-157a-5043-916b-67a1b3f2482d",
+   "fromPython": true,
+   "hash": "bfffcb262e42",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trashy"
+  },
+  "633": {
+   "contentId": "c187e192-0fe4-5899-9d4a-3ddb82f268d2",
+   "fromPython": false,
+   "hash": "389c7b40b381",
+   "kind": "monster",
+   "loose": false,
+   "name": "Wig Person"
+  },
+  "634": {
+   "contentId": "fcbdcfcc-a64b-57cb-bfde-df39dce27dfa",
+   "fromPython": false,
+   "hash": "4a6e3b4bcef6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pizzasimp"
+  },
+  "635": {
+   "contentId": "d2207981-5230-5e42-9664-738e0bf608f2",
+   "fromPython": false,
+   "hash": "7141c05d3e64",
+   "kind": "monster",
+   "loose": false,
+   "name": "Susie Statue"
+  },
+  "636": {
+   "contentId": "4e10bed9-f343-5e8d-96cb-c13d87ebc610",
+   "fromPython": false,
+   "hash": "5f7371704ef0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dumpster"
+  },
+  "637": {
+   "contentId": "8a6275d1-6e89-5421-b195-b42fe17b2145",
+   "fromPython": false,
+   "hash": "da4ada3e4810",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cafe Jukebox"
+  },
+  "638": {
+   "contentId": "d44a65dc-874a-5d77-aaba-78571aea12a5",
+   "fromPython": false,
+   "hash": "393b184447eb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dog Cone"
+  },
+  "639": {
+   "contentId": "b6a25cf8-6919-52a1-91c4-a799a5ba8fd8",
+   "fromPython": false,
+   "hash": "d80a59b3c906",
+   "kind": "monster",
+   "loose": false,
+   "name": "Alterman"
+  },
+  "64": {
+   "contentId": "b00439c4-ee82-5400-891b-a085c8bb0330",
+   "fromPython": false,
+   "hash": "ed2b4786c913",
+   "kind": "monster",
+   "loose": true,
+   "name": "Mettaton Ex"
+  },
+  "640": {
+   "contentId": "51d92683-a27e-58c0-98dc-2c629dd5bd2b",
+   "fromPython": false,
+   "hash": "8ee4ee40b2fb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Aesthetic Aaron"
+  },
+  "641": {
+   "contentId": "15f74954-dc5d-55c8-a002-be44fd75fec0",
+   "fromPython": false,
+   "hash": "36e3ba26010e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cafe Table"
+  },
+  "642": {
+   "contentId": "ca6e41fe-549c-5669-8e83-30dae1113fa7",
+   "fromPython": false,
+   "hash": "570ea67413da",
+   "kind": "monster",
+   "loose": false,
+   "name": "Policeblook"
+  },
+  "643": {
+   "contentId": "9546abd3-77a4-5eab-814c-e2964331bc40",
+   "fromPython": false,
+   "hash": "c656889cb00c",
+   "kind": "spell",
+   "loose": false,
+   "name": "Prison Bars"
+  },
+  "644": {
+   "contentId": "88520fd9-1e0d-5452-a032-5a61a22629ef",
+   "fromPython": false,
+   "hash": "fbcad450e909",
+   "kind": "monster",
+   "loose": false,
+   "name": "Carnival Tent"
+  },
+  "645": {
+   "contentId": "99cd47bd-8fd6-5d36-a844-cdc2d81f13f7",
+   "fromPython": false,
+   "hash": "2f56a56263a6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Arcade Machine"
+  },
+  "646": {
+   "contentId": "606b8f13-6e1c-5a31-8b5d-dd2ef4c4d90f",
+   "fromPython": false,
+   "hash": "150d65976898",
+   "kind": "monster",
+   "loose": false,
+   "name": "Glitch"
+  },
+  "647": {
+   "contentId": "53523b95-3d59-5f85-81f5-bf0dbb6cdb8e",
+   "fromPython": false,
+   "hash": "a09ad5964a1e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Queen Painting"
+  },
+  "648": {
+   "contentId": "72d47e91-3b89-588f-b094-4bd6c8dc8e65",
+   "fromPython": false,
+   "hash": "2e62425488bc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spamton Painting"
+  },
+  "649": {
+   "contentId": "74ed6fae-120e-56e8-a131-587d1813b890",
+   "fromPython": false,
+   "hash": "1419c437c038",
+   "kind": "monster",
+   "loose": false,
+   "name": "Broken Car"
+  },
+  "65": {
+   "contentId": "2cae66a6-7818-53a2-8ff8-e95cc3101d3d",
+   "fromPython": false,
+   "hash": "970ae79ca975",
+   "kind": "monster",
+   "loose": false,
+   "name": "Frisk"
+  },
+  "650": {
+   "contentId": "5e3557f3-6ce4-55b5-af76-ae3ac0cbc061",
+   "fromPython": false,
+   "hash": "969153777c84",
+   "kind": "monster",
+   "loose": false,
+   "name": "Walk Sign"
+  },
+  "651": {
+   "contentId": "e29247a4-2c5e-5d92-8d32-134cf6ddd204",
+   "fromPython": true,
+   "hash": "04c580e6087e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Traffic Car"
+  },
+  "652": {
+   "contentId": "d39ca8c0-a101-5a12-a9a7-5d606600f1c8",
+   "fromPython": false,
+   "hash": "b3ccc9a7ae5b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Susie Plush"
+  },
+  "653": {
+   "contentId": "09ac6501-0cd9-58ba-ab00-a44f5a8a8a49",
+   "fromPython": true,
+   "hash": "0b90d08d0fda",
+   "kind": "monster",
+   "loose": false,
+   "name": "Virovirokun"
+  },
+  "654": {
+   "contentId": "38b47adb-66ed-51aa-bc85-3fb40e7f4031",
+   "fromPython": false,
+   "hash": "221609339c88",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ambyu-Lance"
+  },
+  "655": {
+   "contentId": "239ecade-5983-5f1e-86f5-c49afe97ee45",
+   "fromPython": false,
+   "hash": "fe30d5bacb7b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Nubert"
+  },
+  "656": {
+   "contentId": "758270a3-0c15-50a1-a9be-16fba8469ee6",
+   "fromPython": false,
+   "hash": "2d8a98c35563",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cybershelf"
+  },
+  "657": {
+   "contentId": "5362b0d9-8159-5f82-8a87-8004c6cc9ecc",
+   "fromPython": false,
+   "hash": "b4b978ef5f32",
+   "kind": "monster",
+   "loose": false,
+   "name": "Iconman"
+  },
+  "658": {
+   "contentId": "48949b9e-778f-5811-90e7-6928dc7d367c",
+   "fromPython": false,
+   "hash": "56b24bd3c687",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cyber Balloon"
+  },
+  "659": {
+   "contentId": "62167f93-e2ad-5a1e-ab3f-ceb63dc163f1",
+   "fromPython": false,
+   "hash": "885ee3a8145a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cyber Trash"
+  },
+  "66": {
+   "contentId": "5e5d2876-dbdf-5ea7-85e3-44f402a2616b",
+   "fromPython": false,
+   "hash": "463a51fbe102",
+   "kind": "spell",
+   "loose": false,
+   "name": "Will to Fight"
+  },
+  "660": {
+   "contentId": "fbc3472c-2664-5c73-a256-1784bea2d38c",
+   "fromPython": false,
+   "hash": "99508241d264",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cyber Tree"
+  },
+  "661": {
+   "contentId": "acfc1f94-08bb-5172-8c41-f31315489bd3",
+   "fromPython": false,
+   "hash": "199324d26ff5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cyber World Sign"
+  },
+  "662": {
+   "contentId": "de8303dc-c764-5e92-9f01-3315604bc97a",
+   "fromPython": false,
+   "hash": "e15b4e660296",
+   "kind": "monster",
+   "loose": false,
+   "name": "Eggplant Trashbag"
+  },
+  "663": {
+   "contentId": "6ea92bc1-c468-5d0a-b56e-53804cc3c210",
+   "fromPython": false,
+   "hash": "f57934d4641c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sad Bunbun"
+  },
+  "664": {
+   "contentId": "f9b17cb1-3e10-5708-8ed7-ac1044343a6b",
+   "fromPython": false,
+   "hash": "82e13801e6c9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spamton"
+  },
+  "665": {
+   "contentId": "762f4ea6-37b9-5921-9f34-1580f9ec30c4",
+   "fromPython": false,
+   "hash": "567d93f854f0",
+   "kind": "spell",
+   "loose": false,
+   "name": "Hyperlink Blocked"
+  },
+  "666": {
+   "contentId": "bc7ce6d4-6763-5b84-8ede-478503538846",
+   "fromPython": false,
+   "hash": "4a31d698d6be",
+   "kind": "monster",
+   "loose": false,
+   "name": "Stoned Lancer"
+  },
+  "667": {
+   "contentId": "ed2e96b5-82a9-5540-85c8-35d465792dd1",
+   "fromPython": true,
+   "hash": "73de27058a03",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tiny Tornado"
+  },
+  "668": {
+   "contentId": "abe6ded4-cd57-576b-985b-d0968fa0ba1a",
+   "fromPython": false,
+   "hash": "2e569475ea21",
+   "kind": "spell",
+   "loose": false,
+   "name": "Zephyr"
+  },
+  "669": {
+   "contentId": "afdb947c-5ce7-5b11-9717-e76573032dec",
+   "fromPython": false,
+   "hash": "2d7a2ba2f767",
+   "kind": "monster",
+   "loose": false,
+   "name": "Stickman"
+  },
+  "67": {
+   "contentId": "46ccdf83-5e2f-5623-9b08-c4a53d58a792",
+   "fromPython": false,
+   "hash": "e42e1e2c4dad",
+   "kind": "spell",
+   "loose": false,
+   "name": "Resurrection"
+  },
+  "670": {
+   "contentId": "f44f09e4-47bd-5d56-ad14-2905d9d3e3e0",
+   "fromPython": false,
+   "hash": "d5ed79901cc7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dancing Stickman"
+  },
+  "671": {
+   "contentId": "18c248e8-f3f3-57e4-a329-dd0cfbe60714",
+   "fromPython": false,
+   "hash": "18967b9545f6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Berdlycoaster"
+  },
+  "672": {
+   "contentId": "079c0486-12cd-51a6-a3f3-5b7154e75a12",
+   "fromPython": false,
+   "hash": "49b333512f5a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Feather Storm"
+  },
+  "673": {
+   "contentId": "7893ebc1-bfbb-5caf-9f2f-826366be05ad",
+   "fromPython": false,
+   "hash": "719c1899a8eb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Berdly Plush"
+  },
+  "674": {
+   "contentId": "e4d5d6aa-0aa0-5c7f-bf1d-0daeea14b900",
+   "fromPython": false,
+   "hash": "fa64f23d8383",
+   "kind": "monster",
+   "loose": false,
+   "name": "Halberd"
+  },
+  "675": {
+   "contentId": "0c5e033b-b47b-58b7-b080-d2d41ffef1ec",
+   "fromPython": true,
+   "hash": "daf80b6a60d2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cyberdly"
+  },
+  "676": {
+   "contentId": "8a100166-2d3a-5da5-9fe7-e9c57a27837f",
+   "fromPython": true,
+   "hash": "05583cc47d4a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Milk Looker"
+  },
+  "677": {
+   "contentId": "a0e10691-25af-5742-9d11-6fc61baf3499",
+   "fromPython": false,
+   "hash": "568e20b92e2b",
+   "kind": "spell",
+   "loose": false,
+   "name": "Sans Milk"
+  },
+  "678": {
+   "contentId": "66fda3d6-297d-5564-ba9a-d0ea132370bb",
+   "fromPython": false,
+   "hash": "b57ab8b727c2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cauldron"
+  },
+  "679": {
+   "contentId": "4edbc3d3-1508-55fd-a33c-ca6ed31a756a",
+   "fromPython": false,
+   "hash": "9cf6cf457200",
+   "kind": "monster",
+   "loose": false,
+   "name": "Small Plug"
+  },
+  "68": {
+   "contentId": "537902d2-a39a-58db-a5f3-547c2c0d2e45",
+   "fromPython": false,
+   "hash": "3d4e8e59e601",
+   "kind": "spell",
+   "loose": false,
+   "name": "Another Chance"
+  },
+  "680": {
+   "contentId": "e8148363-ea29-56c3-a01f-bfe2038d4f81",
+   "fromPython": false,
+   "hash": "deb877018aa6",
+   "kind": "monster",
+   "loose": true,
+   "name": "Pluggirl"
+  },
+  "681": {
+   "contentId": "13c6962a-f057-595c-9691-86427d31a41e",
+   "fromPython": false,
+   "hash": "bb703f448304",
+   "kind": "monster",
+   "loose": false,
+   "name": "Plugboy"
+  },
+  "682": {
+   "contentId": "87ddc294-a4ea-5269-be45-5b8edfbf8070",
+   "fromPython": false,
+   "hash": "e765bca7e344",
+   "kind": "monster",
+   "loose": false,
+   "name": "Revoltplug"
+  },
+  "683": {
+   "contentId": "b5d84d5b-8199-5640-b9fd-a7b3466b5070",
+   "fromPython": true,
+   "hash": "d1e1b781cc06",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hatplug"
+  },
+  "684": {
+   "contentId": "9fe417a2-7360-5d73-9404-33f110114a61",
+   "fromPython": false,
+   "hash": "fa00729e90c8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Werewire"
+  },
+  "685": {
+   "contentId": "02f16154-7610-5038-a1e5-110e9faa3a24",
+   "fromPython": false,
+   "hash": "ff9c464eb879",
+   "kind": "monster",
+   "loose": false,
+   "name": "Businessplug"
+  },
+  "686": {
+   "contentId": "67f746a8-b28f-5356-97f0-484c6c093ac0",
+   "fromPython": false,
+   "hash": "e00d90c67271",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hanging Plug"
+  },
+  "687": {
+   "contentId": "8b6986d2-42e7-58e0-be8e-2c0e48de88bb",
+   "fromPython": false,
+   "hash": "d03f1dc1ad31",
+   "kind": "monster",
+   "loose": false,
+   "name": "Werewerewire"
+  },
+  "689": {
+   "contentId": "2f59fc27-f11f-5883-9b7b-78323b78e3c7",
+   "fromPython": false,
+   "hash": "25f7ffcd8f5d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Laser Topper"
+  },
+  "69": {
+   "contentId": "447dcd0d-b858-5fec-9ce5-6ab47527356e",
+   "fromPython": false,
+   "hash": "ac85d11676dc",
+   "kind": "spell",
+   "loose": false,
+   "name": "Star Blazing"
+  },
+  "690": {
+   "contentId": "95dcd403-eb15-5cc6-b6a1-e91464b9780b",
+   "fromPython": false,
+   "hash": "019faaa4509c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Boxed Body"
+  },
+  "691": {
+   "contentId": "ba414711-9692-571d-82b3-f2ed4108b024",
+   "fromPython": false,
+   "hash": "a20aa9dff33c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mobility Tracks"
+  },
+  "692": {
+   "contentId": "260a51a6-2ca0-5641-b443-e4c2d08527ce",
+   "fromPython": true,
+   "hash": "1bf8bd879936",
+   "kind": "monster",
+   "loose": false,
+   "name": "Failed Design"
+  },
+  "693": {
+   "contentId": "12c7eb30-af2e-56ce-9ee6-98fe24601ca7",
+   "fromPython": false,
+   "hash": "e194564e746d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Round Devices"
+  },
+  "694": {
+   "contentId": "3976ddb9-9f55-5b93-bff7-e54eacdf7758",
+   "fromPython": false,
+   "hash": "54c361a7f5e3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tough Body"
+  },
+  "695": {
+   "contentId": "33e27399-0418-55f4-b16a-36db6b19bf78",
+   "fromPython": false,
+   "hash": "63424885c2c3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Flame of Love"
+  },
+  "696": {
+   "contentId": "460fee6a-367b-5dce-a16a-3ebaece763ad",
+   "fromPython": false,
+   "hash": "0753c13b858f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Final Gambit!"
+  },
+  "697": {
+   "contentId": "6eb298ec-cbf1-5ee5-80bf-184956b1aa33",
+   "fromPython": false,
+   "hash": "33deb5af78e5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Queen"
+  },
+  "698": {
+   "contentId": "b664e251-e346-5265-af37-b94325ccd56f",
+   "fromPython": false,
+   "hash": "68296e3f9263",
+   "kind": "spell",
+   "loose": false,
+   "name": "Snow Warning"
+  },
+  "699": {
+   "contentId": "38de612c-9ff3-58f7-9d89-c658438f4429",
+   "fromPython": false,
+   "hash": "b1b2d2f06edc",
+   "kind": "spell",
+   "loose": false,
+   "name": "Wereform"
+  },
+  "7": {
+   "contentId": "82482310-cb8f-59e1-bb35-f4331aacbb56",
+   "fromPython": false,
+   "hash": "91f221e67122",
+   "kind": "monster",
+   "loose": false,
+   "name": "Loox"
+  },
+  "70": {
+   "contentId": "db62abb1-3380-50b9-ae06-eab02fd0a9b1",
+   "fromPython": false,
+   "hash": "e4c46f6e0d7f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Hyper Goner"
+  },
+  "700": {
+   "contentId": "ad72728e-8b53-5602-90b0-27d3691d8600",
+   "fromPython": false,
+   "hash": "fb6951dd0514",
+   "kind": "spell",
+   "loose": false,
+   "name": "Vasebreaker"
+  },
+  "701": {
+   "contentId": "61410f39-cbc0-5a0d-b153-9f7c5b51005c",
+   "fromPython": false,
+   "hash": "d84ac1a247e5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Vase"
+  },
+  "702": {
+   "contentId": "312753a0-fe10-54fe-9fa0-1db22bc0f803",
+   "fromPython": false,
+   "hash": "e180064af8d9",
+   "kind": "spell",
+   "loose": false,
+   "name": "Call for Help"
+  },
+  "703": {
+   "contentId": "355c21ce-135e-5e36-86e8-6e0a99f95555",
+   "fromPython": false,
+   "hash": "e3109e2bdaa7",
+   "kind": "spell",
+   "loose": false,
+   "name": "Proceed"
+  },
+  "704": {
+   "contentId": "9ae60c3a-2d1e-584f-8d94-4bf86ce86f16",
+   "fromPython": false,
+   "hash": "9d1248daf194",
+   "kind": "spell",
+   "loose": false,
+   "name": "Pezza Time"
+  },
+  "705": {
+   "contentId": "e67ff38d-ea16-5c1a-988c-ce166eccd79f",
+   "fromPython": false,
+   "hash": "59c866aa61f0",
+   "kind": "spell",
+   "loose": false,
+   "name": "Knight's Shield"
+  },
+  "706": {
+   "contentId": "93831acf-1750-50b8-8bc3-93f041540f5e",
+   "fromPython": false,
+   "hash": "aa49f4328176",
+   "kind": "monster",
+   "loose": false,
+   "name": "Star"
+  },
+  "707": {
+   "contentId": "4c5f5a92-efd5-5b6c-bd70-efb689c94ba6",
+   "fromPython": false,
+   "hash": "ec735a9458bf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Captain Rouxls"
+  },
+  "708": {
+   "contentId": "1f81637f-af42-5851-9d8e-ea1b77490177",
+   "fromPython": false,
+   "hash": "25d2cd2ae212",
+   "kind": "monster",
+   "loose": false,
+   "name": "Blue House"
+  },
+  "709": {
+   "contentId": "1002db39-ae60-5415-89b4-23526e2d0995",
+   "fromPython": false,
+   "hash": "3e9d73958f76",
+   "kind": "monster",
+   "loose": false,
+   "name": "Red House"
+  },
+  "71": {
+   "contentId": "06be8fef-49a8-5bec-919b-5b971c6439f4",
+   "fromPython": false,
+   "hash": "014afcd6fd65",
+   "kind": "spell",
+   "loose": false,
+   "name": "Frozen Energy"
+  },
+  "710": {
+   "contentId": "570499e0-b1ce-5c3e-8fd4-47d98649f516",
+   "fromPython": false,
+   "hash": "046c5beffa45",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snoelle"
+  },
+  "711": {
+   "contentId": "4b7bace2-7e13-5675-982d-64ead26fdd37",
+   "fromPython": false,
+   "hash": "0e0a5a105a4f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Snowgrave"
+  },
+  "712": {
+   "contentId": "b59da6a7-ccf0-589f-80bf-b9a5a30181f4",
+   "fromPython": false,
+   "hash": "f7911b0da8e9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ice Crystal"
+  },
+  "713": {
+   "contentId": "41d041b2-fe25-58c7-9552-00caff38033e",
+   "fromPython": false,
+   "hash": "57192343db44",
+   "kind": "spell",
+   "loose": false,
+   "name": "Crystal Downpour"
+  },
+  "714": {
+   "contentId": "b29ae6ba-11d3-5f96-8712-ad73ee3645da",
+   "fromPython": false,
+   "hash": "e625a534a2c7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Caged Jester"
+  },
+  "715": {
+   "contentId": "f6800632-d2fd-5e71-aeae-411b1e5c6dd1",
+   "fromPython": false,
+   "hash": "3d1988d1fa21",
+   "kind": "spell",
+   "loose": false,
+   "name": "Jevilstail"
+  },
+  "716": {
+   "contentId": "9bcf83bc-95b5-563c-8520-761235fe4b8b",
+   "fromPython": false,
+   "hash": "e5775b3bf8ed",
+   "kind": "monster",
+   "loose": false,
+   "name": "Royal Papyrus"
+  },
+  "717": {
+   "contentId": "ffa987ff-8ae2-5d39-a1ab-a9571f8707b4",
+   "fromPython": false,
+   "hash": "64dac3b63b24",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spamton NEO"
+  },
+  "718": {
+   "contentId": "a933e8ab-7721-55c0-a28c-c979e6646e5e",
+   "fromPython": false,
+   "hash": "65a97b959651",
+   "kind": "spell",
+   "loose": false,
+   "name": "BIG SHOT!!!"
+  },
+  "719": {
+   "contentId": "024c8e88-337d-50ea-8fdb-325b42872f7d",
+   "fromPython": false,
+   "hash": "bb1a53d4e507",
+   "kind": "spell",
+   "loose": false,
+   "name": "Irresistible Deal"
+  },
+  "72": {
+   "contentId": "e9068392-79bb-50ad-adc5-663dcb4ce628",
+   "fromPython": false,
+   "hash": "8bca156db3bd",
+   "kind": "spell",
+   "loose": false,
+   "name": "Melt"
+  },
+  "720": {
+   "contentId": "71dc2f71-06e8-5e68-a131-c4823a796376",
+   "fromPython": false,
+   "hash": "a498f8d3c50f",
+   "kind": "spell",
+   "loose": false,
+   "name": "CLICK HERE TO DIE"
+  },
+  "721": {
+   "contentId": "071a09bd-6322-5586-8e66-a2bd380f42ec",
+   "fromPython": false,
+   "hash": "756aedad8bc4",
+   "kind": "spell",
+   "loose": false,
+   "name": "Press F1 For HELP"
+  },
+  "722": {
+   "contentId": "e09ac58d-aff6-5931-b6f3-268db183a904",
+   "fromPython": false,
+   "hash": "f0e76b440fef",
+   "kind": "spell",
+   "loose": false,
+   "name": "Generosity"
+  },
+  "723": {
+   "contentId": "21f10e93-c5eb-54fe-9334-a5b4871f39a2",
+   "fromPython": false,
+   "hash": "5c64b911a20e",
+   "kind": "spell",
+   "loose": false,
+   "name": "HOTSINGLE"
+  },
+  "724": {
+   "contentId": "058ae414-c425-5375-bdb5-a5b6d81705c5",
+   "fromPython": false,
+   "hash": "5021f748991d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ms Pipis"
+  },
+  "725": {
+   "contentId": "de5f0e39-7a7f-5ebf-b333-062d83de24ea",
+   "fromPython": false,
+   "hash": "f5d1baae52cd",
+   "kind": "spell",
+   "loose": false,
+   "name": "Shadow Crystal"
+  },
+  "726": {
+   "contentId": "f9963df4-d6b1-5822-9580-692c3f3fefc6",
+   "fromPython": false,
+   "hash": "0443ce086a41",
+   "kind": "monster",
+   "loose": false,
+   "name": "Placeholder Kris"
+  },
+  "727": {
+   "contentId": "1ad3cbd9-5307-5224-9f54-d4cea6926f0b",
+   "fromPython": false,
+   "hash": "5b9162a82e71",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mister Ruckus"
+  },
+  "728": {
+   "contentId": "fb320c1f-7e11-594e-839c-1b5f720fc182",
+   "fromPython": false,
+   "hash": "1a0b60112fc0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ponqueen"
+  },
+  "729": {
+   "contentId": "adf0b05b-8cb1-544c-b278-69cbabd97d0e",
+   "fromPython": false,
+   "hash": "7c85b28270b1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Book Register"
+  },
+  "73": {
+   "contentId": "7b2c1364-01bc-5e72-b464-229bc5af5d11",
+   "fromPython": false,
+   "hash": "0120dec6561f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Cold Winter"
+  },
+  "730": {
+   "contentId": "fdb793d3-0134-5112-8245-174fa3530fd0",
+   "fromPython": false,
+   "hash": "7780c65c29ba",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Manual"
+  },
+  "731": {
+   "contentId": "82cce653-1630-5f83-a1e1-be4f5381ef25",
+   "fromPython": false,
+   "hash": "213958912293",
+   "kind": "spell",
+   "loose": false,
+   "name": "Ultimate Heal"
+  },
+  "732": {
+   "contentId": "62ff00f6-7ed8-518b-94d9-ec73dbf8b037",
+   "fromPython": false,
+   "hash": "9f368f2689a7",
+   "kind": "spell",
+   "loose": false,
+   "name": "Silly Strings"
+  },
+  "733": {
+   "contentId": "7df622c7-10ac-53bd-b241-cdadef83affa",
+   "fromPython": false,
+   "hash": "f0741e5fc1c4",
+   "kind": "spell",
+   "loose": false,
+   "name": "Duck Off"
+  },
+  "734": {
+   "contentId": "0f1e67a4-80c0-5349-9321-09462d330543",
+   "fromPython": false,
+   "hash": "0fe306a2f35e",
+   "kind": "spell",
+   "loose": false,
+   "name": "Control Wire"
+  },
+  "735": {
+   "contentId": "6f3181fd-5a38-5d34-9262-cfe7bf326747",
+   "fromPython": false,
+   "hash": "c4ea6ea0bb4f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Judgement"
+  },
+  "736": {
+   "contentId": "a097bf2e-ea4e-5af1-b289-578fa6c4ead8",
+   "fromPython": true,
+   "hash": "c44fe86ff667",
+   "kind": "monster",
+   "loose": false,
+   "name": "Police Line"
+  },
+  "737": {
+   "contentId": "328d20dd-6034-5b70-92ac-99c0930da4fc",
+   "fromPython": false,
+   "hash": "92a9a7ee4138",
+   "kind": "spell",
+   "loose": false,
+   "name": "Ice Shock"
+  },
+  "738": {
+   "contentId": "cf56863a-76d6-5542-b47f-46dda0ca7084",
+   "fromPython": false,
+   "hash": "9a4ff24bd092",
+   "kind": "spell",
+   "loose": false,
+   "name": "Petrification"
+  },
+  "739": {
+   "contentId": "8a0c04b0-03bb-5c36-9378-bfcc27df4f52",
+   "fromPython": false,
+   "hash": "165c371fb14b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Petrified Monster"
+  },
+  "74": {
+   "contentId": "f5b94f45-0d17-525e-9544-ba400094b751",
+   "fromPython": false,
+   "hash": "36770c6057f9",
+   "kind": "spell",
+   "loose": false,
+   "name": "Defrosting"
+  },
+  "740": {
+   "contentId": "1e0cb380-df81-5980-93de-ec0471ac5af4",
+   "fromPython": true,
+   "hash": "b19aa0efc4f0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Frisk Laser"
+  },
+  "741": {
+   "contentId": "1fc3f3b1-18fe-56ed-94bd-11205220f220",
+   "fromPython": false,
+   "hash": "592699c955f7",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Reflection"
+  },
+  "742": {
+   "contentId": "7c954645-d671-5b0f-b184-be8d9917b9b9",
+   "fromPython": false,
+   "hash": "2089523405f2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Casual Guard 1"
+  },
+  "743": {
+   "contentId": "a522a442-0c0b-55a8-a5c3-53581dab834b",
+   "fromPython": true,
+   "hash": "dd11e92fa519",
+   "kind": "monster",
+   "loose": false,
+   "name": "Casual Guard 2"
+  },
+  "744": {
+   "contentId": "25536ea4-fe95-54b1-9cbb-125ca4b7314a",
+   "fromPython": false,
+   "hash": "7980cadbfaeb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hanging Spider"
+  },
+  "745": {
+   "contentId": "57d488d7-1c92-5da6-9812-15e253ba960f",
+   "fromPython": false,
+   "hash": "96346dd679e1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Stage Lights"
+  },
+  "746": {
+   "contentId": "eb57d8cf-2b93-53e7-8e37-ee4273cf10d8",
+   "fromPython": false,
+   "hash": "6178aba51b38",
+   "kind": "spell",
+   "loose": false,
+   "name": "Sweet Dance"
+  },
+  "747": {
+   "contentId": "fb0e3c96-2b33-52a2-9a83-28c17d71a12d",
+   "fromPython": false,
+   "hash": "c8f589bf34df",
+   "kind": "spell",
+   "loose": false,
+   "name": "Mocking Dance"
+  },
+  "748": {
+   "contentId": "aa332dda-100f-5677-85d3-606fe0cff2d3",
+   "fromPython": false,
+   "hash": "4196c3829957",
+   "kind": "spell",
+   "loose": false,
+   "name": "Swift Dance"
+  },
+  "749": {
+   "contentId": "d8e15a37-1c9d-5233-b15b-b1ff6db17de5",
+   "fromPython": false,
+   "hash": "756f76b7c323",
+   "kind": "spell",
+   "loose": false,
+   "name": "Fluid Dance"
+  },
+  "75": {
+   "contentId": "ec2e35b6-0431-5186-8a96-f4e7c4622eff",
+   "fromPython": false,
+   "hash": "cd7d047a801c",
+   "kind": "spell",
+   "loose": false,
+   "name": "Self Reflection"
+  },
+  "750": {
+   "contentId": "5ae6566b-75ba-5e5f-9ade-95f8440e621f",
+   "fromPython": false,
+   "hash": "258f2e5e0853",
+   "kind": "spell",
+   "loose": false,
+   "name": "Mushroom Dance"
+  },
+  "751": {
+   "contentId": "620c716c-1a3c-5da3-a8d5-fe7ed411749b",
+   "fromPython": false,
+   "hash": "d86f0f796be9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ruins Tree"
+  },
+  "752": {
+   "contentId": "4b005f83-8cc1-530a-95f5-c485a5cadd87",
+   "fromPython": true,
+   "hash": "ac1a3a943c40",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lancer's Bike Bed"
+  },
+  "753": {
+   "contentId": "7e903c48-fd0d-5e77-b57e-4aeacda649a1",
+   "fromPython": false,
+   "hash": "c6d38a2df48b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pipis"
+  },
+  "754": {
+   "contentId": "f72d173e-2696-5ab6-a48f-df2e782f4e4d",
+   "fromPython": false,
+   "hash": "2b0ba54c5c1e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Flying Heads"
+  },
+  "755": {
+   "contentId": "97e7bf6c-6d47-5f61-a1b2-df5385ec0685",
+   "fromPython": false,
+   "hash": "5f8ff16095b8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spamton Poster"
+  },
+  "756": {
+   "contentId": "0241fac9-c2ea-55a2-8ce7-801eb57e2481",
+   "fromPython": false,
+   "hash": "815eff99d521",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spamton Shop"
+  },
+  "757": {
+   "contentId": "549343e8-3906-52cc-8bc5-be4118e6d02b",
+   "fromPython": false,
+   "hash": "93759fe99d77",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pipis Cannon"
+  },
+  "758": {
+   "contentId": "aaa68450-2f78-5039-8be6-c951d394efb1",
+   "fromPython": false,
+   "hash": "cccfe0c36d66",
+   "kind": "monster",
+   "loose": false,
+   "name": "Broken NEO"
+  },
+  "759": {
+   "contentId": "36140e95-44eb-5da2-b457-aad4e77d05ec",
+   "fromPython": false,
+   "hash": "29715b45ed1b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tasque Singer"
+  },
+  "76": {
+   "contentId": "035797f7-a212-5d4f-beaf-0a67f0b7a1c6",
+   "fromPython": false,
+   "hash": "352dd52625ac",
+   "kind": "spell",
+   "loose": false,
+   "name": "Strength"
+  },
+  "760": {
+   "contentId": "3bdb231a-1f18-542f-8dd2-28854dec3e0a",
+   "fromPython": false,
+   "hash": "1784c156c5a2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Butler Ralsei"
+  },
+  "761": {
+   "contentId": "810d10de-457c-5566-84b4-88c7d8020348",
+   "fromPython": true,
+   "hash": "30e5a18fe44a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Berdly Statue"
+  },
+  "762": {
+   "contentId": "3f5852e7-9051-5e67-876f-dbdb36d30372",
+   "fromPython": false,
+   "hash": "0f19960f4fae",
+   "kind": "monster",
+   "loose": false,
+   "name": "Watching Man"
+  },
+  "763": {
+   "contentId": "4f4d4d4d-aef4-5421-9528-9bd676f66afb",
+   "fromPython": false,
+   "hash": "8534bf587781",
+   "kind": "monster",
+   "loose": false,
+   "name": "Control Panel"
+  },
+  "764": {
+   "contentId": "78df040a-76e3-546a-b44c-0134054417c1",
+   "fromPython": false,
+   "hash": "5f1adc240c97",
+   "kind": "monster",
+   "loose": false,
+   "name": "Swatchling"
+  },
+  "765": {
+   "contentId": "82b04681-8ee7-5561-8450-d22594b2618b",
+   "fromPython": false,
+   "hash": "bba48bd8cc81",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trash Rudinn"
+  },
+  "766": {
+   "contentId": "0ae6bab1-230d-5a57-bf84-121c040dd87a",
+   "fromPython": false,
+   "hash": "a4b495736607",
+   "kind": "monster",
+   "loose": false,
+   "name": "Large Chest"
+  },
+  "767": {
+   "contentId": "2e5f9681-005d-50f4-888c-0f1f1d212507",
+   "fromPython": false,
+   "hash": "9118120c1302",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ball Dancer"
+  },
+  "768": {
+   "contentId": "03d2f8bf-20db-5c43-acc0-31b50d7fd12b",
+   "fromPython": false,
+   "hash": "2508ebbf126d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Space Stickers"
+  },
+  "769": {
+   "contentId": "8302c2f6-65a7-5265-8d6f-59831be77282",
+   "fromPython": false,
+   "hash": "026fb0757ac7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mane Ax"
+  },
+  "77": {
+   "contentId": "195226cd-913a-5390-94ee-cd52436e513d",
+   "fromPython": false,
+   "hash": "d0078bb8b2f5",
+   "kind": "spell",
+   "loose": false,
+   "name": "Assault"
+  },
+  "770": {
+   "contentId": "6b224e10-d581-5d26-b51e-e0bc266a3ce6",
+   "fromPython": false,
+   "hash": "389215d04fe7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Reporter MTT"
+  },
+  "771": {
+   "contentId": "057ab2c1-91e0-538b-b52c-f596037247c2",
+   "fromPython": false,
+   "hash": "8c06ea240b75",
+   "kind": "spell",
+   "loose": false,
+   "name": "ACT Button"
+  },
+  "772": {
+   "contentId": "a61e4da5-5c06-511a-9025-5347c91e1b1d",
+   "fromPython": false,
+   "hash": "079058bc270d",
+   "kind": "spell",
+   "loose": false,
+   "name": "Junk for Sale"
+  },
+  "773": {
+   "contentId": "e9392275-46a5-5bbe-8a98-8377e48753c8",
+   "fromPython": false,
+   "hash": "978f38caf881",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shyra Tombstone"
+  },
+  "774": {
+   "contentId": "520af1de-9da5-5c8f-ae01-04ccd7ba26ac",
+   "fromPython": false,
+   "hash": "bc52e1f49caf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Disguised Lancer"
+  },
+  "775": {
+   "contentId": "b1802fd9-24e0-5e9b-85d1-891411bece0b",
+   "fromPython": false,
+   "hash": "c30abbcdafe6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Crimeter"
+  },
+  "776": {
+   "contentId": "f1536e35-c229-5dc0-a89f-45d40a9d57b2",
+   "fromPython": false,
+   "hash": "ff43230fc2d6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Traffic Light"
+  },
+  "777": {
+   "contentId": "0f403895-69da-5389-a1d0-07a0a231fb3a",
+   "fromPython": false,
+   "hash": "150ec8ad1a27",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dog Slots"
+  },
+  "779": {
+   "contentId": "dd4d6e1a-e1d4-54b3-9207-a5637fec8bb7",
+   "fromPython": false,
+   "hash": "18f424ae1f30",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sans Deltarune"
+  },
+  "78": {
+   "contentId": "be1d347f-da62-5b1d-b025-d698f1965ef8",
+   "fromPython": false,
+   "hash": "999fbc9ae08c",
+   "kind": "spell",
+   "loose": false,
+   "name": "Rage"
+  },
+  "780": {
+   "contentId": "f7d0073e-7231-569c-b14a-d57e141f13af",
+   "fromPython": false,
+   "hash": "f9163f4b9abd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Wheelvil"
+  },
+  "781": {
+   "contentId": "fb69da22-2581-5cc5-b335-0e0387da039e",
+   "fromPython": false,
+   "hash": "a4eccf215947",
+   "kind": "monster",
+   "loose": false,
+   "name": "Gift Bomb"
+  },
+  "782": {
+   "contentId": "83cf5363-de2c-5896-aa32-e1fb7f5639c4",
+   "fromPython": false,
+   "hash": "126f717838fa",
+   "kind": "monster",
+   "loose": true,
+   "name": "Teacher Alphys"
+  },
+  "783": {
+   "contentId": "ff69483d-4d97-51f1-a0ad-d9d80265d2ce",
+   "fromPython": false,
+   "hash": "4a02739061f8",
+   "kind": "spell",
+   "loose": false,
+   "name": "Chalk"
+  },
+  "784": {
+   "contentId": "9df01fad-ca45-5d85-b6e8-bca4f27b9cb3",
+   "fromPython": false,
+   "hash": "05f5107553c6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lab Sign"
+  },
+  "785": {
+   "contentId": "85326e0a-50be-5041-a89c-c1b5f42a4d76",
+   "fromPython": false,
+   "hash": "4174e97e079e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Temmie Egg"
+  },
+  "786": {
+   "contentId": "820d7616-8d06-50fc-b9f2-74cc8978aa4f",
+   "fromPython": false,
+   "hash": "78c58a2f19bf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dusty Chest"
+  },
+  "787": {
+   "contentId": "1b23a5aa-735e-5622-981b-517288b9f0d1",
+   "fromPython": false,
+   "hash": "03f864f4d77e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cyber Timer"
+  },
+  "788": {
+   "contentId": "af415e4b-b244-559c-86d3-f99a6c890721",
+   "fromPython": false,
+   "hash": "5dd3fb1f59a6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ralsei Dummy"
+  },
+  "789": {
+   "contentId": "e086336f-87f0-595a-be47-a52e240c08b2",
+   "fromPython": false,
+   "hash": "973a56508c6d",
+   "kind": "spell",
+   "loose": false,
+   "name": "Chaos Bomb"
+  },
+  "79": {
+   "contentId": "1db2c973-97f7-5a6a-97fd-9a516174646c",
+   "fromPython": false,
+   "hash": "7b306394ae8a",
+   "kind": "spell",
+   "loose": false,
+   "name": "Penetration"
+  },
+  "790": {
+   "contentId": "df7e6752-7861-5645-aadd-cc739301af3f",
+   "fromPython": false,
+   "hash": "e2e916b18dff",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mettabot Factory"
+  },
+  "791": {
+   "contentId": "91eb5431-a08b-5eb8-929c-c85c7276551d",
+   "fromPython": false,
+   "hash": "04a38a0243c5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Giant Toilet"
+  },
+  "792": {
+   "contentId": "ff38da2e-7135-519b-a9a5-42f5fa94cdd5",
+   "fromPython": true,
+   "hash": "3c6c8ca366af",
+   "kind": "monster",
+   "loose": false,
+   "name": "Noellecoaster"
+  },
+  "793": {
+   "contentId": "ff6966e5-1f5b-512f-a5f9-e2b5ebc95154",
+   "fromPython": false,
+   "hash": "45946ced5093",
+   "kind": "monster",
+   "loose": false,
+   "name": "Swatch"
+  },
+  "794": {
+   "contentId": "8d216280-dabd-54cf-bac4-9382b5344bfc",
+   "fromPython": false,
+   "hash": "72cd790f7bfd",
+   "kind": "monster",
+   "loose": false,
+   "name": "GIGA Queen"
+  },
+  "795": {
+   "contentId": "8c47f0a3-d64e-55da-b36e-24d16adb0c48",
+   "fromPython": false,
+   "hash": "4604d7afaa4f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Detachable Hands"
+  },
+  "796": {
+   "contentId": "57af7182-5a77-57df-ac21-5f1193e6f891",
+   "fromPython": false,
+   "hash": "628932a970b3",
+   "kind": "spell",
+   "loose": false,
+   "name": "GIGA Punch"
+  },
+  "797": {
+   "contentId": "54275e51-c4d0-58eb-83b4-9fe548f36275",
+   "fromPython": false,
+   "hash": "62f76d075a5f",
+   "kind": "spell",
+   "loose": false,
+   "name": "GIGA Missiles"
+  },
+  "798": {
+   "contentId": "856e601f-4b05-574f-bc0b-d9f2c5309145",
+   "fromPython": false,
+   "hash": "9b8b9e534f93",
+   "kind": "spell",
+   "loose": false,
+   "name": "GIGA Glass"
+  },
+  "799": {
+   "contentId": "d358f0af-cd49-561f-9e22-44cda30d3c10",
+   "fromPython": false,
+   "hash": "7fbabb9d15f7",
+   "kind": "spell",
+   "loose": false,
+   "name": "GIGA Balls"
+  },
+  "8": {
+   "contentId": "8faa3e6c-41b1-541e-a581-1d50ececc16a",
+   "fromPython": false,
+   "hash": "fa8df4e5a98b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Toriel"
+  },
+  "80": {
+   "contentId": "772f84b0-1260-514c-85dc-8a3f0ca81295",
+   "fromPython": false,
+   "hash": "4e1b17b72f73",
+   "kind": "spell",
+   "loose": false,
+   "name": "Royal Signup"
+  },
+  "800": {
+   "contentId": "f36fc601-38b8-5711-a8fa-c33b6629742a",
+   "fromPython": false,
+   "hash": "a2cef5675d73",
+   "kind": "monster",
+   "loose": false,
+   "name": "GIGA Baseball"
+  },
+  "801": {
+   "contentId": "716c6bf6-c072-5859-96c6-35ee8f322735",
+   "fromPython": false,
+   "hash": "70e988b27ecf",
+   "kind": "monster",
+   "loose": false,
+   "name": "The Barrier"
+  },
+  "802": {
+   "contentId": "1e2b143e-5030-5d1d-bb20-456d2156b9de",
+   "fromPython": false,
+   "hash": "7f1b3099abb6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mew Mew Wand"
+  },
+  "803": {
+   "contentId": "f541b5a1-afd6-514b-8462-0a35eb90c963",
+   "fromPython": false,
+   "hash": "742c75f184f1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sidewalk Froggit"
+  },
+  "804": {
+   "contentId": "dc55710a-00f4-5447-affb-9943579e4e31",
+   "fromPython": false,
+   "hash": "dd3cd7415ef6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Recycle Bin"
+  },
+  "805": {
+   "contentId": "14fa47f9-835e-5289-ab19-cf50359e7e49",
+   "fromPython": false,
+   "hash": "9f8a7a413140",
+   "kind": "monster",
+   "loose": false,
+   "name": "Yandereplane"
+  },
+  "806": {
+   "contentId": "427bf7e3-83f3-599a-91be-cd625b7c17fe",
+   "fromPython": true,
+   "hash": "4ebb0e1b8a3e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Torch"
+  },
+  "807": {
+   "contentId": "d7e7dd60-555d-51d7-8d48-56dd0c3d57c4",
+   "fromPython": false,
+   "hash": "4a3ce86a5da6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spamequin"
+  },
+  "808": {
+   "contentId": "c3af7e69-ef87-58e5-826c-a9ec29a3b7dd",
+   "fromPython": true,
+   "hash": "9c51401d3535",
+   "kind": "monster",
+   "loose": false,
+   "name": "Clover"
+  },
+  "809": {
+   "contentId": "af09f345-f82d-587e-9fa1-66cd48418dbb",
+   "fromPython": false,
+   "hash": "299a95f7b053",
+   "kind": "monster",
+   "loose": false,
+   "name": "Penilla"
+  },
+  "81": {
+   "contentId": "681e13bd-52d1-52ee-aabf-323ac9e2df25",
+   "fromPython": false,
+   "hash": "58fcfc6996d0",
+   "kind": "spell",
+   "loose": false,
+   "name": "Fortune"
+  },
+  "810": {
+   "contentId": "a5128071-bfbf-5321-b9c8-33466589c582",
+   "fromPython": true,
+   "hash": "a9de35789fdd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Decibat"
+  },
+  "811": {
+   "contentId": "a3894514-0a4b-5324-a545-600391278494",
+   "fromPython": false,
+   "hash": "78796c5f9ec1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dunebud"
+  },
+  "812": {
+   "contentId": "6e5c29e8-0047-54b5-9d39-9f00167183c0",
+   "fromPython": false,
+   "hash": "1f6a953149ac",
+   "kind": "monster",
+   "loose": false,
+   "name": "Flameguy"
+  },
+  "813": {
+   "contentId": "27e7587e-70e2-575c-b122-a474f875cf2e",
+   "fromPython": false,
+   "hash": "08f13e0f5e7a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sweet Corn"
+  },
+  "814": {
+   "contentId": "4e01f36e-83ab-579d-bc9d-0f69eb2900f3",
+   "fromPython": false,
+   "hash": "d898fdc8d0d7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rorrim"
+  },
+  "815": {
+   "contentId": "b44c206c-04fb-53ad-9a1e-3a8bbab2e9a6",
+   "fromPython": false,
+   "hash": "e49a72222a89",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dalv's Wardrobe"
+  },
+  "817": {
+   "contentId": "93e020ff-e601-5068-9073-a9b84149c1e5",
+   "fromPython": false,
+   "hash": "57a0d2973609",
+   "kind": "monster",
+   "loose": false,
+   "name": "Giga Froggit"
+  },
+  "818": {
+   "contentId": "e75ee12a-0c88-5dc8-8eb1-a8824c8b5ca8",
+   "fromPython": false,
+   "hash": "f4d8893489a0",
+   "kind": "spell",
+   "loose": false,
+   "name": "The First Round"
+  },
+  "819": {
+   "contentId": "5a22a04b-6afa-51ed-8ad9-7a16eda7df2c",
+   "fromPython": false,
+   "hash": "e19440bbbd45",
+   "kind": "spell",
+   "loose": false,
+   "name": "The Second Round"
+  },
+  "82": {
+   "contentId": "de11de21-416d-503a-9eea-40f841f182c4",
+   "fromPython": false,
+   "hash": "67f89e331041",
+   "kind": "spell",
+   "loose": false,
+   "name": "Mercenary Hire"
+  },
+  "820": {
+   "contentId": "326cb5fe-75c0-5235-bc7b-2f81aa10a69e",
+   "fromPython": false,
+   "hash": "bf4c8e420391",
+   "kind": "spell",
+   "loose": false,
+   "name": "The Third Round"
+  },
+  "821": {
+   "contentId": "2db1ffb0-4911-5d59-83df-0fffec3db0ab",
+   "fromPython": false,
+   "hash": "efb4c00e8e5b",
+   "kind": "spell",
+   "loose": false,
+   "name": "The Fourth Round"
+  },
+  "822": {
+   "contentId": "f458d50e-4136-5102-a8e7-0faecfa576ac",
+   "fromPython": false,
+   "hash": "de761f605a82",
+   "kind": "spell",
+   "loose": false,
+   "name": "The Fifth Round"
+  },
+  "823": {
+   "contentId": "3b43aee3-7272-5f8c-a43f-d347c4aadf4b",
+   "fromPython": false,
+   "hash": "452f5790f969",
+   "kind": "spell",
+   "loose": false,
+   "name": "The Final Round"
+  },
+  "824": {
+   "contentId": "66f838fd-d487-509c-bda1-bc591fdde4bd",
+   "fromPython": false,
+   "hash": "12ecb6b6a5a4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Dalv"
+  },
+  "825": {
+   "contentId": "3a9dd6da-82fb-535b-b6b2-854ccaff7f7b",
+   "fromPython": false,
+   "hash": "512ddc8616e2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lightning Bolt"
+  },
+  "826": {
+   "contentId": "54a9b609-c02a-5519-afd0-f821a86bc456",
+   "fromPython": true,
+   "hash": "829f31c4e18c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Starlo"
+  },
+  "827": {
+   "contentId": "f154a78e-d61b-5334-b586-59f8f1abdf8e",
+   "fromPython": false,
+   "hash": "ecec4b5b28b0",
+   "kind": "spell",
+   "loose": false,
+   "name": "Lasso"
+  },
+  "828": {
+   "contentId": "d45a1a81-31b0-54a8-998a-578838d86e83",
+   "fromPython": true,
+   "hash": "77fd79ec623c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ceroba"
+  },
+  "829": {
+   "contentId": "70ed4351-4384-5ecd-a856-7791571587e1",
+   "fromPython": false,
+   "hash": "05fa9648ad12",
+   "kind": "monster",
+   "loose": true,
+   "name": "Chujin"
+  },
+  "83": {
+   "contentId": "358b04cf-a13f-51bc-b085-4fbfcaa7b736",
+   "fromPython": false,
+   "hash": "ea2aa611fbe1",
+   "kind": "spell",
+   "loose": false,
+   "name": "Shopping"
+  },
+  "830": {
+   "contentId": "ab3425fe-479c-53ec-8acb-7b1d1c5181b8",
+   "fromPython": false,
+   "hash": "a83930dc405c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Well"
+  },
+  "831": {
+   "contentId": "85688ca5-e79b-5e29-b3b4-17417be78150",
+   "fromPython": false,
+   "hash": "c93621bece2f",
+   "kind": "monster",
+   "loose": false,
+   "name": "TNT Man"
+  },
+  "832": {
+   "contentId": "4f8831ae-0d67-539c-95a2-c5fc9a674417",
+   "fromPython": false,
+   "hash": "3008d8299e5d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tall Miner"
+  },
+  "833": {
+   "contentId": "3d6479af-bfd8-5a90-81ae-80e73e0ad6d1",
+   "fromPython": false,
+   "hash": "4abd8f96b1b8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Gamer"
+  },
+  "834": {
+   "contentId": "8df4a95b-75a3-5e84-9c3b-90e0170f50bb",
+   "fromPython": false,
+   "hash": "b57c9105b898",
+   "kind": "monster",
+   "loose": false,
+   "name": "Drinki"
+  },
+  "835": {
+   "contentId": "219f7342-274a-5081-b258-76fcbcef6364",
+   "fromPython": false,
+   "hash": "14b5e05602b5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rockman"
+  },
+  "836": {
+   "contentId": "5c102a12-4475-5894-8e5c-41553c33e678",
+   "fromPython": false,
+   "hash": "16717b772707",
+   "kind": "monster",
+   "loose": false,
+   "name": "Food Enjoyer"
+  },
+  "837": {
+   "contentId": "29039bdd-3396-51d1-8d5d-b3b678fad761",
+   "fromPython": true,
+   "hash": "1a06bfb316b2",
+   "kind": "monster",
+   "loose": false,
+   "name": "El Bailador"
+  },
+  "838": {
+   "contentId": "27f57954-f780-54d6-b383-2795353a7e1a",
+   "fromPython": false,
+   "hash": "9840e81d933c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Zenith Martlet"
+  },
+  "839": {
+   "contentId": "54206f02-6253-544b-b665-3addad458dae",
+   "fromPython": false,
+   "hash": "14d440b4141d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Icemeter"
+  },
+  "84": {
+   "contentId": "e29aeec6-ca5f-5140-8b62-6ac0af9e0ff9",
+   "fromPython": false,
+   "hash": "01546761c52b",
+   "kind": "spell",
+   "loose": false,
+   "name": "Expulsion"
+  },
+  "840": {
+   "contentId": "e74a07ca-d322-5263-92e2-e6a9c506f4f3",
+   "fromPython": true,
+   "hash": "ca5716841267",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bowll"
+  },
+  "841": {
+   "contentId": "87ee531e-2732-5a4f-84c3-db6283dda710",
+   "fromPython": false,
+   "hash": "5d2a0172f8c8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Frost Igloo"
+  },
+  "843": {
+   "contentId": "2640e7d6-6a1f-506d-a2e9-c0eb7ae93a51",
+   "fromPython": false,
+   "hash": "133767db88df",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cardmaster"
+  },
+  "844": {
+   "contentId": "eef76ba2-cebf-5b47-88b8-edacc7216102",
+   "fromPython": false,
+   "hash": "8bfe97fecae9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Girlboss Cactus"
+  },
+  "845": {
+   "contentId": "02b8a3b1-3956-5d6a-b380-d51be273f385",
+   "fromPython": false,
+   "hash": "75298b0a9343",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spider Workers"
+  },
+  "846": {
+   "contentId": "e90a752c-106d-5fc1-8241-768108b130fd",
+   "fromPython": false,
+   "hash": "2923cf30e4b5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Giftshopper"
+  },
+  "847": {
+   "contentId": "d58078a1-fc20-55b8-840e-5f8d05a9b283",
+   "fromPython": false,
+   "hash": "785b68370097",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fortune Teller"
+  },
+  "848": {
+   "contentId": "4d09fd47-f18a-566a-863d-c6036ddffc9e",
+   "fromPython": false,
+   "hash": "689d5f7ea30e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Casino Sans"
+  },
+  "849": {
+   "contentId": "699825b8-5fc8-5d3a-8b9e-bc013e6201a1",
+   "fromPython": false,
+   "hash": "0ac9286977ad",
+   "kind": "monster",
+   "loose": false,
+   "name": "Snake Miner"
+  },
+  "85": {
+   "contentId": "9616996b-837a-5479-8dfe-f6f8cd975c04",
+   "fromPython": false,
+   "hash": "77fcdc7a2022",
+   "kind": "spell",
+   "loose": false,
+   "name": "Cloning"
+  },
+  "850": {
+   "contentId": "609116a0-cf44-5bfd-a9c8-fbe94aaa1ac4",
+   "fromPython": false,
+   "hash": "c2f7c71e9e9f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mines Sign"
+  },
+  "851": {
+   "contentId": "e9392642-d146-5ebd-89d2-eb8cf60a5451",
+   "fromPython": false,
+   "hash": "32c9ae4484aa",
+   "kind": "monster",
+   "loose": false,
+   "name": "Minecart"
+  },
+  "852": {
+   "contentId": "ac620437-c2d3-5c1b-8656-e3dab7394790",
+   "fromPython": false,
+   "hash": "d95b2a582f94",
+   "kind": "monster",
+   "loose": false,
+   "name": "Searby"
+  },
+  "853": {
+   "contentId": "9b17e325-aed0-59a1-9b18-437fbe0c4157",
+   "fromPython": false,
+   "hash": "86b3bfa13efc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chujin Tombstone"
+  },
+  "854": {
+   "contentId": "3ec8016d-2637-535f-80f1-ca7380d1eddb",
+   "fromPython": false,
+   "hash": "1ceb2cb86948",
+   "kind": "spell",
+   "loose": false,
+   "name": "Dual"
+  },
+  "855": {
+   "contentId": "0468b9e4-5201-5b28-b2cb-fdc29fd28c7c",
+   "fromPython": false,
+   "hash": "92f86bdf7e10",
+   "kind": "spell",
+   "loose": false,
+   "name": "Quick Draw"
+  },
+  "856": {
+   "contentId": "16fe6795-c46e-5907-b65a-68fd0a9e2300",
+   "fromPython": false,
+   "hash": "76b93e6b2a78",
+   "kind": "spell",
+   "loose": false,
+   "name": "Reminisce"
+  },
+  "857": {
+   "contentId": "b3fda965-69b1-5a03-8dfb-58abe6b35493",
+   "fromPython": false,
+   "hash": "ec0e65cc75bd",
+   "kind": "spell",
+   "loose": false,
+   "name": "Sandstorm"
+  },
+  "858": {
+   "contentId": "d2bbaa3f-05e8-5430-82dc-6b97ce7a19d1",
+   "fromPython": false,
+   "hash": "ef639d77edcc",
+   "kind": "spell",
+   "loose": false,
+   "name": "Trolley Problem"
+  },
+  "859": {
+   "contentId": "c1c42ac1-050f-5270-9fc3-52cc0b429e3f",
+   "fromPython": false,
+   "hash": "d7d507dfc6e9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fake Train"
+  },
+  "86": {
+   "contentId": "1f2ef15c-4409-5f19-9947-8e2fb38eaa23",
+   "fromPython": false,
+   "hash": "2ebab6d6b1bc",
+   "kind": "spell",
+   "loose": false,
+   "name": "Worsening"
+  },
+  "860": {
+   "contentId": "48a91ad4-d236-5334-b3a1-09c9222a134f",
+   "fromPython": false,
+   "hash": "e49834bb72cf",
+   "kind": "spell",
+   "loose": false,
+   "name": "Bounty"
+  },
+  "861": {
+   "contentId": "663515a9-72cf-5bfa-a726-92182443f2db",
+   "fromPython": false,
+   "hash": "13a975d693f2",
+   "kind": "spell",
+   "loose": false,
+   "name": "Oasis"
+  },
+  "862": {
+   "contentId": "9a17556b-c283-5252-985c-20d7f8250e2c",
+   "fromPython": false,
+   "hash": "0aa8b23ddd40",
+   "kind": "monster",
+   "loose": false,
+   "name": "Arcade Samurai"
+  },
+  "864": {
+   "contentId": "6d6344fc-287b-5c18-b257-0dcad78c9120",
+   "fromPython": true,
+   "hash": "54d9710e7b40",
+   "kind": "monster",
+   "loose": false,
+   "name": "Axis"
+  },
+  "865": {
+   "contentId": "636d33f7-cc8e-59d4-955d-40d8738e2f67",
+   "fromPython": false,
+   "hash": "7ae4ad834ca7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Gilbert"
+  },
+  "866": {
+   "contentId": "a361662d-f281-55e0-8ddb-0e79fa53c0fc",
+   "fromPython": false,
+   "hash": "2607e80b251e",
+   "kind": "spell",
+   "loose": false,
+   "name": "Hard Hat"
+  },
+  "867": {
+   "contentId": "283af206-9ac9-5b4d-8132-0f83c2dc12ce",
+   "fromPython": false,
+   "hash": "b6574a1c1735",
+   "kind": "monster",
+   "loose": false,
+   "name": "Organ Piano"
+  },
+  "868": {
+   "contentId": "938dfe63-5625-5ea8-aa6c-deac24f82a54",
+   "fromPython": false,
+   "hash": "91d2856d8f52",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pancakes"
+  },
+  "869": {
+   "contentId": "0522ba40-b8cc-575b-8cc6-6e1bc207087d",
+   "fromPython": false,
+   "hash": "874df32330b9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Vengeful Virgil"
+  },
+  "87": {
+   "contentId": "2bde993c-8ed1-55f6-8bec-7c62db13bf1b",
+   "fromPython": false,
+   "hash": "e5e289972cc7",
+   "kind": "spell",
+   "loose": false,
+   "name": "Poison"
+  },
+  "870": {
+   "contentId": "038056a6-f27b-5f81-8ca9-d37cc30a62d5",
+   "fromPython": true,
+   "hash": "ec545a67a3e7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Angie"
+  },
+  "871": {
+   "contentId": "6daa09dd-27ab-51cf-bd08-216dedabb94f",
+   "fromPython": false,
+   "hash": "82c8f82e71e5",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ice-E"
+  },
+  "872": {
+   "contentId": "263e2270-c023-54c3-894d-5176c4ee1159",
+   "fromPython": true,
+   "hash": "871c4aa15fd7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Bryan"
+  },
+  "873": {
+   "contentId": "0e30b698-9b21-5389-a984-dff344a41115",
+   "fromPython": false,
+   "hash": "a36b8541bf3b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mo"
+  },
+  "874": {
+   "contentId": "86867ef9-942a-5d4b-889f-e638307270ea",
+   "fromPython": false,
+   "hash": "0a357d0a2a32",
+   "kind": "monster",
+   "loose": false,
+   "name": "El Undercardio"
+  },
+  "875": {
+   "contentId": "c186b35e-7d44-5341-a7eb-87ccdc9317d9",
+   "fromPython": false,
+   "hash": "6936ce6ced4f",
+   "kind": "spell",
+   "loose": false,
+   "name": "Pack"
+  },
+  "876": {
+   "contentId": "b7ef3f2a-5064-5cd1-aff2-ebfb5c31705b",
+   "fromPython": false,
+   "hash": "4ec26ab8bc09",
+   "kind": "spell",
+   "loose": false,
+   "name": "Super Pack"
+  },
+  "877": {
+   "contentId": "48c0aefb-d323-5b16-b12c-b10f7b68beb5",
+   "fromPython": false,
+   "hash": "df5ef6eb0884",
+   "kind": "spell",
+   "loose": false,
+   "name": "Final Pack"
+  },
+  "878": {
+   "contentId": "4a74c5d0-d053-5469-af99-a81b85829e12",
+   "fromPython": false,
+   "hash": "177e7a152017",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ceroba Ketsukane"
+  },
+  "879": {
+   "contentId": "5c469403-2282-5b20-99c2-6a41a3097b2d",
+   "fromPython": true,
+   "hash": "61d199dc5bf6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Golden Mirror"
+  },
+  "88": {
+   "contentId": "93b0466c-d76e-5347-ba7c-1f8cd791d65a",
+   "fromPython": false,
+   "hash": "e122157dcb9b",
+   "kind": "spell",
+   "loose": false,
+   "name": "Buttercup Treat"
+  },
+  "880": {
+   "contentId": "7d0eec3d-ceda-5a0e-a133-b55c4e1ecb14",
+   "fromPython": false,
+   "hash": "521bf2da43f1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Martlet"
+  },
+  "881": {
+   "contentId": "cab94399-a1eb-5778-b1eb-a0bca5dfc56a",
+   "fromPython": true,
+   "hash": "342fbbed4c11",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cuptain"
+  },
+  "882": {
+   "contentId": "ede7189f-9f30-5a75-84ef-7817eda48954",
+   "fromPython": false,
+   "hash": "5e345be25e44",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ramb"
+  },
+  "883": {
+   "contentId": "3a3670a4-d518-5384-bcf6-75690c824cee",
+   "fromPython": false,
+   "hash": "7264fc04156e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pixel Lancer"
+  },
+  "884": {
+   "contentId": "627b6de8-47d1-5d96-9124-a980a8e9b09f",
+   "fromPython": false,
+   "hash": "61c965db0b85",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pixel Susie"
+  },
+  "885": {
+   "contentId": "4a89239b-af8c-55d0-a9fb-50311899f354",
+   "fromPython": false,
+   "hash": "93fa44814127",
+   "kind": "monster",
+   "loose": false,
+   "name": "Zoot Kris"
+  },
+  "886": {
+   "contentId": "abb1435c-f3b2-57a1-b8c3-419b83996e8e",
+   "fromPython": false,
+   "hash": "ed6dcd6bbacd",
+   "kind": "spell",
+   "loose": false,
+   "name": "Sharpshoot"
+  },
+  "887": {
+   "contentId": "cfc7d7fe-ec0b-5337-97cd-9ff00b1b4976",
+   "fromPython": false,
+   "hash": "c0a6b8babc8f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Zapper"
+  },
+  "888": {
+   "contentId": "a0b84aa2-f317-5c10-953f-546ba51d3e65",
+   "fromPython": false,
+   "hash": "4d461ccfef46",
+   "kind": "monster",
+   "loose": false,
+   "name": "White Cloak"
+  },
+  "889": {
+   "contentId": "44985e4c-a643-59d2-a8ac-0bfae1d63a65",
+   "fromPython": false,
+   "hash": "b42660ad4f44",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ribbick"
+  },
+  "89": {
+   "contentId": "eaae5794-2e98-56ac-bf98-5a5bb59ed2c6",
+   "fromPython": false,
+   "hash": "ef67881f8618",
+   "kind": "spell",
+   "loose": false,
+   "name": "Pollutant Spores"
+  },
+  "890": {
+   "contentId": "b60b290d-1b02-586e-8017-f764e64a2b43",
+   "fromPython": false,
+   "hash": "19a08169a963",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tenna"
+  },
+  "891": {
+   "contentId": "2b8e3800-07c5-5488-bc13-73aa1d963ea0",
+   "fromPython": false,
+   "hash": "4812c4132cb9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Grand Prize"
+  },
+  "892": {
+   "contentId": "32688bee-d4c4-5b8c-aa3b-892755e5a22c",
+   "fromPython": false,
+   "hash": "5b8e8ae2ffac",
+   "kind": "monster",
+   "loose": false,
+   "name": "Knightdyne"
+  },
+  "893": {
+   "contentId": "05f2a291-da11-5013-8cf1-73a070ed2122",
+   "fromPython": false,
+   "hash": "68093ada1ee7",
+   "kind": "monster",
+   "loose": false,
+   "name": "Treat Catcher"
+  },
+  "894": {
+   "contentId": "3d40f45b-d18d-53d1-a82b-086caa16a808",
+   "fromPython": true,
+   "hash": "2791623eabee",
+   "kind": "monster",
+   "loose": false,
+   "name": "Winglade"
+  },
+  "895": {
+   "contentId": "930f11ca-1d5c-5dcf-bee4-a2a2b3cc800d",
+   "fromPython": false,
+   "hash": "ba92b68ff67a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Organikk"
+  },
+  "896": {
+   "contentId": "41c709e7-c002-5c67-b95f-cf75aeb5d5a9",
+   "fromPython": false,
+   "hash": "1bd0c28e2ae1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Longanikk"
+  },
+  "898": {
+   "contentId": "66774a6b-123c-5897-b6a2-5ed8a3af9997",
+   "fromPython": true,
+   "hash": "46ebe330c4aa",
+   "kind": "monster",
+   "loose": false,
+   "name": "Titan Serpent"
+  },
+  "899": {
+   "contentId": "cac0b745-019d-56d3-8a00-5267d567938b",
+   "fromPython": false,
+   "hash": "979c3050373e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Friendogeny"
+  },
+  "90": {
+   "contentId": "daf1be6f-ce12-534a-b40e-40d87b9e0a1d",
+   "fromPython": false,
+   "hash": "12c07a31335b",
+   "kind": "spell",
+   "loose": false,
+   "name": "Contamination"
+  },
+  "900": {
+   "contentId": "a3b92cf2-9eb8-5bfe-8501-8824aff4e431",
+   "fromPython": false,
+   "hash": "c6eff297072c",
+   "kind": "spell",
+   "loose": false,
+   "name": "Gacha Ball"
+  },
+  "901": {
+   "contentId": "693156b5-a331-5f80-9871-3ceab5761fec",
+   "fromPython": false,
+   "hash": "7a5926e6320a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Titan"
+  },
+  "902": {
+   "contentId": "2e59f1d6-186d-5657-97b2-48b9c11fc940",
+   "fromPython": false,
+   "hash": "34c9991193a9",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shadowguy"
+  },
+  "903": {
+   "contentId": "4578d3e8-0468-55e0-b9f5-86148efb1954",
+   "fromPython": false,
+   "hash": "6d407785222f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Zoot Susie"
+  },
+  "904": {
+   "contentId": "9723cf0f-2681-5646-a31c-bda8d7062654",
+   "fromPython": true,
+   "hash": "18b551ea8f8e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Zoot Ralsei"
+  },
+  "905": {
+   "contentId": "d3f30fae-4a18-51a8-bb08-12e6ec1da049",
+   "fromPython": false,
+   "hash": "8f257e4c77ee",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lawnmower"
+  },
+  "906": {
+   "contentId": "4b63e37c-fbad-5703-9a34-e6d4b9722b0d",
+   "fromPython": false,
+   "hash": "e82ecceafd4a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pixel Lanino"
+  },
+  "907": {
+   "contentId": "1b798d36-74f8-5fe6-b8ce-0589ec5f5c44",
+   "fromPython": false,
+   "hash": "ba22790b6796",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pixel Elnina"
+  },
+  "908": {
+   "contentId": "1b2a94db-8531-5ab4-a39b-74ed1c8caa39",
+   "fromPython": false,
+   "hash": "c9d9f7051b72",
+   "kind": "monster",
+   "loose": true,
+   "name": "Rockstar Ralsei"
+  },
+  "909": {
+   "contentId": "abffed49-cb48-59f9-90af-d084f277e966",
+   "fromPython": false,
+   "hash": "067d16ce34cc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rockstar Kris"
+  },
+  "91": {
+   "contentId": "4cb80705-5f3e-5482-8819-838074420e87",
+   "fromPython": false,
+   "hash": "1a54242e3c5d",
+   "kind": "spell",
+   "loose": false,
+   "name": "Heal"
+  },
+  "910": {
+   "contentId": "6c47d845-935a-58d5-9388-c3d517679d78",
+   "fromPython": false,
+   "hash": "a932b57f884f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Golden Piano"
+  },
+  "911": {
+   "contentId": "fbbecef1-8db6-5bfb-a73a-325636a4d413",
+   "fromPython": false,
+   "hash": "a9bda6d31b69",
+   "kind": "monster",
+   "loose": false,
+   "name": "Crossganikk"
+  },
+  "912": {
+   "contentId": "15da47ab-9450-55e5-82fd-0d697e006865",
+   "fromPython": false,
+   "hash": "80748c54c97a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jackenstein"
+  },
+  "914": {
+   "contentId": "ad80dabb-213b-58f5-8a6b-3178364b952e",
+   "fromPython": false,
+   "hash": "222a710808d2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cuptower"
+  },
+  "915": {
+   "contentId": "ecc67417-048c-5e56-9874-62765a39fc59",
+   "fromPython": false,
+   "hash": "1c7087e7bfaa",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cooking Poster"
+  },
+  "916": {
+   "contentId": "bcd1ca64-9ecf-50b8-993c-0cdc28272917",
+   "fromPython": false,
+   "hash": "9a7cf8d9e4e9",
+   "kind": "spell",
+   "loose": false,
+   "name": "Food Stack"
+  },
+  "917": {
+   "contentId": "49c4c468-6e23-53aa-bf9e-43a5827a2f84",
+   "fromPython": false,
+   "hash": "0dd50589ec4f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rock Poster"
+  },
+  "918": {
+   "contentId": "05e6c5d8-cfe9-594a-8a1e-ed6c255f45a5",
+   "fromPython": false,
+   "hash": "3f7e4e3229e8",
+   "kind": "spell",
+   "loose": false,
+   "name": "Rock Chord"
+  },
+  "919": {
+   "contentId": "b3f39af8-d62e-5229-8c61-0fe99ad817e2",
+   "fromPython": false,
+   "hash": "8ff8515ef695",
+   "kind": "monster",
+   "loose": false,
+   "name": "Monster Poster"
+  },
+  "92": {
+   "contentId": "df43b9be-3a33-5d57-9d37-e4c6d731e53a",
+   "fromPython": false,
+   "hash": "4fe52198375a",
+   "kind": "spell",
+   "loose": false,
+   "name": "Force of Nature"
+  },
+  "920": {
+   "contentId": "30ae77de-25ea-5629-b2de-30f821130880",
+   "fromPython": true,
+   "hash": "35601f6c07ef",
+   "kind": "monster",
+   "loose": false,
+   "name": "Susiezilla"
+  },
+  "921": {
+   "contentId": "a4581734-3664-5546-bc33-0f61676f8cce",
+   "fromPython": false,
+   "hash": "da5224127540",
+   "kind": "monster",
+   "loose": false,
+   "name": "Wicabel"
+  },
+  "922": {
+   "contentId": "18252b2b-8ea8-5dac-8e6f-9877068e3dc4",
+   "fromPython": false,
+   "hash": "4ed74e221db1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cooler Cooler"
+  },
+  "923": {
+   "contentId": "6e06bc66-f534-5b23-b986-ffe2fa6082ed",
+   "fromPython": false,
+   "hash": "71f51333ea23",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pixel Kris"
+  },
+  "924": {
+   "contentId": "558ec6fa-640c-5630-b4af-bf6c58f759e4",
+   "fromPython": false,
+   "hash": "74d2891c72f2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mizzle"
+  },
+  "925": {
+   "contentId": "fac60a62-6798-5545-96b2-c7276147a012",
+   "fromPython": false,
+   "hash": "1a9c68f85897",
+   "kind": "monster",
+   "loose": false,
+   "name": "Guei"
+  },
+  "926": {
+   "contentId": "4c68dc70-a66f-556a-a7de-4be29426abd2",
+   "fromPython": false,
+   "hash": "77cb278c606e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Carol"
+  },
+  "927": {
+   "contentId": "68428981-17b2-510b-87b7-5f2cd6a32098",
+   "fromPython": false,
+   "hash": "92212307eaf6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Gachapon Machine"
+  },
+  "928": {
+   "contentId": "08619d42-69ce-5459-8ebb-c5b2e28b011d",
+   "fromPython": false,
+   "hash": "3019080ab567",
+   "kind": "monster",
+   "loose": false,
+   "name": "C1225"
+  },
+  "929": {
+   "contentId": "a808648e-f886-553d-84c3-2d403d73ed25",
+   "fromPython": false,
+   "hash": "e92c869e129a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chef Rouxls"
+  },
+  "93": {
+   "contentId": "dcb1989c-2c17-591c-bbae-08c5b688bd32",
+   "fromPython": false,
+   "hash": "310d31b87f20",
+   "kind": "spell",
+   "loose": false,
+   "name": "Longevity"
+  },
+  "930": {
+   "contentId": "9a3e8db9-a24b-53fa-9552-b3bcedd68cbe",
+   "fromPython": false,
+   "hash": "9493c51b41c3",
+   "kind": "spell",
+   "loose": false,
+   "name": "Laser Pointere"
+  },
+  "931": {
+   "contentId": "a6fae229-4c0a-594d-8e74-c81eba1f966b",
+   "fromPython": false,
+   "hash": "cf0e351ccbba",
+   "kind": "monster",
+   "loose": false,
+   "name": "Titan Fuzzy"
+  },
+  "932": {
+   "contentId": "8e792690-8158-566d-a9ef-ca1b7388c073",
+   "fromPython": false,
+   "hash": "aee7fd0efdbc",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pixel Vase"
+  },
+  "933": {
+   "contentId": "1256d34f-a5f1-5e94-a03f-e287e0125f6b",
+   "fromPython": true,
+   "hash": "fe1019516a50",
+   "kind": "monster",
+   "loose": false,
+   "name": "Meta Flowey"
+  },
+  "935": {
+   "contentId": "1e6d9d4d-9a13-5849-b2c8-296e9393d27c",
+   "fromPython": false,
+   "hash": "f824084f40df",
+   "kind": "monster",
+   "loose": false,
+   "name": "Roaring Knight"
+  },
+  "936": {
+   "contentId": "b0b158ad-547a-5537-9c1e-bf497c4c8187",
+   "fromPython": false,
+   "hash": "55bc21938d25",
+   "kind": "spell",
+   "loose": false,
+   "name": "Black Knife"
+  },
+  "94": {
+   "contentId": "3d644471-8627-51e7-80bd-ab0386016a23",
+   "fromPython": false,
+   "hash": "9dfd6a0b178d",
+   "kind": "spell",
+   "loose": false,
+   "name": "Feast"
+  },
+  "940": {
+   "contentId": "41ed7d47-8de0-5fa5-a42a-141c627de6ea",
+   "fromPython": true,
+   "hash": "859d5f8d4d72",
+   "kind": "monster",
+   "loose": false,
+   "name": "Strange Machine"
+  },
+  "941": {
+   "contentId": "921a5578-7c35-5440-9fc6-e0c2a684ad77",
+   "fromPython": false,
+   "hash": "fc8502ca3c49",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jogboy Papyrus"
+  },
+  "942": {
+   "contentId": "fce48e36-4e78-5653-a45a-966a18b3fabf",
+   "fromPython": false,
+   "hash": "251077e84ccd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Wall of Fire"
+  },
+  "943": {
+   "contentId": "df4ee31f-8f01-54c4-994d-41703e66d7a7",
+   "fromPython": false,
+   "hash": "d2fbac7a180b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fire-E"
+  },
+  "945": {
+   "contentId": "0e164bbb-bb67-5332-84b2-7d6424ac64a7",
+   "fromPython": false,
+   "hash": "533dda2532bd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Arcade Mew Mew"
+  },
+  "946": {
+   "contentId": "7d2296b9-2446-57ea-a969-aac754850999",
+   "fromPython": false,
+   "hash": "f29aa6b32e14",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tall Bloxer"
+  },
+  "947": {
+   "contentId": "de38d888-1a4c-549d-be3b-507a217b20c7",
+   "fromPython": false,
+   "hash": "80f3efc82e21",
+   "kind": "spell",
+   "loose": false,
+   "name": "Wild Revolver"
+  },
+  "948": {
+   "contentId": "207a9ad1-78e1-5d08-9e3e-0db2ef6d9acd",
+   "fromPython": false,
+   "hash": "8f65fb83a744",
+   "kind": "monster",
+   "loose": false,
+   "name": "Blackjack"
+  },
+  "949": {
+   "contentId": "e66a7fe9-f7b7-5e38-be17-157ec8400eb8",
+   "fromPython": true,
+   "hash": "806ea2fc983a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Moray"
+  },
+  "95": {
+   "contentId": "cb5a4d19-389c-54aa-aee0-2aed9be87907",
+   "fromPython": false,
+   "hash": "8aab77a3db9d",
+   "kind": "spell",
+   "loose": false,
+   "name": "Test of Will"
+  },
+  "950": {
+   "contentId": "01761521-2139-5584-a559-5293aece5e6c",
+   "fromPython": false,
+   "hash": "7ab481a7c5a6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Plague Doctor"
+  },
+  "951": {
+   "contentId": "eb782e14-5f95-5c15-a167-1061432769e2",
+   "fromPython": false,
+   "hash": "f15cd294aa9e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Fire Fountain"
+  },
+  "952": {
+   "contentId": "fb49fc94-caf2-5e29-afe2-2a1231a13bbc",
+   "fromPython": true,
+   "hash": "f8b2b30a2be6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Miss Mizzle"
+  },
+  "953": {
+   "contentId": "194109c5-e70f-580d-8c0a-b87efcdd63f1",
+   "fromPython": false,
+   "hash": "61f0d1800982",
+   "kind": "monster",
+   "loose": false,
+   "name": "Maus Hand"
+  },
+  "954": {
+   "contentId": "375bde4f-87ab-56af-ad86-63034041cb25",
+   "fromPython": false,
+   "hash": "8c827b2660c1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Violetta"
+  },
+  "955": {
+   "contentId": "6726fdff-9614-5379-86d8-213e2cba90b1",
+   "fromPython": false,
+   "hash": "cadb1c791f2a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hammer of Justice"
+  },
+  "956": {
+   "contentId": "dd9d3101-d432-5d8d-9603-7b69a990c523",
+   "fromPython": false,
+   "hash": "981755abf893",
+   "kind": "monster",
+   "loose": false,
+   "name": "Tuning Fork"
+  },
+  "957": {
+   "contentId": "ffc931bd-dec0-57c5-8030-a7963ef5e8c7",
+   "fromPython": false,
+   "hash": "5dede9a9744d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pixel Lizard"
+  },
+  "958": {
+   "contentId": "9adf7602-56f3-50a5-a638-b5723fec24d2",
+   "fromPython": false,
+   "hash": "54167d65b558",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rockstar Susie"
+  },
+  "96": {
+   "contentId": "b1401dfc-703a-5573-b5fd-6f85dea68f39",
+   "fromPython": false,
+   "hash": "fd818994db3b",
+   "kind": "spell",
+   "loose": false,
+   "name": "Punishment"
+  },
+  "960": {
+   "contentId": "04c19816-bae5-52ca-8e94-7adbf8899dfe",
+   "fromPython": true,
+   "hash": "4ad901416247",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shinobeetle"
+  },
+  "961": {
+   "contentId": "98c688c3-4e96-54a7-8d89-35e792f6f427",
+   "fromPython": false,
+   "hash": "bbc8190ec34d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Shi"
+  },
+  "962": {
+   "contentId": "33a43630-d272-544e-bfc3-04f5ad9127b1",
+   "fromPython": false,
+   "hash": "5e3bc86d719f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trial Kris"
+  },
+  "963": {
+   "contentId": "ac07af20-1214-59db-8d26-44fcf3eebd3b",
+   "fromPython": false,
+   "hash": "44f2e96b4948",
+   "kind": "monster",
+   "loose": false,
+   "name": "Strengthmeter"
+  },
+  "964": {
+   "contentId": "329c1d73-7d0a-5d8a-ac2f-4970949ac680",
+   "fromPython": false,
+   "hash": "a3a9dd66cc82",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mantis Dancer"
+  },
+  "965": {
+   "contentId": "1c9785fc-66c5-5841-9527-e109311f721d",
+   "fromPython": false,
+   "hash": "b065d5f1be95",
+   "kind": "monster",
+   "loose": false,
+   "name": "Blue"
+  },
+  "966": {
+   "contentId": "a88ebb53-7696-532e-bd37-e206d4a76ddd",
+   "fromPython": false,
+   "hash": "1b68b27bfdd3",
+   "kind": "monster",
+   "loose": false,
+   "name": "Hopschef"
+  },
+  "967": {
+   "contentId": "d8e180b1-8ad1-5c20-9d3c-d7846c8dd264",
+   "fromPython": false,
+   "hash": "c863a86d48eb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Floradinn"
+  },
+  "968": {
+   "contentId": "c0b1a0e3-972a-5a8b-9d5c-0cd4601f4b09",
+   "fromPython": false,
+   "hash": "b741d25e7bdd",
+   "kind": "monster",
+   "loose": false,
+   "name": "Cherry Tree"
+  },
+  "969": {
+   "contentId": "bd55c24a-208c-5b73-a5f1-d36834a475f6",
+   "fromPython": false,
+   "hash": "f46bb015bcf9",
+   "kind": "spell",
+   "loose": false,
+   "name": "Mew Mew Magic"
+  },
+  "97": {
+   "contentId": "8db40ab8-05b4-51e8-a8ba-2c50abf00bf7",
+   "fromPython": false,
+   "hash": "a9db85985660",
+   "kind": "spell",
+   "loose": false,
+   "name": "Strafe"
+  },
+  "970": {
+   "contentId": "ed4fe9b0-ed26-5542-a5a8-8d22c9d0f61e",
+   "fromPython": false,
+   "hash": "6b008761b9f4",
+   "kind": "monster",
+   "loose": false,
+   "name": "Aqua"
+  },
+  "971": {
+   "contentId": "e79e4d72-f3cc-52fe-8252-096945250e3c",
+   "fromPython": false,
+   "hash": "f81dfa9630c6",
+   "kind": "monster",
+   "loose": false,
+   "name": "Duck of Doom"
+  },
+  "972": {
+   "contentId": "b91e7c3a-dba6-5991-8abe-0e4e81455091",
+   "fromPython": false,
+   "hash": "5bd25cf199a8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Terakota"
+  },
+  "973": {
+   "contentId": "087d71c0-dfe8-5192-aaff-bb310c43d321",
+   "fromPython": true,
+   "hash": "5e77d39a60bf",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trial Susie"
+  },
+  "974": {
+   "contentId": "03171fd5-e7ca-5c4a-bfe3-8260edbde320",
+   "fromPython": false,
+   "hash": "4d6a022c4142",
+   "kind": "monster",
+   "loose": false,
+   "name": "Mr Butterfly"
+  },
+  "975": {
+   "contentId": "74c81355-77d6-5b0f-9efd-48d170ee1a60",
+   "fromPython": false,
+   "hash": "6e2ed2a32f48",
+   "kind": "monster",
+   "loose": false,
+   "name": "Trial Ralsei"
+  },
+  "976": {
+   "contentId": "56201ffd-9c5a-5aee-b2e6-8b088f51e0a7",
+   "fromPython": false,
+   "hash": "264d8ab5c6a8",
+   "kind": "monster",
+   "loose": false,
+   "name": "Leafling"
+  },
+  "977": {
+   "contentId": "643804d4-951a-59b1-981c-81e5608f1e32",
+   "fromPython": false,
+   "hash": "269819066a62",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pink"
+  },
+  "978": {
+   "contentId": "ecaa39ee-98ec-555e-a212-19156e042884",
+   "fromPython": true,
+   "hash": "4dbb74d0da2c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Pink's Ghost"
+  },
+  "979": {
+   "contentId": "f62561ba-13dc-5dcb-b53c-7bf19ca90333",
+   "fromPython": false,
+   "hash": "8dddafa59666",
+   "kind": "monster",
+   "loose": false,
+   "name": "Green"
+  },
+  "98": {
+   "contentId": "b927b7b5-d7d0-5624-b0b0-e33f4277f5e9",
+   "fromPython": false,
+   "hash": "a8579222e126",
+   "kind": "spell",
+   "loose": false,
+   "name": "Undyne's Spears"
+  },
+  "980": {
+   "contentId": "19546870-5089-520b-b383-3657ff7fa802",
+   "fromPython": false,
+   "hash": "c68a42ed581e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Seth"
+  },
+  "981": {
+   "contentId": "5cab53ba-7be2-5203-80ba-d746f9f70932",
+   "fromPython": false,
+   "hash": "4ebabe280598",
+   "kind": "monster",
+   "loose": false,
+   "name": "Orange"
+  },
+  "982": {
+   "contentId": "52caf750-8235-5fcf-832f-06a6b1249031",
+   "fromPython": false,
+   "hash": "95eb5efe9957",
+   "kind": "monster",
+   "loose": false,
+   "name": "Yellow"
+  },
+  "983": {
+   "contentId": "8f1cead0-7a44-5776-8f0f-d5a52fc98aaa",
+   "fromPython": false,
+   "hash": "c1aadebc4b89",
+   "kind": "spell",
+   "loose": false,
+   "name": "Our OMEGA"
+  },
+  "984": {
+   "contentId": "daa4444c-4978-5f23-af61-b179b5e419e2",
+   "fromPython": false,
+   "hash": "e7b5177f9deb",
+   "kind": "monster",
+   "loose": false,
+   "name": "Terakota Archer"
+  },
+  "985": {
+   "contentId": "4a9c8a88-a357-529a-b56e-a7b681ef4e8d",
+   "fromPython": true,
+   "hash": "104704da00a1",
+   "kind": "monster",
+   "loose": false,
+   "name": "Giant Shrubbery"
+  },
+  "986": {
+   "contentId": "757ddacb-46ea-5f10-8134-806d8c5b8cd3",
+   "fromPython": true,
+   "hash": "59edea6c3f0f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Flowery"
+  },
+  "987": {
+   "contentId": "d9d1dead-8278-5118-aa3e-609a2c0bb06a",
+   "fromPython": false,
+   "hash": "04889c3e3b46",
+   "kind": "monster",
+   "loose": false,
+   "name": "Spikery"
+  },
+  "988": {
+   "contentId": "ae8708af-1565-5eef-99a0-e588a46159b1",
+   "fromPython": true,
+   "hash": "b91b27e5100a",
+   "kind": "monster",
+   "loose": false,
+   "name": "Wind Struggler"
+  },
+  "989": {
+   "contentId": "9d13f8a2-07f0-51b3-99aa-e4c6cf3a3fab",
+   "fromPython": false,
+   "hash": "4935690b8d5f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Vampire Alvin"
+  },
+  "99": {
+   "contentId": "fb978aa6-f482-5607-8f52-b9e5d6984f68",
+   "fromPython": false,
+   "hash": "72b3c435c535",
+   "kind": "spell",
+   "loose": false,
+   "name": "Reload"
+  },
+  "990": {
+   "contentId": "b19609fc-c57e-55fb-a594-d29a54d3f95e",
+   "fromPython": false,
+   "hash": "ab6169e57633",
+   "kind": "monster",
+   "loose": false,
+   "name": "Kawkaw"
+  },
+  "991": {
+   "contentId": "e9129129-eeca-57c0-98a5-f345536a926d",
+   "fromPython": true,
+   "hash": "ca131b7de171",
+   "kind": "monster",
+   "loose": false,
+   "name": "Raincoat Spider"
+  },
+  "992": {
+   "contentId": "a9249fc9-9344-5bc6-87d2-35c1f0ebcb5d",
+   "fromPython": false,
+   "hash": "2a28cff22242",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ice-E Banner"
+  },
+  "993": {
+   "contentId": "dca21eff-9df6-5edc-8d4a-84e70489b2a7",
+   "fromPython": false,
+   "hash": "5736bdd6511d",
+   "kind": "monster",
+   "loose": false,
+   "name": "Lost Noelle"
+  },
+  "a:1": {
+   "contentId": "34cf0a45-1a02-5ec1-ae76-592716ae3e72",
+   "fromPython": false,
+   "hash": "64b77978eeeb",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Health"
+  },
+  "a:10": {
+   "contentId": "61794b37-c368-5e34-9ec6-22ae177ce45d",
+   "fromPython": true,
+   "hash": "27bc3a87368e",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Prosperity"
+  },
+  "a:11": {
+   "contentId": "54cb4e4b-59eb-5120-a5ae-98c6c228eb7b",
+   "fromPython": true,
+   "hash": "61c064acd25c",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Preservation"
+  },
+  "a:12": {
+   "contentId": "8babd1b2-ffba-511b-955f-a7928091e0d1",
+   "fromPython": true,
+   "hash": "21a0c9c9291b",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Science"
+  },
+  "a:14": {
+   "contentId": "0f7446b4-2438-5db8-b49e-5421b3323c3a",
+   "fromPython": false,
+   "hash": "fbee1cd7274d",
+   "kind": "artifact",
+   "loose": false,
+   "name": "NetskieHat"
+  },
+  "a:15": {
+   "contentId": "3d2ea1f9-0bed-5224-8c61-3140796965a3",
+   "fromPython": true,
+   "hash": "502c09ececa6",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Cat Bomb"
+  },
+  "a:16": {
+   "contentId": "639bb0f7-6dc9-5caa-8a7a-69c91ec545b1",
+   "fromPython": false,
+   "hash": "0b071a2945a9",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Arcane Scepter"
+  },
+  "a:17": {
+   "contentId": "93849d0d-a76a-5956-984c-68c86a7f134d",
+   "fromPython": true,
+   "hash": "01774460bb88",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Spike Band"
+  },
+  "a:18": {
+   "contentId": "ffa2e242-4453-5321-8392-f480ce7b6f65",
+   "fromPython": true,
+   "hash": "53b72a486e25",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Power Band"
+  },
+  "a:19": {
+   "contentId": "4c906886-f00e-5c16-a089-4aa09324c0c7",
+   "fromPython": false,
+   "hash": "8b9e244476df",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Insider Info"
+  },
+  "a:2": {
+   "contentId": "53515276-c7de-5d5c-99be-3ebba625e974",
+   "fromPython": false,
+   "hash": "03369fc48513",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Draw"
+  },
+  "a:20": {
+   "contentId": "3df51277-0234-561a-a93c-7903c18d51f3",
+   "fromPython": true,
+   "hash": "61ca7c9f327a",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Silver Watch"
+  },
+  "a:24": {
+   "contentId": "47ceeda5-1f40-537e-9946-1366d28cb1f6",
+   "fromPython": false,
+   "hash": "e8490e723f1d",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Torn Notebook"
+  },
+  "a:25": {
+   "contentId": "ee2a1e46-6600-5451-92f5-74ad8241f9ee",
+   "fromPython": false,
+   "hash": "3543ad95a31b",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Genocide"
+  },
+  "a:26": {
+   "contentId": "90513207-a73a-5530-a364-dcc7e0c0bf83",
+   "fromPython": false,
+   "hash": "3464eebab580",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Parachutism"
+  },
+  "a:27": {
+   "contentId": "196520d3-1de6-5da8-b1ba-82b43e8d725c",
+   "fromPython": false,
+   "hash": "89f0cedd9c22",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Doom"
+  },
+  "a:28": {
+   "contentId": "8ab1d6bc-72b5-5811-aea3-d2e12d5ea6c3",
+   "fromPython": true,
+   "hash": "39ff9569d3ed",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Collection"
+  },
+  "a:29": {
+   "contentId": "2892d08b-d4de-555a-846a-b73fe8789ed7",
+   "fromPython": true,
+   "hash": "d2ceb28102cf",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Wiggle"
+  },
+  "a:3": {
+   "contentId": "eb7b362a-4f0c-58e2-aecc-1f9478ed087f",
+   "fromPython": false,
+   "hash": "7ef7976231c0",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Swarm"
+  },
+  "a:30": {
+   "contentId": "dcf251a6-6364-523d-98cd-a42bae0b63a7",
+   "fromPython": true,
+   "hash": "9ce2b907b221",
+   "kind": "artifact",
+   "loose": false,
+   "name": "AbsorbAx"
+  },
+  "a:31": {
+   "contentId": "c3165762-9720-5200-90a5-5d1d79834f65",
+   "fromPython": false,
+   "hash": "6169eba9decb",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Noodles"
+  },
+  "a:32": {
+   "contentId": "54f0a80e-cfbb-5323-90c5-2c88fe87f184",
+   "fromPython": false,
+   "hash": "850155270aba",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Seedlings"
+  },
+  "a:33": {
+   "contentId": "83f99e9c-d56b-5307-ae9e-4a6fdc8d3118",
+   "fromPython": true,
+   "hash": "ca2dd996c2d3",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Save"
+  },
+  "a:34": {
+   "contentId": "0f6b938c-b5c6-5de6-90f8-174c38bae1bf",
+   "fromPython": true,
+   "hash": "162019e4fcd1",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Dark Fountain"
+  },
+  "a:35": {
+   "contentId": "013ea1bc-1bf0-5dc0-b389-4e3ad1f4ec3a",
+   "fromPython": false,
+   "hash": "2bd51e978707",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Criticals"
+  },
+  "a:36": {
+   "contentId": "3aa1a2f5-eb3a-5b2f-bc60-25a5bf6d5903",
+   "fromPython": true,
+   "hash": "70375539592e",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Evil Plan"
+  },
+  "a:37": {
+   "contentId": "29332aee-6c41-5303-8029-84881058df82",
+   "fromPython": false,
+   "hash": "203360cede24",
+   "kind": "artifact",
+   "loose": true,
+   "name": "True Justice"
+  },
+  "a:38": {
+   "contentId": "56e6e2cc-0511-5ccb-b024-f0b60e8e8588",
+   "fromPython": true,
+   "hash": "7aa50fc0f4a7",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Economics"
+  },
+  "a:39": {
+   "contentId": "07ecc857-8f38-5e62-810b-d695d96eb3ae",
+   "fromPython": true,
+   "hash": "ec8d5774a282",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Reverberation"
+  },
+  "a:4": {
+   "contentId": "ece8c40e-a7ec-5a20-871c-d43a68e139dd",
+   "fromPython": true,
+   "hash": "ef20b592c763",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Power"
+  },
+  "a:40": {
+   "contentId": "b39a380f-15df-51f7-a915-1077c23880f7",
+   "fromPython": false,
+   "hash": "0e76df05c411",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Blue Ribbon"
+  },
+  "a:43": {
+   "contentId": "5c83d8b4-5def-59d0-914a-7eb08727a461",
+   "fromPython": true,
+   "hash": "64abd855bbf5",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Ultimate Fusion"
+  },
+  "a:44": {
+   "contentId": "bb93468c-4c16-503c-9d85-448b99b167d1",
+   "fromPython": true,
+   "hash": "7cf2729d353a",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Hail"
+  },
+  "a:45": {
+   "contentId": "58fdbd72-4836-5a6a-92dc-ed20ebee6e12",
+   "fromPython": true,
+   "hash": "c48797fc9f51",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Freedom"
+  },
+  "a:46": {
+   "contentId": "9cc81896-fb00-5df8-83a0-8ab794bb10f1",
+   "fromPython": false,
+   "hash": "5d913c97a77e",
+   "kind": "artifact",
+   "loose": false,
+   "name": "FREE KROMER"
+  },
+  "a:47": {
+   "contentId": "7b52a711-f5c4-5014-91e8-cb33154401e9",
+   "fromPython": false,
+   "hash": "67e90eeaff05",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Endgame"
+  },
+  "a:48": {
+   "contentId": "c624b1bf-c1fb-5242-842e-3fe2d8027f4f",
+   "fromPython": true,
+   "hash": "c6a82a8474b6",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Dealmaker"
+  },
+  "a:49": {
+   "contentId": "c6f7e578-f9cb-5ba2-8a28-bc8b209e40ff",
+   "fromPython": false,
+   "hash": "97706aca6bc9",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Puppet Scarf"
+  },
+  "a:5": {
+   "contentId": "a19032f0-2442-5f3a-8249-4308e370089e",
+   "fromPython": false,
+   "hash": "73abf5809776",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Froggits"
+  },
+  "a:50": {
+   "contentId": "bc9480b9-8bcf-524e-ab2d-4ca34b602a3f",
+   "fromPython": false,
+   "hash": "c75eb39159fd",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Thorn Ring"
+  },
+  "a:51": {
+   "contentId": "0ba123ba-cc3b-503a-9075-349eb96ef2c9",
+   "fromPython": false,
+   "hash": "44d5787b0365",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Elite Soldiers"
+  },
+  "a:52": {
+   "contentId": "f48eba2b-4d5f-51c5-b712-523363bf15c4",
+   "fromPython": true,
+   "hash": "0e30c37f484f",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Seam's Seap"
+  },
+  "a:53": {
+   "contentId": "bfeb45cf-d714-5f23-a8be-4d2df5d31125",
+   "fromPython": false,
+   "hash": "7566f779ad8d",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Glamburger"
+  },
+  "a:54": {
+   "contentId": "9a258330-30eb-59c9-90f8-22498210effa",
+   "fromPython": true,
+   "hash": "3b0179d792d6",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Generous Gifts"
+  },
+  "a:55": {
+   "contentId": "a2577c61-79c2-5272-9fad-c28d3d519229",
+   "fromPython": false,
+   "hash": "fc1648ddd4a8",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Toy Knife"
+  },
+  "a:56": {
+   "contentId": "507a081e-1761-547e-b2f9-ee8d7aca28e7",
+   "fromPython": false,
+   "hash": "ba045cc135e5",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Tough Glove"
+  },
+  "a:57": {
+   "contentId": "039402d7-1054-52b3-b7df-a38765a3c4e2",
+   "fromPython": false,
+   "hash": "1ff0fb83997a",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Ballet Shoes"
+  },
+  "a:58": {
+   "contentId": "91c0aae8-67c5-5e7b-b0f7-2bb5cc12f3ce",
+   "fromPython": false,
+   "hash": "c0a18170cac1",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Burnt Pan"
+  },
+  "a:59": {
+   "contentId": "9a631b61-536c-5dca-8799-6a2e3a4f7e04",
+   "fromPython": false,
+   "hash": "30088598e8b3",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Empty Gun"
+  },
+  "a:6": {
+   "contentId": "82c9f785-e97f-51f8-8318-e9bfd7a3f114",
+   "fromPython": true,
+   "hash": "b68dc9549f8f",
+   "kind": "artifact",
+   "loose": false,
+   "name": "ChainMail"
+  },
+  "a:60": {
+   "contentId": "be567d31-c806-5b24-999c-ea4f94d4a6de",
+   "fromPython": true,
+   "hash": "e60d0fd3143a",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Worn Dagger"
+  },
+  "a:61": {
+   "contentId": "5f50b17f-dfa6-560c-9ee5-f0da26014aec",
+   "fromPython": false,
+   "hash": "2502b4b6edc9",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Brave Ax"
+  },
+  "a:62": {
+   "contentId": "e190bb0e-4528-5f77-9c1e-58da04f7028e",
+   "fromPython": false,
+   "hash": "55669c4d9c30",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Underground Army"
+  },
+  "a:63": {
+   "contentId": "d507f3e4-a585-50fa-b903-828ef60e0131",
+   "fromPython": true,
+   "hash": "f23730832b95",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Imminent Showdown"
+  },
+  "a:64": {
+   "contentId": "e764848d-9075-5192-846f-e1a0767347c6",
+   "fromPython": false,
+   "hash": "7c5be5594681",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Unstable Serum"
+  },
+  "a:65": {
+   "contentId": "f098bca0-f6ca-55e5-b10a-08fb5bdaeb55",
+   "fromPython": false,
+   "hash": "e5d7b0359e87",
+   "kind": "artifact",
+   "loose": true,
+   "name": "Dark World"
+  },
+  "a:66": {
+   "contentId": "cc3b2d68-12f3-5ff6-b183-7ee82ed9475c",
+   "fromPython": false,
+   "hash": "25ddb3277e3a",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Gachapon"
+  },
+  "a:67": {
+   "contentId": "882836b2-67dc-5a1d-be9d-23207ad7597b",
+   "fromPython": true,
+   "hash": "bb64c7dfbe17",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Constricting Darkness"
+  },
+  "a:68": {
+   "contentId": "af9b2420-0bab-58e2-ab9f-7d56f8714b7c",
+   "fromPython": false,
+   "hash": "62d460027484",
+   "kind": "artifact",
+   "loose": false,
+   "name": "The Roaring"
+  },
+  "a:69": {
+   "contentId": "b761de51-872e-5eeb-82f9-70dce7a76257",
+   "fromPython": true,
+   "hash": "1058e5c46565",
+   "kind": "artifact",
+   "loose": false,
+   "name": "DARK ZONE"
+  },
+  "a:7": {
+   "contentId": "cd6594c6-a18d-5e27-a218-6cced40a62c4",
+   "fromPython": false,
+   "hash": "67e90eeaff05",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Experience"
+  },
+  "a:70": {
+   "contentId": "754889a3-7c9e-5fd2-93a9-f89b37fc43e2",
+   "fromPython": false,
+   "hash": "c6a75d6837d8",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Odd Controller"
+  },
+  "a:71": {
+   "contentId": "a8f4e5ce-a7f4-54f1-b7cc-e4385fc64a84",
+   "fromPython": true,
+   "hash": "5c0b6bb6df5a",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Gold Widow"
+  },
+  "a:72": {
+   "contentId": "a646b5f9-72ed-56f9-8ff9-99948c0e924a",
+   "fromPython": false,
+   "hash": "1b9fd46970c3",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Stick"
+  },
+  "a:73": {
+   "contentId": "847cd159-2b7c-5c14-929c-db1822065740",
+   "fromPython": false,
+   "hash": "098dac737e45",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Electro Guitar"
+  },
+  "a:74": {
+   "contentId": "bc4ca88b-c1b5-5b98-9c08-94767b6fdd76",
+   "fromPython": false,
+   "hash": "4a20e06134a5",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Pixel Camera"
+  },
+  "a:75": {
+   "contentId": "3def2ae2-fa9e-5b8e-a1d9-c629b0e62248",
+   "fromPython": true,
+   "hash": "8241aed8c4b2",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Petal Feather"
+  },
+  "a:76": {
+   "contentId": "fd857e5c-40e2-572a-a36f-b5cae1b78201",
+   "fromPython": false,
+   "hash": "7c2c0880525e",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Doki-Meter!"
+  },
+  "a:77": {
+   "contentId": "9fe2aec2-e117-5f8b-b4af-783678181829",
+   "fromPython": true,
+   "hash": "091037f3d499",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Power of Friendship"
+  },
+  "a:78": {
+   "contentId": "136bb959-78ba-517e-87e6-146ddfaba247",
+   "fromPython": false,
+   "hash": "35d314e7de22",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Susie's Apron"
+  },
+  "a:79": {
+   "contentId": "f1541d4b-ea19-54bb-8b91-9442e4f40997",
+   "fromPython": true,
+   "hash": "bbbc093a7ef3",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Shattered Rose"
+  },
+  "a:8": {
+   "contentId": "442fa7c8-83c7-57d8-bf82-2707c1e4505e",
+   "fromPython": false,
+   "hash": "ca6380889838",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Reinforcement"
+  },
+  "a:80": {
+   "contentId": "cd5d5005-a19c-58c7-b327-0839c94bfb3d",
+   "fromPython": true,
+   "hash": "a20b3282dceb",
+   "kind": "artifact",
+   "loose": false,
+   "name": "The Forbidden Path"
+  },
+  "a:9": {
+   "contentId": "2ad645d0-fec9-563d-a815-8bdb645feb0b",
+   "fromPython": false,
+   "hash": "000d6950780e",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Ambition"
+  },
+  "a:90": {
+   "contentId": "a85c5a23-8d97-51b3-8c4b-9545d596c42e",
+   "fromPython": true,
+   "hash": "d2fccd8f3182",
+   "kind": "artifact",
+   "loose": false,
+   "name": "The Final Tragedy"
+  },
+  "a:91": {
+   "contentId": "f2c89f94-be6b-590d-bbe3-0d85b1809d16",
+   "fromPython": true,
+   "hash": "1a0ea95ba701",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Blade Prophecy"
+  },
+  "a:92": {
+   "contentId": "5567a879-e8e7-55e4-8f9c-8c31ee12e045",
+   "fromPython": true,
+   "hash": "c77388952098",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Roots Prophecy"
+  },
+  "a:93": {
+   "contentId": "19635852-e94e-5ab0-a95c-4d49e71b6a2d",
+   "fromPython": true,
+   "hash": "13b3e8685354",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Lancer Prophecy"
+  },
+  "a:94": {
+   "contentId": "bd611237-ec93-5629-a750-15ae58626047",
+   "fromPython": true,
+   "hash": "32fdbf737ea1",
+   "kind": "artifact",
+   "loose": false,
+   "name": "Heroes Prophecy"
+  },
+  "a:95": {
+   "contentId": "d7c14a51-e618-5686-8e01-733c55532201",
+   "fromPython": true,
+   "hash": "ae31591c3dab",
+   "kind": "artifact",
+   "loose": false,
+   "name": "The Dragon"
+  },
+  "e:a": {
+   "contentId": "d7db4918-57fc-5dbd-b658-2afed4fee8ca",
+   "fromPython": true,
+   "hash": "86cdfe0e90de",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "A"
+  },
+  "e:blue-bones": {
+   "contentId": "77711b50-f294-545f-85ff-c56dacc1334a",
+   "fromPython": true,
+   "hash": "05d89c08071d",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Blue Bones"
+  },
+  "e:gathering-steam": {
+   "contentId": "18406c24-e0ec-5e68-86b0-69b268f0e6db",
+   "fromPython": true,
+   "hash": "54095f9fffc9",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Gathering Steam"
+  },
+  "e:gersons-hammer": {
+   "contentId": "d36217a0-78f3-5548-af82-fb9a0f517f77",
+   "fromPython": true,
+   "hash": "403393c9269a",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Gerson's Hammer"
+  },
+  "e:green-tile": {
+   "contentId": "ba777b01-ec83-50bd-b118-1a50c0869b07",
+   "fromPython": true,
+   "hash": "fe140c50f96a",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Green Tile"
+  },
+  "e:incinerator": {
+   "contentId": "46b989fe-7dd5-5b63-bd21-dc03501ce651",
+   "fromPython": true,
+   "hash": "0b182fe4582e",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Incinerator"
+  },
+  "e:o": {
+   "contentId": "901e7ab8-d6e0-5e82-b86d-f5e38a0e88c0",
+   "fromPython": true,
+   "hash": "650f8006d1ba",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "O"
+  },
+  "e:orange-tile": {
+   "contentId": "e6477496-170b-5300-9e8f-d6fa59ede798",
+   "fromPython": true,
+   "hash": "525da3d45ba8",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Orange Tile"
+  },
+  "e:photo-shoot": {
+   "contentId": "d7da32c1-ae95-55c3-b77d-ce1f2cecf8d5",
+   "fromPython": false,
+   "hash": "320cf69226c5",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Photo Shoot"
+  },
+  "e:purple-tile": {
+   "contentId": "183f9a33-6256-5d99-b49b-3496c7145b63",
+   "fromPython": true,
+   "hash": "0ed59c7b1374",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Purple Tile"
+  },
+  "e:scattering-dust": {
+   "contentId": "eb5dc345-c293-59b0-8ada-9aedf2fa00b7",
+   "fromPython": true,
+   "hash": "849098700eb5",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Scattering Dust"
+  },
+  "e:soil": {
+   "contentId": "b7388836-37ee-5797-ba62-7f932b36e1d2",
+   "fromPython": false,
+   "hash": "623677989fd1",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Soil"
+  },
+  "e:the-cure": {
+   "contentId": "07d9bf93-d40e-5868-8462-8df70db03a3a",
+   "fromPython": false,
+   "hash": "c32ff04ce38f",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "The Cure"
+  },
+  "e:the-flame": {
+   "contentId": "0f2936c3-9bc8-5b2d-99d4-2749744f2a89",
+   "fromPython": true,
+   "hash": "371eeea9836b",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "The Flame"
+  },
+  "e:x": {
+   "contentId": "6245445b-cb52-566d-8241-54a7f8070a1e",
+   "fromPython": true,
+   "hash": "106ecd4d00ea",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "X"
+  },
+  "e:yellow-tile": {
+   "contentId": "2cd683c3-be61-5ca2-a5c8-6f5918e36316",
+   "fromPython": true,
+   "hash": "ee8f6a17aff4",
+   "kind": "enchantment",
+   "loose": false,
+   "name": "Yellow Tile"
+  }
+ },
+ "meta": {
+  "converted": 1002,
+  "engine": "rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae",
+  "liveData": "2026-12-18T02:21:52.536Z",
+  "notConverted": 0,
+  "packs": [
+   "pack-01.json",
+   "pack-02.json",
+   "pack-03.json",
+   "pack-04.json",
+   "pack-05.json",
+   "pack-06.json",
+   "pack-07.json",
+   "pack-08.json"
+  ],
+  "placeholders": []
+ }
+}

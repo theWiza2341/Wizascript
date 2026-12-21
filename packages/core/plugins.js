@@ -15,6 +15,13 @@
 // matters: categories render in the order they're first used, and
 // toggles in array order within them.
 //
+// 1.10.0: the General tab was getting crowded, so some toggles live on a
+// tab of their own instead (`tab`), right after General: "Miscellaneous"
+// (the small extras) and "Deltacards" (custom UC content: Legacy Boss
+// Mode and the Deltacards Editor). A toggle with a `parent` only counts
+// as on while its parent is on too ("Enable Deltacards" on General),
+// and is hidden until then.
+//
 // `note` is the hover tooltip in the settings list - keep it at or under
 // 75 characters so it stays a one-liner.
 
@@ -79,13 +86,6 @@ export const PLUGINS = [
     note: "Flowery's voice lines, even when Flowery isn't on the board."
   },
   {
-    id: "bossMode",
-    category: "Plugins",
-    name: "Boss Mode",
-    key: "bossMode.enabled",
-    note: "Fight UC's old monthly bosses again, with your own decks."
-  },
-  {
     id: "usageStats",
     category: "Plugins",
     name: "Usage Statistics",
@@ -102,8 +102,16 @@ export const PLUGINS = [
     note: "Play and navigate Undercards with a gamepad."
   },
   {
+    // 1.10.0: one switch for everything built on Deltacards (custom UC content). Its own tab holds the rest.
+    id: "deltacards",
+    category: "Deltacards (Custom UC Content)",
+    name: "Enable Deltacards",
+    key: "deltacards.enabled",
+    note: "Custom UC content on Deltacards: adds a Deltacards tab with its options."
+  },
+  {
     id: "notepad",
-    category: "Miscellaneous",
+    tab: "Miscellaneous",
     name: "Notepad",
     key: "misc.enableNotepad",
     note: "A small drawing notepad you can keep on screen anywhere.",
@@ -111,14 +119,14 @@ export const PLUGINS = [
   },
   {
     id: "cardTags",
-    category: "Miscellaneous",
+    tab: "Miscellaneous",
     name: "Card Tags",
     key: "misc.enableCardTags",
     note: "Right-click cards in Crafting/Decks to tag and search them."
   },
   {
     id: "wishlist",
-    category: "Miscellaneous",
+    tab: "Miscellaneous",
     name: "Cosmetic Wishlist",
     key: "wishlist.enabled",
     // The one Miscellaneous plugin with a tab of its own (its list of pins).
@@ -126,7 +134,7 @@ export const PLUGINS = [
   },
   {
     id: "cardHistory",
-    category: "Miscellaneous",
+    tab: "Miscellaneous",
     name: "Card History",
     key: "cardHistory.enabled",
     note: "Middle-click a card or artifact to see its earlier versions."
@@ -134,11 +142,28 @@ export const PLUGINS = [
   {
     // A joke setting (community suggestion, 1.9.0): no tab, no guide page, works without a refresh.
     id: "bog",
-    category: "Miscellaneous",
+    tab: "Miscellaneous",
     name: "Click here to Bog",
     key: "bog.enabled",
     note: "Bog.",
     live: true
+  },
+  {
+    // Shown as "Legacy Boss Mode" since 1.10.0 (UC's old monthly bosses); same key, so nobody's toggle resets.
+    id: "bossMode",
+    tab: "Deltacards",
+    parent: "deltacards",
+    name: "Legacy Boss Mode",
+    key: "bossMode.enabled",
+    note: "Fight UC's old monthly bosses again, with your own decks."
+  },
+  {
+    id: "dcEditor",
+    tab: "Deltacards",
+    parent: "deltacards",
+    name: "Deltacards Editor",
+    key: "deltacards.editor.enabled",
+    note: "Make your own cards with blocks. Open it with the DC Editor button or F8."
   }
 ];
 
@@ -146,24 +171,43 @@ import { registerSettingWidget } from "./setting-widgets.js";
 
 const LS_PREFIX = "underscript.plugin.Wizascript.";
 const MIGRATION_FLAG = "wizascript.migration.v150";
+const MIGRATION_FLAG_1100 = "wizascript.migration.v1100";
 
 const toggles = {}; // plugin id -> UnderScript setting object
+const subs = {};    // sub-setting key -> UnderScript setting object
 let notepadOpenOnLoad = null;
 
 // Sub-settings shown indented directly under a plugin's toggle, and
-// only while that toggle is ticked. Shown/hidden live via the DOM (see
+// only while that toggle is ticked (and, with `requires`, while that
+// other sub-setting is ticked too). Shown/hidden live via the DOM (see
 // applySubSettingVisibility) rather than UnderScript's `hidden`, which
 // only takes effect when the settings dialog is reopened.
+// None of these needs a page refresh: what reads them reads them when used.
 const SUB_SETTINGS = {
-  notepad: ["misc.notepadOpenOnLoad"]
+  notepad: [{ key: "misc.notepadOpenOnLoad", name: "Open Notepad on Page Load",
+    note: "Show the notepad automatically whenever a page loads.", default: true }],
+  // 1.10.0: the Deltacards Editor reads these each time it opens (both off until the player turns them on).
+  dcEditor: [
+    { key: "deltacards.editor.advanced", name: "Show Advanced Mode",
+      note: "Adds the editor's Advanced mode: write cards in Deltacards Python.", default: false },
+    { key: "deltacards.editor.aiBrief", name: "Enable AI Compatibility", requires: "deltacards.editor.advanced", indent: 2,
+      note: "Adds \"Copy AI brief\" to Advanced mode, a prompt for an AI to help.", default: false }
+  ]
 };
+
+function subOn(key) {
+  const s = subs[key];
+  if (s) return !!s.value();
+  const raw = localStorage.getItem(LS_PREFIX + key);
+  return raw === "1" || raw === "true";
+}
 
 function applySubSettingVisibility(pluginId, forceEnabled) {
   const enabled = forceEnabled !== undefined ? forceEnabled : isPluginEnabled(pluginId);
-  (SUB_SETTINGS[pluginId] || []).forEach((key) => {
-    const el = document.getElementById(LS_PREFIX + key);
+  (SUB_SETTINGS[pluginId] || []).forEach((sub) => {
+    const el = document.getElementById(LS_PREFIX + sub.key);
     const row = el && el.closest(".flex-start");
-    if (row) row.style.display = enabled ? "" : "none";
+    if (row) row.style.display = enabled && (!sub.requires || subOn(sub.requires)) ? "" : "none";
   });
 }
 
@@ -171,15 +215,25 @@ function injectSubSettingStyle() {
   if (document.getElementById("wizascript-subsetting-style")) return;
   const style = document.createElement("style");
   style.id = "wizascript-subsetting-style";
-  style.textContent = ".underscript-dialog .wizascript-subsetting { margin-left: 22px; }";
+  style.textContent = ".underscript-dialog .wizascript-subsetting { margin-left: 22px; }"
+    + " .underscript-dialog .wizascript-subsetting-2 { margin-left: 44px; }";
   (document.head || document.documentElement).appendChild(style);
+}
+
+// The settings API a toggle goes on: the General tab, or its own tab.
+function apiFor(settingsApi, p) {
+  return p.tab ? settingsApi.page(p.tab) : settingsApi;
 }
 
 export function registerPluginToggles(plugin) {
   const settingsApi = plugin.settings();
   injectSubSettingStyle();
-  PLUGINS.forEach((p) => {
-    toggles[p.id] = settingsApi.add({
+  // General first, then the Miscellaneous and Deltacards tabs: a tab shows up where its first setting is
+  // registered, so this puts both straight after General (before every plugin's own tab).
+  const ordered = PLUGINS.filter((p) => !p.tab).concat(PLUGINS.filter((p) => p.tab));
+  ordered.forEach((p) => {
+    const api = apiFor(settingsApi, p);
+    toggles[p.id] = api.add({
       key: p.key,
       name: p.name,
       note: p.note,
@@ -187,30 +241,35 @@ export function registerPluginToggles(plugin) {
       default: false,
       // Appends UnderScript's own "requires a page refresh" note (not for live toggles).
       refresh: !p.live,
-      category: p.category,
+      // On its own tab a toggle needs no box; a child of a switch that's off isn't shown at all.
+      ...(p.tab ? {} : { category: p.category }),
+      ...(p.parent ? { hidden: () => !isPluginEnabled(p.parent) } : {}),
       onChange: (value) => {
         applySubSettingVisibility(p.id, !!value);
         (toggleListeners[p.id] || []).forEach((fn) => { try { fn(!!value); } catch (e) { /* a listener's problem */ } });
       }
     });
 
-    if (p.id === "notepad") {
-      // Same storage-key namespace as the rest of Notepad ("misc.").
-      notepadOpenOnLoad = settingsApi.add({
-        key: "misc.notepadOpenOnLoad",
-        name: "Open Notepad on Page Load",
-        note: "Show the notepad automatically whenever a page loads.",
+    (SUB_SETTINGS[p.id] || []).forEach((sub) => {
+      subs[sub.key] = api.add({
+        key: sub.key,
+        name: sub.name,
+        note: sub.note,
         type: "boolean",
-        default: true,
-        category: p.category
+        default: sub.default,
+        ...(p.tab ? {} : { category: p.category }),
+        ...(p.parent ? { hidden: () => !isPluginEnabled(p.parent) } : {}),
+        // a sub-setting that others depend on shows or hides them at once
+        onChange: () => setTimeout(() => applySubSettingVisibility(p.id), 0)
       });
-    }
+      if (sub.key === "misc.notepadOpenOnLoad") notepadOpenOnLoad = subs[sub.key];
+    });
   });
 
-  Object.entries(SUB_SETTINGS).forEach(([pluginId, keys]) => {
-    keys.forEach((key) => registerSettingWidget(key, (el) => {
+  Object.entries(SUB_SETTINGS).forEach(([pluginId, list]) => {
+    list.forEach((sub) => registerSettingWidget(sub.key, (el) => {
       const row = el.closest(".flex-start");
-      if (row) row.classList.add("wizascript-subsetting");
+      if (row) row.classList.add(sub.indent === 2 ? "wizascript-subsetting-2" : "wizascript-subsetting");
       applySubSettingVisibility(pluginId);
     }));
   });
@@ -234,10 +293,12 @@ export function getPluginToggle(id) {
 
 // Safe to call before registerPluginToggles() - falls back to reading
 // the stored value directly.
+// A toggle with a parent (1.10.0: the Deltacards tab) only counts while its parent is on as well.
 export function isPluginEnabled(id) {
+  const p = PLUGINS.find((x) => x.id === id);
+  if (p && p.parent && !isPluginEnabled(p.parent)) return false;
   const toggle = toggles[id];
   if (toggle) return !!toggle.value();
-  const p = PLUGINS.find((x) => x.id === id);
   if (!p) return false;
   const raw = localStorage.getItem(LS_PREFIX + p.key);
   return raw === "1" || raw === "true";
@@ -274,6 +335,7 @@ export function pluginIdForLabel(label) {
 // install, write an explicit "on" for each previously-default-on plugin
 // that has no stored value. Returns "fresh" | "upgrade" | "done".
 export function runMigrations() {
+  migrateDeltacards();
   if (GM_getValue(MIGRATION_FLAG, false)) return "done";
 
   let existing = false;
@@ -297,4 +359,17 @@ export function runMigrations() {
 
   GM_setValue(MIGRATION_FLAG, true);
   return existing ? "upgrade" : "fresh";
+}
+
+// 1.10.0: Boss Mode moved under "Enable Deltacards" (as Legacy Boss Mode). Anyone who already had Boss Mode on
+// gets Deltacards switched on too, once, so their boss matches don't silently disappear.
+function migrateDeltacards() {
+  if (GM_getValue(MIGRATION_FLAG_1100, false)) return;
+  try {
+    const boss = localStorage.getItem(LS_PREFIX + "bossMode.enabled");
+    if ((boss === "1" || boss === "true") && localStorage.getItem(LS_PREFIX + "deltacards.enabled") === null) {
+      localStorage.setItem(LS_PREFIX + "deltacards.enabled", "1");
+    }
+  } catch (e) { /* storage blocked */ }
+  GM_setValue(MIGRATION_FLAG_1100, true);
 }

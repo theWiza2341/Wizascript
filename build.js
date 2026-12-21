@@ -41,7 +41,7 @@ async function bundle(options) {
     target: "es2019",
     write: false,
     logLevel: "info",
-    loader: { ".md": "text", ".png": "dataurl", ".gif": "dataurl", ".py": "text" },
+    loader: { ".md": "text", ".png": "dataurl", ".gif": "dataurl", ".py": "text", ".txt": "text" },
     define: {
       __WIZASCRIPT_VERSION__: JSON.stringify(pkg.version)
     },
@@ -67,8 +67,9 @@ async function build() {
     logLevel: "info",
     // CHANGELOG.md is imported as a plain string, and assets/logo.png as
     // an embedded data: URL (both used by packages/core/about.js), so the
-    // installed script needs no network request for either.
-    loader: { ".md": "text", ".png": "dataurl", ".gif": "dataurl", ".py": "text" },
+    // installed script needs no network request for either. (1.10.0: .txt is
+    // the Deltacards Editor, packages/deltacards/editor/dc-editor.txt, run in the page as text.)
+    loader: { ".md": "text", ".png": "dataurl", ".gif": "dataurl", ".py": "text", ".txt": "text" },
     define: {
       __WIZASCRIPT_VERSION__: JSON.stringify(pkg.version)
     }

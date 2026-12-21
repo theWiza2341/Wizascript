@@ -1320,7 +1320,8 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     for (const c of v.cards || []) if (c.clientAssetId) registerArt(`/images/cards/${c.image}.png`, mine(c.clientAssetId));
     for (const a of v.artifacts || []) {
       if (a.clientAssetId) registerArt(`/images/artifacts/${a.image}.png`, mine(a.clientAssetId));
-      if (a.clientAssetId || a.overlayClientAssetId) registerArt(`/images/artifacts/overlays/${a.image}.png`, editorArt[a.overlayClientAssetId] || mine(a.clientAssetId));
+      // 1.10.0: editor quests use Deltacards' default meter (their own sprite); meter pictures are no longer made
+      if (a.clientAssetId) registerArt(`/images/artifacts/overlays/${a.image}.png`, mine(a.clientAssetId));
     }
     for (const en of v.enchantments || []) {
       if (en.clientAssetId) for (const k of ['backgrounds', 'logs']) registerArt(`/images/enchants/${k}/${en.name}.png`, mine(en.clientAssetId));

@@ -160,6 +160,31 @@ const GUIDES = {
       'With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it.'
     ]
   },
+  // 1.10.0: the switch on General, and the editor on the Deltacards tab
+  deltacards: {
+    tab: null,
+    pages: "the Deltacards tab, once it's on",
+    summary: "Custom UC content, run in your browser by rashidsh's Deltacards engine. Turning it on adds the Deltacards tab.",
+    points: () => [
+      '<b>Legacy Boss Mode</b>: fight UC\'s old monthly bosses again, with your own decks.',
+      '<b>Deltacards Editor</b>: make your own cards with blocks, then try them in a test match.',
+      'Nothing here is sent to Undercards, and nothing counts for quests, Elo or rewards.',
+      'It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time loads about 30 MB, then it\'s cached.'
+    ]
+  },
+  dcEditor: {
+    tab: "Deltacards",
+    pages: "every page: the DC Editor button at the bottom left, or F8",
+    summary: "Make your own cards, artifacts, quests and enchantments with blocks. The Deltacards engine checks them.",
+    points: () => [
+      '<b>New:</b> starts a card. Click its name, numbers, text, picture or rarity to change them. Artifacts and quests use a small sprite (64×64, like the game\'s).',
+      'Each power is a tab of blocks: drag them in from the menu, or type <b>/</b> to add one by name. <b>Find a card ▸</b> shows any game card as blocks to copy.',
+      '<b>✓ Check card</b> asks the engine. <b>▶ Test my Card</b> plays your cards against a CPU in a new tab, and the blocks light up as they run.',
+      'Your cards are kept in this browser. <b>☰</b> has share codes, templates and earlier versions.'
+    ].concat(settingOn("deltacards.editor.advanced", false) ? [
+      '<b>Mode: Advanced</b> writes cards in Deltacards Python. Cards that can be blocks become normal cards; the rest stay single player.'
+    ] : [])
+  },
   usageStats: {
     tab: "Usage Statistics",
     pages: "your Profile and History pages, every page's footer, and your matches",

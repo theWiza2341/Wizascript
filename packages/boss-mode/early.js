@@ -9,14 +9,21 @@ import { isBossPage, isWatchPage } from "../core/boss-page.js";
 import { startBossRuntime } from "./runtime.js";
 import { startWatchView } from "./watch-view.js";
 
-const LS_ENABLED = "underscript.plugin.Wizascript.bossMode.enabled";
+// (core/plugins.js isn't loaded this early, so the stored toggles are read directly)
+const LS = "underscript.plugin.Wizascript.";
+const stored = (key) => { const v = localStorage.getItem(LS + key); return v === "1" || v === "true"; };
 
 export function earlyBossMode() {
   const boss = isBossPage(), watching = isWatchPage();
   if (!boss && !watching) return;
-  const on = localStorage.getItem(LS_ENABLED);
-  if (on !== "1" && on !== "true") return; // plugin off: leave the page alone
   const params = new URLSearchParams(location.search);
+  // 1.10.0: Boss Mode is "Legacy Boss Mode" under Enable Deltacards. The Deltacards Editor's "Test my Card"
+  // uses the card test page too, so that one also runs with just the editor on.
+  const editorTest = boss && params.get("wzBoss") === "gallerytest" && params.get("wzEditor") === "1" && stored("deltacards.editor.enabled");
+  // (Enable Deltacards never set yet but Boss Mode on = a player who updated and opened a boss page first:
+  // core/plugins.js turns Deltacards on for them anyway, on the next ordinary page.)
+  const deltacards = stored("deltacards.enabled") || (localStorage.getItem(LS + "deltacards.enabled") === null && stored("bossMode.enabled"));
+  if (!deltacards || !(stored("bossMode.enabled") || editorTest)) return; // off: leave the page alone
   if (watching) {
     startWatchView(getPageWindow(), { room: params.get("wzWatch"), side: params.get("side") === "boss" ? "boss" : "player" });
     return;

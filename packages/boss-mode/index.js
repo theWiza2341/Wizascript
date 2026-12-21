@@ -1,7 +1,7 @@
 // packages/boss-mode/index.js
 //
 // Boss Mode (1.9.0): UC's old monthly bosses (Seasons 42-47, 2020) as local matches against your own
-// decks. This file is the "Boss Mode" settings tab: pick a deck, see each boss (avatar, soul, passive)
+// decks. Since 1.10.0 its switch is "Legacy Boss Mode" on the Deltacards tab. This file is the "Boss Mode" settings tab: pick a deck, see each boss (avatar, soul, passive)
 // and press Normal or Bad Time. The match itself runs on /Spectate?wzBoss=... (runtime.js, started early
 // by early.js). Nothing here is sent to Undercards; the engine runs in the browser.
 
@@ -177,7 +177,10 @@ export function initBossMode(plugin) {
     initPlayButton(plugin);
     initSelfLook();   // your avatar and banner for your boss matches (1.9.2)
     initWatchHome();  // live boss matches on the home page (1.9.2)
-    // 1.10.0: the DC Editor's "Test my Card" looks for this before opening the card test
+  }
+  // 1.10.0: the DC Editor's "Test my Card" looks for this before opening the card test (early.js runs that page
+  // with Legacy Boss Mode on, or with just the Deltacards Editor on)
+  if (isPluginEnabled("bossMode") || isPluginEnabled("dcEditor")) {
     try { document.documentElement.dataset.wzBossTest = "1"; } catch (e) { /* no page */ }
   }
   const settings = createFeatureSettings(plugin, "bossMode", {

@@ -1,0 +1,33 @@
+// packages/deltacards/index.js
+//
+// Deltacards (1.10.0): custom UC content on rashidsh's Deltacards engine, behind one switch on the General tab
+// ("Enable Deltacards"). Its own tab (registered with the other toggles in core/plugins.js) holds Legacy Boss
+// Mode (packages/boss-mode/) and the Deltacards Editor, which this file starts.
+//
+// The editor is the DC Editor that was tested as its own userscript (dev builds 0.3.0-0.30.0). It is built
+// elsewhere (a chain of patches, see claude/editor/README.md in the project) and kept here as one file,
+// editor/dc-editor.txt, which runs in the page itself as that userscript did (@grant none): it needs the
+// page's own globals (jQuery, appendCard, the game's card data). Nothing of it runs unless the editor is on.
+//
+// The editor reads two settings itself each time it opens (Show Advanced Mode, Enable AI Compatibility),
+// straight from UnderScript's storage, so turning them on or off needs no refresh.
+
+import { isPluginEnabled } from "../core/plugins.js";
+import { isBossPage, isWatchPage } from "../core/boss-page.js";
+import { getPageWindow } from "../core/page-window.js";
+import EDITOR_SOURCE from "./editor/dc-editor.txt";
+
+export function initDeltacards() {
+  if (!isPluginEnabled("dcEditor")) return;
+  // Not on Boss Mode's match pages (they're a game page), nor inside frames (the editor is full-screen).
+  if (isBossPage() || isWatchPage()) return;
+  if (window.top !== window.self) return;
+  const W = getPageWindow();
+  if (W.wzDcEditor) return; // the dev test script is installed and already running: leave it be
+  const script = document.createElement("script");
+  // __wzDcEditorHost tells the editor it runs inside Wizascript (so it follows the settings above).
+  script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${__WIZASCRIPT_VERSION__}`)};\n`
+    + `${EDITOR_SOURCE}\n//# sourceURL=wizascript-deltacards-editor.js`;
+  (document.head || document.documentElement).appendChild(script);
+  script.remove();
+}

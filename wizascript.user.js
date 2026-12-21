@@ -8536,6 +8536,7 @@ WZ_EXT_VERSION = 18
 #     notes which engine action each block (nodeId) became, and running that action appends
 #     (content id, nodeId, turn) to TRACE['log'], which the page takes with trace_take(). Only actions are noted.
 from deltacards.actions.base import Action as _Act25
+from deltacards.scripted.ir import _CompileAbort  # noqa: F401  (items 9 and 18 catch it by this name; it was never imported)
 from deltacards.engine.effects import Atomic as _Atom25
 
 TRACE = {'on': False, 'log': [], 'max': 400}

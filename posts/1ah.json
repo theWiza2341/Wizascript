@@ -1,0 +1,27 @@
+{
+  "id": "1ah",
+  "kind": "set",
+  "title": "Casual Susie",
+  "author": "Legacy_03",
+  "postedAt": 1797917171869,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Casual Susie",
+      "desc": "Taunt. Magic: Choose a card in your hand to Erase to add a {Regret} to the enemy hand. Add another to their deck for every 3 G it cost (Max. 3).",
+      "cost": 8,
+      "atk": 5,
+      "hp": 7,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/1ah-0.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Regret",
+      "desc": "Choose a monster in your hand. Deal its ATK as DMG to the highest HP ally monster. If you have none, deal half its ATK to you instead. Draw a card.",
+      "cost": 0,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/1ah-1.png"
+    }
+  ]
+}

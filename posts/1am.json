@@ -1,0 +1,18 @@
+{
+  "id": "1am",
+  "kind": "single",
+  "title": "Long Leg Tem",
+  "author": "strezah",
+  "postedAt": 1797936935442,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Long Leg Tem",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1am-0-pic.png"
+    }
+  ]
+}

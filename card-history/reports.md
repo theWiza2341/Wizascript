@@ -4,7 +4,7 @@ Built from the UC Report Hub (`theWiza2341/UC-Plugin-Report-Hub`, tag WZ) by `bu
 
 A version gets a ⚠ for every player once 2 different players report it, or when its key is in `confirmed`. Put a key in `ignored` once it's fixed or isn't a bug.
 
-9 reports read: 41 versions reported, 6 written bug reports.
+10 reports read: 41 versions reported, 7 written bug reports.
 
 ## Card History
 
@@ -56,6 +56,7 @@ A version gets a ⚠ for every player once 2 different players report it, or whe
 
 | When | From | Version | Report |
 |---|---|---|---|
+| 2026-12-20 20:40 | gilzinPvP | 1.9.2 | librarian does not draw cards with reduced cost on the deltacards engine |
 | 2026-12-15 18:44 | gilzinPvP | 1.9.2 | regarding my past report, i tested the furnace card and it turns what causes the bug is the "refuse to die" quest being at 9 counters when you summon a monster next to furnace |
 | 2026-12-15 18:27 | gilzinPvP | 1.9.2 | idk if this the best place to report this but the furnace card on the wiza battle is broken, itll be stuck into an infinite loop of killing the monster you placed and reviving it so it will end up going until the action cap |
 | 2026-12-13 23:41 | gilzinPvP | 1.9.1 | glitch, spider flower, small plug, mister elegance, recycle bin, animals, mew mew wand, sword emblem, martlet, mr ruckus and spade king all have the switch innacuaricy |

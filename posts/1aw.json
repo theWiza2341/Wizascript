@@ -1,0 +1,18 @@
+{
+  "id": "1aw",
+  "kind": "single",
+  "title": "Shooting Bud",
+  "author": "strezah",
+  "postedAt": 1797954999336,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Shooting Bud",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1aw-0-pic.png"
+    }
+  ]
+}

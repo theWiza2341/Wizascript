@@ -1,0 +1,18 @@
+{
+  "id": "1aq",
+  "kind": "single",
+  "title": "Pyramid Cowboy",
+  "author": "strezah",
+  "postedAt": 1797938011899,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Pyramid Cowboy",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1aq-0-pic.png"
+    }
+  ]
+}

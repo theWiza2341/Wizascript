@@ -1,0 +1,39 @@
+{
+  "id": "1av",
+  "kind": "set",
+  "title": "Froggit",
+  "author": "strezah",
+  "postedAt": 1797953182239,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Frog Spaceship",
+      "desc": "Haste. Bullseye: Draw a Frog. Give it Haste.",
+      "cost": 4,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "UTY_EPIC",
+      "art": "art/1av-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Knight Frog",
+      "desc": "Delay: If this has positive effects, gain Armor.",
+      "cost": 4,
+      "atk": 5,
+      "hp": 3,
+      "rarity": "UTY_COMMON",
+      "art": "art/1av-1.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Meca Froggit",
+      "desc": "Taunt. Magic: Erase a Frog in your hand to copy it positive effects and stat buffs.",
+      "cost": 6,
+      "atk": 5,
+      "hp": 6,
+      "rarity": "UTY_LEGENDARY",
+      "art": "art/1av-2.png"
+    }
+  ]
+}

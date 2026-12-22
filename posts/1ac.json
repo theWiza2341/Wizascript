@@ -1,0 +1,17 @@
+{
+  "id": "1ac",
+  "kind": "single",
+  "title": "BlackShard",
+  "author": "Genocide_Games",
+  "postedAt": 1797903563853,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "BlackShard",
+      "desc": "After you take damage, gain 1 counter. Turn start: Spend 4 counters to deal 4 DMG randomly split among enemy monsters. Your opponent takes all DMG not dealt. Darkspawn monsters take 1 additional DMG from this.",
+      "rarity": "LEGENDARY",
+      "art": "art/1ac-0.png"
+    }
+  ]
+}

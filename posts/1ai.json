@@ -1,0 +1,17 @@
+{
+  "id": "1ai",
+  "kind": "single",
+  "title": "Genius Feather",
+  "author": "Rayze421",
+  "postedAt": 1797927211130,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Genius Feather",
+      "desc": "The third unique spell you cast each turn gains +1 Loop if its non-TOKEN",
+      "rarity": "LEGENDARY",
+      "art": "art/1ai-0.png"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "1al",
+  "kind": "single",
+  "title": "Wall Temmie",
+  "author": "strezah",
+  "postedAt": 1797936935442,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Wall Temmie",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1al-0-pic.png"
+    }
+  ]
+}

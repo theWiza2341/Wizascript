@@ -1,0 +1,19 @@
+{
+  "id": "1ad",
+  "kind": "single",
+  "title": "Quiz Vortex",
+  "author": "gilzinPvP",
+  "postedAt": 1797910477515,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Quiz Vortex",
+      "desc": "Magic: Draw a card. If you have played another card costing 1+ G this turn, draw another.\nDust: Give all cards drawn by this -1 cost.",
+      "cost": 5,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1ad-0.png"
+    }
+  ]
+}

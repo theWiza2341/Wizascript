@@ -1,0 +1,18 @@
+{
+  "id": "1an",
+  "kind": "single",
+  "title": "Chef Susie",
+  "author": "strezah",
+  "postedAt": 1797936935442,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Chef Susie",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1an-0-pic.png"
+    }
+  ]
+}

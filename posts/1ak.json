@@ -1,0 +1,18 @@
+{
+  "id": "1ak",
+  "kind": "single",
+  "title": "Ice Cap Trio",
+  "author": "strezah",
+  "postedAt": 1797936935442,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Ice Cap Trio",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1ak-0-pic.png"
+    }
+  ]
+}

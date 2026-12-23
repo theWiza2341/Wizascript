@@ -1,0 +1,18 @@
+{
+  "id": "1az",
+  "kind": "single",
+  "title": "Candle Stand",
+  "author": "bagels5899",
+  "postedAt": 1797968129979,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Candle Stand",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1az-0-pic.png"
+    }
+  ]
+}

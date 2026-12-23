@@ -1,0 +1,17 @@
+{
+  "id": "1b0",
+  "kind": "single",
+  "title": "IQ",
+  "author": "Pancakes",
+  "postedAt": 1797977217644,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "IQ",
+      "desc": "Shock: Gain a counter. Turn start: Spend 3 counters to add a copy of the last non-TOKEN spell you cast to your hand with -1 cost.",
+      "rarity": "COMMON",
+      "art": "art/1b0-0.png"
+    }
+  ]
+}

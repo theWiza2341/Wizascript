@@ -4,7 +4,7 @@
 // ("Enable Deltacards"). Its own tab (registered with the other toggles in core/plugins.js) holds Legacy Boss
 // Mode (packages/boss-mode/) and the Deltacards Editor, which this file starts.
 //
-// The editor is the DC Editor that was tested as its own userscript (dev builds 0.3.0-0.30.0). It is built
+// The editor is the DC Editor that was tested as its own userscript (dev builds 0.3.0-0.31.0). It is built
 // elsewhere (a chain of patches, see claude/editor/README.md in the project) and kept here as one file,
 // editor/dc-editor.txt, which runs in the page itself as that userscript did (@grant none): it needs the
 // page's own globals (jQuery, appendCard, the game's card data). Nothing of it runs unless the editor is on.
@@ -14,6 +14,7 @@
 
 import { isPluginEnabled } from "../core/plugins.js";
 import { isBossPage, isWatchPage } from "../core/boss-page.js";
+import { matchesPage } from "../core/page-match.js";
 import { getPageWindow } from "../core/page-window.js";
 import EDITOR_SOURCE from "./editor/dc-editor.txt";
 
@@ -21,6 +22,8 @@ export function initDeltacards() {
   if (!isPluginEnabled("dcEditor")) return;
   // Not on Boss Mode's match pages (they're a game page), nor inside frames (the editor is full-screen).
   if (isBossPage() || isWatchPage()) return;
+  // Nor in any match, played or spectated: its button would sit on the board, and F8 would cover the match.
+  if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }])) return;
   if (window.top !== window.self) return;
   const W = getPageWindow();
   if (W.wzDcEditor) return; // the dev test script is installed and already running: leave it be

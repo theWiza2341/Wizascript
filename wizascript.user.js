@@ -12242,6 +12242,10 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Editor:** make your own cards, artifacts, quests and enchantments with blocks, one power per tab, checked by the engine. Open it with the **DC Editor** button (bottom left) or F8. **Find a card** shows any game card as blocks to copy, and **Test my Card** plays your cards against a CPU.
 - **Deltacards Editor:** artifacts and quests use a small sprite, like the game's (64\xD764). Quests use Deltacards' default meter with the quest's sprite.
 - **Deltacards Editor:** **Show Advanced Mode** (Deltacards tab) adds Advanced mode, for writing cards in Deltacards Python. **Enable AI Compatibility** adds its **Copy AI brief** button. Both are off until you turn them on.
+- **Deltacards Editor: Help me.** Four short lessons in the editor that light up where to click: what's where, make your first card, test it in a match, and build one card from parts of three others. Each step can also do itself for you.
+- **Deltacards Editor:** **Variables** has its own category in the block menu, with buttons to make one and ready blocks for the ones on your card.
+- **Deltacards Editor:** five colour themes (\u{1F3A8} at the top): Midnight, Undercards, Light, High contrast and Gray. The block menu is easier to read in all of them.
+- **Deltacards Editor:** double-click the red **Delete** button to delete the card you have open (with an Undo). One click lets you pick several.
 - **Test my Card:** the Deltacards Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 
@@ -15094,13 +15098,14 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     },
     dcEditor: {
       tab: "Deltacards",
-      pages: "every page: the DC Editor button at the bottom left, or F8",
+      pages: "every page but matches: the DC Editor button at the bottom left, or F8",
       summary: "Make your own cards, artifacts, quests and enchantments with blocks. The Deltacards engine checks them.",
       points: () => [
+        "New to it? <b>? Help me</b> at the top has short lessons: make a card, test it, build one from other cards.",
         "<b>New:</b> starts a card. Click its name, numbers, text, picture or rarity to change them. Artifacts and quests use a small sprite (64\xD764, like the game's).",
         "Each power is a tab of blocks: drag them in from the menu, or type <b>/</b> to add one by name. <b>Find a card \u25B8</b> shows any game card as blocks to copy.",
         "<b>\u2713 Check card</b> asks the engine. <b>\u25B6 Test my Card</b> plays your cards against a CPU in a new tab, and the blocks light up as they run.",
-        "Your cards are kept in this browser. <b>\u2630</b> has share codes, templates and earlier versions."
+        "Your cards are kept in this browser. <b>\u2630</b> has share codes, templates and earlier versions, <b>\u{1F3A8}</b> changes the colours. Double-click <b>Delete</b> to delete the open card."
       ].concat(settingOn("deltacards.editor.advanced", false) ? [
         "<b>Mode: Advanced</b> writes cards in Deltacards Python. Cards that can be blocks become normal cards; the rest stay single player."
       ] : [])
@@ -31618,9 +31623,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
   }
 
   // packages/deltacards/editor/dc-editor.txt
-  var dc_editor_default = `// Wizascript's Deltacards Editor 0.30.0 (the DC Editor), run in the page by packages/deltacards/index.js.
+  var dc_editor_default = `// Wizascript's Deltacards Editor 0.31.0 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
 
+// 0.31.0: Variables category, colour themes, "Help me" lessons, red Delete (double-click), not on match pages.
 // 0.30.0: artifacts and quests have small sprites; quests use Deltacards' default meter (no meter picture);
 // inside Wizascript, Advanced mode and the AI brief follow its settings (Deltacards tab).
 // 0.29.1: the game's cards shown with fewer blocks: repeated pieces become your own blocks, and the newer
@@ -31672,6 +31678,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   'use strict';
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   if (W.wzDcEditor) return;
+  if (/^\\/(Game|Story)\\/?$|^\\/(Spectate|Tutorial)/.test(W.location.pathname)) return;  // 0.31.0: never in a match
   // 0.30.0: inside Wizascript (it sets __wzDcEditorHost before it starts the editor), Advanced mode and the AI brief
   // are shown only when the player turns them on (Wizascript settings, Deltacards tab). The dev script alone shows both.
   const WZ_HOSTED = !!W.__wzDcEditorHost;
@@ -31711,6 +31718,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   const note = (...a) => { log.push([Math.round(performance.now()), ...a]); console.log('[wzDcEditor]', ...a); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  W.wzThemes = wzMakeThemes(W);  // 0.31.0
   wzDarkInputs(document);  // 0.27.0: every text box dark, whatever the page's own styles say
 
   // ---- a small status line, bottom left
@@ -32029,9 +32037,24 @@ const WZ_EDITOR_PATCHES = [
     add: "      if (window.__wzTopExtra) { const wzX = window.__wzTopExtra(block); if (wzX) { if (wzX.reaction) reactions.push(wzX.reaction); continue; } }\\n",
   },
   {
+    what: 'variables in the block menu',  // 0.31.0
+    find: "    for (const topBlock of block.workspace.getTopBlocks(false)) {\\n      if (topBlock.type !== 'dc_variable_declaration') continue;",
+    replace: "    const wzVarWs = block.workspace.isFlyout && block.workspace.targetWorkspace;\\n    for (const topBlock of [...(wzVarWs ? wzVarWs.getTopBlocks(false) : []), ...block.workspace.getTopBlocks(false)]) {\\n      if (topBlock.type !== 'dc_variable_declaration' || (wzVarWs && topBlock.data === 'wzmenu')) continue;",
+  },
+  {
+    what: 'a menu block starts on a real variable',  // 0.31.0
+    find: "      isRestoringBlocklyDynamicState(block.workspace)\\n      && !choices.some(([, value]) => value === '')",
+    replace: "      isRestoringBlocklyDynamicState(block.workspace) && !block.workspace.isFlyout\\n      && !choices.some(([, value]) => value === '')",
+  },
+  {
+    what: 'plain variable types',  // 0.31.0
+    find: "            ['selector', 'selector'],\\n            ['integer', 'integer'],\\n            ['boolean', 'boolean'],",
+    replace: "            ['number', 'integer'],\\n            ['cards', 'selector'],\\n            ['yes / no', 'boolean'],",
+  },
+  {
     what: 'text variables',  // 0.28.0
-    find: "            ['boolean', 'boolean'],\\n            ['action result', 'result'],",
-    replace: "            ['boolean', 'boolean'],\\n            ['text', 'text'],\\n            ['action result', 'result'],",
+    find: "            ['yes / no', 'boolean'],\\n            ['action result', 'result'],",
+    replace: "            ['yes / no', 'boolean'],\\n            ['text', 'text'],\\n            ['action result', 'result'],",
   },
   {
     what: 'try wording',  // 0.27.0: "Do / to do / otherwise" reads as "Try / if it worked / otherwise" (same block)
@@ -33347,7 +33370,8 @@ function wzMakeQuickAdd(W, { getWs, host, toolbox, note }) {
     const out = []; const seen = new Set();
     const walk = (items, cat) => {
       for (const it of items || []) {
-        if (it.kind === 'category' && Array.isArray(it.contents)) walk(it.contents, it.name);
+        if (it.custom === 'WZ_VARS' && W.wzVars) walk(W.wzVars.statics(), it.name);  // 0.31.0
+        else if (it.kind === 'category' && Array.isArray(it.contents)) walk(it.contents, it.name);
         else if (it.kind === 'block' && it.type) {
           const json = Object.assign({}, it); delete json.kind;
           const key = JSON.stringify(json); if (seen.has(key)) continue; seen.add(key);
@@ -33449,24 +33473,24 @@ function wzDarkInputs(doc) {
   const scope = ':is([id^="wz-"], [class*="wz-"], .dc-editor-overlay)';
   const boxes = ':is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=image]):not([type=button]):not([type=submit]), textarea, select)';
   s.textContent = \`
-    html body \${scope} \${boxes}:not(.uc *) { background-color: #0e0f14; color: #e9e9ef; caret-color: #ffcc33; border-color: #3a3e50; color-scheme: dark; }
-    html body \${scope} \${boxes}::placeholder { color: #8b8fa3; opacity: 1; }
-    html body \${scope} select option { background-color: #0e0f14; color: #e9e9ef; }
-    html body \${scope} input[type=file] { color: #a3a6b5; color-scheme: dark; }
-    html body \${scope} input[type=file]::file-selector-button { background: #23263a; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 6px; padding: 3px 8px; }
+    html body \${scope} \${boxes}:not(.uc *) { background-color: var(--wzt-bg, #0e0f14); color: var(--wzt-text, #e9e9ef); caret-color: var(--wzt-acc, #ffcc33); border-color: var(--wzt-line2, #3a3e50); color-scheme: var(--wzt-scheme, dark); }
+    html body \${scope} \${boxes}::placeholder { color: var(--wzt-muted, #8b8fa3); opacity: 1; }
+    html body \${scope} select option { background-color: var(--wzt-bg, #0e0f14); color: var(--wzt-text, #e9e9ef); }
+    html body \${scope} input[type=file] { color: var(--wzt-text2, #a3a6b5); color-scheme: var(--wzt-scheme, dark); }
+    html body \${scope} input[type=file]::file-selector-button { background: var(--wzt-btn, #23263a); color: var(--wzt-text, #e9e9ef); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 6px; padding: 3px 8px; }
     html body \${scope} input:disabled, html body \${scope} select:disabled { opacity: .55; }
     html body .blocklyWidgetDiv .blocklyHtmlInput, html body .blocklyDropDownDiv input { color: #111; caret-color: #111; }
-    html body .blocklyToolbox input, html body .blocklyToolboxDiv input { background-color: #0e0f14; color: #e9e9ef; caret-color: #ffcc33; }
-    html body .blocklyToolbox input::placeholder, html body .blocklyToolboxDiv input::placeholder { color: #8b8fa3; opacity: 1; }
-    .wz-qa { position: fixed; z-index: 2147483000; width: 330px; background: #151722; border: 1px solid #3a3e50; border-radius: 10px; padding: 6px;
-      box-shadow: 0 8px 28px rgba(0,0,0,.55); font: 14px/1.35 system-ui, sans-serif; color: #e9e9ef; }
-    .wz-qa input { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 7px; border: 1px solid #3a3e50; outline: none; }
+    html body .blocklyToolbox input, html body .blocklyToolboxDiv input { background-color: var(--wzt-bg, #0e0f14); color: var(--wzt-text, #e9e9ef); caret-color: var(--wzt-acc, #ffcc33); }
+    html body .blocklyToolbox input::placeholder, html body .blocklyToolboxDiv input::placeholder { color: var(--wzt-muted, #8b8fa3); opacity: 1; }
+    .wz-qa { position: fixed; z-index: 2147483000; width: 330px; background: var(--wzt-panel2, #151722); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 10px; padding: 6px;
+      box-shadow: 0 8px 28px rgba(0,0,0,.55); font: 14px/1.35 system-ui, sans-serif; color: var(--wzt-text, #e9e9ef); }
+    .wz-qa input { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--wzt-line2, #3a3e50); outline: none; }
     .wz-qa-list { margin-top: 4px; max-height: 240px; overflow: auto; }
     .wz-qa-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
-    .wz-qa-row small { color: #8b8fa3; white-space: nowrap; }
-    .wz-qa-row.on, .wz-qa-row:hover { background: #262a3d; }
-    .wz-qa-none { color: #8b8fa3; padding: 5px 8px; }
-    .wz-ce-hints { margin-top: 6px; color: #f0c36b; font-size: 13px; }
+    .wz-qa-row small { color: var(--wzt-muted, #8b8fa3); white-space: nowrap; }
+    .wz-qa-row.on, .wz-qa-row:hover { background: var(--wzt-hover, #262a3d); }
+    .wz-qa-none { color: var(--wzt-muted, #8b8fa3); padding: 5px 8px; }
+    .wz-ce-hints { margin-top: 6px; color: var(--wzt-warn, #f0c36b); font-size: 13px; }
     .wz-ce-hint-row { margin: 2px 0; }\`;
   (doc.head || doc.documentElement).prepend(s);
 }
@@ -33862,6 +33886,433 @@ function wzMakeMech(W, I) {
 //            you wrote and the blocks disagree; "Suggest blocks" from typed text; hover the card text to see its blocks
 //   Test my Card: the blocks light up as they run in the test match, with a log (sent by Boss Mode)
 // eslint-disable-next-line no-unused-vars
+// 0.31.0: colour themes for the editor (the panels, the block menu and the space the blocks sit on).
+//   W.wzThemes.css()      the CSS variables (--wzt-*) every panel's colours read, for the chosen theme
+//   W.wzThemes.blockly()  the matching Blockly theme (workspace, block menu, menu text)
+//   W.wzThemes.set(id)    choose one (localStorage wzDcEditor.theme); onChange callbacks recolour what's open
+// The black UC-style boxes (the card, the rarity picker, the powers checklist) keep their own colours.
+// eslint-disable-next-line no-unused-vars
+function wzMakeThemes(W) {
+  const doc = W.document; const KEY = 'wzDcEditor.theme';
+  const T = {
+    midnight: { name: 'Midnight', about: 'Dark blue, bright text (the default)',
+      bg: '#0e0f14', panel: '#171923', panel2: '#1d2030', work: '#13151d', btn: '#23263a', hover: '#2c3150', line: '#2a2d3a', line2: '#3a3e50',
+      text: '#e9e9ef', text2: '#b4b8c9', muted: '#9a9eb2', acc: '#ffcc33', onacc: '#1a1300', acct: '#ffcc33', warn: '#f0c36b', link: '#8fb8ff', good: '#7ee2a0', bad: '#ff8a8a',
+      scheme: 'dark', space: '#10131b', tool: '#141824', toolt: '#ffffff', fly: '#1b2030', flyt: '#ffffff', bar: '#8088a5' },
+    undercards: { name: 'Undercards', about: 'Black and white, like the game',
+      bg: '#000000', panel: '#000000', panel2: '#0c0c0c', work: '#000000', btn: '#161616', hover: '#333333', line: '#6b6b6b', line2: '#d0d0d0',
+      text: '#ffffff', text2: '#dddddd', muted: '#b5b5b5', acc: '#ffd42a', onacc: '#000000', acct: '#ffd42a', warn: '#ffd42a', link: '#41fcff', good: '#00e676', bad: '#ff7a7a',
+      scheme: 'dark', space: '#000000', tool: '#000000', toolt: '#ffffff', fly: '#121212', flyt: '#ffd42a', bar: '#9a9a9a' },
+    light: { name: 'Light', about: 'Dark text on a light background',
+      bg: '#e9ecf3', panel: '#ffffff', panel2: '#f4f6fa', work: '#f7f8fb', btn: '#ffffff', hover: '#dbe3f5', line: '#c5cbd9', line2: '#8f98ad',
+      text: '#14161d', text2: '#3a4052', muted: '#535a6e', acc: '#ffcc33', onacc: '#1a1300', acct: '#7a4b00', warn: '#7a4b00', link: '#1c4fc4', good: '#116b38', bad: '#b3202c',
+      scheme: 'light', space: '#fbfcfe', tool: '#ffffff', toolt: '#14161d', fly: '#e3e8f3', flyt: '#14161d', bar: '#6d7690' },
+    contrast: { name: 'High contrast', about: 'Black, pure white text, darker blocks',
+      bg: '#000000', panel: '#000000', panel2: '#000000', work: '#000000', btn: '#000000', hover: '#003a5c', line: '#ffffff', line2: '#ffffff',
+      text: '#ffffff', text2: '#ffffff', muted: '#e6e6e6', acc: '#ffff00', onacc: '#000000', acct: '#ffff00', warn: '#ffff00', link: '#6fd3ff', good: '#5dff9b', bad: '#ffa3a3',
+      scheme: 'dark', space: '#000000', tool: '#000000', toolt: '#ffffff', fly: '#0b1a26', flyt: '#ffff00', bar: '#ffffff', sat: 0.7, val: 0.45 },
+    gray: { name: 'Gray', about: 'The colours the editor had before',
+      bg: '#0e0f14', panel: '#171923', panel2: '#1d2030', work: '#13151d', btn: '#23263a', hover: '#2c3150', line: '#2a2d3a', line2: '#3a3e50',
+      text: '#e9e9ef', text2: '#a3a6b5', muted: '#8f93a6', acc: '#ffcc33', onacc: '#1a1300', acct: '#ffcc33', warn: '#f0c36b', link: '#8fb8ff', good: '#7ee2a0', bad: '#ff8a8a',
+      scheme: 'dark', space: '#1e1e1e', tool: '#333333', toolt: '#ffffff', fly: '#252526', flyt: '#cccccc', bar: '#797979' },
+  };
+  const listeners = [];
+  const id = () => { let v = null; try { v = W.localStorage.getItem(KEY); } catch (e) { /* blocked */ } return T[v] ? v : 'midnight'; };
+  const vars = (t) => Object.entries(t).filter(([, v]) => typeof v === 'string' && (v[0] === '#' || v === 'dark' || v === 'light')).map(([k, v]) => \`--wzt-\${k}:\${v}\`).join(';');
+  function css() {
+    let s = doc.getElementById('wz-theme');
+    if (!s) { s = doc.createElement('style'); s.id = 'wz-theme'; (doc.head || doc.documentElement).append(s); }
+    s.textContent = \`
+      :root { \${vars(T[id()])} }
+      .wz-ce-pop, .wz-ce-kwform, .wz-ce-ucwrap, .uc { \${vars(T.midnight)} }
+      :is(#wz-ce, #wz-lib) .blocklyToolbox { font: 600 15px/1.3 system-ui, sans-serif; border-left: 1px solid var(--wzt-line); }
+      :is(#wz-ce, #wz-lib) .blocklyToolboxCategory { height: auto; min-height: 24px; line-height: 24px; padding-top: 1px; padding-bottom: 1px; }
+      :is(#wz-ce, #wz-lib) .blocklyToolboxCategoryLabel { font: 600 15px/24px system-ui, sans-serif; }
+      :is(#wz-ce, #wz-lib) .blocklyToolboxCategory:not(.blocklyToolboxSelected):hover { background-color: var(--wzt-hover); }
+      :is(#wz-ce, #wz-lib) .blocklyFlyoutLabelText { fill: var(--wzt-flyt) !important; font-weight: 700; }
+      :is(#wz-ce, #wz-lib) .blocklyFlyoutButton { fill: #2f62d9; } :is(#wz-ce, #wz-lib) .blocklyFlyoutButton:hover { fill: #4176f0; }
+      :is(#wz-ce, #wz-lib) .blocklyFlyoutButton .blocklyText { fill: #fff !important; }
+      html body #wz-ce .blocklyToolbox input { border: 1px solid var(--wzt-line2); border-radius: 6px; padding: 3px 7px; }\`;
+  }
+  const made = {};
+  function blockly() {
+    const B = W.Blockly; const k = id(); const t = T[k];
+    B.utils.colour.setHsvSaturation(t.sat || 0.45); B.utils.colour.setHsvValue(t.val || 0.65);
+    if (!made[k]) {
+      made[k] = B.Theme.defineTheme('wz' + k, { name: 'wz' + k, base: 'dark', componentStyles: { workspaceBackgroundColour: t.space, toolboxBackgroundColour: t.tool, toolboxForegroundColour: t.toolt,
+        flyoutBackgroundColour: t.fly, flyoutForegroundColour: t.flyt, flyoutOpacity: 1, scrollbarColour: t.bar, scrollbarOpacity: 0.55, insertionMarkerColour: t.scheme === 'light' ? '#000000' : '#ffffff', insertionMarkerOpacity: 0.3, cursorColour: t.acct } });
+    }
+    return made[k];
+  }
+  const hsv = (k) => \`\${T[k].sat || 0.45}/\${T[k].val || 0.65}\`;
+  function set(k) {
+    if (!T[k] || k === id()) return;
+    const recolour = hsv(k) !== hsv(id());  // the blocks' own colours change: they have to be made again
+    try { W.localStorage.setItem(KEY, k); } catch (e) { /* blocked */ }
+    css();
+    for (const fn of listeners) { try { fn(recolour); } catch (e) { /* a closed panel */ } }
+  }
+  css();
+  return { T, id, set, css, blockly, onChange: (fn) => listeners.push(fn) };
+}
+
+// 0.31.0: "Variables", a block menu category of its own: buttons that make a variable, ready blocks for the ones on
+// this card, then every block that works with variables (they were spread over four categories before).
+// eslint-disable-next-line no-unused-vars
+function wzMakeVars(W) {
+  const num = (v) => ({ shadow: { type: 'dc_value_number', fields: { VALUE: v } } });
+  const TYPES = { integer: 'number', selector: 'cards', boolean: 'yes / no', text: 'text', result: 'action result' };
+  const label = (text) => ({ kind: 'label', text });
+  const block = (type, more) => Object.assign({ kind: 'block', type }, more);
+  // (data 'wzmenu': these example variables aren't offered in the menu's own dropdowns)
+  const statics = () => [
+    label('Make, set and read'),
+    block('dc_variable_declaration', { data: 'wzmenu', fields: { NAME: 'value', TYPE: 'integer' } }),
+    block('dc_variable_reference'),
+    block('dc_action_set_variable'),
+    block('dc_wz_change_var', { inputs: { DELTA: num(1) } }),
+    block('dc_predicate_compare'),
+    label('Kept between turns (tick "remember")'),
+    block('dc_variable_declaration', { data: 'wzmenu', fields: { NAME: 'counter', TYPE: 'integer', REMEMBER: 'TRUE' } }),
+    label('Save what an action did, then read it'),
+    block('dc_effect_store_result'),
+    block('dc_wz_value_result'),
+    block('dc_wz_selector_result'),
+    block('dc_wz_value_result_attr'),
+    block('dc_wz_value_result_total'),
+    label('Lists of cards (a "cards" variable)'),
+    block('dc_variable_declaration', { data: 'wzmenu', fields: { NAME: 'list', TYPE: 'selector' } }),
+    block('dc_wz_f_list_add'),
+    block('dc_wz_f_list_remove'),
+    block('dc_wz_f_list_clear'),
+    block('dc_effect_for_each'),
+    label('Named numbers (write {N} in the card text to show one)'),
+    block('dc_wz_f_const'),
+    block('dc_wz_f_const_ref'),
+  ];
+  // blocks that moved here: taken out of the other categories, with any heading left with nothing under it
+  const MOVED = new Set(['dc_variable_declaration', 'dc_variable_reference', 'dc_action_set_variable', 'dc_effect_store_result', 'dc_wz_change_var', 'dc_wz_value_result', 'dc_wz_selector_result',
+    'dc_wz_value_result_attr', 'dc_wz_value_result_total', 'dc_wz_f_list_add', 'dc_wz_f_list_remove', 'dc_wz_f_list_clear', 'dc_wz_f_const', 'dc_wz_f_const_ref']);
+  function without(cat) {
+    if (!cat || !Array.isArray(cat.contents)) return cat;
+    let had = false;
+    let items = cat.contents.filter((x) => { const gone = x.kind === 'block' && MOVED.has(x.type); had = had || gone; return !gone; }).map(without);
+    if (had) {
+      items = items.filter((x, i) => x.kind !== 'label' || (items[i + 1] && items[i + 1].kind !== 'label' && items[i + 1].kind !== 'sep'));
+      while (items[0] && items[0].kind === 'sep') items.shift();
+    }
+    return Object.assign({}, cat, { contents: items }, cat.name === 'Variables & choices' ? { name: 'Choices' } : {});
+  }
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const NUM = (n) => \`<shadow type="dc_value_number"><field name="VALUE">\${n}</field></shadow>\`;
+  const declared = (ws) => ws.getTopBlocks(true).filter((b) => b.type === 'dc_variable_declaration' && b.getFieldValue('NAME').trim()).map((b) => ({ name: b.getFieldValue('NAME').trim(), type: b.getFieldValue('TYPE') }));
+  function flyout(ws) {
+    const out = [
+      { kind: 'button', text: '+ New number', callbackKey: 'WZ_NEWVAR_integer' },
+      { kind: 'button', text: '+ New list of cards', callbackKey: 'WZ_NEWVAR_selector' },
+      { kind: 'button', text: '+ New yes / no', callbackKey: 'WZ_NEWVAR_boolean' },
+    ];
+    const vars = declared(ws);
+    if (!vars.length) out.push(label('No variables on this card yet: press a button above.'));
+    // (given as XML: the block search builds every menu block alone on a blank workspace, where this card's variables don't exist)
+    const x = (type, name, inner) => ({ kind: 'block', blockxml: \`<block type="\${type}"><field name="VARIABLE">\${esc(name)}</field>\${inner || ''}</block>\` });
+    for (const v of vars) {
+      out.push(label(\`\${v.name} (\${TYPES[v.type] || v.type})\`));
+      if (v.type === 'result') { out.push(x('dc_effect_store_result', v.name), x('dc_wz_value_result', v.name)); continue; }
+      out.push(x('dc_variable_reference', v.name));
+      out.push(x('dc_action_set_variable', v.name, v.type === 'integer' ? \`<value name="VALUE">\${NUM(0)}</value>\` : ''));
+      if (v.type === 'integer') out.push(x('dc_wz_change_var', v.name, \`<value name="DELTA">\${NUM(1)}</value>\`));
+      if (v.type === 'selector') out.push(x('dc_wz_f_list_add', v.name), x('dc_wz_f_list_remove', v.name), x('dc_wz_f_list_clear', v.name));
+    }
+    // the plain set / read blocks only while there's nothing to offer by name
+    const plain = new Set(vars.some((v) => v.type !== 'result') ? ['dc_variable_reference', 'dc_action_set_variable', ...(vars.some((v) => v.type === 'integer') ? ['dc_wz_change_var'] : [])] : []);
+    return [...out, ...statics().filter((x) => !plain.has(x.type))];
+  }
+  // a name the engine takes: letters, digits and _, starting with a letter
+  const clean = (s) => String(s || '').trim().replace(/[\\s-]+/g, '_').replace(/[^A-Za-z0-9_]/g, '').replace(/^[^A-Za-z]+/, '').slice(0, 40);
+  function add(ws, type, rawName) {
+    const name = clean(rawName);
+    if (!name) return { error: 'Use letters and numbers, starting with a letter.' };
+    if (declared(ws).some((v) => v.name.toLowerCase() === name.toLowerCase())) return { error: \`This card already has "\${name}".\` };
+    const b = W.Blockly.serialization.blocks.append({ type: 'dc_variable_declaration', x: 30, y: 220, fields: { NAME: name, TYPE: type } }, ws);
+    return { name, id: b.id };
+  }
+  // typing the name closed the menu: open Variables again, now with the new variable's blocks
+  function refresh(ws) {
+    setTimeout(() => { try { const tb = ws.getToolbox(); const it = tb.getToolboxItems().find((i) => i.getName && i.getName() === 'Variables'); tb.clearSelection(); tb.setSelectedItem(it); } catch (e) { /* closed */ } }, 60);
+  }
+  function install(ws, ask) {
+    ws.registerToolboxCategoryCallback('WZ_VARS', () => flyout(ws));
+    for (const t of ['integer', 'selector', 'boolean']) ws.registerButtonCallback('WZ_NEWVAR_' + t, () => ask(t, (name) => { const r = add(ws, t, name); if (!r.error) refresh(ws); return r; }));
+  }
+  return { category: () => ({ kind: 'category', name: 'Variables', colour: 330, custom: 'WZ_VARS' }), statics, without, install, add, declared, TYPES };
+}
+
+// 0.31.0: "Help me": optional guided lessons inside the editor. The screen is darkened except the part a step is
+// about (that part still works), with a short text beside it. Steps that ask for something wait until it's done;
+// "Do it for me" does it. Lessons make real cards with the editor's own buttons, nothing is simulated.
+//   W.wzGuide.menu()  the list of lessons;  W.wzGuide.start(id);  W.wzGuide.stop()
+// eslint-disable-next-line no-unused-vars
+function wzMakeGuide(W, X) {
+  const { S, el, note } = X; const doc = W.document; const DONE_KEY = 'wzDcEditor.guideDone';
+  const B = () => W.Blockly;
+  const $ = (s) => doc.querySelector(s);
+  const seen = () => { try { return JSON.parse(W.localStorage.getItem(DONE_KEY)) || {}; } catch (e) { return {}; } };
+  const mark = (k) => { const d = seen(); d[k] = 1; try { W.localStorage.setItem(DONE_KEY, JSON.stringify(d)); } catch (e) { /* full */ } };
+
+  function css() {
+    if ($('#wz-guide-css')) return;
+    doc.head.append(el('style', { id: 'wz-guide-css', textContent: \`
+      #wz-ce-help { background: #2f56d9 linear-gradient(180deg, #3b64ea, #2f56d9); border: 1px solid #a9c0ff; color: #fff; border-radius: 999px; padding: 6px 15px; font-weight: 800; box-shadow: 0 0 0 0 rgba(90,130,255,.6); }
+      #wz-ce-help:hover { background: #2648bd; border-color: #fff; }
+      #wz-ce-help.new { animation: wz-help-pulse 2s ease-out infinite; }
+      @keyframes wz-help-pulse { 0% { box-shadow: 0 0 0 0 rgba(90,130,255,.65); } 70%, 100% { box-shadow: 0 0 0 11px rgba(90,130,255,0); } }
+      @media (prefers-reduced-motion: reduce) { #wz-ce-help.new { animation: none; box-shadow: 0 0 0 3px rgba(90,130,255,.55); } #wz-guide * { transition: none !important; } }
+      #wz-guide { position: fixed; inset: 0; z-index: 100000; pointer-events: none; font: 15px/1.5 system-ui, sans-serif; }
+      #wz-guide .shade { position: fixed; background: rgba(3,4,9,.76); pointer-events: auto; }
+      #wz-guide .ring { position: fixed; border: 3px solid #ffd42a; border-radius: 10px; box-shadow: 0 0 18px rgba(255,212,42,.55); }
+      #wz-guide .say { position: fixed; width: min(350px, calc(100vw - 24px)); box-sizing: border-box; pointer-events: auto; background: #fff; color: #14161d; border-radius: 14px; padding: 14px 16px 12px; box-shadow: 0 14px 44px rgba(0,0,0,.6); }
+      #wz-guide .say.wide { width: min(560px, calc(100vw - 24px)); }
+      #wz-guide .say h3 { margin: 0 26px 6px 0; font-size: 17px; line-height: 1.3; color: #14161d; font-weight: 800; }
+      #wz-guide .say p { margin: 0 0 8px; color: #14161d; } #wz-guide .say b { color: #1a3fae; }
+      #wz-guide .say .x { position: absolute; right: 9px; top: 8px; background: none; border: 0; color: #535a6e; font-size: 20px; line-height: 1; cursor: pointer; padding: 4px; }
+      #wz-guide .say .n { color: #535a6e; font-size: 12.5px; margin-right: auto; }
+      #wz-guide .say .foot { display: flex; align-items: center; gap: 7px; margin-top: 10px; flex-wrap: wrap; }
+      #wz-guide .say button.b { font: inherit; font-size: 14px; font-weight: 700; border-radius: 8px; padding: 6px 12px; cursor: pointer; background: #eef1f8; color: #14161d; border: 1px solid #b9c1d3; }
+      #wz-guide .say button.b.main { background: #2f56d9; border-color: #2f56d9; color: #fff; }
+      #wz-guide .say button.b:hover { border-color: #14161d; } #wz-guide .say button.b:disabled { opacity: .5; cursor: default; }
+      #wz-guide .say .wait { color: #7a4b00; font-size: 13.5px; font-weight: 700; margin: 0; } #wz-guide .say .wait.ok { color: #116b38; } #wz-guide .say .wait.no { color: #b3202c; }
+      #wz-guide .say .lesson { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; font: inherit; background: #f4f6fb; color: #14161d; border: 1px solid #c5cbd9; border-radius: 10px; padding: 10px 12px; margin: 7px 0 0; cursor: pointer; }
+      #wz-guide .say .lesson:hover { border-color: #2f56d9; background: #e6ecfd; } #wz-guide .say .lesson b { display: block; color: #14161d; } #wz-guide .say .lesson small { color: #3a4052; font-size: 13.5px; }
+      #wz-guide .say .lesson i { font-style: normal; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #2f56d9; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; } #wz-guide .say .lesson i.ok { background: #116b38; }
+      #wz-guide .say :focus-visible, #wz-ce-help:focus-visible { outline: 3px solid #ffb300; outline-offset: 2px; }
+    \` }));
+  }
+
+  // ---------------------------------------------------------------- what's on the open card
+  const hats = (ab) => (S.ws ? S.ws.getTopBlocks(true).filter((b) => b.type === 'dc_ability' && (!ab || b.getFieldValue('ABILITY') === ab)) : []);
+  const chain = (b) => { const out = []; for (let x = b && b.getNextBlock(); x; x = x.getNextBlock()) out.push(x); return out; };
+  const magic = () => hats('magic')[0] || null;
+  const hit = () => { const m = magic(); return m ? chain(m).find((b) => b.type === 'dc_action_hit') || null : null; };
+  const numIn = (b, input) => { const t = b && b.getInputTargetBlock(input); return t && t.type === 'dc_value_number' ? Number(t.getFieldValue('VALUE')) : null; };
+  const loose = () => (S.ws ? S.ws.getTopBlocks(false).filter((b) => X.tabKey(b) !== 'card' && !X.isHat(b)) : []);
+  const gold = () => (S.ws ? S.ws.getAllBlocks(false).find((b) => b.type === 'dc_action_earn_gold') || null : null);
+  const goldLoose = () => loose().find((b) => b.type === 'dc_action_earn_gold') || null;
+  const append = (json) => B().serialization.blocks.append(json, S.ws);
+  const typing = () => { const a = doc.activeElement; return !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName))); };
+  const checked = () => { const r = $('#wz-ce-result'); return r && /accepted this card|This card is fine/.test(r.textContent) ? r : null; };
+  const L = () => X.lib().state;
+  const libOpen = () => { const p = $('#wz-lib'); return !!(p && p.style.display !== 'none' && L().cards); };
+  const picked = (name) => libOpen() && L().current && L().current.name === name && !!L().ws;
+  async function pickCard(name) {
+    if (!libOpen()) await X.openLibrary();
+    L().search.value = name; L().search.dispatchEvent(new W.Event('input'));
+    const c = (L().cards || []).find((x) => x.name === name);
+    if (!c) throw new Error(\`"\${name}" isn't in the list.\`);
+    await X.lib().pick(c.id);
+  }
+  function copyFrom(test) {
+    const b = L().ws && L().ws.getAllBlocks(false).find(test);
+    if (!b) throw new Error('Pick the card first.');
+    L().selectedId = b.id; X.lib().copySelected();
+  }
+  const reveal = (b) => { if (b) try { S.ws.centerOnBlock(b.id); } catch (e) { /* older Blockly */ } };
+
+  // ---------------------------------------------------------------- the lessons
+  // step: { at: selector(s) or function -> elements, h: heading, t: text (**bold**), done: () => true when the player
+  //         did it, act: "Do it for me", before: runs when the step opens, wide }
+  const HOST = '#wz-ce .wz-ce-blockly';
+  const FIRST_NAME = 'My First Card'; const MIX_NAME = 'Party Chest';
+  async function rename(name) {
+    const all = await X.allEntities(); let n = name; let i = 1;
+    while (all.some((r) => r.contentId !== S.rec.contentId && r.definition.name.toLowerCase() === n.toLowerCase())) n = \`\${name} \${++i}\`;
+    S.rec.definition.name = n; S.dirty = true; await X.drawCard(); X.refreshPicker();
+  }
+  const newMonster = {
+    at: '#wz-ce button[data-kind="monster"]', h: 'Start a new card', t: 'Press **Monster**. Your other cards are saved and stay as they are.',
+    before: (m) => { m.was = S.rec && S.rec.contentId; }, done: (m) => S.rec && S.rec.contentId !== m.was && S.rec.kind === 'monster' && !!S.ws, act: () => X.newCard('monster'),
+  };
+  const checkStep = { at: '#wz-ce-check', h: 'Check it', t: 'Press **\u2713 Check card**. The Deltacards engine reads the card and tells you if anything is missing. The first time takes a little longer.',
+    before: () => { const r = $('#wz-ce-result'); if (r) { r.remove(); S.ui.result = null; } }, done: () => !!checked(), act: () => X.check(), slow: true };
+
+  const LESSONS = {
+    tour: { name: 'What\\'s where', about: 'A one-minute look around. Nothing to do, just read.', steps: () => [
+      { at: '#wz-ce .wz-ce-seg:has(button[data-kind])', h: 'New card', t: 'Pick what to make: a monster, spell, artifact, enchantment or quest. The list beside it opens cards you already made.' },
+      { at: '#wz-ce .wz-ce-left', h: 'Your card', t: 'Click the name, a number, the text, the picture or the rarity to change it. **Powers & tribes** has ready-made keywords like Taunt and Dodge.' },
+      { at: '#wz-ce .wz-ce-tabs', h: 'Powers', t: 'Each tab is one power, like Magic or Dust. **+ Power** adds another. **Card setup** is for targets and variables; most cards leave it alone.' },
+      { at: '#wz-ce .blocklyToolbox', h: 'The block menu', t: 'Every block, by category. The search box finds one by name, and **Variables** has its own category. Or point at the blocks and press **/** to add one by typing.' },
+      { at: HOST, h: 'The blocks', t: 'Snap blocks under the purple one; they run from top to bottom. Right-click a block for help with it. Drag one to the bin to remove it.' },
+      { at: '#wz-ce-findcard', h: 'Find a card', t: 'Shows how any card in the game is built, and lets you copy the parts you like.' },
+      { at: '#wz-ce-theme, #wz-ce-tools', h: 'Colours and tools', t: '**\u{1F3A8}** changes the colours if something is hard to read. **\u2630** has templates, share codes and earlier versions of a card.' },
+      { at: '#wz-ce-test, #wz-ce-check, #wz-ce-save', h: 'Test, check, save', t: '**\u2713 Check card** asks the engine if the card works. **\u25B6 Test my Card** lets you play it against a CPU.' },
+      { at: '#wz-ce-delete', h: 'Delete', t: 'Click once to choose cards to delete. **Double-click** to delete the card you have open.' },
+    ] },
+    first: { name: 'Make your first card', about: 'A monster that deals 3 damage when you play it. About 3 minutes.', next: 'test', steps: () => [
+      newMonster,
+      { at: '#wz-ce .wz-ce-ucwrap, #wz-ce .uc', h: 'Name it', t: 'This is your card. Click its **name** and type a new one, then press Enter.', before: (m) => { m.name = S.rec.definition.name; },
+        done: (m) => S.rec.definition.name.trim() && S.rec.definition.name !== m.name && !typing(), act: () => rename(FIRST_NAME) },
+      { at: '#wz-ce .wz-ce-ucwrap, #wz-ce .uc', h: 'Cost, ATK and HP', t: 'Click any of the numbers to change them. The picture and the rarity icon work the same way.' },
+      { at: '#wz-ce-powersbtn', h: 'Ready-made powers', t: 'Taunt, Haste, Dodge, tribes and so on are in here: just tick them. For anything else you use blocks, which is next.' },
+      { at: '#wz-ce-addpower', h: 'Add a power', t: 'A power says **when** something happens. Press **+ Power**.', done: () => !!S.ui.menu || !!magic(), act: () => X.powerMenu() },
+      { at: () => [$('#wz-ce-powermenu [data-ability="magic"]') || $('#wz-ce-addpower')], h: 'Choose Magic', t: '**Magic** runs when you play the card. Press it.', done: () => !!magic(),
+        act: () => { if (!S.ui.menu) X.powerMenu(); $('#wz-ce-powermenu [data-ability="magic"]').click(); } },
+      { at: HOST, h: 'Drag in a block', t: 'In the menu on the right, open **Change the game**, then **Damage & healing**. Drag **Deal 1 DMG** over and let go when it snaps under the purple **Magic** block.',
+        before: () => { if (magic()) X.selectTab(magic().id); }, done: () => !!hit(), act: () => {
+          const b = append({ type: 'dc_action_hit', x: 60, y: 120, inputs: { DAMAGE: { shadow: { type: 'dc_value_number', fields: { VALUE: 1 } } }, TARGET: { shadow: { type: 'dc_selector_target' } } } });
+          const last = chain(magic()).pop() || magic(); last.nextConnection.connect(b.previousConnection); } },
+      { at: HOST, h: 'Change the number', t: 'Click the **1** in the block, type **3** and press Enter.', done: () => numIn(hit(), 'DAMAGE') === 3 && !typing(), act: () => hit().getInputTargetBlock('DAMAGE').setFieldValue(3, 'VALUE') },
+      { at: HOST, h: 'Say who gets hit', t: 'Blocks also go **inside** other blocks. Open **Choose things to affect**, then **Players & monsters**, and drop **opponent** onto **target**.',
+        done: () => { const t = hit() && hit().getInputTargetBlock('TARGET'); return !!t && t.type === 'dc_selector_opponent'; }, act: () => {
+          const o = append({ type: 'dc_selector_opponent', x: 200, y: 200 }); hit().getInput('TARGET').connection.connect(o.outputConnection); } },
+      { at: '#wz-ce .wz-ce-ucwrap, #wz-ce .uc', h: 'The text writes itself', t: 'Look: the card text now says what the blocks do. You can click it and write your own if you prefer.' },
+      checkStep,
+      { h: 'You made a card!', t: 'It\\'s saved with your other cards. You can add more powers, or more blocks under the same one. Next, see it in a match.' },
+    ] },
+    test: { name: 'Test your card in a match', about: 'Play your card against a CPU. Nothing counts, nobody else sees it.', next: 'mix', steps: () => [
+      { at: '#wz-ce-test', h: 'Open the test', t: 'Press **\u25B6 Test my Card**. It saves your card and checks all your cards first.', before: () => { if (S.ui.testMenu) { S.ui.testMenu.remove(); S.ui.testMenu = null; } },
+        done: () => !!$('#wz-ce-testmenu input[type=checkbox], #wz-ce-test-go'), act: () => X.testMenu(), slow: true },
+      { at: '#wz-ce-testmenu', h: 'Pick cards and a deck', t: 'The card you have open is ticked. A faded card has a problem, written next to it. **Your deck** is one of your own saved decks, so choose a soul you have a deck for.' },
+      { at: '#wz-ce-test-go', h: 'Start the match', t: 'This opens the match in a **new tab**. There, the **Card Spawner** opens by itself: press **Add all to my hand**, then play your card. Open it now, or later.' },
+      { h: 'Watch your blocks run', t: 'Keep this tab next to the match. When your card does something, its blocks **light up** here, so you can see which part ran. To change it: edit, then press **\u25B6 Test my Card** again.' },
+    ] },
+    mix: { name: 'Build one card from three others', about: 'Take the parts you like from Grillby, Chest and Ballet Shoes. About 4 minutes.', steps: () => [
+      { h: 'Borrow from other cards', t: 'Every card in the game can be opened as blocks, so you rarely start from nothing. You\\'ll take **Grillby\\'s** Magic, **Chest\\'s** Dust, and one block out of the artifact **Ballet Shoes**.' },
+      newMonster,
+      { at: '#wz-ce-findcard', h: 'Open the card list', t: 'Press **Find a card**. The first time, it loads every card, which can take a moment.', done: libOpen, act: () => X.openLibrary(), slow: true },
+      { at: '#wz-lib-search, #wz-lib .wz-lib-results', h: 'Find Grillby', t: 'Type **Grillby** and click it in the list.', done: () => picked('Grillby'), act: () => pickCard('Grillby'), slow: true },
+      { at: '#wz-lib .wz-lib-blocks, #wz-lib .wz-lib-actions', h: 'Copy a whole power', t: 'These are Grillby\\'s real blocks. Click the purple **Magic** block, then **Copy selected block**. Everything under it comes along.',
+        done: () => !!magic() && chain(magic()).length > 0, act: () => copyFrom((b) => b.type === 'dc_ability') },
+      { at: '#wz-ce .wz-ce-tabs, #wz-ce .wz-ce-work', h: 'It\\'s in your card', t: 'The power landed in its own tab, ready to work: your other monsters get +1/+1.' },
+      { at: '#wz-lib-search, #wz-lib .wz-lib-results', h: 'Now find Chest', t: 'Type **Chest** and click it. Its Dust draws 2 cards.', done: () => picked('Chest'), act: () => pickCard('Chest'), slow: true },
+      { at: '#wz-lib .wz-lib-blocks, #wz-lib .wz-lib-actions', h: 'Copy its Dust', t: 'Same as before: click the purple **Dust** block, then **Copy selected block**.',
+        done: () => !!hats('dust')[0] && chain(hats('dust')[0]).length > 0, act: () => copyFrom((b) => b.type === 'dc_ability') },
+      { at: () => (magic() ? [$(\`#wz-ce .wz-ce-tab[data-tab="\${W.CSS.escape(magic().id)}"]\`)] : []), h: 'Go back to Magic', t: 'Next you\\'ll add one more thing to Magic, so open the **Magic** tab. Single blocks land on the tab you have open.',
+        done: () => !!magic() && S.tab === magic().id, act: () => X.selectTab(magic().id) },
+      { at: '#wz-lib-search, #wz-lib .wz-lib-results', h: 'Find Ballet Shoes', t: 'Artifacts work too. Type **Ballet Shoes** and click it.', done: () => picked('Ballet Shoes'), act: () => pickCard('Ballet Shoes'), slow: true },
+      { at: '#wz-lib .wz-lib-blocks, #wz-lib .wz-lib-actions', h: 'Copy just one block', t: 'This time leave the purple block. Click the **gold** block under it, then **Copy selected block**.',
+        done: () => !!gold(), act: () => copyFrom((b) => b.type === 'dc_action_earn_gold') },
+      { at: HOST, h: 'Snap it in', t: 'The gold block is loose, so it does nothing yet. Drag it under the last block of **Magic** until it snaps.',
+        before: () => { X.lib().hide(); const m = magic(); const g = goldLoose(); if (m && g) { X.selectTab(m.id); const r = m.getBoundingRectangle(); const e = chain(m).pop() || m; const y = e.getBoundingRectangle().bottom; const p = g.getRelativeToSurfaceXY(); g.moveBy(r.left + 60 - p.x, y + 70 - p.y); reveal(m); } },
+        done: () => !!gold() && !goldLoose() && !!magic() && chain(magic()).some((b) => b.type === 'dc_action_earn_gold') && !B().getMainWorkspace().isDragging() && !S.ws.isDragging(),
+        act: () => { const last = chain(magic()).pop() || magic(); last.nextConnection.connect(goldLoose().previousConnection); } },
+      { at: HOST, h: 'Make it yours', t: 'Copies are only a start. Change the gold from **1** to **2**.', done: () => { const n = numIn(gold(), 'AMOUNT'); return n !== null && n !== 1 && !typing(); }, act: () => gold().getInputTargetBlock('AMOUNT').setFieldValue(2, 'VALUE') },
+      { at: '#wz-ce .wz-ce-ucwrap, #wz-ce .uc', h: 'Name it', t: 'Give your mix a name and its own numbers. Three cards\\' parts, one new card.', before: (m) => { m.name = S.rec.definition.name; }, act: () => rename(MIX_NAME),
+        done: (m) => S.rec.definition.name.trim() && S.rec.definition.name !== m.name && !typing() },
+      checkStep,
+      { h: 'That\\'s the trick', t: 'It works for any card: one block, one power, or **Copy whole card**. **Load as a new card** starts from a full copy instead. If a copied block uses a variable, the variable comes along.' },
+    ] },
+  };
+
+  // ---------------------------------------------------------------- running a lesson
+  let run = null; let box = null; let timer = 0;
+  function layer() {
+    if (box) box.root.remove();
+    const shades = [0, 1, 2, 3].map(() => el('div', { className: 'shade' })); const ring = el('div', { className: 'ring' });
+    const say = el('div', { className: 'say', id: 'wz-guide-say' }); say.setAttribute('role', 'dialog'); say.setAttribute('aria-live', 'polite');
+    box = { root: el('div', { id: 'wz-guide' }, ...shades, ring, say), shades, ring, say };
+    box.root.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') stop(); });
+    doc.body.append(box.root);
+  }
+  const targets = (at) => { const list = !at ? [] : typeof at === 'function' ? at() : [...doc.querySelectorAll(at)]; return (list || []).filter((e) => e && e.getClientRects().length); };
+  function holeOf(at) {
+    let r = null;
+    for (const e of targets(at)) { const q = e.getBoundingClientRect(); r = r ? { l: Math.min(r.l, q.left), t: Math.min(r.t, q.top), r: Math.max(r.r, q.right), b: Math.max(r.b, q.bottom) } : { l: q.left, t: q.top, r: q.right, b: q.bottom }; }
+    if (!r) return null;
+    const P = 6; return { l: Math.max(0, r.l - P), t: Math.max(0, r.t - P), r: Math.min(W.innerWidth, r.r + P), b: Math.min(W.innerHeight, r.b + P) };
+  }
+  let lastLay = '';
+  function lay(at) {
+    const w = W.innerWidth; const h = W.innerHeight; const o = holeOf(at); const say = box.say; const bw = say.offsetWidth; const bh = say.offsetHeight;
+    const key = JSON.stringify([o, w, h, bw, bh]); if (key === lastLay) return; lastLay = key;
+    const put = (e, l, t, r, b) => { e.style.left = \`\${l}px\`; e.style.top = \`\${t}px\`; e.style.width = \`\${Math.max(0, r - l)}px\`; e.style.height = \`\${Math.max(0, b - t)}px\`; };
+    const [a, c, d, f] = box.shades; box.ring.style.display = o ? '' : 'none';
+    if (!o) { put(a, 0, 0, w, h); put(c, 0, 0, 0, 0); put(d, 0, 0, 0, 0); put(f, 0, 0, 0, 0); say.style.left = \`\${(w - bw) / 2}px\`; say.style.top = \`\${Math.max(12, (h - bh) / 2.4)}px\`; return; }
+    put(a, 0, 0, w, o.t); put(c, 0, o.b, w, h); put(d, 0, o.t, o.l, o.b); put(f, o.r, o.t, w, o.b);
+    box.ring.style.left = \`\${o.l - 1}px\`; box.ring.style.top = \`\${o.t - 1}px\`; box.ring.style.width = \`\${o.r - o.l - 4}px\`; box.ring.style.height = \`\${o.b - o.t - 4}px\`;
+    const G = 14; const cx = (x) => Math.min(Math.max(12, x), w - bw - 12); const cy = (y) => Math.min(Math.max(12, y), h - bh - 12); let p;
+    if (o.b + G + bh <= h - 8) p = [cx((o.l + o.r - bw) / 2), o.b + G];
+    else if (o.r + G + bw <= w - 8) p = [o.r + G, cy(o.t)];
+    else if (o.l - G - bw >= 8) p = [o.l - G - bw, cy(o.t)];
+    else if (o.t - G - bh >= 8) p = [cx((o.l + o.r - bw) / 2), o.t - G - bh];
+    else p = [12, cy(h - bh - 16)];  // no room beside it: over the bottom left, away from the menus on the right
+    say.style.left = \`\${p[0]}px\`; say.style.top = \`\${p[1]}px\`;
+  }
+  const rich = (t) => String(t).split(/\\*\\*/).map((x, i) => (i % 2 ? el('b', { textContent: x }) : x));
+  const btn = (text, onclick, cls, id) => el('button', { className: 'b' + (cls ? ' ' + cls : ''), textContent: text, onclick, id: id || '' });
+  const X_ = () => { const b = el('button', { className: 'x', textContent: '\xD7', title: 'Close the guide', onclick: () => stop() }); b.setAttribute('aria-label', 'Close the guide'); return b; };
+
+  async function show(i) {
+    const r = run; if (!r) return;
+    r.i = i; const s = r.steps[i]; r.mem = {}; r.ready = false; r.busy = false; const token = {}; r.token = token;
+    if (S.ui.menu && i > 0 && !/powermenu|addpower/.test(String(r.steps[i].at))) { S.ui.menu.remove(); S.ui.menu = null; }
+    try { if (s.before) await s.before(r.mem); } catch (e) { note('guide: before', String(e)); }
+    if (run !== r || r.token !== token) return;
+    const last = i === r.steps.length - 1; const wait = !!s.done;
+    // coming back to a step that's already done: Next instead of jumping ahead again
+    let already = false; try { already = wait && !!s.done(r.mem); } catch (e) { /* not yet */ }
+    const msg = wait && !already ? el('p', { className: 'wait', id: 'wz-guide-wait', textContent: 'Your turn.' }) : null;
+    const doit = s.act && !already ? btn('Do it for me', async () => {
+      if (r.busy) return; r.busy = true; doit.disabled = true; msg.className = 'wait'; msg.textContent = s.slow ? 'Working on it\u2026' : '\u2026';
+      try { await s.act(r.mem); } catch (e) { note('guide: act', String(e)); if (run === r && r.token === token) { msg.className = 'wait no'; msg.textContent = \`That didn't work: \${e.message || e}\`; } }
+      r.busy = false; doit.disabled = false;
+    }, '', 'wz-guide-do') : null;
+    const next = !wait || already ? btn(last ? 'Finish' : 'Next', () => (last ? finish() : show(i + 1)), 'main', 'wz-guide-next') : null;
+    const follow = last && LESSONS[r.id].next ? LESSONS[LESSONS[r.id].next] : null;
+    box.say.className = 'say';
+    box.say.replaceChildren(X_(), el('h3', { textContent: s.h }), el('p', {}, ...rich(s.t)), ...(msg ? [msg] : []),
+      el('div', { className: 'foot' }, el('span', { className: 'n', textContent: \`\${i + 1} of \${r.steps.length}\` }),
+        i > 0 ? btn('Back', () => show(i - 1), '', 'wz-guide-back') : null, doit,
+        follow ? btn('Finish', finish) : next, follow ? btn(\`Next: \${follow.name.toLowerCase()}\`, () => { mark(r.id); start(LESSONS[r.id].next); }, 'main', 'wz-guide-follow') : null));
+    lastLay = ''; lay(s.at); r.ready = true; r.wait = wait && !already ? s : null; r.msg = msg;
+    const t = targets(s.at)[0]; if (t && t.scrollIntoView && !/blockly/.test(String(s.at))) t.scrollIntoView({ block: 'nearest' });
+    lay(s.at);
+    if (next) next.focus({ preventScroll: true });
+  }
+  function tick() {
+    if (!run || !box) return;
+    // the editor was closed, or another mode opened: the guide goes too
+    if (!S.open || (S.mode && S.mode !== 'beginner')) { stop(); return; }
+    const r = run; if (!r.ready) return;
+    lay(r.steps[r.i].at);
+    if (!r.wait) return;
+    let ok = false; try { ok = !!r.wait.done(r.mem); } catch (e) { /* mid-change */ }
+    if (!ok) return;
+    r.wait = null; const token = r.token;
+    r.msg.className = 'wait ok'; r.msg.textContent = '\u2713 Done!';
+    W.setTimeout(() => { if (run === r && r.token === token) show(r.i + 1); }, 650);
+  }
+  async function start(id) {
+    stop(); css(); layer();
+    if (S.mode && S.mode !== 'beginner') return;
+    for (const k of ['delMenu', 'testMenu', 'result', 'pop', 'menu']) if (S.ui[k]) { S.ui[k].remove(); S.ui[k] = null; }
+    if (id !== 'mix' && $('#wz-lib')) X.lib().hide();
+    run = { id, steps: LESSONS[id].steps(), i: 0 };
+    note('guide', id);
+    timer = W.setInterval(tick, 120);
+    await show(0);
+  }
+  function finish() { if (run) mark(run.id); stop(); menu(); }
+  function stop() {
+    if (timer) { W.clearInterval(timer); timer = 0; }
+    run = null; if (box) { box.root.remove(); box = null; }
+    const b = $('#wz-ce-help'); if (b && Object.keys(seen()).length) b.classList.remove('new');
+  }
+  function menu() {
+    stop(); css(); layer(); mark('opened');
+    const d = seen(); let n = 0;
+    box.say.className = 'say wide';
+    box.say.replaceChildren(X_(), el('h3', { textContent: 'What would you like help with?' }), el('p', { textContent: 'Lessons run right here in the editor and light up where to click. Stop whenever you like.' }),
+      ...Object.entries(LESSONS).map(([id, l]) => el('button', { className: 'lesson', id: \`wz-guide-go-\${id}\`, onclick: () => start(id) },
+        el('i', { className: d[id] ? 'ok' : '', textContent: d[id] ? '\u2713' : String(++n)}), el('span', {}, el('b', { textContent: l.name }), el('small', { textContent: l.about })))));
+    lastLay = ''; lay(null);
+    box.root.addEventListener('click', (e) => { if (e.target.classList.contains('shade') && !run) stop(); });
+    const f = box.say.querySelector('.lesson'); if (f) f.focus({ preventScroll: true });
+  }
+  css();
+  return { menu, start, stop, fresh: () => !seen().opened, state: () => run && { id: run.id, i: run.i, n: run.steps.length, h: run.steps[run.i].h, waiting: !!run.wait }, LESSONS };
+}
+
+// eslint-disable-next-line no-unused-vars
 function wzMakeQol(W, X) {
   const { S, el, note, status } = X;
   const I = X.I;
@@ -33887,28 +34338,28 @@ function wzMakeQol(W, X) {
   function css() {
     if (doc.getElementById('wz-qol-css')) return;
     doc.head.append(el('style', { id: 'wz-qol-css', textContent: \`
-      .wz-qol-pop{position:absolute;z-index:200;background:#1d2030;color:#e9e9ef;border:1px solid #4b5070;border-radius:6px;padding:10px;
+      .wz-qol-pop{position:absolute;z-index:200;background:var(--wzt-panel2, #1d2030);color:var(--wzt-text, #e9e9ef);border:1px solid var(--wzt-line2, #4b5070);border-radius:6px;padding:10px;
         box-shadow:0 6px 24px #000a;max-width:min(440px,92vw);max-height:min(70vh,560px);overflow:auto;font:13px/1.4 sans-serif}
-      .wz-qol-pop h4{margin:6px 0 4px;font-size:12px;color:#a9b0d0;text-transform:uppercase;letter-spacing:.04em}
+      .wz-qol-pop h4{margin:6px 0 4px;font-size:12px;color:var(--wzt-text2, #a9b0d0);text-transform:uppercase;letter-spacing:.04em}
       .wz-qol-pop h4:first-child{margin-top:0}
       .wz-qol-pop .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0}
       .wz-qol-pop .item{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;padding:5px 6px;border-radius:4px;cursor:pointer;font:inherit}
-      .wz-qol-pop .item:hover{background:#2c3150}
-      .wz-qol-pop .item small{display:block;color:#a9b0d0}
-      .wz-qol-pop textarea,.wz-qol-pop input[type=text]{width:100%;box-sizing:border-box;background:#11131c;color:#e9e9ef;border:1px solid #4b5070;border-radius:4px;padding:5px;font:12px monospace}
-      .wz-qol-pop textarea::placeholder,.wz-qol-pop input::placeholder{color:#8a90ab}
-      .wz-qol-pop .sug{border-top:1px solid #33384f;padding:5px 0}
-      .wz-qol-pop .sug b{color:#ffd25e}
-      .wz-qol-pop .msg{color:#ffd25e;margin-top:4px}
-      .wz-qol-mini{position:absolute;left:8px;bottom:8px;z-index:5;background:#0d0f17d0;border:1px solid #4b5070;border-radius:4px;cursor:pointer}
-      .wz-ce-tab.wz-glow{box-shadow:0 0 0 2px #ffd25e inset}
-      .wz-qol-run>.blocklyPath{stroke:#ffd25e!important;stroke-width:4px!important}
+      .wz-qol-pop .item:hover{background:var(--wzt-hover, #2c3150)}
+      .wz-qol-pop .item small{display:block;color:var(--wzt-text2, #a9b0d0)}
+      .wz-qol-pop textarea,.wz-qol-pop input[type=text]{width:100%;box-sizing:border-box;background:var(--wzt-bg, #11131c);color:var(--wzt-text, #e9e9ef);border:1px solid var(--wzt-line2, #4b5070);border-radius:4px;padding:5px;font:12px monospace}
+      .wz-qol-pop textarea::placeholder,.wz-qol-pop input::placeholder{color:var(--wzt-muted, #8a90ab)}
+      .wz-qol-pop .sug{border-top:1px solid var(--wzt-line, #33384f);padding:5px 0}
+      .wz-qol-pop .sug b{color: var(--wzt-acct, #ffd25e)}
+      .wz-qol-pop .msg{color: var(--wzt-acct, #ffd25e);margin-top:4px}
+      .wz-qol-mini{position:absolute;left:8px;bottom:8px;z-index:5;background:#0d0f17d0;border:1px solid var(--wzt-line2, #4b5070);border-radius:4px;cursor:pointer}
+      .wz-ce-tab.wz-glow{box-shadow:0 0 0 2px var(--wzt-acc, #ffd25e) inset}
+      .wz-qol-run>.blocklyPath{stroke:var(--wzt-acc, #ffd25e)!important;stroke-width:4px!important}
       #wz-qol-trace{position:absolute;right:12px;bottom:12px;z-index:190;width:min(380px,90vw);max-height:40vh;display:flex;flex-direction:column;
-        background:#1d2030;color:#e9e9ef;border:1px solid #4b5070;border-radius:6px;font:12px/1.35 sans-serif;box-shadow:0 6px 24px #000a}
-      #wz-qol-trace .head{display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid #33384f}
+        background:var(--wzt-panel2, #1d2030);color:var(--wzt-text, #e9e9ef);border:1px solid var(--wzt-line2, #4b5070);border-radius:6px;font:12px/1.35 sans-serif;box-shadow:0 6px 24px #000a}
+      #wz-qol-trace .head{display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--wzt-line, #33384f)}
       #wz-qol-trace .list{overflow:auto;padding:4px 8px}
       #wz-qol-trace .list div{padding:2px 0;cursor:pointer}
-      #wz-qol-trace .list div:hover{color:#ffd25e}
+      #wz-qol-trace .list div:hover{color: var(--wzt-acct, #ffd25e)}
     \` }));
   }
 
@@ -35974,26 +36425,26 @@ function wzMakeLibrary(W, { engine, status, note, blocks }) {
     s.textContent = \`
       body.wz-lib-open .dc-editor-overlay { right: min(450px, 48vw) !important; }
       #wz-lib { position: fixed; top: 20px; right: 20px; bottom: 20px; width: min(420px, 46vw); z-index: 1007; display: flex;
-        flex-direction: column; gap: 6px; background: #1b1b1b; color: #ddd; border: 1px solid #555; border-radius: 4px;
+        flex-direction: column; gap: 6px; background: var(--wzt-panel, #1b1b1b); color: var(--wzt-text, #ddd); border: 1px solid var(--wzt-line2, #555); border-radius: 4px;
         padding: 10px; box-sizing: border-box; font: 13px sans-serif; }
-      #wz-lib h3 { margin: 0; font-size: 15px; color: #fff; display: flex; justify-content: space-between; align-items: center; }
-      #wz-lib h3 small { color: #999; font-weight: normal; }
-      #wz-lib input { width: 100%; box-sizing: border-box; padding: 5px; background: #111; color: #eee; border: 1px solid #555; }
-      #wz-lib .wz-lib-results { max-height: 26%; overflow-y: auto; border: 1px solid #333; }
+      #wz-lib h3 { margin: 0; font-size: 15px; color: var(--wzt-text, #fff); display: flex; justify-content: space-between; align-items: center; }
+      #wz-lib h3 small { color: var(--wzt-muted, #999); font-weight: normal; }
+      #wz-lib input { width: 100%; box-sizing: border-box; padding: 5px; background: var(--wzt-bg, #111); color: var(--wzt-text, #eee); border: 1px solid var(--wzt-line2, #555); }
+      #wz-lib .wz-lib-results { max-height: 26%; overflow-y: auto; border: 1px solid var(--wzt-line, #333); }
       #wz-lib .wz-lib-row { padding: 3px 6px; cursor: pointer; display: flex; justify-content: space-between; }
-      #wz-lib .wz-lib-row:hover, #wz-lib .wz-lib-row.sel { background: #2c3e50; }
-      #wz-lib .wz-lib-row span:last-child { color: #999; }
-      #wz-lib .wz-lib-info { min-height: 34px; color: #ccc; }
-      #wz-lib .wz-lib-info b { color: #fff; }
-      #wz-lib .wz-lib-why { color: #e5a663; }
-      #wz-lib .wz-lib-blocks { flex: 1; min-height: 160px; border: 1px solid #333; position: relative; }
+      #wz-lib .wz-lib-row:hover, #wz-lib .wz-lib-row.sel { background: var(--wzt-hover, #2c3e50); }
+      #wz-lib .wz-lib-row span:last-child { color: var(--wzt-muted, #999); }
+      #wz-lib .wz-lib-info { min-height: 34px; color: var(--wzt-text2, #ccc); }
+      #wz-lib .wz-lib-info b { color: var(--wzt-text, #fff); }
+      #wz-lib .wz-lib-why { color: var(--wzt-warn, #e5a663); }
+      #wz-lib .wz-lib-blocks { flex: 1; min-height: 160px; border: 1px solid var(--wzt-line, #333); position: relative; }
       #wz-lib .wz-lib-actions { display: flex; gap: 6px; }
-      #wz-lib button { background: #2a2a2a; color: #eee; border: 1px solid #666; padding: 4px 8px; cursor: pointer; border-radius: 3px; }
-      #wz-lib button:hover { background: #3a3a3a; }
-      #wz-lib .wz-lib-hint { color: #999; font-size: 12px; }
+      #wz-lib button { background: var(--wzt-btn, #2a2a2a); color: var(--wzt-text, #eee); border: 1px solid var(--wzt-line2, #666); padding: 4px 8px; cursor: pointer; border-radius: 3px; }
+      #wz-lib button:hover { background: var(--wzt-hover, #3a3a3a); }
+      #wz-lib .wz-lib-hint { color: var(--wzt-muted, #999); font-size: 12px; }
       #wz-lib-open-btn { margin-left: auto; }
       #wz-lib .wz-lib-modes { display: flex; gap: 4px; }
-      #wz-lib .wz-lib-modes button.on { background: #ffcc33; color: #1a1300; border-color: #ffcc33; }
+      #wz-lib .wz-lib-modes button.on { background: var(--wzt-acc, #ffcc33); color: var(--wzt-onacc, #1a1300); border-color: var(--wzt-acc, #ffcc33); }
       #wz-lib .wz-lib-kwicon { width: 16px; height: 16px; vertical-align: middle; image-rendering: pixelated; }\`;
     doc.head.appendChild(s);
   }
@@ -36179,7 +36630,7 @@ function wzMakeLibrary(W, { engine, status, note, blocks }) {
         if (L.current !== c) return;
         const host = el('div', { style: 'position:absolute;inset:0' });
         L.blocks.append(host);
-        const ws = W.Blockly.inject(host, { theme: 'dark', readOnly: false, trashcan: false,
+        const ws = W.Blockly.inject(host, { theme: W.wzThemes.blockly(), readOnly: false, trashcan: false,
           zoom: { controls: true, wheel: true, startScale: 0.75 }, move: { scrollbars: true, drag: true, wheel: true } });
         ws.dcEntityKind = 'monster';
         W.__wzDcEditorInternals.restoreBlocklyWorkspace(ws, ref.json);
@@ -36233,7 +36684,7 @@ function wzMakeLibrary(W, { engine, status, note, blocks }) {
     }
     const host = el('div', { style: 'position:absolute;inset:0' });
     L.blocks.append(host);
-    const ws = W.Blockly.inject(host, { theme: 'dark', readOnly: false, trashcan: false,
+    const ws = W.Blockly.inject(host, { theme: W.wzThemes.blockly(), readOnly: false, trashcan: false,
       zoom: { controls: true, wheel: true, startScale: 0.75 }, move: { scrollbars: true, drag: true, wheel: true } });
     ws.dcEntityKind = r.kind;
     W.__wzDcEditorInternals.restoreBlocklyWorkspace(ws, json);
@@ -36580,7 +37031,8 @@ function wzMakeLibrary(W, { engine, status, note, blocks }) {
     extra.push({ kind: 'category', name: 'Card library', colour: 200, custom: 'WZ_LIBRARY' });
     try {
       if (W.wzFlow) W.wzFlow.install(ws);  // 0.27.0
-      ws.updateToolbox({ kind: 'categoryToolbox', contents: [...(W.wzQol ? [W.wzQol.favCategory()] : []), ...(W.wzMacros ? [W.wzMacros.category()] : []), ...(W.wzFlow ? W.wzFlow.categories() : []), ...(W.wzMech ? [W.wzMech.category()] : []), ...tree.contents, ...extra] });
+      ws.updateToolbox({ kind: 'categoryToolbox', contents: [...(W.wzQol ? [W.wzQol.favCategory()] : []), ...(W.wzMacros ? [W.wzMacros.category()] : []), W.wzVars.category(),  // 0.31.0
+        ...[...(W.wzFlow ? W.wzFlow.categories() : []), ...(W.wzMech ? [W.wzMech.category()] : []), ...tree.contents, ...extra].map(W.wzVars.without)] });
     } catch (e) {
       ws.__wzToolbox = false;
       throw e;
@@ -37265,14 +37717,14 @@ class FinalKnight(Monster):
       #wz-adv { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 14px; }
       #wz-adv .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
       #wz-adv .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-      #wz-adv .ed { flex: 1; min-height: 0; display: flex; border: 1px solid #3a3e50; border-radius: 8px; overflow: hidden; background: #0b0c10; }
-      #wz-adv .gut { width: 44px; flex: none; padding: 8px 6px 8px 0; text-align: right; color: #5c6072; font: 13px/1.5 ui-monospace, Consolas, monospace; overflow: hidden; white-space: pre; user-select: none; background: #111219; }
-      #wz-adv textarea { flex: 1; min-width: 0; border: 0; outline: none; resize: none; padding: 8px; background: transparent; color: #e6e6ea; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 4; }
+      #wz-adv .ed { flex: 1; min-height: 0; display: flex; border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 8px; overflow: hidden; background: var(--wzt-bg, #0b0c10); }
+      #wz-adv .gut { width: 44px; flex: none; padding: 8px 6px 8px 0; text-align: right; color: var(--wzt-muted, #5c6072); font: 13px/1.5 ui-monospace, Consolas, monospace; overflow: hidden; white-space: pre; user-select: none; background: #111219; }
+      #wz-adv textarea { flex: 1; min-width: 0; border: 0; outline: none; resize: none; padding: 8px; background: transparent; color: var(--wzt-text, #e6e6ea); font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 4; }
       #wz-adv .res { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-      #wz-adv .card { background: #171923; border: 1px solid #3a3e50; border-radius: 9px; padding: 8px 10px; font-size: 13px; }
+      #wz-adv .card { background: var(--wzt-panel, #171923); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 9px; padding: 8px 10px; font-size: 13px; }
       #wz-adv .card b { font-size: 14px; }
-      #wz-adv .ok { color: #7ee2a0; } #wz-adv .py { color: #f0c36b; } #wz-adv .err { color: #ff8a8a; }
-      #wz-adv .linkish { background: none; border: 0; color: #8fb8ff; text-decoration: underline; padding: 0; cursor: pointer; font: inherit; }
+      #wz-adv .ok { color: var(--wzt-good, #7ee2a0); } #wz-adv .py { color: var(--wzt-warn, #f0c36b); } #wz-adv .err { color: var(--wzt-bad, #ff8a8a); }
+      #wz-adv .linkish { background: none; border: 0; color: var(--wzt-link, #8fb8ff); text-decoration: underline; padding: 0; cursor: pointer; font: inherit; }
     \` }));
   }
 
@@ -37307,7 +37759,7 @@ class FinalKnight(Monster):
     });
     A.results = el('div', { className: 'res', id: 'wz-adv-results' },
       el('div', { className: 'wz-ce-hint', textContent: 'Press \u2713 Check to compile your code with the engine. Each card it finds is listed here.' }));
-    A.idea = el('input', { id: 'wz-adv-idea', placeholder: 'Your card idea (for the AI brief)\u2026', style: 'flex:1;min-width:160px;background:#0e0f14;color:#e9e9ef;border:1px solid #3a3e50;border-radius:8px;padding:5px 8px' });
+    A.idea = el('input', { id: 'wz-adv-idea', placeholder: 'Your card idea (for the AI brief)\u2026', style: 'flex:1;min-width:160px;background:var(--wzt-bg, #0e0f14);color:var(--wzt-text, #e9e9ef);border:1px solid var(--wzt-line2, #3a3e50);border-radius:8px;padding:5px 8px' });
     A.picInput = el('input', { type: 'file', accept: 'image/png', multiple: true, style: 'display:none', onchange: () => addPictures(A.picInput.files) });
     const left = el('div', { className: 'col', style: 'flex:3' },
       el('div', { className: 'bar' },
@@ -37483,11 +37935,11 @@ My card idea: \${idea || '(describe the card here)'}
       .dc-editor-overlay:has(#wz-classic-modes) { padding: 0 !important; }
       .dc-editor-header:has(#wz-classic-modes) { padding: 8px 12px !important; justify-content: flex-start !important; }
       .dc-editor-header:has(#wz-classic-modes) > strong { margin-right: auto; }
-      #wz-classic-modes { display: flex; gap: 2px; background: #0e0f14; border: 1px solid #2a2d3a; border-radius: 8px; padding: 2px; align-items: center; font: 14px/1.4 system-ui, sans-serif; }
-      #wz-classic-modes span { font-size: 12px; color: #8f93a6; padding: 0 6px; }
-      #wz-classic-modes button { font: inherit; cursor: pointer; background: transparent; border: 0; color: #c7cad8; border-radius: 6px; padding: 4px 9px; font-weight: 400; }
-      #wz-classic-modes button:hover { background: #23263a; }
-      #wz-classic-modes button.on { background: #ffcc33; color: #1a1300; cursor: default; }\`;
+      #wz-classic-modes { display: flex; gap: 2px; background: var(--wzt-bg, #0e0f14); border: 1px solid var(--wzt-line, #2a2d3a); border-radius: 8px; padding: 2px; align-items: center; font: 14px/1.4 system-ui, sans-serif; }
+      #wz-classic-modes span { font-size: 12px; color: var(--wzt-muted, #8f93a6); padding: 0 6px; }
+      #wz-classic-modes button { font: inherit; cursor: pointer; background: transparent; border: 0; color: var(--wzt-text2, #c7cad8); border-radius: 6px; padding: 4px 9px; font-weight: 400; }
+      #wz-classic-modes button:hover { background: var(--wzt-btn, #23263a); }
+      #wz-classic-modes button.on { background: var(--wzt-acc, #ffcc33); color: var(--wzt-onacc, #1a1300); cursor: default; }\`;
     document.head.appendChild(st);
   }
   function addModeSwitch() {
@@ -37620,21 +38072,27 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (doc.getElementById('wz-ce-style')) return;
     doc.head.append(el('style', { id: 'wz-ce-style', textContent: \`
       @font-face { font-family: 'DTM-Mono'; src: url('/fonts/DTM-Mono.otf'); }
-      #wz-ce { position: fixed; inset: 0; z-index: 1006; background: #0e0f14; color: #e9e9ef; font: 14px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; }
+      #wz-ce { position: fixed; inset: 0; z-index: 1006; background: var(--wzt-bg, #0e0f14); color: var(--wzt-text, #e9e9ef); font: 14px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; }
       body.wz-lib-open #wz-ce { right: 450px; }
       #wz-ce button { font: inherit; cursor: pointer; }
-      .wz-ce-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: #171923; border-bottom: 1px solid #2a2d3a; }
+      .wz-ce-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--wzt-panel, #171923); border-bottom: 1px solid var(--wzt-line, #2a2d3a); }
       .wz-ce-top .t { font-weight: 800; font-size: 17px; margin: 0 6px 0 4px; }
-      .wz-ce-btn { background: #23263a; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 8px; padding: 6px 11px; font-weight: 700; }
-      .wz-ce-btn:hover { border-color: #6a6f88; }
-      .wz-ce-btn.go { background: #23824a; border-color: #23824a; color: #fff; }
-      .wz-ce-btn.save { background: #ffcc33; border-color: #ffcc33; color: #1a1300; }
-      .wz-ce-seg { display: flex; gap: 2px; background: #0e0f14; border: 1px solid #2a2d3a; border-radius: 8px; padding: 2px; align-items: center; }
-      .wz-ce-seg span { font-size: 12px; color: #8f93a6; padding: 0 6px; }
-      .wz-ce-seg button { background: transparent; border: 0; color: #c7cad8; border-radius: 6px; padding: 4px 9px; font-weight: 700; }
-      .wz-ce-seg button:hover { background: #23263a; }
-      .wz-ce-seg button.on { background: #ffcc33; color: #1a1300; }
-      #wz-ce select { background: #0e0f14; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 8px; padding: 5px 8px; max-width: 260px; }
+      .wz-ce-btn { background: var(--wzt-btn, #23263a); color: var(--wzt-text, #e9e9ef); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 8px; padding: 6px 11px; font-weight: 700; }
+      .wz-ce-btn:hover { border-color: var(--wzt-line2, #6a6f88); }
+      .wz-ce-btn.wz-ce-red { background: #b3202c; border-color: #b3202c; color: #fff; } .wz-ce-btn.wz-ce-red:hover { background: #cf2b38; border-color: #ff9aa3; }
+      .wz-ce-undo { position: absolute; z-index: 210; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: var(--wzt-panel, #171923); color: var(--wzt-text, #e9e9ef); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 10px; padding: 9px 12px; box-shadow: 0 10px 34px rgba(0,0,0,.55); }
+      .wz-ce-theme-row { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; background: transparent; border: 2px solid transparent; border-radius: 9px; padding: 6px 8px; color: var(--wzt-text, #e9e9ef); }
+      .wz-ce-theme-row:hover { background: var(--wzt-hover, #2c3150); } .wz-ce-theme-row.on { border-color: var(--wzt-acct, #ffcc33); }
+      .wz-ce-theme-row small { display: block; color: var(--wzt-text2, #b4b8c9); } .wz-ce-theme-row .sw { flex: none; width: 64px; height: 34px; border-radius: 6px; border: 1px solid #888; display: flex; overflow: hidden; font: 800 12px/34px system-ui; text-align: center; }
+      .wz-ce-theme-row .sw span { flex: 1; }
+      .wz-ce-btn.go { background: #1f7a43; border-color: #23824a; color: #fff; }
+      .wz-ce-btn.save { background: var(--wzt-acc, #ffcc33); border-color: var(--wzt-acc, #ffcc33); color: var(--wzt-onacc, #1a1300); }
+      .wz-ce-seg { display: flex; gap: 2px; background: var(--wzt-bg, #0e0f14); border: 1px solid var(--wzt-line, #2a2d3a); border-radius: 8px; padding: 2px; align-items: center; }
+      .wz-ce-seg span { font-size: 12px; color: var(--wzt-muted, #8f93a6); padding: 0 6px; }
+      .wz-ce-seg button { background: transparent; border: 0; color: var(--wzt-text2, #c7cad8); border-radius: 6px; padding: 4px 9px; font-weight: 700; }
+      .wz-ce-seg button:hover { background: var(--wzt-btn, #23263a); }
+      .wz-ce-seg button.on { background: var(--wzt-acc, #ffcc33); color: var(--wzt-onacc, #1a1300); }
+      #wz-ce select { background: var(--wzt-bg, #0e0f14); color: var(--wzt-text, #e9e9ef); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 8px; padding: 5px 8px; max-width: 260px; }
       .wz-ce-main { flex: 1; min-height: 0; display: flex; gap: 16px; padding: 14px; }
       .wz-ce-left { width: 312px; flex: none; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overflow-x: hidden; position: relative; }
       .wz-ce-right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -37657,43 +38115,43 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       .wz-ce-ucwrap [contenteditable] { outline: none; cursor: text; }
       .wz-ce-ucwrap [contenteditable]:focus { background: rgba(255,255,255,.12); }
       .wz-ce-ucwrap .cardImage, .wz-ce-ucwrap .cardRarity, .wz-ce-ucwrap .cardDesc { cursor: pointer; }
-      .wz-ce-textpanel { display: flex; flex-direction: column; gap: 6px; background: #171923; border: 1px solid #3a3e50; border-radius: 10px; padding: 8px; }
-      .wz-ce-textpanel textarea { min-height: 110px; background: #0e0f14; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 8px; padding: 6px; font: 14px/1.4 ui-monospace, monospace; resize: vertical; }
+      .wz-ce-textpanel { display: flex; flex-direction: column; gap: 6px; background: var(--wzt-panel, #171923); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 10px; padding: 8px; }
+      .wz-ce-textpanel textarea { min-height: 110px; background: var(--wzt-bg, #0e0f14); color: var(--wzt-text, #e9e9ef); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 8px; padding: 6px; font: 14px/1.4 ui-monospace, monospace; resize: vertical; }
       .uc textarea { width: 100%; min-height: 120px; box-sizing: border-box; background: #111; color: #fff; border: 0; font-family: 'DTM-Mono', serif; font-size: 13px; outline: none; resize: vertical; }
       .uc .rar { background: transparent; border: 0; display: flex; align-items: center; justify-content: center; gap: 6px; color: #fff; font-family: 'DTM-Mono', serif; font-size: 13px; }
       .uc .rar img { width: 28px; height: 28px; image-rendering: pixelated; object-fit: contain; }
-      .wz-ce-hint { font-size: 12px; color: #8f93a6; line-height: 1.45; }
-      .wz-ce-delmenu { position: absolute; z-index: 60; top: 52px; left: 50%; transform: translateX(-50%); width: 380px; max-height: 70vh; display: flex; flex-direction: column; gap: 8px; background: #171923; border: 1px solid #3a3e50; border-radius: 12px; padding: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+      .wz-ce-hint { font-size: 12px; color: var(--wzt-muted, #8f93a6); line-height: 1.45; }
+      .wz-ce-delmenu { position: absolute; z-index: 60; top: 52px; left: 50%; transform: translateX(-50%); width: 380px; max-height: 70vh; display: flex; flex-direction: column; gap: 8px; background: var(--wzt-panel, #171923); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 12px; padding: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
       .wz-ce-dellist { overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
       .wz-ce-dellist label { display: flex; gap: 6px; align-items: center; padding: 3px 4px; border-radius: 6px; cursor: pointer; }
-      .wz-ce-dellist label:hover { background: #23263a; }
-      .wz-q { display: flex; flex-direction: column; gap: 6px; background: #171923; border: 1px solid #3a3e50; border-radius: 10px; padding: 8px; }
+      .wz-ce-dellist label:hover { background: var(--wzt-btn, #23263a); }
+      .wz-q { display: flex; flex-direction: column; gap: 6px; background: var(--wzt-panel, #171923); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 10px; padding: 8px; }
       .wz-q-row { display: flex; align-items: center; gap: 8px; }
       .wz-q-icon { width: 48px; height: 48px; background: center / contain no-repeat; image-rendering: pixelated; }
       .wz-q-stage { position: relative; width: 34px; height: 64px; }
       .wz-q-bar { position: absolute; inset: 6px 10px; background: #222; display: flex; align-items: flex-end; }
-      .wz-q-fill { width: 100%; background: #ffcc33; }
+      .wz-q-fill { width: 100%; background: var(--wzt-acc, #ffcc33); }
       .wz-q-over { position: absolute; inset: 0; background: center / contain no-repeat; image-rendering: pixelated; }
       .wz-q-val { font-family: 'DTM-Mono', serif; font-size: 16px; color: #fff; }
       .wz-ce-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-      .wz-ce-chip { border: 2px solid #3a3e50; background: transparent; color: #a3a6b5; border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: 12px; }
-      .wz-ce-chip.on { border-color: #ffcc33; color: #ffcc33; background: rgba(255,204,51,.1); }
+      .wz-ce-chip { border: 2px solid var(--wzt-line2, #3a3e50); background: transparent; color: var(--wzt-text2, #a3a6b5); border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: 12px; }
+      .wz-ce-chip.on { border-color: var(--wzt-acc, #ffcc33); color: var(--wzt-acct, #ffcc33); background: rgba(255,204,51,.1); }
       .wz-ce-box { border-radius: 10px; padding: 9px 11px; font-size: 13px; line-height: 1.45; }
       .wz-ce-box.bad { background: #3b1d22; color: #ffc2cb; } .wz-ce-box.ok { background: #15302a; color: #9fe3c8; } .wz-ce-box.info { background: #13202a; color: #cfeef2; border: 1px solid #2e737d; }
       .wz-ce-box a, .wz-ce-box button.link { color: inherit; background: none; border: 0; text-decoration: underline; padding: 0; font-weight: 700; }
       .wz-ce-tabs { display: flex; flex-wrap: wrap; gap: 3px; align-items: flex-end; position: relative; }
-      .wz-ce-tab { display: flex; align-items: center; gap: 7px; border: 1px solid transparent; border-bottom: 0; border-radius: 10px 10px 0 0; padding: 9px 14px; font-weight: 800; font-size: 14px; background: transparent; color: #a3a6b5; margin-bottom: -1px; }
-      .wz-ce-tab.on { background: #13151d; border-color: #2a2d3a; color: #ffcc33; }
+      .wz-ce-tab { display: flex; align-items: center; gap: 7px; border: 1px solid transparent; border-bottom: 0; border-radius: 10px 10px 0 0; padding: 9px 14px; font-weight: 800; font-size: 14px; background: transparent; color: var(--wzt-text2, #a3a6b5); margin-bottom: -1px; }
+      .wz-ce-tab.on { background: var(--wzt-work, #13151d); border-color: var(--wzt-line, #2a2d3a); color: var(--wzt-acct, #ffcc33); }
       .wz-ce-tab i { width: 8px; height: 8px; border-radius: 50%; background: #4fd1a1; display: inline-block; }
       .wz-ce-tab i.bad { background: #ff6b81; }
-      .wz-ce-add { background: transparent; color: #ffcc33; border: 2px dashed #4a5070; border-bottom: 0; border-radius: 10px 10px 0 0; padding: 8px 13px; font-weight: 800; }
-      .wz-ce-menu { position: absolute; top: 42px; z-index: 30; width: 320px; background: #171923; border: 1px solid #3a3e50; border-radius: 10px; padding: 5px; display: flex; flex-direction: column; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
-      .wz-ce-menu button { display: flex; flex-direction: column; text-align: left; background: transparent; border: 0; color: #e9e9ef; border-radius: 7px; padding: 7px 9px; }
-      .wz-ce-menu button:hover { background: #23263a; } .wz-ce-menu button[disabled] { color: #6d7080; cursor: default; }
-      .wz-ce-menu small { color: #a3a6b5; }
-      .wz-ce-work { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: #13151d; border: 1px solid #2a2d3a; border-radius: 0 12px 12px 12px; padding: 10px; }
-      .wz-ce-words { display: flex; align-items: flex-start; gap: 10px; background: #1d1f2b; border-radius: 10px; padding: 9px 12px; font-size: 15px; }
-      .wz-ce-words b { color: #ffcc33; }
+      .wz-ce-add { background: transparent; color: var(--wzt-acct, #ffcc33); border: 2px dashed var(--wzt-line2, #4a5070); border-bottom: 0; border-radius: 10px 10px 0 0; padding: 8px 13px; font-weight: 800; }
+      .wz-ce-menu { position: absolute; top: 42px; z-index: 30; width: 320px; background: var(--wzt-panel, #171923); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 10px; padding: 5px; display: flex; flex-direction: column; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+      .wz-ce-menu button { display: flex; flex-direction: column; text-align: left; background: transparent; border: 0; color: var(--wzt-text, #e9e9ef); border-radius: 7px; padding: 7px 9px; }
+      .wz-ce-menu button:hover { background: var(--wzt-btn, #23263a); } .wz-ce-menu button[disabled] { color: var(--wzt-muted, #6d7080); cursor: default; }
+      .wz-ce-menu small { color: var(--wzt-text2, #a3a6b5); }
+      .wz-ce-work { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: var(--wzt-work, #13151d); border: 1px solid var(--wzt-line, #2a2d3a); border-radius: 0 12px 12px 12px; padding: 10px; }
+      .wz-ce-words { display: flex; align-items: flex-start; gap: 10px; background: var(--wzt-panel2, #1d1f2b); border-radius: 10px; padding: 9px 12px; font-size: 15px; }
+      .wz-ce-words b { color: var(--wzt-acct, #ffcc33); }
       .wz-ce-blockly { flex: 1; min-height: 360px; position: relative; border-radius: 8px; overflow: hidden; }
       .wz-ce-pop { position: absolute; z-index: 40; left: 0; top: 330px; width: 300px; box-sizing: border-box; background: #111; border: 3px solid #fff; border-radius: 6px; padding: 8px 10px 10px; font-family: 'DTM-Mono', serif; color: #fff; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
       .wz-ce-powers { position: fixed; left: 344px; top: 100px; width: 470px; max-height: calc(100vh - 130px); overflow-y: auto; font-family: inherit; z-index: 60; }
@@ -37704,28 +38162,29 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       .wz-ce-result { left: max(8px, min(340px, calc(100vw - 436px))); width: min(420px, calc(100vw - 16px)); }
       .wz-ce-delmenu { width: min(380px, calc(100vw - 16px)); }
       .wz-ce-menu { width: min(320px, calc(100vw - 24px)); }
+      @media (max-width: 1500px) { .wz-ce-top #wz-ce-modes > span { display: none; } #wz-ce .wz-ce-top select { max-width: 150px; } }
       @media (max-width: 1400px) { .wz-ce-top { gap: 5px; padding: 6px 8px; } .wz-ce-top .t { display: none; } .wz-ce-btn { padding: 5px 8px; } .wz-ce-seg button { padding: 4px 6px; } }
       @media (max-width: 1150px) { .wz-ce-seg > span { display: none; } .wz-ce-main { gap: 10px; padding: 8px; } .wz-ce-ucwrap { zoom: 1.2; } .wz-ce-tab { padding: 7px 9px; font-size: 13px; } }
       @media (max-width: 900px) { .wz-ce-ucwrap { zoom: 1; } .wz-ce-hint { font-size: 11px; } }
       @media (max-height: 700px) { .wz-ce-main { padding-top: 6px; padding-bottom: 6px; } .wz-ce-words { padding: 5px 8px; font-size: 13px; } }
-      .wz-ce-powers > b { display: block; margin: 8px 0 4px; color: #ffcc33; }
+      .wz-ce-powers > b { display: block; margin: 8px 0 4px; color: var(--wzt-acct, #ffcc33); }
       .wz-pw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
       .wz-pw { display: flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
       .wz-pw img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; }
       .wz-pw .link { margin-left: auto; color: #ff8080; }
       .wz-ce-pop input[type=number], .wz-ce-pop input[type=text], .wz-ce-delmenu select, .wz-ce-kwform input[type=text], .wz-ce-kwform select, .wz-ce-kwform textarea {
-        background: #0e0f14; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 6px; padding: 3px 6px; font: inherit; }
+        background: var(--wzt-bg, #0e0f14); color: var(--wzt-text, #e9e9ef); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 6px; padding: 3px 6px; font: inherit; }
       .wz-ce-pop input[type=number] { width: 44px; }
-      .wz-ce-pop input[type=file], .wz-ce-kwform input[type=file] { color: #a3a6b5; font-size: 12px; }
-      .wz-ce-pop input[type=file]::file-selector-button, .wz-ce-kwform input[type=file]::file-selector-button { background: #23263a; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
-      .wz-ce-pop input[type=checkbox], .wz-ce-kwform input[type=checkbox], .wz-ce-delmenu input[type=checkbox] { accent-color: #ffcc33; }
+      .wz-ce-pop input[type=file], .wz-ce-kwform input[type=file] { color: var(--wzt-text2, #a3a6b5); font-size: 12px; }
+      .wz-ce-pop input[type=file]::file-selector-button, .wz-ce-kwform input[type=file]::file-selector-button { background: var(--wzt-btn, #23263a); color: var(--wzt-text, #e9e9ef); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+      .wz-ce-pop input[type=checkbox], .wz-ce-kwform input[type=checkbox], .wz-ce-delmenu input[type=checkbox] { accent-color: var(--wzt-acc, #ffcc33); }
       .wz-ce-x { margin-left: auto; background: transparent; border: 1px solid transparent; border-radius: 4px; color: #ff8080; font-size: 13px; line-height: 1; padding: 2px 5px; cursor: pointer; }
       .wz-ce-x + .wz-ce-x { margin-left: 2px; }
       .wz-ce-x:hover { border-color: #5a2a2a; background: rgba(255,128,128,.08); }
       .wz-ce-x.arm { border-color: #ff8080; }
-      .wz-ce-x.edit { color: #ffcc33; } .wz-ce-x.edit:hover { border-color: #5a4a1a; background: rgba(255,204,51,.08); }
+      .wz-ce-x.edit { color: var(--wzt-acct, #ffcc33); } .wz-ce-x.edit:hover { border-color: #5a4a1a; background: rgba(255,204,51,.08); }
       .wz-ce-x.close { color: #fff; font-size: 20px; }
-      .wz-ce-delmenu .why { color: #ff9aa8; font-size: 12px; }
+      .wz-ce-delmenu .why { color: var(--wzt-bad, #ff9aa8); font-size: 12px; }
       .wz-ce-counted { cursor: pointer; }
       .wz-ce-kwicon { position: relative; display: inline-block; width: 20px; height: 20px; }
       .wz-ce-kwicon img { width: 20px; height: 20px; image-rendering: pixelated; }
@@ -37736,20 +38195,20 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       .wz-ce-kwform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
       .wz-ce-kwform label.row { flex-direction: row; align-items: center; gap: 6px; }
       .wz-ce-kwform textarea { min-height: 70px; resize: vertical; }
-      .wz-ce-kw-icon { width: 40px; height: 40px; image-rendering: pixelated; background: #000; border: 1px solid #3a3e50; }
+      .wz-ce-kw-icon { width: 40px; height: 40px; image-rendering: pixelated; background: #000; border: 1px solid var(--wzt-line2, #3a3e50); }
       .wz-ce-ctribes { position: absolute; left: 6px; bottom: 54px; display: flex; gap: 2px; z-index: 3; }
       .wz-ce-ctribes img { width: 18px; height: 18px; image-rendering: pixelated; }
       .wz-ce-pop .h { display: flex; align-items: center; justify-content: center; border-bottom: 2px solid #fff; padding-bottom: 4px; margin-bottom: 8px; font-size: 17px; }
       .wz-ce-pop .r { display: flex; gap: 2px; justify-content: center; margin-bottom: 5px; }
       .wz-ce-pop .r.top { margin-bottom: 9px; gap: 6px; }
       .wz-ce-pop .c { width: 36px; height: 34px; border: 2px solid transparent; border-radius: 4px; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; }
-      .wz-ce-pop .c:hover { border-color: #fff; } .wz-ce-pop .c.on { border-color: #ffcc33; background: #2a2a2a; } .wz-ce-pop .c.no { opacity: .25; }
+      .wz-ce-pop .c:hover { border-color: #fff; } .wz-ce-pop .c.on { border-color: var(--wzt-acc, #ffcc33); background: #2a2a2a; } .wz-ce-pop .c.no { opacity: .25; }
       .wz-ce-pop .c img { width: 28px; height: 28px; image-rendering: pixelated; object-fit: contain; }
       .wz-ce-pop .f { text-align: center; font-size: 13px; color: #bbb; min-height: 20px; }
-      .wz-ce-artmenu { position: absolute; z-index: 40; left: 20px; top: 120px; background: #171923; border: 1px solid #3a3e50; border-radius: 10px; padding: 5px; display: flex; flex-direction: column; }
-      .wz-ce-artmenu button { background: transparent; border: 0; color: #e9e9ef; text-align: left; padding: 7px 10px; border-radius: 7px; }
-      .wz-ce-artmenu button:hover { background: #23263a; }
-      .wz-ce-result { position: absolute; z-index: 50; left: 340px; top: 56px; width: 420px; max-height: 70vh; overflow-y: auto; background: #171923; border: 1px solid #3a3e50; border-radius: 12px; padding: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 8px; }
+      .wz-ce-artmenu { position: absolute; z-index: 40; left: 20px; top: 120px; background: var(--wzt-panel, #171923); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 10px; padding: 5px; display: flex; flex-direction: column; }
+      .wz-ce-artmenu button { background: transparent; border: 0; color: var(--wzt-text, #e9e9ef); text-align: left; padding: 7px 10px; border-radius: 7px; }
+      .wz-ce-artmenu button:hover { background: var(--wzt-btn, #23263a); }
+      .wz-ce-result { position: absolute; z-index: 50; left: 340px; top: 56px; width: 420px; max-height: 70vh; overflow-y: auto; background: var(--wzt-panel, #171923); border: 1px solid var(--wzt-line2, #3a3e50); border-radius: 12px; padding: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 8px; }
     \` }));
   }
 
@@ -37842,8 +38301,12 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       u.modes, el('span', { className: 't', textContent: 'Card editor' }), u.pick, kinds,
       u.file,  // 0.22.1: the import button is parked; the hidden file box stays (tests use it)
       el('button', { className: 'wz-beg wz-ce-btn', id: 'wz-ce-findcard', textContent: 'Find a card \u25B8', title: 'See any card as blocks: copy its powers, or load it as a new card', onclick: () => openLibrary() }),
-      el('button', { className: 'wz-beg wz-ce-btn', id: 'wz-ce-delete', textContent: 'Delete\u2026', title: 'Delete this card or several of your cards', onclick: () => deleteMenu() }),
+      el('button', { className: 'wz-beg wz-ce-btn wz-ce-red', id: 'wz-ce-delete', textContent: 'Delete', title: 'Double-click: delete this card. Click once: pick cards to delete.',
+        onclick: (e) => { clearTimeout(S.delTimer); if (e.detail < 2) S.delTimer = setTimeout(() => deleteMenu(), e.detail ? 320 : 0); }, ondblclick: () => { clearTimeout(S.delTimer); deleteOpenCard(); } }),  // 0.31.0
       el('button', { className: 'wz-beg wz-ce-btn', id: 'wz-ce-tools', textContent: '\u2630', style: 'padding-left:8px;padding-right:8px', title: 'Tools: templates, versions, share codes, tidy up', onclick: () => W.wzQol && W.wzQol.toolsMenu() }),  // 0.29.0
+      el('button', { className: 'wz-beg wz-ce-btn', id: 'wz-ce-theme', textContent: '\u{1F3A8}', style: 'padding-left:8px;padding-right:8px', ariaLabel: 'Colours', title: 'Colours: pick a theme that\\'s easy to read', onclick: () => themeMenu() }),  // 0.31.0
+      el('span', { style: 'flex:1' }),
+      el('button', { className: 'wz-beg' + (guide.fresh() ? ' new' : ''), id: 'wz-ce-help', textContent: '? Help me', title: 'Short lessons: make a card, test it, build one from other cards', onclick: () => guide.menu() }),  // 0.31.0
       el('span', { style: 'flex:1' }),
       el('button', { className: 'wz-beg wz-ce-btn', id: 'wz-ce-test', textContent: '\u25B6 Test my Card', title: 'Play cards the engine accepts in a Boss Mode card test', onclick: () => testMenu() }),
       el('button', { className: 'wz-beg wz-ce-btn go', id: 'wz-ce-check', textContent: '\u2713 Check card', title: 'Save, then let the engine check every card', onclick: () => check() }),
@@ -37976,8 +38439,8 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (kind === 'monster') bottom = el('div', { className: 'wz-row', style: 'height:50px;border-top:3px solid #fff' }, el('div', { style: 'flex:1;display:flex;border-right:3px solid #fff' }, field('atk', 'attack', { color: '#ff2d2d', label: 'ATK' })), rarBtn(false), el('div', { style: 'flex:1;display:flex;border-left:3px solid #fff' }, field('hp', 'hp', { color: '#36e04a', label: 'HP', min: 1 })));
     else if (kind === 'spell') bottom = el('div', { className: 'wz-row', style: 'height:50px;border-top:3px solid #fff' }, rarBtn(true));
     else if (kind === 'artifact' && d.questGoal) {
-      const goal = el('div', { style: 'flex:1;display:flex;align-items:center;color:#ffcc33;font-size:15px;padding-left:8px' }, 'quest goal',
-        field('', 'questGoal', { color: '#ffcc33', label: 'Quest goal', min: 1, css: 'font-size:22px;width:50px' }));
+      const goal = el('div', { style: 'flex:1;display:flex;align-items:center;color: var(--wzt-acct, #ffcc33);font-size:15px;padding-left:8px' }, 'quest goal',
+        field('', 'questGoal', { color: 'var(--wzt-acc, #ffcc33)', label: 'Quest goal', min: 1, css: 'font-size:22px;width:50px' }));
       goal.querySelector('input').addEventListener('blur', () => { if (d.questGoal > QUEST_GOAL_MAX) { d.questGoal = QUEST_GOAL_MAX; touch(); drawCard(); } });
       bottom = el('div', { className: 'wz-row', style: 'height:50px;border-top:3px solid #fff' }, goal);
     } else if (kind === 'artifact') bottom = el('div', { className: 'wz-row', style: 'height:50px;border-top:3px solid #fff' }, rarBtn(false), counter());
@@ -38571,7 +39034,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       } });
     const hint = el('div', { className: 'wz-ce-hint', id: 'wz-ce-test-hint', textContent: ready
       ? 'A match against a normal CPU in a new tab, with your saved deck of that soul. Your cards are in its Card Spawner; their blocks light up here as they run.'
-      : 'Needs Wizascript 1.10 or later with Boss Mode turned on.' });
+      : 'Needs Wizascript 1.10 or later, with Deltacards turned on.' });
     u.testMenu.replaceChildren(
       el('div', { className: 'wz-ce-hint', textContent: 'Tick the cards to test (only ones the engine accepts):' }),
       el('div', { className: 'wz-ce-dellist' }, ...rows),
@@ -38717,10 +39180,11 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (!S.rec.wzKeyword) tb.contents = tb.contents.map(dropX);
     const search = tb.contents.filter((c) => c.kind === 'search'); const rest = tb.contents.filter((c) => c.kind !== 'search');
     tb.contents = [...search.map((c) => Object.assign({}, c, { name: 'Search all blocks' })), ...rest];
-    const ws = B.inject(S.ui.host, { toolbox: tb, theme: 'dark', renderer: 'zelos', toolboxPosition: 'end', trashcan: true, sounds: true,
+    const ws = B.inject(S.ui.host, { toolbox: tb, theme: W.wzThemes.blockly(), renderer: 'zelos', toolboxPosition: 'end', trashcan: true, sounds: true,
       zoom: { controls: true, wheel: true, startScale: 0.8 }, move: { scrollbars: true, drag: true, wheel: false } });
     ws.dcEntityKind = kind; ws.wzKeywordMode = !!S.rec.wzKeyword;
     S.ws = ws; S.tabOf = new Map(); S.hats = new Set();
+    W.wzVars.install(ws, askVariable);  // 0.31.0 (before the block search reads the menu)
     if (W.wzQol) try { W.wzQol.install(ws); } catch (e) { note('qol install failed', String(e)); }  // 0.29.0
     if (!S.quick && typeof wzMakeQuickAdd === 'function') S.quick = wzMakeQuickAdd(W, { getWs: () => S.ws, host: S.ui.host, toolbox: () => S.ws && S.ws.options && S.ws.options.languageTree, note });  // 0.27.0
     if (S.quick) S.quick.reset();
@@ -38803,7 +39267,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const delayTip = h.type === 'dc_ability' && h.getFieldValue('ABILITY') === 'delay' && !ws.getAllBlocks(false).some((b) => b.type === 'dc_action_schedule_delay')
       ? el('div', { className: 'wz-ce-hint', id: 'wz-ce-delaytip', textContent: 'Tip: put "Trigger Delay of this at end of turn" in Magic, or it never runs.' }) : null;
     u.words.replaceChildren(
-      el('div', { style: 'flex:1', id: 'wz-ce-wordline' }, el('b', { textContent: hatLabel(h) + ': ' }), text || 'nothing yet. Drag blocks from the right and snap them under the yellow block.', delayTip),
+      el('div', { style: 'flex:1', id: 'wz-ce-wordline' }, el('b', { textContent: hatLabel(h) + ': ' }), text || 'nothing yet. Drag blocks from the right and snap them under the purple block.', delayTip),
       ...(W.wzQol ? W.wzQol.powerButtons(h) : []),  // 0.29.0: Duplicate, Copy to card\u2026
       el('button', { className: 'wz-ce-btn', id: 'wz-ce-delpower', textContent: 'Delete power', title: 'Double-click to delete this power and its blocks',
         ondblclick: () => h.dispose(false) }));
@@ -39055,7 +39519,64 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     await load(contentId);
   }
 
-  // "Delete\u2026": tick the cards to delete (this one is ticked); they're gone for good, pictures included
+  // 0.31.0: double-click on Delete: the open card goes, with a few seconds to undo it
+  async function deleteOpenCard() {
+    const u = S.ui; const rec = S.rec; if (!rec || S.deleting) return;
+    if (u.delMenu) { u.delMenu.remove(); u.delMenu = null; }
+    if (rec.wzKeyword) { status('This is a keyword. Delete it in Powers & tribes, with a double-click on its \u2715.', 5000); return; }
+    S.deleting = true;
+    try {
+      try { await save(false); } catch (e) { /* the last saved version is kept for Undo */ }
+      const id = rec.contentId; const gone = (await allEntities()).filter((r) => r.contentId === id || r.wzHelperOf === id);
+      const assets = [];
+      for (const r of gone) for (const img of [r.definition && r.definition.image]) if (img && img.source === 'client' && img.assetId) { const blob = await assetBlob(img.assetId); if (blob) assets.push({ assetId: img.assetId, blob, mimeType: blob.type || 'image/png' }); }
+      S.rec = null; S.dirty = false;
+      await deleteRecords(gone.map((r) => r.contentId));
+      note('deleted', 1);
+      await load(null);
+      if (u.undo) u.undo.remove();
+      const bar = el('div', { className: 'wz-ce-undo', id: 'wz-ce-undo' }, \`Deleted "\${rec.definition.name}".\`,
+        el('button', { className: 'wz-ce-btn', textContent: 'Undo', onclick: async () => { bar.remove(); await putRecords(gone, assets); await save(false); await load(id); } }));
+      u.undo = bar; u.root.append(bar); setTimeout(() => bar.remove(), 12000);
+    } finally { S.deleting = false; }
+  }
+
+  // ---------------------------------------------------------------- 0.31.0: colours
+  function themeMenu() {
+    const u = S.ui; if (u.themes) { u.themes.remove(); u.themes = null; return; }
+    const T = W.wzThemes; const close2 = () => { if (u.themes) { u.themes.remove(); u.themes = null; } };
+    const rows = () => Object.entries(T.T).map(([k, t]) => el('button', { className: 'wz-ce-theme-row' + (k === T.id() ? ' on' : ''), dataset: { theme: k }, onclick: () => { T.set(k); list.replaceChildren(...rows()); } },
+      el('span', { className: 'sw' }, el('span', { style: \`background:\${t.space};color:\${t.text}\`, textContent: 'Aa' }), el('span', { style: \`background:\${t.tool};color:\${t.toolt}\`, textContent: 'Aa' }), el('span', { style: \`background:\${t.fly};color:\${t.flyt}\`, textContent: 'Aa' })),
+      el('span', {}, el('b', { textContent: t.name }), el('small', { textContent: t.about }))));
+    const list = el('div', { className: 'wz-ce-dellist' }, ...rows());
+    u.themes = el('div', { className: 'wz-ce-delmenu', id: 'wz-ce-themes' }, el('b', { textContent: 'Colours' }), list, el('button', { className: 'wz-ce-btn', textContent: 'Close', style: 'align-self:flex-end', onclick: close2 }));
+    u.root.append(u.themes);
+  }
+  W.wzThemes.onChange((recolour) => {
+    const t = W.wzThemes.blockly(); const LS = lib().state;
+    if (LS.ws) try { LS.ws.setTheme(t); } catch (e) { /* closed */ }
+    if (!S.ws || !S.rec) return;
+    if (!recolour) { S.ws.setTheme(t); return; }
+    // the blocks' own colours changed: put the same blocks back in the new ones, on the same tab
+    const tab = S.tab; const dirty = S.dirty;
+    S.rec.workspace = W.Blockly.serialization.workspaces.save(S.ws);
+    injectWorkspace(); if (tab === 'card' || S.ws.getBlockById(tab)) selectTab(tab); S.dirty = dirty; compile();
+  });
+
+  // ---------------------------------------------------------------- 0.31.0: a new variable's name (asked beside the block menu)
+  function askVariable(type, go) {
+    const u = S.ui; if (u.varAsk) u.varAsk.remove();
+    const close2 = () => { if (u.varAsk) { u.varAsk.remove(); u.varAsk = null; } };
+    const inp = el('input', { type: 'text', id: 'wz-ce-varname', maxLength: 40, value: { integer: 'count', selector: 'list', boolean: 'flag' }[type] || 'value', style: 'width:100%;box-sizing:border-box;border-radius:6px;border:1px solid var(--wzt-line2, #3a3e50);padding:5px 8px' });
+    const hint = el('div', { className: 'wz-ce-hint', textContent: { integer: 'A number, for counting or for remembering an amount.', selector: 'Cards you pick now and use later.', boolean: 'Something that is either true or not.' }[type] });
+    const ok = () => { const r = go(inp.value); if (r.error) { hint.textContent = r.error; hint.style.color = 'var(--wzt-bad, #ff8a8a)'; return; } close2(); status(\`Made "\${r.name}". Its blocks are in Variables; the variable itself sits on Card setup.\`, 5000); };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } else if (e.key === 'Escape') close2(); });
+    u.varAsk = el('div', { className: 'wz-ce-delmenu', id: 'wz-ce-varask', style: 'width:300px' }, el('b', { textContent: \`New \${{ integer: 'number', selector: 'list of cards', boolean: 'yes / no' }[type]}: its name\` }), inp, hint,
+      el('div', { style: 'display:flex;gap:6px' }, el('button', { className: 'wz-ce-btn go', id: 'wz-ce-varok', textContent: 'Make it', onclick: ok }), el('button', { className: 'wz-ce-btn', textContent: 'Cancel', onclick: close2 })));
+    u.root.append(u.varAsk); setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  }
+
+  // "Delete": tick the cards to delete (this one is ticked); they're gone for good, pictures included
   async function deleteMenu() {
     const u = S.ui;
     if (u.delMenu) { u.delMenu.remove(); u.delMenu = null; return; }
@@ -39065,7 +39586,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const boxes = recs.map((r) => el('input', { type: 'checkbox', value: r.contentId, checked: r.contentId === cur }));
     const close2 = () => { if (u.delMenu) { u.delMenu.remove(); u.delMenu = null; } };
     const count = () => boxes.filter((b) => b.checked).length;
-    const go = el('button', { className: 'wz-ce-btn', id: 'wz-ce-delete-go', style: 'background:#8a2323;border-color:#8a2323;color:#fff', textContent: 'Delete selected',
+    const go = el('button', { className: 'wz-ce-btn', id: 'wz-ce-delete-go', style: 'background:#b3202c;border-color:#b3202c;color:#fff', textContent: 'Delete selected',
       title: 'Double-click: the ticked cards are deleted for good',
       ondblclick: async () => {
         const ids = boxes.filter((b) => b.checked).map((b) => b.value);
@@ -39182,12 +39703,15 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   }
   async function close() {
     if (!S.open) return;
+    guide.stop();  // 0.31.0
     await save(false);
     if (S.ws) { try { S.ws.dispose(); } catch (e) { /* gone */ } S.ws = null; }
     lib().hide();
     S.ui.root.style.display = 'none'; S.open = false;
   }
 
+  const guide = W.wzGuide = wzMakeGuide(W, { S, el, note, lib, newCard, selectTab, tabKey, isHat, powerMenu, testMenu, check, drawCard, allEntities,
+    refreshPicker: () => refreshPicker(), openLibrary: () => openLibrary() });  // 0.31.0
   // 0.29.0: quality of life (Tools, power bar, right-click, card text, Test my Card's log)
   W.wzQol = typeof wzMakeQol === 'function' ? wzMakeQol(W, { S, I, el, note, status, lib, save, load, allEntities, putRecords, assetBlob, newCard, selectTab, refresh, compile,
     syncText, check, editKeyword, drawCard, injectWorkspace, isHat, tabKey, hatLabel, kindOf, KIND_NAMES, nice, showBlock, powersText,
@@ -39198,6 +39722,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   return api;
 }
 
+  W.wzVars = wzMakeVars(W);  // 0.31.0
   const cardEditor = wzMakeCardEditor(W, {
     engine, note, status, lib: () => lib(),
     ready: async () => { await editor(); await W.__wzDcEditorInternals.loadBlockly(); },
@@ -39246,6 +39771,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   function initDeltacards() {
     if (!isPluginEnabled("dcEditor")) return;
     if (isBossPage() || isWatchPage()) return;
+    if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }])) return;
     if (window.top !== window.self) return;
     const W2 = getPageWindow();
     if (W2.wzDcEditor) return;

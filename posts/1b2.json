@@ -1,0 +1,17 @@
+{
+  "id": "1b2",
+  "kind": "single",
+  "title": "Shelter",
+  "author": "Kookoo",
+  "postedAt": 1797986044313,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Shelter",
+      "desc": "Whenever you _Catch_ a non-generated monster, add a copy of it to the bottom of your deck with -1/+1/+1.",
+      "rarity": "LEGENDARY",
+      "art": "art/1b2-0.png"
+    }
+  ]
+}

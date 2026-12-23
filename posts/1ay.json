@@ -1,0 +1,18 @@
+{
+  "id": "1ay",
+  "kind": "single",
+  "title": "Asgore Flower",
+  "author": "bagels5899",
+  "postedAt": 1797968129979,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Asgore Flower",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1ay-0-pic.png"
+    }
+  ]
+}

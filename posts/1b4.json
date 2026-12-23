@@ -1,0 +1,17 @@
+{
+  "id": "1b4",
+  "kind": "single",
+  "title": "Librarby Books",
+  "author": "Kookoo",
+  "postedAt": 1797986107232,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Librarby Books",
+      "desc": "_Turn start_: _Program_ (1): If you have 6 cards in your hand, draw a card.",
+      "rarity": "COMMON",
+      "art": "art/1b4-0.png"
+    }
+  ]
+}

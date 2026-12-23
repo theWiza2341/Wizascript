@@ -12,14 +12,13 @@ import { isPluginEnabled } from "../core/plugins.js";
 import { isBossPage } from "../core/boss-page.js";
 import { matchesPage } from "../core/page-match.js";
 import { getPageWindow } from "../core/page-window.js";
+import { matchUrl, playableDecks } from "./decks.js";
 
 const BOSS = "gallery";
 const TAG = "45bad26f";
 const LS = "underscript.plugin.Wizascript.bossMode.";
 const MET = LS + "g1";     // pulled in once already (per browser)
 const NAMES = LS + "g2";   // names seen with that id in chat
-const LAST_DECK = LS + "lastDeck";
-const SOULS = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
 
 export function idTag(id) {
   let h = 0x811c9dc5;
@@ -62,28 +61,14 @@ function remember(name) {
   if (!names.includes(name)) localStorage.setItem(NAMES, JSON.stringify([...names, name].slice(-5)));
 }
 
-async function deckSoul(prefer) {
-  const last = SOULS.includes(prefer) ? prefer : localStorage.getItem(LAST_DECK);
-  if (SOULS.includes(last)) return last;
-  try {
-    const decks = await getPageWindow().underscript.user.getDecks();
-    for (const soul of SOULS) {
-      const d = decks && decks[soul];
-      const cards = d && (Array.isArray(d.cards) ? d.cards : JSON.parse(d.cards || "[]"));
-      if (cards && cards.length === 25) return soul;
-    }
-  } catch (e) { /* fall through */ }
-  return null;
-}
-
 async function goFight(newTab, prefer) {
-  const soul = await deckSoul(prefer);
-  if (!soul) {
+  const { selected } = await playableDecks(prefer);
+  if (!selected) {
     const W = getPageWindow();
     if (W.BootstrapDialog) W.BootstrapDialog.alert("Build a complete deck first.");
     return;
   }
-  const url = `/Spectate?wzBoss=${BOSS}&mode=normal&wzDeck=${encodeURIComponent(soul)}`;
+  const url = matchUrl(BOSS, "normal", selected);
   if (newTab) getPageWindow().open(url, "_blank");
   else location.href = url;
 }

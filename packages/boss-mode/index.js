@@ -10,6 +10,8 @@ import { isPluginEnabled } from "../core/plugins.js";
 import { registerSettingWidget } from "../core/setting-widgets.js";
 import { getPageWindow } from "../core/page-window.js";
 import { BOSSES, BOSS_TEXT, SECRET_BOSSES } from "./bosses.js";
+import { matchUrl, playableDecks, rememberDeck } from "./decks.js";
+import { parseRef } from "../deltacards/decks/store.js";
 import { initSecretBoss, isUnlocked } from "./secret.js";
 import { initPlayButton } from "./play-button.js";
 import { initWatchHome } from "./watch-home.js";
@@ -17,8 +19,6 @@ import { initSelfLook } from "../core/self-look.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 
 const TAB = "Boss Mode";
-const LAST_DECK = "underscript.plugin.Wizascript.bossMode.lastDeck";
-const SOULS = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
 
 let styleAdded = false;
 function addStyle() {
@@ -85,32 +85,13 @@ function showPassive(boss) {
   }
 }
 
-async function readDecks() {
-  const us = getPageWindow().underscript;
-  if (!us || !us.user || typeof us.user.getDecks !== "function") return { error: "Boss Mode needs UnderScript 0.65 or newer to read your decks." };
-  try {
-    const decks = await us.user.getDecks();
-    const valid = [];
-    for (const soul of SOULS) {
-      const d = decks && decks[soul];
-      if (!d) continue;
-      const cards = Array.isArray(d.cards) ? d.cards : JSON.parse(d.cards || "[]");
-      const arts = Array.isArray(d.artifacts) ? d.artifacts : JSON.parse(d.artifacts || "[]");
-      if (cards.length === 25 && arts.length > 0) valid.push(soul);
-    }
-    return { valid };
-  } catch (e) {
-    return { error: `Couldn't read your decks: ${e && e.message || e}` };
-  }
-}
-
-function startMatch(bossId, mode, soul) {
-  localStorage.setItem(LAST_DECK, soul);
-  location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(soul)}`;
+function startMatch(bossId, mode, ref, hadDeltacards) {
+  rememberDeck(ref, hadDeltacards);
+  location.href = matchUrl(bossId, mode, ref);
 }
 
 // opts.settings: the "Settings" heading under the list (the settings tab); off in the Play page's window.
-// opts.preferDeck: a deck to pick first if it's complete (the Play page's selected deck).
+// opts.preferDeck: the soul to pick first if it has a complete deck (the Play page's selected deck).
 export function buildPicker(box, opts = {}) {
   addStyle();
   const W = getPageWindow();
@@ -122,8 +103,9 @@ export function buildPicker(box, opts = {}) {
   // Like UC's own deck picker on the Play page (select#playDecks.form-control.<SOUL>).
   const select = el("select", { class: "form-control", id: "wz-boss-deck" });
   const note = el("span", { class: "wz-boss-note" }, "Reading your decks…");
-  const setSoulClass = () => { select.className = `form-control ${select.value || ""}`; };
-  select.addEventListener("change", () => { setSoulClass(); localStorage.setItem(LAST_DECK, select.value); syncButtons(); });
+  let hadDeltacards = false;
+  const setSoulClass = () => { const r = parseRef(select.value); select.className = `form-control ${r ? r.soul : ""}`; };
+  select.addEventListener("change", () => { setSoulClass(); rememberDeck(select.value, hadDeltacards); syncButtons(); });
   box.append(el("div", { class: "wz-boss-deck" }, el("b", {}, "Play deck"), select, note));
 
   const buttons = [];
@@ -131,8 +113,8 @@ export function buildPicker(box, opts = {}) {
   const addRow = (boss, avatarSrc) => {
     const normal = el("input", { type: "button", class: "btn btn-sm btn-success", value: "Normal", title: `Fight ${boss.name}` });
     const bad = el("input", { type: "button", class: "btn btn-sm btn-danger", value: "Bad Time", title: `Fight ${boss.name} on Bad Time` });
-    normal.addEventListener("click", () => select.value && startMatch(boss.id, "normal", select.value));
-    bad.addEventListener("click", () => select.value && startMatch(boss.id, "badtime", select.value));
+    normal.addEventListener("click", () => select.value && startMatch(boss.id, "normal", select.value, hadDeltacards));
+    bad.addEventListener("click", () => select.value && startMatch(boss.id, "badtime", select.value, hadDeltacards));
     buttons.push(normal, bad);
     const who = el("div", { class: "wz-boss-who", title: "Show this boss's passive", role: "button", tabindex: "0" },
       el("img", { src: "/images/souls/MONSTER.png", alt: "" }),
@@ -149,7 +131,7 @@ export function buildPicker(box, opts = {}) {
     // Wiza, once unlocked from chat; then the card test (a normal CPU match with + Custom card).
     addRow(SECRET_BOSSES.find((b) => b.id === "gallery"), WIZA_AVATAR);
     const play = el("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match where you can spawn any card or gallery artifact" });
-    play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value));
+    play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value, hadDeltacards));
     buttons.push(play);
     box.append(el("div", { class: "wz-boss-row", "data-boss": "gallerytest" },
       el("div", { class: "wz-boss-who", style: "cursor:default" }, el("span", { style: "text-decoration:none" }, "Test gallery cards"),
@@ -159,13 +141,21 @@ export function buildPicker(box, opts = {}) {
   if (opts.settings !== false) box.append(el("div", { class: "wz-boss-settings" }, "Settings"));
   syncButtons();
 
-  readDecks().then((r) => {
+  playableDecks(opts.preferDeck).then((r) => {
+    hadDeltacards = r.dc.length > 0;
     if (r.error) { note.textContent = r.error; return; }
-    if (!r.valid.length) { note.textContent = "No complete deck yet: build one on the Decks page."; return; }
+    if (!r.dc.length && !r.uc.length) { note.textContent = "No complete deck yet: build one on the Decks page."; return; }
     note.textContent = "";
-    for (const soul of r.valid) select.append(el("option", { class: soul, value: soul }, soulName(soul)));
-    const last = localStorage.getItem(LAST_DECK);
-    select.value = r.valid.includes(opts.preferDeck) ? opts.preferDeck : r.valid.includes(last) ? last : r.valid[0];
+    const real = r.uc.map((soul) => el("option", { class: soul, value: soul }, soulName(soul)));
+    if (!r.dc.length) select.append(...real);
+    else {
+      // "Patience" (the one you're on), "Patience 3: Aggro" (a save slot); one that can't be played says why
+      const mine = r.dc.map((d) => el("option", { class: d.soul, value: d.ref, ...(d.problem ? { disabled: "" } : {}) },
+        `${soulName(d.soul)}${d.slot ? ` ${d.slot}` : ""}${d.name ? `: ${d.name}` : ""}${d.problem ? ` (${d.problem})` : ""}`));
+      select.append(el("optgroup", { label: "Deltacards decks" }, ...mine));
+      if (real.length) select.append(el("optgroup", { label: "Undercards decks" }, ...real));
+    }
+    select.value = r.selected || "";
     setSoulClass();
     syncButtons();
   });

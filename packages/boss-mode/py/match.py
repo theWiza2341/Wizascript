@@ -349,13 +349,13 @@ def _wz_add_editor_cards(base):
             break
         bad = {d.entity_id for d in v.diagnostics}
         if not bad or None in bad:
-            skipped += [{'name': names.get(e.get('contentId')), 'why': v.diagnostics[0].message} for e in ents]
+            skipped += [{'id': e.get('contentId'), 'name': names.get(e.get('contentId')), 'why': v.diagnostics[0].message} for e in ents]
             ents = []
             break
         why = {}
         for d in v.diagnostics:
             why.setdefault(d.entity_id, d.message)
-        skipped += [{'name': names.get(c), 'why': why[c]} for c in bad]
+        skipped += [{'id': c, 'name': names.get(c), 'why': why[c]} for c in bad]
         ents = [e for e in ents if e.get('contentId') not in bad]
     WZ_EDITOR['skipped'] = skipped
     if not ents:

@@ -164,6 +164,14 @@ export const PLUGINS = [
     name: "Deltacards Editor",
     key: "deltacards.editor.enabled",
     note: "Make your own cards with blocks. Open it with the DC Editor button or F8."
+  },
+  {
+    id: "dcDecks",
+    tab: "Deltacards",
+    parent: "deltacards",
+    name: "Deltacards Decks",
+    key: "deltacards.decks.enabled",
+    note: "See your custom cards in Decks and Crafting, and build decks with them."
   }
 ];
 
@@ -192,6 +200,10 @@ const SUB_SETTINGS = {
       note: "Adds the editor's Advanced mode: write cards in Deltacards Python.", default: false },
     { key: "deltacards.editor.aiBrief", name: "Enable AI Compatibility", requires: "deltacards.editor.advanced", indent: 2,
       note: "Adds \"Copy AI brief\" to Advanced mode, a prompt for an AI to help.", default: false }
+  ],
+  dcDecks: [
+    { key: "deltacards.decks.startEmpty", name: "Start New Deltacards Decks Empty",
+      note: "Off: a new Deltacards deck starts as a copy of your real deck.", default: false }
   ]
 };
 

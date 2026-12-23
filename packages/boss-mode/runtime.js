@@ -31,6 +31,8 @@ import WIZA_PROFILE from './assets/wiza-profile.png';
 import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
+import { cleanDef, isReady, neededRecords, readDb } from '../deltacards/content.js';
+import { openDeck } from '../deltacards/decks/store.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
 import { createWatchHost } from './watch-host.js';
 import { createArtSwap, MISSING_GIF } from './art-swap.js';
@@ -39,7 +41,9 @@ import { readSelfLook } from '../core/self-look.js';
 const LS = 'underscript.plugin.Wizascript.';
 const lsOn = (key) => { const v = localStorage.getItem(LS + key); return v === '1' || v === 'true'; };
 
-export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
+export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
+  const deckSoul = deckRef ? deckRef.soul : '';
+  const dcDeck = !!(deckRef && deckRef.dc);   // a Deltacards deck (1.10.0): its custom cards are loaded with it
   const VERSION = version;
   // Pyodide from cdnjs (Cloudflare) first: the Undercards app only allows some hosts, and cdnjs is one
   // (feildmaster, 2026-12). cdnjs doesn't carry the standard library zip or the lock file, so those come
@@ -92,6 +96,9 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   const customJingles = new Set(); // jingle names of Wizascript's own Legendary/DT cards (no file on UC's server)
   const jingleKey = (n) => String(n).replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim().replace(/\s+/g, '_').toLowerCase();
   let myDeck = null;      // { soul, cardIds, artifactIds }
+  let savedDeck = null;   // a Deltacards deck as saved (deltacards/decks/store.js openDeck), before the engine numbers its custom cards
+  let customIds = new Set();   // engine ids of that deck's custom cards
+  const editorNames = {};   // content id → name, of all the player's own cards
 
   // ---------- fake game server socket ----------
 
@@ -524,6 +531,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   }
   function startWatch() {
     if (bossId === 'gallerytest' || !boss) return; // the card test isn't a boss fight
+    if (hasCustomCards()) { note('not watchable', 'the deck has custom cards'); return; }
     const me = readSelfLook(W);
     watch = createWatchHost({
       W, RealWebSocket, note,
@@ -587,7 +595,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     const go = el('input', { id: 'wzb-go', type: 'button', class: 'btn btn-sm btn-success', value: 'Play', disabled: '' });
     const box = el('div', { id: 'wzb-box' },
       el('h2', {}, boss && boss.test ? bossName : `${bossName} (${mt})`),
-      el('div', { id: 'wzb-sub' }, `Your deck: ${deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : '?'}`),
+      el('div', { id: 'wzb-sub' }, deckLine()),
       el('div', { id: 'wzb-row' }, el('div', { id: 'wzb-bar' }, el('div')), go),
       el('div', { id: 'wzb-stage' }, 'Starting…'),
       el('div', { id: 'wzb-warn' }),
@@ -618,6 +626,13 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   // ---------- your deck (UnderScript, read-only) ----------
 
   async function loadMyDeck() {
+    if (!deckRef) throw new Error('This link has no deck. Pick one on the Boss Mode tab.');
+    if (dcDeck) {
+      // its card numbers are only known once the engine has the cards: finishDeck() makes myDeck then
+      savedDeck = openDeck(W, deckRef);
+      showDeckLine();
+      return;
+    }
     for (let i = 0; i < 150 && !(W.underscript && W.underscript.user && W.underscript.user.getDecks); i++) await sleep(100);
     const us = W.underscript;
     if (!us || !us.user || typeof us.user.getDecks !== 'function') throw new Error('UnderScript 0.65 or newer is needed to read your decks.');
@@ -631,6 +646,36 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     note('deck read', deckSoul);
     refreshWarnings();
     updateGo();
+  }
+
+  // Deltacards decks: every card must have made it into the engine. If one didn't, the match stops and names it
+  // (never a different deck, never a deck with holes).
+  function finishDeck() {
+    const st = JSON.parse(String(py.globals.get('wz_editor_state')()));
+    const why = new Map((st.skipped || []).map((x) => [x.id, x]));
+    const lost = savedDeck.custom.filter((id) => (st.ids || {})[id] == null);
+    if (lost.length) {
+      const lines = lost.map((id) => { const x = why.get(id); return x ? `• ${x.name}: ${x.why}` : `• ${editorNames[id] || 'A card'}: ${editorNames[id] ? 'not finished in the Deltacards Editor' : 'no longer in your Deltacards Editor cards'}`; });
+      throw Object.assign(new Error(`Your deck can't be played, because these custom cards didn't load:\n${lines.join('\n')}\nFix them in the Deltacards Editor, or take them out of the deck.`), { deckProblem: true });
+    }
+    const num = (id) => (typeof id === 'string' ? st.ids[id] : id);
+    customIds = new Set(savedDeck.custom.map(num));
+    myDeck = { soul: savedDeck.soul, cardIds: savedDeck.cards.map(num), artifactIds: savedDeck.artifacts.map(num) };
+    note('deltacards deck', { soul: myDeck.soul, custom: customIds.size });
+  }
+  // Other players' pages would show these cards' names, text and pictures, and nobody has reviewed them: a match with
+  // any custom card in the deck can't be watched. (Later: approved batches of cards; they'd be let through here.)
+  const hasCustomCards = () => dcDeck && (!savedDeck || savedDeck.custom.length > 0);
+  function showDeckLine() {
+    if (!ui) return;
+    ui.ov.querySelector('#wzb-sub').textContent = deckLine();
+    ui.ov.querySelector('#wzb-foot').firstChild.textContent = `Boss Mode runs on your computer; nothing is sent to Undercards. ${dcDeck && savedDeck && savedDeck.custom.length ? "Others can't watch this match, because your deck has custom cards. " : ''}`;
+  }
+  function deckLine() {
+    const soul = deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : '?';
+    if (!dcDeck) return `Your deck: ${soul}`;
+    const slot = deckRef.slot ? ` ${deckRef.slot}` : '';
+    return `Your Deltacards deck: ${soul}${slot}${savedDeck && savedDeck.name ? ` (${savedDeck.name})` : ''}${savedDeck && savedDeck.custom.length ? `, ${savedDeck.custom.length} custom` : ''}`;
   }
 
   // ---------- engine boot ----------
@@ -725,8 +770,10 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       setStage('Loading the boss…', 0.9);
       await prepareBoss();
       if (bossId === 'gallerytest') await prepareEditorCards();
+      else if (dcDeck && savedDeck && savedDeck.custom.length) await prepareEditorCards(savedDeck.custom);
       showCustomOnPage(JSON.parse(py.globals.get('wz_build')(true)));
-      if (bossId === 'gallerytest') noteEditorCards();
+      noteEditorCards();
+      if (dcDeck) { if (!savedDeck) { setStage("This match can't start.", null); return; } finishDeck(); }   // (no deck: loadMyDeck already said why)
 
       engineReady = true;
       stats.times.engineReady = Math.round(performance.now() - t0);
@@ -734,7 +781,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
       refreshWarnings();
       updateGo();
     } catch (e) {
-      setStage('Boss Mode failed to load.', null);
+      setStage(e && e.deckProblem ? "This match can't start." : 'Boss Mode failed to load.', null);
       showError(String(e && e.message || e));
     }
   }
@@ -769,7 +816,7 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
     if (!implemented) return [];
     const seen = new Set(), out = [];
     for (const id of ids) {
-      if (seen.has(id) || implemented.has(id) || NO_CODE.has(id)) continue;
+      if (seen.has(id) || implemented.has(id) || NO_CODE.has(id) || customIds.has(id)) continue;
       seen.add(id);
       const text = cardText(id);
       if (text === '' || (text && dataOnly(id, text))) continue;
@@ -897,39 +944,22 @@ export function startBossRuntime(W, { bossId, mode, deckSoul, version }) {
   // when it isn't there), hand them to the engine, and keep their uploaded pictures for the page.
   // Opened from the editor's "Test my Card" (?wzEditor=1), the cards ticked there (localStorage
   // wzDcEditor.testPick, content ids) are listed first and the Card Spawner opens by itself.
-  const EDITOR_DB = 'deltacards-browser-content';
   const editorArt = {};   // assetId → blob URL
   const fromEditor = new URLSearchParams(location.search).get('wzEditor') === '1';
   let editorPick = [];    // content ids ticked in the editor
   let pickedIds = new Set();   // their engine ids, once loaded
-  function readEditorDb() {
-    return new Promise((resolve) => {
-      if (!W.indexedDB) { resolve(null); return; }
-      let req;
-      try { req = W.indexedDB.open(EDITOR_DB); } catch { resolve(null); return; }
-      req.onupgradeneeded = () => { try { req.transaction.abort(); } catch { /* gone */ } };   // not there: don't make it
-      req.onerror = () => resolve(null);
-      req.onblocked = () => resolve(null);
-      req.onsuccess = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains('entities') || !db.objectStoreNames.contains('assets')) { db.close(); resolve(null); return; }
-        const tx = db.transaction(['entities', 'assets'], 'readonly');
-        const out = {};
-        tx.objectStore('entities').getAll().onsuccess = (e) => { out.entities = e.target.result || []; };
-        tx.objectStore('assets').getAll().onsuccess = (e) => { out.assets = e.target.result || []; };
-        tx.oncomplete = () => { db.close(); resolve(out); };
-        tx.onerror = tx.onabort = () => { db.close(); resolve(null); };
-      };
-    });
-  }
   let editorKeywords = {};   // translations for the editor's custom keywords (kw-wz-…), shown in card text
-  async function prepareEditorCards() {
+  // only: the content ids a deck needs (plus the cards those mention); without it, every card you have (card test).
+  async function prepareEditorCards(only) {
     try {
       if (fromEditor) {
         try { const p = JSON.parse(localStorage.getItem('wzDcEditor.testPick') || 'null'); if (p && Array.isArray(p.ids)) editorPick = p.ids.map(String); } catch { /* none */ }
       }
-      const got = await readEditorDb();
-      const entities = ((got && got.entities) || []).filter((r) => r && r.contentId && r.definition && r.implementation && r.workspaceValid !== false);
+      const got = await readDb(W);
+      const records = (got && got.entities) || [];
+      for (const r of records) if (r && r.contentId && r.definition) editorNames[r.contentId] = String(r.definition.name || 'Unnamed');
+      const entities = (only ? neededRecords(records, only) : records).filter(isReady)
+        .map((r) => (only ? { ...r, definition: cleanDef(r.definition) } : r));
       if (!entities.length) { py.globals.get('wz_set_editor_pack')(''); return; }
       for (const a of (got.assets || [])) if (a && a.assetId && a.blob) editorArt[a.assetId] = URL.createObjectURL(a.blob);
       entities.sort((a, b) => a.contentId.localeCompare(b.contentId));

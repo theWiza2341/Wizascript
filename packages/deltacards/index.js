@@ -2,7 +2,7 @@
 //
 // Deltacards (1.10.0): custom UC content on rashidsh's Deltacards engine, behind one switch on the General tab
 // ("Enable Deltacards"). Its own tab (registered with the other toggles in core/plugins.js) holds Legacy Boss
-// Mode (packages/boss-mode/) and the Deltacards Editor, which this file starts.
+// Mode (packages/boss-mode/), the Deltacards Editor and Deltacards Decks; this file starts the last two.
 //
 // The editor is the DC Editor that was tested as its own userscript (dev builds 0.3.0-0.31.0). It is built
 // elsewhere (a chain of patches, see claude/editor/README.md in the project) and kept here as one file,
@@ -16,7 +16,14 @@ import { isPluginEnabled } from "../core/plugins.js";
 import { isBossPage, isWatchPage } from "../core/boss-page.js";
 import { matchesPage } from "../core/page-match.js";
 import { getPageWindow } from "../core/page-window.js";
+import { startDeckPages } from "./decks/page.js";
 import EDITOR_SOURCE from "./editor/dc-editor.txt";
+
+// Deltacards Decks (decks/page.js): your cards on the Decks, Crafting and Artifacts pages.
+export function initDeltacardsDecks(plugin) {
+  if (!isPluginEnabled("dcDecks") || !matchesPage(["/Decks", "/Crafting", "/Artifacts"]) || window.top !== window.self) return;
+  startDeckPages(getPageWindow(), plugin);
+}
 
 export function initDeltacards() {
   if (!isPluginEnabled("dcEditor")) return;

@@ -3001,6 +3001,28 @@ function wzMakeQol(W, X) {
   }
   async function powerCode(h) { return encode(Object.assign({ v: 1, t: 'power', kind: S.rec.kind }, stackPayload(h))); }
   const KINDS = new Set(['monster', 'spell', 'artifact', 'enchantment']);
+  // 1.10.0: other players' share codes are cleaned before they're saved (the same as packages/deltacards/content.js: keep them equal).
+  // Cards can come from other players (share codes), and UC puts names, tribes and texts into its page as HTML.
+  const isIcon = (u) => /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || ''));
+  const CODE = /^[A-Z][A-Z0-9_]*$/;
+  // inside a text code like {{CARD:12|1}}: nothing that could end a quote or call something ({{SWITCH…}} holds plain text)
+  const cleanText = (t) => String(t ?? '').slice(0, 2000).replace(/{{([^{}]*)}}/g, (m, c) => (/^SWITCH_/.test(c) ? m.replace(/["`\\]/g, '') : `{{${c.replace(/['"`\\()=;&<>]/g, '')}}}`));
+  const cleanName = (t, max = 60) => String(t ?? '').replace(/[<>"{}]/g, '').trim().slice(0, max);
+  const whole = (n, lo, hi, other) => (Number.isInteger(n) ? Math.max(lo, Math.min(hi, n)) : other);
+  function cleanDef(d) {
+    const o = Object.assign({}, d); const list = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && CODE.test(x)) : []);
+    o.name = cleanName(d.name) || 'Unnamed'; if ('description' in d) o.description = cleanText(d.description).replace(/[<>]/g, '');
+    if ('rarity' in d) o.rarity = ['BASE', 'COMMON', 'RARE', 'EPIC', 'LEGENDARY', 'DETERMINATION', 'TOKEN'].includes(d.rarity) ? d.rarity : 'COMMON';
+    if ('tribes' in d) o.tribes = list(d.tribes); if ('keywords' in d) o.keywords = list(d.keywords);
+    if ('statuses' in d) o.statuses = Object.fromEntries(Object.entries(d.statuses || {}).filter(([k, n]) => CODE.test(k) && Number.isInteger(n)));
+    for (const [k, max] of [['cost', 99], ['attack', 999], ['hp', 999]]) if (k in d) o[k] = whole(d[k], 0, max, 0);
+    if (d.soulId != null) o.soulId = CODE.test(d.soulId) ? d.soulId : null;
+    if (d.wzExtension != null) { if (CODE.test(d.wzExtension)) o.wzExtension = d.wzExtension; else delete o.wzExtension; }
+    if ('wzCustomTribes' in d) o.wzCustomTribes = (Array.isArray(d.wzCustomTribes) ? d.wzCustomTribes : []).slice(0, 8).filter(Boolean).map((t) => ({ name: cleanName(t.name, 24), icon: isIcon(t.icon) ? t.icon : null }));
+    if ('wzKeywords' in d) o.wzKeywords = (Array.isArray(d.wzKeywords) ? d.wzKeywords : []).slice(0, 8).filter(Boolean).map((k) => Object.assign({}, k, { name: cleanName(k.name, 40), text: cleanText(k.text).replace(/[<>]/g, ''), icon: isIcon(k.icon) ? k.icon : null, x: Number.isInteger(k.x) ? whole(k.x, 0, 99) : null }));
+    if (d.image && d.image.source === 'existing' && !/^[\w .,'!&()-]+$/.test(String(d.image.name || ''))) o.image = null;
+    return o;
+  }
   async function importCode(code) {
     const obj = await decode(code);
     if (obj.t === 'power') {
@@ -3009,7 +3031,7 @@ function wzMakeQol(W, X) {
       return `Added the power to ${S.rec.definition.name}. The block checks run as usual.`;
     }
     if (!KINDS.has(obj.kind) || !obj.definition || typeof obj.definition.name !== 'string') throw new Error('This card code is damaged.');
-    const d = clone(obj.definition);
+    const d = cleanDef(clone(obj.definition));
     const assets = [];
     if (d.image && d.image.source === 'wzdata') {
       const m = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(d.image.data || ''));

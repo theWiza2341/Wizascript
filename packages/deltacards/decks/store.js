@@ -1,0 +1,76 @@
+// packages/deltacards/decks/store.js
+//
+// Saved Deltacards decks, and the one place that finds them: the Decks page writes them (page.js); Boss Mode's
+// deck list, the Play page button and the match page read them (and later multiplayer).
+//
+// localStorage, under Wizascript's settings prefix so Back up carries them:
+//   { <player id>: { working: { SOUL: deck }, slots: { SOUL: { 0..n: deck } } } }
+//   deck = { cards: [{ id, shiny? }], artifacts: [id], full, name? }   id: a UC number, or a custom card's contentId
+//
+// A deck is named by a ref, which is what the match page's address carries, so a match never guesses:
+//   "PATIENCE" = the real UC deck · "dc:PATIENCE" = the current Deltacards deck · "dc:PATIENCE:3" = its save slot 3
+import { UUID, isReady, readDb } from '../content.js';
+
+const PREFIX = 'underscript.plugin.Wizascript.deltacards.decks.';
+const KEY = PREFIX + 'saved';
+const ME = PREFIX + 'me';          // the last player id seen (the game's selfId arrives late, or not at all, on some pages)
+const OLD_KEY = 'wzDcDecks.v1';    // the test script's
+export const DECK_SIZE = 25;
+export const SOULS = ['DETERMINATION', 'BRAVERY', 'JUSTICE', 'KINDNESS', 'PATIENCE', 'INTEGRITY', 'PERSEVERANCE'];
+
+function user(W) {
+  const id = Number(W.selfId);
+  if (Number.isInteger(id) && id > 0) { if (localStorage.getItem(ME) !== String(id)) localStorage.setItem(ME, String(id)); return String(id); }
+  return localStorage.getItem(ME) || 'any';
+}
+export function readStore() {
+  try { return JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY)) || {}; } catch (e) { return {}; }
+}
+export function writeStore(s) { localStorage.setItem(KEY, JSON.stringify(s)); localStorage.removeItem(OLD_KEY); }
+// This player's part. Decks saved before the page knew who was playing ("any") become theirs.
+export function mine(W, s) {
+  const id = user(W);
+  if (id !== 'any' && s.any && !s[id]) { s[id] = s.any; delete s.any; }
+  const u = (s[id] = s[id] || {}); u.working = u.working || {}; u.slots = u.slots || {}; return u;
+}
+
+export function parseRef(text) {
+  const m = /^(dc:)?([a-z]+)(?::(\d+))?$/i.exec(String(text || '')); const soul = m && m[2].toUpperCase();
+  if (!m || !SOULS.includes(soul) || (!m[1] && m[3])) return null;
+  return { dc: !!m[1], soul, slot: m[3] ? Number(m[3]) : null };
+}
+export const makeRef = (soul, slot) => `dc:${soul}${slot ? `:${slot}` : ''}`;
+
+// Why a saved deck can't be played (null = it can).
+function problem(d, ready) {
+  const gone = [...d.cards.map((c) => c.id), ...d.artifacts].filter((id) => UUID.test(id) && !ready.has(id)).length;
+  if (gone) return `${gone} missing`;
+  if (d.cards.length !== DECK_SIZE) return `${d.cards.length}/${DECK_SIZE}`;
+  if (!d.artifacts.length || d.full === false) return 'needs artifacts';
+  return null;
+}
+const isDeck = (d) => !!(d && Array.isArray(d.cards) && Array.isArray(d.artifacts) && (d.cards.length || d.artifacts.length));
+
+// Every Deltacards deck: [{ ref, soul, slot, name, problem }], per soul: the current one, then the save slots.
+export async function listDecks(W) {
+  const u = mine(W, readStore()); const out = [];
+  if (!SOULS.some((s) => isDeck(u.working[s]) || Object.values(u.slots[s] || {}).some(isDeck))) return out;
+  const db = await readDb(W); const ready = new Set(((db && db.entities) || []).filter(isReady).map((r) => r.contentId));
+  for (const soul of SOULS) {
+    if (isDeck(u.working[soul])) out.push({ ref: makeRef(soul), soul, slot: null, name: '', problem: problem(u.working[soul], ready) });
+    for (const i of Object.keys(u.slots[soul] || {}).map(Number).sort((a, b) => a - b)) {
+      const d = u.slots[soul][i]; if (isDeck(d)) out.push({ ref: makeRef(soul, i + 1), soul, slot: i + 1, name: d.name || '', problem: problem(d, ready) });
+    }
+  }
+  return out;
+}
+
+// The deck a ref names, for a match: { soul, name, cards: [id], artifacts: [id], custom: [contentId] }. Throws in plain words.
+export function openDeck(W, ref) {
+  const r = typeof ref === 'string' ? parseRef(ref) : ref; const u = mine(W, readStore());
+  const d = r && r.dc && (r.slot ? (u.slots[r.soul] || {})[r.slot - 1] : u.working[r.soul]);
+  if (!isDeck(d)) throw new Error("That Deltacards deck isn't there any more. Pick another one.");
+  if (d.cards.length !== DECK_SIZE || !d.artifacts.length || d.full === false) throw new Error(`Your Deltacards deck isn't complete (${d.cards.length}/${DECK_SIZE} cards, ${d.artifacts.length} artifact${d.artifacts.length === 1 ? '' : 's'}).`);
+  const cards = d.cards.map((c) => c.id); const artifacts = d.artifacts.slice();
+  return { soul: r.soul, slot: r.slot, name: d.name || '', cards, artifacts, custom: [...new Set([...cards, ...artifacts].filter((id) => UUID.test(id)))] };
+}

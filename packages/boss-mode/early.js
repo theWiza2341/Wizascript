@@ -6,6 +6,7 @@
 // starts the page for watching someone's boss match (/Spectate?wzWatch=…, watch-view.js).
 import { getPageWindow } from "../core/page-window.js";
 import { isBossPage, isWatchPage } from "../core/boss-page.js";
+import { parseRef } from "../deltacards/decks/store.js";
 import { startBossRuntime } from "./runtime.js";
 import { startWatchView } from "./watch-view.js";
 
@@ -32,7 +33,8 @@ export function earlyBossMode() {
   startBossRuntime(getPageWindow(), {
     bossId: params.get("wzBoss"),
     mode,
-    deckSoul: (params.get("wzDeck") || params.get("deck") || "").toUpperCase(), // "deck" = links from before 1.9.0-dev17
+    // which deck: a real one ("PATIENCE") or a Deltacards one ("dc:PATIENCE:3"); "deck" = links from before 1.9.0-dev17
+    deckRef: parseRef(params.get("wzDeck") || params.get("deck")),
     version: __WIZASCRIPT_VERSION__
   });
 }

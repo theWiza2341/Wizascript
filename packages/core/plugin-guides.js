@@ -153,11 +153,11 @@ const GUIDES = {
     pages: "the Play page (the Wizascript button above Ranked) or the Boss Mode tab here; the match opens on its own page",
     summary: "Play UC's old monthly bosses (2020) against your own decks, on Normal or Bad Time. Nothing is sent to Undercards.",
     points: () => [
-      'Pick a <b>Play deck</b> (a full 25-card deck with artifacts), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.',
+      'Pick a <b>Play deck</b> (a full 25-card deck with artifacts; your Deltacards decks come first), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.',
       'Click a boss\'s name to read its soul passive. Bad Time bosses have extra HP and a Bad Time effect.',
       'The first match loads the game engine (about 30 MB, then cached). Press <b>Play</b> when the bar is done.',
       'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.',
-      'With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it.'
+      'With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it. A deck with custom cards can\'t be watched.'
     ]
   },
   // 1.10.0: the switch on General, and the editor on the Deltacards tab
@@ -168,6 +168,7 @@ const GUIDES = {
     points: () => [
       '<b>Legacy Boss Mode</b>: fight UC\'s old monthly bosses again, with your own decks.',
       '<b>Deltacards Editor</b>: make your own cards with blocks, then try them in a test match.',
+      '<b>Deltacards Decks</b>: see those cards on the Decks, Crafting and Artifacts pages, and build decks with them.',
       'Nothing here is sent to Undercards, and nothing counts for quests, Elo or rewards.',
       'It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time loads about 30 MB, then it\'s cached.'
     ]
@@ -185,6 +186,18 @@ const GUIDES = {
     ].concat(settingOn("deltacards.editor.advanced", false) ? [
       '<b>Mode: Advanced</b> writes cards in Deltacards Python. Cards that can be blocks become normal cards; the rest stay single player.'
     ] : [])
+  },
+  dcDecks: {
+    tab: "Deltacards",
+    pages: "Decks, Crafting and Artifacts",
+    summary: "Your custom cards on the game's own pages, and decks to play them in. Your real decks are never changed.",
+    points: () => [
+      'The <b>card icon</b> left of the filters (Decks, Crafting) shows only your custom cards. Search and the other filters work with it.',
+      '<b>DC</b>, next to your passive on Decks, switches to a <b>Deltacards deck</b>. Add custom and real cards (the usual limits), pick artifacts, and use the numbered slots: click saves or loads, Shift saves over, Ctrl deletes, right-click renames.',
+      'With DC on, <b>share</b> gives a code that carries your custom cards, so other players can load the deck. <b>Load</b> asks before adding cards to yours.',
+      'Play them in <b>Legacy Boss Mode</b>: Deltacards decks come first in its deck list. If a card can\'t be loaded, the match tells you which one.',
+      'On Artifacts, the <b>Deltacards</b> button adds your custom artifacts and quests to the list.'
+    ]
   },
   usageStats: {
     tab: "Usage Statistics",

@@ -1,0 +1,17 @@
+{
+  "id": "1b1",
+  "kind": "single",
+  "title": "Hymn",
+  "author": "Pancakes",
+  "postedAt": 1797977881208,
+  "contest": "c7",
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Hymn",
+      "desc": "Monsters heal 1 more HP to allies. At the end of every 4th turn, summon a {Mizzle} and trigger its Turn end.",
+      "rarity": "COMMON",
+      "art": "art/1b1-0.png"
+    }
+  ]
+}

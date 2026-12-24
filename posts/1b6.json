@@ -1,0 +1,25 @@
+{
+  "id": "1b6",
+  "kind": "single",
+  "title": "Lillypad",
+  "author": "gilzinPvP",
+  "postedAt": 1798064335744,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Lillypad",
+      "desc": "Haste. Loop (1). Delay: If this is alive, give the copy +1 Loop.",
+      "cost": 2,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "DELTARUNE_COMMON",
+      "tribes": [
+        {
+          "name": "PLANT",
+          "icon": "art/tribe-61e089bd19d6.png"
+        }
+      ],
+      "art": "art/1b6-0.png"
+    }
+  ]
+}

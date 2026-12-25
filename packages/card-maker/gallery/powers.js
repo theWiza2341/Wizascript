@@ -83,9 +83,12 @@ export function powersFor(part) {
     if (ps === null) break;
     ps.forEach(add);
   }
-  for (const t of TRIGGERS) {
-    if (new RegExp(`(^|[.\\n]\\s*)${t.word}\\s*:`).test(text)) add({ ...t });
-  }
+  // An effect's keywords: "Shock: ...", also several at once ("Turn Start, Shock, Support and Magic: ...").
+  const heads = [...text.matchAll(/(?:^|[.\n:]\s*)([A-Z][^.:\n]{0,80}):/g)].map((m) => m[1].split(/\s*(?:,|\band\b)\s*/).map((w) => w.trim()));
+  for (const t of TRIGGERS) if (heads.some((ws) => ws.includes(t.word))) add({ ...t });
+  // "Program (2): ..." is a power with its number, like "Loop (1)."
+  const program = heads.flat().map((w) => /^Program \((\d+)\)$/.exec(w)).find(Boolean);
+  if (program) add({ ...BY_WORD.get("program"), count: Number(program[1]) });
   return found;
 }
 

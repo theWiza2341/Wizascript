@@ -39,6 +39,8 @@ export const SPECIAL = { cost: "#00d0ff", ATK: "#f0003c", HP: "#0dd000", DMG: "g
 export { formatText };
 
 export const rarityColor = (r) => SPECIAL[(r || "").split("_").pop()] || "#fff";
+// A Switch spell's name (a soul idea from the gallery): half PATIENCE, half DETERMINATION, as the soul looks in UT/DR.
+export const isSwitchSoul = (s) => String(s || "").toUpperCase() === "SWITCH";
 const soulColor = (s) => SPECIAL[s] || (/^#[0-9a-f]{3,8}$/i.test(s || "") ? s : "");
 
 let frameImages = null; // null = not checked yet; true/false after
@@ -106,7 +108,9 @@ export function tile(p, parts = null) {
       h("div", { class: "wz-gl-arttext" }, h("div", { html: formatText(p.desc, names) })));
   }
   const kind = p.type === "Enchantment" ? "enchant" : p.type.toLowerCase();
-  const name = h("div", { class: "wz-gl-name" }, h("span", { text: p.name || "(no name)", style: { color: p.type === "Spell" ? soulColor(p.soul) : "" } }));
+  const name = h("div", { class: "wz-gl-name" }, p.type === "Spell" && isSwitchSoul(p.soul)
+    ? h("span", {}, h("b", { class: "wz-gl-switch", text: p.name || "(no name)" }))
+    : h("span", { text: p.name || "(no name)", style: { color: p.type === "Spell" ? soulColor(p.soul) : "" } }));
   const tribes = h("div", { class: "wz-gl-tribes" }, (p.tribes || []).map((t, i) => h("img", { src: t.icon, title: t.name || "", alt: "", style: { right: i * 17 + "px" } })));
   let rarity = null;
   if (p.type !== "Enchantment") {
@@ -251,6 +255,7 @@ export const TILE_CSS = `
 .t-enchant .l2 { left: 6px; top: 52px; width: 164px; height: 2px; }
 .wz-gl-name { left: 8px; top: 9px; width: 116px; height: 24px; line-height: 24px; font-size: 14px; padding: 0 5px; overflow: hidden; text-align: left; z-index: 5; }
 .wz-gl-name > span { display: block; min-height: 100%; overflow-wrap: normal; }
+.wz-gl-switch { font-weight: inherit; color: transparent; text-shadow: none; background: linear-gradient(90deg, ${SPECIAL.PATIENCE} 50%, ${SPECIAL.DETERMINATION} 50%); -webkit-background-clip: text; background-clip: text; }
 .t-enchant .wz-gl-name { width: 160px; }
 .wz-gl-cost { left: 128px; top: 9px; width: 40px; height: 24px; line-height: 24px; font-size: 20px; color: #00d0ff; z-index: 5; }
 .wz-gl-tribes { right: 12px; top: 106px; height: 16px; width: 80px; z-index: 6; }

@@ -16,14 +16,16 @@ import {
   BASE_WORD_COLORS, escapeHtml, escapeRegExp, applyColorWords, applyStatFormatting
 } from "../../patch-maker/formatting.js";
 
-export const KEYWORDS = ["Flowery Power", "Turn start", "Turn end", "Magic", "Dust", "Charge", "Haste", "Armor", "Disarmed", "Candy", "Fatigue", "Turbo", "Support", "Paralyze", "Silence", "Transparency", "Invulnerable", "Taunt", "Dodge", "Burn", "Synergy", "Shock", "Delay", "Generated", "Need", "Loop", "Program", "Switch", "Catch", "Bullseye", "Wanted", "Erase", "Darkspawn", "Goal", "Reward", "Quest", "Cycle", "Kill", "Overflow"];
-const TRIBES = ["Tem", "Dog", "Amalgamate", "G Follower", "Lost Soul", "Frog", "Mold", "Snail", "Bomb", "Plant", "Royal Guard", "Chaos Weapon", "Piece", "Arachnid", "Royal Invention", "Plug", "Thrashing Part", "Bargain", "Dance", "Giga Attack", "Round", "Pack"];
+export const KEYWORDS = ["Flowery Power", "Turn start", "Turn end", "Turn Start", "Turn End", "Magic", "Dust", "Charge", "Haste", "Armor", "Disarmed", "Candy", "Fatigue", "Turbo", "Support", "Paralyze", "Silence", "Transparency", "Invulnerable", "Taunt", "Dodge", "Burn", "Synergy", "Shock", "Delay", "Generated", "Need", "Loop", "Program", "Switch", "Catch", "Bullseye", "Wanted", "Erase", "Darkspawn", "Goal", "Reward", "Quest", "Cycle", "Kill", "Overflow"];
+const TRIBES = ["Tem", "Temmie", "Dog", "Amalgamate", "G Follower", "Lost Soul", "Frog", "Mold", "Snail", "Bomb", "Plant", "Royal Guard", "Chaos Weapon", "Piece", "Arachnid", "Royal Invention", "Plug", "Thrashing Part", "Bargain", "Dance", "Giga Attack", "Round", "Pack"];
 const TRIBE_WORDS = TRIBES.concat(TRIBES.map((t) => t + "s"));
 const UNDERLINE = [...new Set(KEYWORDS.concat(TRIBE_WORDS))].sort((a, b) => b.length - a.length);
 const UNDERLINE_RE = new RegExp(`(^|[^\\p{L}\\p{N}_])(${UNDERLINE.map((w) => escapeRegExp(w).replace(/ /g, "\\s")).join("|")})(?=[^\\p{L}\\p{N}_]|$)`, "gu");
 const COLORS = { ...BASE_WORD_COLORS };
 const REF = COLORS.PATIENCE || "#41fcff";
 const SWITCH_BG = ["rgba(0, 255, 255, 0.4)", "rgba(255, 0, 0, 0.4)"];
+// The Switch soul's name in a card's text (capitals, like the other souls): half PATIENCE, half DETERMINATION.
+const SWITCH_NAME = `<span style="color:transparent;background:linear-gradient(90deg,${COLORS.PATIENCE} 50%,${COLORS.DETERMINATION} 50%);-webkit-background-clip:text;background-clip:text;">SWITCH</span>`;
 const U = (s) => `<span style="text-decoration:underline;">${s}</span>`;
 
 // The game's multi-word card names, when the page has its card list (one-word names
@@ -73,6 +75,7 @@ function plain(text, names, opts = {}) {
   const steps = [
     (s) => (opts.refs === false ? s : highlightNames(s, names, put)),
     (s) => (opts.underline === false ? s : s.replace(UNDERLINE_RE, (m, pre, w) => pre + U(w))),
+    (s) => s.replace(/(^|[^\p{L}\p{N}_])SWITCH(?=[^\p{L}\p{N}_]|$)/gu, (m, pre) => pre + put(SWITCH_NAME)),
     (s) => applyColorWords(s, COLORS),
     (s) => applyStatFormatting(s, COLORS)
   ];

@@ -52,7 +52,7 @@ function cell({ banner, avatar, rarity, soul, soulText, name, level, extra, href
   nameSpan.append(document.createTextNode(`${name} `));
   if (extra) nameSpan.append(extra, " ");
   nameSpan.append(el("span", { class: "blue" }, `LV ${level}`));
-  td.append(group, el("span", { class: "playerInfo" }, el("img", { src: `images/souls/${soulText}.png` }), nameSpan));
+  td.append(group, el("span", { class: "playerInfo" }, el("img", { src: `images/souls/${soulText}.png`, style: "margin-right:5px" }), nameSpan));
   return td;
 }
 

@@ -74,6 +74,8 @@ export const reviewPending = (key) => admin("GET", "/v1/admin/pending", key);
 export const reviewPost = (key, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key);
 // edits (owner, Worker 1.18): { title?, parts: [null | { name, desc, cost, atk, hp, rarity, soul, art, picture }] }
 export const reviewDecide = (key, id, approve, reason, edits) => admin("POST", "/v1/admin/decide", key, { id, approve: !!approve, reason: reason || "", ...(edits ? { edits } : {}) });
+// 1.10.0 (owner, Worker 1.21): change posts that are in the gallery: [{ id, edits, reason }], up to 10 at a time
+export const reviewEdit = (key, posts) => admin("POST", "/v1/admin/edit", key, { posts });
 export const reviewRemove = (key, id) => admin("POST", "/v1/admin/remove", key, { id });
 // 1.9 post notes (Worker 1.9): staff side ...
 export const notesList = (key, closed) => admin("GET", "/v1/admin/threads" + (closed ? "?status=closed" : ""), key);

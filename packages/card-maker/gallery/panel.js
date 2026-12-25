@@ -29,6 +29,7 @@ import { browseView, allEntries, BROWSE_CSS, removeButton } from "./browse.js";
 import { createContests, CONTEST_CSS } from "./contest.js";
 import { KEYBOX_CSS } from "./keybox.js";
 import { createBossPool, BOSS_POOL_CSS } from "./boss-pool.js";
+import { createEditPosts, EDIT_POSTS_CSS } from "./edit-posts.js";
 
 const STYLE_ID = "wizascript-cardgallery-style";
 const TYPES = ["Monster", "Spell", "Enchantment", "Artifact"];
@@ -187,7 +188,7 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
-${BOSS_POOL_CSS}
+${BOSS_POOL_CSS}${EDIT_POSTS_CSS}
 ${NOTES_CSS}
 `;
 
@@ -246,6 +247,10 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
   const author = () => acct.account || "";
   // Review → Boss pool (owner only, 1.9.0)
   const bossPool = createBossPool({ adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, render: () => render(), say: (t) => say(t), errText: (e) => errText(e) });
+
+  // Review → Edit cards (owner only, 1.10.0)
+  const editPosts = createEditPosts({ adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, changedGallery: () => refreshGallery(true),
+    render: () => render(), say: (t) => say(t), errText: (e) => errText(e), editBox: (...a) => editBox(...a), editsFrom: (...a) => editsFrom(...a), editedPart: (...a) => editedPart(...a) });
 
   // ---- review (turned on with the console command; the key is the owner's or a reviewer's) ----
   const blankRev = () => ({ list: [], posts: {}, at: 0, loading: false, error: "", busy: {}, reasons: {},
@@ -316,8 +321,8 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     if (e.picture) delete out.art;
     return out;
   };
-  function editsFor(id) {
-    const ed = rev.edit[id], post = rev.posts[id];
+  const editsFor = (id) => editsFrom(rev.edit[id], rev.posts[id]);
+  function editsFrom(ed, post) {
     if (!ed || !post) return null;
     const parts = post.parts.map((c, i) => {
       const d = {};
@@ -335,9 +340,9 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     const set = /^([A-Z0-9]+)_/.exec(c.rarity || "");
     return RARITIES.map((r) => `${set ? set[1] : "BASE"}_${r}`);
   };
-  const SOULS = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
-  function editBox(p, post) {
-    const ed = rev.edit[p.id];
+  const SOULS = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE", "SWITCH"];
+  // opts: note (what the top line says), artOnly (a picture-only card gets art, not a new picture)
+  function editBox(ed, post, opts = {}) {
     const cur = (i) => editedPart(post.parts[i], ed.parts[i]);
     const set = (i, k, v) => { const e = ed.parts[i]; if (v === undefined || v === post.parts[i][k]) delete e[k]; else e[k] = v; };
     const field = (label, input) => h("label", { class: "wz-gl-edf" }, h("span", { text: label }), input);
@@ -355,7 +360,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
         if (f.size > 150 * 1024) return say("That picture is over 150 KB.");
         const e = ed.parts[i];
         delete e.art; delete e.picture;
-        e[c.picture ? "picture" : "art"] = await readPng(f);
+        e[c.picture && !opts.artOnly ? "picture" : "art"] = await readPng(f);
         render();
       } });
       return h("div", { class: "wz-gl-edcard" },
@@ -367,10 +372,10 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
           field("Rarity", pick(i, "rarity", rarityList(c))),
           field("Soul", pick(i, "soul", SOULS))),
         field("Text", h("textarea", { rows: 2, maxLength: 600, text: cur(i).desc || "", onchange: (ev) => { set(i, "desc", ev.target.value.trim()); render(); } })),
-        field(c.picture ? "Picture (full card PNG)" : "Art (PNG)", pic));
+        field(c.picture && !opts.artOnly ? "Picture (full card PNG)" : "Art (PNG)", pic));
     });
     return h("div", { class: "wz-gl-edit" },
-      h("div", { class: "wz-gl-note", text: "Your changes show above. Approving sends the author a note saying what changed (and your reason, if you wrote one)." }),
+      h("div", { class: "wz-gl-note", text: opts.note || "Your changes show above. Approving sends the author a note saying what changed (and your reason, if you wrote one)." }),
       post.kind === "set" ? field("Set name", h("input", { type: "text", maxLength: 40, value: ed.title || post.title, onchange: (ev) => { ed.title = ev.target.value.trim(); render(); } })) : null,
       cards,
       h("div", { class: "wz-gl-bar" },
@@ -409,7 +414,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
         h("div", { class: "wz-gl-bar wz-gl-revactions" }, approveBtn, rejectBtn, reason,
           button("Note…", () => noteOn({ id: p.id, title: p.title }), { title: "Ask the author something before deciding (they can answer)" }),
           isOwner() && raw && !ed ? button("Change…", () => { rev.edit[p.id] = { parts: raw.parts.map(() => ({})), title: "" }; render(); }, { title: "Change its name, text, picture or stats before approving" }) : null),
-        isOwner() && raw && ed ? editBox(p, raw) : null,
+        isOwner() && raw && ed ? editBox(ed, raw) : null,
         contextBox(p, post));
     };
     const note = h("p", { class: "wz-gl-note", text: "Each upload is shown exactly as it will look in Browse. Approving adds it to the gallery for everyone (contest entries: to the contest)." });
@@ -477,10 +482,10 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       if (staffNotes()) sections.push(["notes", "Notes", notes.staffUnread()]);
       sections.push(["log", "Log", 0]);
     }
-    if (isOwner()) sections.push(["contests", "Contests", 0], ["reviewers", "Reviewers", 0], ["switches", "Kill switches", 0], ["boss", "Boss pool", 0]);
+    if (isOwner()) sections.push(["contests", "Contests", 0], ["reviewers", "Reviewers", 0], ["switches", "Kill switches", 0], ["boss", "Boss pool", 0], ["edit", "Edit cards", 0]);
     if (!sections.some(([k]) => k === rev.section)) { rev.section = sections[0][0]; if (rev.section === "judging") contests.loadJudging(true); }
     const who = rev.who ? `${isJudge() ? "Judging" : "Reviewing"} as ${rev.who.name}${realRole() === "owner" ? " (owner)" : ""}${viewAs ? `, previewing ${viewAs}` : ""}` : "";
-    const body = rev.section === "boss" ? bossPool.view() : rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView()
+    const body = rev.section === "edit" ? editPosts.view() : rev.section === "boss" ? bossPool.view() : rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView()
       : rev.section === "contests" ? contests.manageView() : uploadsView();
     const count = (n) => (n ? h("span", { class: "n", text: String(n) }) : null);
     const menu = h("div", { class: "wz-gl-rmenu wz-gl-revtabs" },
@@ -536,7 +541,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     try { rev.reviewers = (await reviewersList(reviewerKey())).reviewers; rev.sectionError = ""; } catch (e) { rev.sectionError = errText(e); }
     if (open && tab === "review") render();
   }
-  const ACTIONS = { approve: "approved", reject: "rejected", remove: "removed", add_reviewer: "added reviewer", add_judge: "added judge", revoke_reviewer: "revoked key of",
+  const ACTIONS = { approve: "approved", edit: "changed", reject: "rejected", remove: "removed", add_reviewer: "added reviewer", add_judge: "added judge", revoke_reviewer: "revoked key of",
     contest_create: "started contest", contest_edit: "edited contest", contest_archive: "published the results of", contest_delete: "deleted contest",
     undo: "undid", undo_score: "undid a score on", score: "scored", note_open: "started a note on", note_close: "closed the note on", pause: "set" };
   // One log line. A score reads "Judy scored "X" #10j 4.5 (was 3)"; a cleared one "cleared their score on".

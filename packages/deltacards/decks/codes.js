@@ -3,7 +3,7 @@
 // Deck codes. A deck of real cards gives UC's own code (base64 JSON { soul, cardIds, artifactIds }), so it works
 // anywhere. With custom pieces (a custom soul comes with all of its own spells) it's "WZD1." + deflated JSON that also carries those cards (blocks and pictures,
 // never Python), because they only exist in the browser of whoever made them.
-import { SOUL_KEY, UUID, cleanDef, isIcon, isSoul, neededRecords, soulId } from '../content.js';
+import { SOUL_KEY, UUID, cleanDef, isIcon, isPoolSoul, isSoul, neededRecords, soulId } from '../content.js';
 import { DECK_SIZE, SOULS, isSoulName } from './store.js';
 
 const b64 = (buf) => { let t = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 1) t += String.fromCharCode(a[i]); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -28,8 +28,8 @@ async function lighter(W, blob) {
 export async function deckCode(W, d) {
   const { soul, deck, artifacts: arts } = d; const custom = [...deck, ...arts].filter((x) => x.wzCustom);
   // (the shared gallery cards are only a number, but one Undercards' own code window doesn't know)
-  const pool = [...deck, ...arts].some((x) => x.wzPool);
-  const own = soulId(soul);
+  const pool = [...deck, ...arts].some((x) => x.wzPool) || isPoolSoul(soul);
+  const own = isPoolSoul(soul) ? null : soulId(soul);
   if (!custom.length && !pool && !own) return { code: btoa(JSON.stringify({ soul, cardIds: deck.map((c) => c.id), artifactIds: arts.map((a) => a.id) })), custom: 0 };
   const recs = neededRecords(d.records, [...new Set([...custom.map((c) => c.wzCustom), own].filter(Boolean))]); const pics = {}; const entities = [];
   for (const r of recs) {
@@ -72,6 +72,6 @@ export async function readCode(W, text, mine) {
     if (e.own && typeof e.own === 'object') rec.wzOwnImplementation = e.own; if (UUID.test(e.of || '')) rec.wzHelperOf = e.of;
     records.push(rec);
   }
-  if (SOUL_KEY.test(o.soul) && ![...mine, ...records].some((r) => isSoul(r) && r.contentId === soulId(o.soul))) throw new Error('That deck code is damaged: its soul is missing.');
+  if (SOUL_KEY.test(o.soul) && !isPoolSoul(o.soul) && ![...mine, ...records].some((r) => isSoul(r) && r.contentId === soulId(o.soul))) throw new Error('That deck code is damaged: its soul is missing.');
   return { soul: o.soul, cards: o.cards.slice(0, DECK_SIZE).map((c) => (Array.isArray(c) ? { id: idOf(c[0]), shiny: true } : { id: idOf(c) })).filter((c) => c.id != null), artifacts: (Array.isArray(o.artifacts) ? o.artifacts : []).slice(0, 2).map(idOf).filter((x) => x != null), records, assets };
 }

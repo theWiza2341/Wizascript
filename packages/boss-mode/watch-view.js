@@ -15,7 +15,7 @@ import { bossById } from "./bosses.js";
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from "./look.js";
 import { createArtSwap, MISSING_GIF } from "./art-swap.js";
 import { VIEWER_DROP } from "./watch-host.js";
-import { poolArt } from "../deltacards/content.js";
+import { nearestSoul, poolArt, poolSouls, readPool, soulCss } from "../deltacards/content.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
 import BALANCE_ICON from "./assets/balance-icon.png";
@@ -163,6 +163,12 @@ export function startWatchView(W, { room, side }) {
     for (const [path, url] of Object.entries(c.art || {})) if (/^\/images\//.test(path) && ok(url)) artSwap.registerArt(path, url);
     // (the pictures' one file, when it's there: one download, and a picture whose post was deleted still shows)
     poolArt().then((pack) => { if (pack) for (const [path, url] of Object.entries(c.art || {})) { const k = (/\/gallery\/art\/([\w-]+)\.png$/.exec(url) || [])[1]; const u = k && ok(url) && /^\/images\//.test(path) && pack.url(k); if (u) artSwap.registerArt(path, u); } });
+    // the souls that come with the gallery cards (Switch): sprite, breaking animation, colours
+    if ((c.cards || []).some((x) => x.fixedId > 7100000 && x.fixedId < 7100900)) Promise.all([readPool(), poolArt()]).then(([view, pack]) => {
+      const souls = poolSouls(view, pack); if (!souls.length) return;
+      for (const s of souls) { artSwap.registerArt(`/images/souls/${s.key}.png`, s.picture); artSwap.registerArt(`/images/breakAnimations/${s.key}_Soul_Break.gif`, `/images/breakAnimations/${nearestSoul(s.color)}_Soul_Break.gif`); }
+      const st = document.createElement("style"); st.textContent = soulCss(souls); (document.head || document.documentElement).append(st);
+    });
     for (const name of c.enchants || []) {
       for (const kind of ["backgrounds", "overlays", "logs"]) if (!(c.art || {})[`/images/enchants/${kind}/${name}.png`]) artSwap.registerArt(`/images/enchants/${kind}/${name}.png`, MISSING_GIF);
     }
@@ -172,6 +178,7 @@ export function startWatchView(W, { room, side }) {
       artSwap.registerArt("/images/powers/Balance.png", BALANCE_ICON);
     }
     artSwap.registerArt("/images/powers/WzCounter.png", WZ_COUNTER_ICON); // a DC Editor card's counter
+    artSwap.registerArt("/images/powers/WzTough.png", "/images/powers/Armor.png"); // "takes N less DMG"
     for (const s of BOSS_SOULS) artSwap.registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
     artSwap.hookArt();
   }

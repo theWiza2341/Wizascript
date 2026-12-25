@@ -15,6 +15,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Decks:** **DC**, next to your passive on the Decks page, switches to a **Deltacards deck** with its own save slots. Add custom cards and artifacts next to your own cards, with the usual limits. Your real decks are never changed.
 - **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
 - **Deltacards Decks:** the Card Gallery cards and artifacts made for boss fights are in the same lists, for everyone, even if you never made a card. Hover one to see who made it.
+- **128 more Card Gallery cards** can go in decks (and Wiza can draw them), with the tokens, artifacts and enchantments they use. That makes 182.
+- **The Switch soul** (from the Card Gallery) is in the Decks page's soul list while the Deltacards deck is on, with its 11 spells. Its passive: every other turn, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
+- **Spells of two souls** from the gallery (Squeme, Grand Meal, Harsh Rain…) fit decks of either soul.
 - **Deltacards Decks:** hover a custom card in your deck, or its name in a card's text, to see the full card, as with the game's own cards.
 - **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, `{Card name}` for a card, `_text_` to underline, `[[text]]` for Switch, and `\word` to leave a word alone. It works in decks, in matches and in the editor's preview.
 - **Legacy Boss Mode:** the deck list shows each deck in its soul's colour.
@@ -26,6 +29,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Editor:** **Variables** has its own category in the block menu, with buttons to make one and ready blocks for the ones on your card.
 - **Deltacards Editor:** five colour themes (🎨 at the top): Midnight, Undercards, Light, High contrast and Gray. The block menu is easier to read in all of them.
 - **Deltacards Editor:** double-click the red **Delete** button to delete the card you have open (with an Undo). One click lets you pick several.
+- **Deltacards Editor:** new blocks: when a turn ends, when a Program effect is paid, when Candy heals, take N less DMG, a random Magic, and four rules (keywords for your other monsters, paying Programs with HP, no card plays while…, working from the hand).
 - **Test my Card:** the Deltacards Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 
@@ -46,6 +50,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode:** a card you made can have the same name as another card (the game's, a gallery card or another of yours). It used to be left out of the match.
 - **Deltacards Editor:** share codes from other players are cleaned before they're added, so a card's name or text can't slip anything into the page.
 - **Card Gallery:** "Program (2): …" and "Shock, Support and Magic: …" show their power icons, "Turn Start" / "Turn End" are underlined like "Turn start", and Switch SOUL spells have their two colours.
+- **Card Gallery:** a picture that doesn't arrive is asked for again. After **Edit cards**, the page shows the new cards right away.
+- **Gallery cards:** both halves of a Switch have their colours in decks and matches.
 - **Watching boss matches:** a gap between the soul and the name on the home page.
 - **Text boxes everywhere:** text you type in Wizascript's windows no longer turns invisible (light text on a white box). Every box is dark with light text unless a feature styles it itself.
 

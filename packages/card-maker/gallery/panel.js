@@ -770,7 +770,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     if (open && tab === "browse") render();
     try {
       const [approved, totals] = await Promise.all([getIndex(), getTotals()]);
-      gal.approved = approved;
+      gal.approved = editPosts.fresh(approved);
       gal.totals = (totals && totals.totals) || {};
       gal.base = { ...acct.votes };
       gal.error = "";

@@ -43,6 +43,15 @@ export const rarityColor = (r) => SPECIAL[(r || "").split("_").pop()] || "#fff";
 export const isSwitchSoul = (s) => String(s || "").toUpperCase() === "SWITCH";
 const soulColor = (s) => SPECIAL[s] || (/^#[0-9a-f]{3,8}$/i.test(s || "") ? s : "");
 
+// A gallery picture. GitHub sometimes doesn't answer when a page asks for many at once: it's asked for again, twice.
+function pic(props, gone) {
+  const img = h("img", props); let n = 0;
+  img.addEventListener("error", () => {
+    if (n < 2 && /^https:/.test(props.src)) { n++; setTimeout(() => { img.src = `${props.src}?again=${n}`; }, n * 4000); } else if (gone) gone(img);
+  });
+  return img;
+}
+
 let frameImages = null; // null = not checked yet; true/false after
 let checking = null;
 export function checkFrameImages() {
@@ -93,13 +102,12 @@ export function tile(p, parts = null) {
   // Artifacts (and quests) are referenced underlined, cards in blue.
   const names = (parts || []).filter((x) => x !== p && x && x.name).map((x) => (x.type === "Artifact" ? { name: String(x.name), underline: true } : String(x.name)));
   if (p.picture && p.type === "Artifact") return artPicTile(h, p.picture); // redrawn card-shaped, see artpic.js
-  if (p.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, h("img", { src: p.picture, alt: "" }));
+  if (p.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, pic({ src: p.picture, alt: "" }));
   if (p.type === "Artifact") {
     const colour = rarityColor(p.rarity);
     // A card's space (176 x 246); fitCard() makes it two spaces wide when
     // its text won't fit one at a readable size.
-    const icon = h("img", { class: "wz-gl-icon", src: p.art || "", alt: "" });
-    icon.addEventListener("error", () => { icon.style.visibility = "hidden"; }, { once: true });
+    const icon = pic({ class: "wz-gl-icon", src: p.art || "", alt: "" }, (n) => { n.style.visibility = "hidden"; });
     return h("div", { class: "wz-gl-artifact", style: { borderColor: colour } },
       h("div", { class: "wz-gl-arthead" },
         icon,
@@ -124,7 +132,7 @@ export function tile(p, parts = null) {
   const framed = frameImages && kind !== "enchant";
   return h("div", { class: `wz-gl-card t-${kind}${framed ? " framed" : ""}` },
     h("div", { class: "wz-gl-bg" }),
-    p.art ? h("img", { class: "wz-gl-art", src: p.art, alt: "" }) : null,
+    p.art ? pic({ class: "wz-gl-art", src: p.art, alt: "" }) : null,
     h("div", { class: "wz-gl-shade" }),
     h("div", { class: "wz-gl-frame", style: framed ? { backgroundImage: `url(${FRAME(kind)})` } : {} }),
     ["l1", "l2", "l3", "v1", "v2", "v3"].map((c) => h("i", { class: c })),

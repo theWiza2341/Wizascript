@@ -71,7 +71,9 @@ export function readSouls(records, pictureOf) {
     return { key: soulKey(r.contentId), id: r.contentId, name: d.name, color: d.wzSoul.color, text: d.description || '', picture: pic || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
-export const soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }`).join('\n');
+export const soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `\nspan.${s.key}, a.${s.key}, div.${s.key} { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; }` : ''}`).join('\n');
+// a soul of two colours (Switch): its name is half one, half the other
+export const half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
 
 // These cards, plus any of your cards they mention (cards they add or summon, "choose one" options). For a soul also its
 // own spells, which "add a random spell of your soul" can give.
@@ -167,6 +169,15 @@ export function poolArt() {
     return { bytes, url: (k) => { if (!has(k)) return null; if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes(k)], { type: 'image/png' }))); return urls.get(k); } };
   })();
   return artGot;
+}
+// Souls that come with the gallery cards (view.json "souls"): in everyone's Deltacards soul list, like a custom soul of your own, but
+// nothing of them is in your browser. Their keys start with WZS7100000000.
+export const isPoolSoul = (key) => /^WZS7100000000/.test(String(key || ''));
+export function poolSouls(view, art) {
+  return ((view && view.souls) || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
+    const [color, color2] = [].concat(s.colors || []).map(hex);
+    return { key: s.key, id: null, name: cleanName(s.name) || 'Soul', color: color || '#ffffff', color2: color2 || null, text: cleanText(s.text), picture: (art && s.art && art.url(s.art)) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
+  });
 }
 // name -> code for the enchantments these cards come with
 export const poolEnchants = (v) => Object.fromEntries(Object.entries((v && v.text) || {}).filter(([k]) => !k.endsWith('-desc')).map(([k, n]) => [noDollar(n), k.replace(/^enchant-/, '').toUpperCase().replace(/-/g, '_')]));

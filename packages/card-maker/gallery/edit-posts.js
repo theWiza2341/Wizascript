@@ -78,6 +78,14 @@ export function createEditPosts(ctx) {
   // ctx: { adminKey(), approved(), ensureGallery(), changedGallery(), render(), say(text), errText(e),
   //        editBox(ed, post, opts), editsFrom(ed, post), editedPart(card, edit) }
   const st = { find: "", only: false, file: null, busy: "", edit: {}, reason: {} };
+  // What was just changed: GitHub hands out the old list for a few minutes, so it's put on top of it until then.
+  const sent = new Map(); // post id -> { parts, at }
+  const keep = (id, parts) => sent.set(id, { at: Date.now(), parts: parts.map((e, i) => (e ? { ...((sent.get(id) || { parts: [] }).parts[i] || {}), ...e } : (sent.get(id) || { parts: [] }).parts[i] || null)) });
+  function fresh(approved) {
+    for (const [id, x] of sent) if (Date.now() - x.at > 15 * 60e3) sent.delete(id);
+    if (!sent.size) return approved;
+    return approved.map((p) => (sent.has(p.id) ? { ...p, parts: p.parts.map((c, i) => changed(c, sent.get(p.id).parts[i])) } : p));
+  }
   const why = (e) => (e && (e.code === "not_found" || e.status === 404 && !e.code) ? "the gallery server needs its update first (Worker 1.21)" : ctx.errText(e));
 
   async function send(posts) {
@@ -95,6 +103,7 @@ export function createEditPosts(ctx) {
         st.busy = `Changing cards… ${done} of ${f.cards}`;
         ctx.render();
         await send(g.map((p) => ({ id: p.post.id, edits: { parts: p.parts.map((e) => { if (!e) return null; const { was, type, ...x } = e; return x; }) } })));
+        for (const p of g) keep(p.post.id, p.parts);
         done += g.reduce((n, p) => n + p.parts.filter(Boolean).length, 0);
         f.posts = f.posts.filter((p) => !g.includes(p)); // sent: a retry goes on from here
       }
@@ -115,6 +124,7 @@ export function createEditPosts(ctx) {
     ctx.render();
     try {
       await send([{ id: post.id, edits, reason: st.reason[post.id] || "" }]);
+      keep(post.id, edits.parts || []);
       delete st.edit[post.id]; delete st.reason[post.id];
       ctx.say(`Changed "${post.title}". The gallery can take a few minutes to show it everywhere.`);
       ctx.changedGallery();
@@ -185,5 +195,5 @@ export function createEditPosts(ctx) {
       hit.length > SHOWN ? h("p", { class: "wz-gl-note", text: `…and ${hit.length - SHOWN} more. Search to narrow it down.` }) : null,
       (q || st.only) && !hit.length ? h("p", { class: "wz-gl-note", text: "Nothing found." }) : null);
   }
-  return { view };
+  return { view, fresh };
 }

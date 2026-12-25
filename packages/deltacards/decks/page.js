@@ -11,7 +11,7 @@
 // Tested first as its own userscript (dc-custom-cards-test 0.1-0.2). It works through the page's own functions and
 // lists (deckCollections, applyFilters, addCard…). Nothing custom is sent to Undercards: guardNetwork() stops any
 // request that names a custom card, and every deck change while the Deltacards deck is on.
-import { POOL_ART, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolArt, poolEnchants, readDb, readPool, readSouls, soulCss, soulsOf } from '../content.js';
+import { POOL_ART, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolArt, poolEnchants, poolSouls, readDb, readPool, readSouls, soulCss, soulsOf } from '../content.js';
 import { cardTextFormatter } from '../card-text.js';
 import { deckCode, readCode } from './codes.js';
 import { DECK_SIZE, mine as mineOf, readStore, writeStore } from './store.js';
@@ -110,7 +110,7 @@ export function startDeckPages(W, plugin) {
     S.cards = []; S.artifacts = []; S.byId.clear(); S.artById.clear(); S.art.clear();
     const tr = {}; const words = { keywords: new Set(), tribes: new Set() }; S.blobs = null; S.records = (got && got.entities) || []; const blobs = new Map(((got && got.assets) || []).filter((a) => a && a.blob).map((a) => [a.assetId, a.blob])); S.blobs = blobs;
     const picOf = (id) => { if (!S.pics.has(id) && blobs.has(id)) S.pics.set(id, W.URL.createObjectURL(blobs.get(id))); return S.pics.get(id) || null; };
-    S.souls = readSouls(S.records, picOf); const ourSouls = new Set(S.souls.map((x) => x.key));
+    S.souls = [...poolSouls(pool, packed), ...readSouls(S.records, picOf)]; const ourSouls = new Set(S.souls.map((x) => x.key));
     for (const x of S.souls) { tr[`soul-${x.key.toLowerCase()}`] = esc(x.name); tr[`soul-${x.key.toLowerCase()}-desc`] = x.text; }
     let look = doc.getElementById('wzdc-souls'); if (!look) { look = el('style', { id: 'wzdc-souls' }); doc.head.append(look); } look.textContent = soulCss(S.souls);
     for (const r of (got && got.entities) || []) {
@@ -157,6 +157,8 @@ export function startDeckPages(W, plugin) {
   // the pictures arrived after the cards were drawn (or not at all: then one by one from the gallery)
   function latePictures(pool, packed) {
     for (const p of [...pool.cards, ...pool.artifacts]) if (p.art) S.art.set(MARK + p.id, poolPic(p, packed));
+    for (const s of S.souls) if (s.pool && s.art && packed.url(s.art)) s.picture = packed.url(s.art);
+    if (soulBy(W.soul)) paintSoul(soulBy(W.soul));
     for (const n of doc.querySelectorAll('[data-wzart]')) { const u = S.art.get(n.dataset.wzart); if (!u) continue; if (n.tagName === 'IMG') n.src = u; else n.style.backgroundImage = `url("${u}")`; }
   }
   function addPool(pool, tr, packed) {
@@ -167,7 +169,7 @@ export function startDeckPages(W, plugin) {
       const image = MARK + p.id; S.art.set(image, poolPic(p, packed)); const attack = p.attack; const hp = p.hp;
       const c = { id: p.id, fixedId: p.id, name: p.name, image, baseImage: image, extension: p.extension || 'BASE', rarity: p.rarity, typeCard: p.typeCard, typeSkin: 0, shiny: false, cost: p.cost, originalCost: p.cost,
         ownerId: 0, target: null, frameSkinName: 'undertale', tribes: p.tribes || [], statuses: p.statuses || [], quantity: MAX_COPIES[p.rarity] || 1, wzPool: true, wzReady: true };
-      if (p.soul) c.soul = p.soul; if (attack != null) { c.attack = c.originalAttack = attack; c.hp = c.maxHp = c.originalHp = hp; }
+      if (p.soul) c.soul = p.soul; if (p.souls) c.wzSouls = p.souls; if (attack != null) { c.attack = c.originalAttack = attack; c.hp = c.maxHp = c.originalHp = hp; }
       Object.defineProperty(c, 'wzDef', { value: { wzAuthor: p.author }, enumerable: false });
       S.cards.push(c); S.byId.set(p.id, c); tr[`card-name-${p.id}`] = esc(p.name); tr[`card-${p.id}`] = p.text || '';
     }

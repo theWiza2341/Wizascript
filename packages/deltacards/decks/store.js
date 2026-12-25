@@ -10,7 +10,7 @@
 //
 // A deck is named by a ref, which is what the match page's address carries, so a match never guesses:
 //   "PATIENCE" = the real UC deck · "dc:PATIENCE" = the current Deltacards deck · "dc:PATIENCE:3" = its save slot 3
-import { SOUL_KEY, STANDARD_SOULS, UUID, isPoolId, isReady, readDb, readSouls, soulId } from '../content.js';
+import { SOUL_KEY, STANDARD_SOULS, UUID, isPoolId, isPoolSoul, isReady, poolSouls, readDb, readPool, readSouls, soulId } from '../content.js';
 
 const PREFIX = 'underscript.plugin.Wizascript.deltacards.decks.';
 const KEY = PREFIX + 'saved';
@@ -59,7 +59,9 @@ export async function listDecks(W) {
   const u = mine(W, readStore()); const out = [];
   if (![...Object.values(u.working), ...Object.values(u.slots).flatMap((x) => Object.values(x || {}))].some(isDeck)) return out;
   const db = await readDb(W); const ready = new Set(((db && db.entities) || []).filter(isReady).map((r) => r.contentId));
-  const souls = readSouls((db && db.entities) || [], () => null);
+  const all = [...Object.keys(u.working), ...Object.keys(u.slots)];
+  const shared = all.some(isPoolSoul) ? poolSouls(await readPool(), null) : [];
+  const souls = [...shared, ...readSouls((db && db.entities) || [], () => null)];
   for (const soul of [...SOULS, ...souls.map((s) => s.key)]) {
     const s = souls.find((x) => x.key === soul); const more = s ? { custom: { name: s.name, color: s.color } } : {}; const bad = s && !s.ready ? 'soul not finished' : null;
     if (isDeck(u.working[soul])) out.push({ ref: makeRef(soul), soul, slot: null, name: '', problem: bad || problem(u.working[soul], ready), ...more });
@@ -70,12 +72,12 @@ export async function listDecks(W) {
   return out;
 }
 
-// The deck a ref names, for a match: { soul, name, cards: [id], artifacts: [id], custom: [contentId] (its soul too, when it's a custom one), pool: [id] (the shared gallery cards) }. Throws in plain words.
+// The deck a ref names, for a match: { soul, name, cards: [id], artifacts: [id], custom: [contentId] (its soul too, when it's a custom one), pool: [id] (the shared gallery cards), poolSoul (its soul comes with them) }. Throws in plain words.
 export function openDeck(W, ref) {
   const r = typeof ref === 'string' ? parseRef(ref) : ref; const u = mine(W, readStore());
   const d = r && r.dc && (r.slot ? (u.slots[r.soul] || {})[r.slot - 1] : u.working[r.soul]);
   if (!isDeck(d)) throw new Error("That Deltacards deck isn't there any more. Pick another one.");
   if (d.cards.length !== DECK_SIZE || !d.artifacts.length || d.full === false) throw new Error(`Your Deltacards deck isn't complete (${d.cards.length}/${DECK_SIZE} cards, ${d.artifacts.length} artifact${d.artifacts.length === 1 ? '' : 's'}).`);
   const cards = d.cards.map((c) => c.id); const artifacts = d.artifacts.slice();
-  return { soul: r.soul, slot: r.slot, name: d.name || '', cards, artifacts, custom: [...new Set([...cards, ...artifacts, soulId(r.soul)].filter((id) => UUID.test(id)))], pool: [...new Set([...cards, ...artifacts].filter(isPoolId))] };
+  return { soul: r.soul, slot: r.slot, name: d.name || '', cards, artifacts, custom: [...new Set([...cards, ...artifacts, isPoolSoul(r.soul) ? null : soulId(r.soul)].filter((id) => UUID.test(id)))], pool: [...new Set([...cards, ...artifacts].filter(isPoolId))], poolSoul: isPoolSoul(r.soul) };
 }

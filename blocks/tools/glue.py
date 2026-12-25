@@ -264,6 +264,8 @@ def wz_lib_definition(cid):
         if kind == 'monster':
             d['tribes'] = [x.name for x in t.tribes]
             d['hp'] = max(1, t.hp)
+        elif t.tribes:   # spells have them too (Chaos Weapons, Royal Inventions); wz_ir_ext 21 reads them
+            d['tribes'] = [x.name for x in t.tribes]
     # the keys of the text the game shows on this card (UC's own translations, as Deltacards uses them)
     try:
         s = str(cid)
@@ -432,6 +434,8 @@ def wz_adv_compile(source):
                  'wzExtension': getattr(getattr(t, 'expansion', None), 'name', 'BASE')}
             if spell:
                 d['soulId'] = t.soul_id
+                if t.tribes:
+                    d['tribes'] = [x.name for x in t.tribes]
             else:
                 d.update({'attack': t.attack, 'hp': max(1, t.hp), 'tribes': [x.name for x in t.tribes]})
             impl, why = translate(cls)

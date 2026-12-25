@@ -12,7 +12,7 @@
       "cost": 1,
       "rarity": "DELTARUNE_EPIC",
       "soul": "PATIENCE",
-      "art": "art/18j-0.png"
+      "art": "art/18j-0-a1f85499a5e2.png"
     },
     {
       "type": "Spell",
@@ -20,7 +20,7 @@
       "desc": "Draw up to 2 cards.",
       "cost": 1,
       "rarity": "DELTARUNE_TOKEN",
-      "art": "art/18j-1.png"
+      "art": "art/18j-1-7a6e47800182.png"
     }
   ]
 }

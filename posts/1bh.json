@@ -1,0 +1,19 @@
+{
+  "id": "1bh",
+  "kind": "single",
+  "title": "Takoyaki Stand",
+  "author": "gilzinPvP",
+  "postedAt": 1798124275627,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Takoyaki Stand",
+      "desc": "Armor. Magic: Switch: Summon a [[{Left Tentacle}]] or a [[{Right Tentacle}]].\nDust: Kill it.",
+      "cost": 3,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "DELTARUNE_COMMON",
+      "art": "art/1bh-0.png"
+    }
+  ]
+}

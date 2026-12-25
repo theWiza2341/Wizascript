@@ -12,7 +12,7 @@
       "cost": 2,
       "rarity": "DELTARUNE_BASE",
       "soul": "SWITCH",
-      "art": "art/14k-0.png"
+      "art": "art/14k-0-1fda27724d9c.png"
     },
     {
       "type": "Spell",
@@ -21,7 +21,7 @@
       "cost": 1,
       "rarity": "DELTARUNE_COMMON",
       "soul": "SWITCH",
-      "art": "art/14k-1.png"
+      "art": "art/14k-1-4e4a8e3b6a88.png"
     },
     {
       "type": "Spell",
@@ -30,7 +30,7 @@
       "cost": 2,
       "rarity": "DELTARUNE_COMMON",
       "soul": "SWITCH",
-      "art": "art/14k-2.png"
+      "art": "art/14k-2-54e94277610e.png"
     },
     {
       "type": "Spell",
@@ -39,7 +39,7 @@
       "cost": 3,
       "rarity": "DELTARUNE_COMMON",
       "soul": "SWITCH",
-      "art": "art/14k-3.png"
+      "art": "art/14k-3-ec547b3f6d50.png"
     },
     {
       "type": "Spell",
@@ -48,7 +48,7 @@
       "cost": 3,
       "rarity": "DELTARUNE_RARE",
       "soul": "SWITCH",
-      "art": "art/14k-4.png"
+      "art": "art/14k-4-2242d9e4b9d7.png"
     },
     {
       "type": "Spell",
@@ -57,7 +57,7 @@
       "cost": 3,
       "rarity": "DELTARUNE_RARE",
       "soul": "SWITCH",
-      "art": "art/14k-5.png"
+      "art": "art/14k-5-09c508c0fb76.png"
     },
     {
       "type": "Spell",
@@ -66,7 +66,7 @@
       "cost": 5,
       "rarity": "DELTARUNE_RARE",
       "soul": "SWITCH",
-      "art": "art/14k-6.png"
+      "art": "art/14k-6-338aebc50093.png"
     },
     {
       "type": "Spell",
@@ -75,7 +75,7 @@
       "cost": 3,
       "rarity": "DELTARUNE_RARE",
       "soul": "SWITCH",
-      "art": "art/14k-7.png"
+      "art": "art/14k-7-05309b317a7a.png"
     },
     {
       "type": "Spell",
@@ -84,7 +84,7 @@
       "cost": 4,
       "rarity": "BASE_RARE",
       "soul": "SWITCH",
-      "art": "art/14k-8.png"
+      "art": "art/14k-8-c0327d175caa.png"
     },
     {
       "type": "Spell",
@@ -93,7 +93,7 @@
       "cost": 3,
       "rarity": "DELTARUNE_EPIC",
       "soul": "SWITCH",
-      "art": "art/14k-9.png"
+      "art": "art/14k-9-1d34481acf88.png"
     },
     {
       "type": "Spell",
@@ -102,7 +102,7 @@
       "cost": 8,
       "rarity": "BASE_EPIC",
       "soul": "SWITCH",
-      "art": "art/14k-10.png"
+      "art": "art/14k-10-39de705e10d9.png"
     },
     {
       "type": "Spell",
@@ -111,7 +111,7 @@
       "cost": 5,
       "rarity": "BASE_TOKEN",
       "soul": "SWITCH",
-      "art": "art/14k-11.png"
+      "art": "art/14k-11-8716255221ba.png"
     },
     {
       "type": "Monster",
@@ -121,7 +121,7 @@
       "atk": 1,
       "hp": 4,
       "rarity": "BASE_TOKEN",
-      "art": "art/14k-12.png"
+      "art": "art/14k-12-c51cf51bc9ea.png"
     },
     {
       "type": "Artifact",

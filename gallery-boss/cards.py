@@ -133,7 +133,7 @@ NOTES = {
     "11y:0": "Left side = your 2 left slots, right side = your 2 right slots (existing enchantments replaced).",
     "12d:0": "One-time reward (the text doesn't say it resets).",
     "12f:0": "\"Every monster wherever they are\" = your monsters on the board, in hand and in the deck.",
-    "12k:0": "Only the ACT Button part is built: the upgraded SOUL isn't defined yet.",
+    "12k:0": "The upgraded SOUL is the artifact Frisk gives for that soul (Worn Dagger, Tough Glove, Empty Gun, Burnt Pan, Toy Knife, Ballet Shoes, Torn Notebook). While The SOUL is active, your SOUL itself does nothing. A cost of 0 is even.",
     "16l:1": "Counters are lost after the draw; with an empty deck nothing is buffed.",
     "16l:3": "Draws the top non-Friendling card of your deck.",
     "17v:0": "Works while it's in your hand, for every monster you summon (played or by an effect).",
@@ -1333,7 +1333,35 @@ class TheSOUL(Artifact):
         SetVar(var=act, value=GENERATE_CARD("ACT Button"))
         >> act.remove_status(LOOP)
         >> act.to_hand()
+        >> _script(lambda ctx: _upgrade_soul(ctx))
     )
+
+
+# The upgraded SOULs are the artifacts Frisk gives (the user, 2026-12-24).
+_UPGRADED_SOULS = {'DETERMINATION': "Worn Dagger", 'BRAVERY': "Tough Glove", 'JUSTICE': "Empty Gun", 'KINDNESS': "Burnt Pan",
+                   'PATIENCE': "Toy Knife", 'INTEGRITY': "Ballet Shoes", 'PERSEVERANCE': "Torn Notebook"}
+
+
+def _upgrade_soul(ctx):
+    me = _me(ctx)
+    counterpart = _UPGRADED_SOULS.get(str(me.soul.definition_id).upper())
+    costs = [ctx.game.content.cards.get(i).cost for i in me.starting_deck_card_ids]
+    if counterpart is None or not costs or len({c % 2 for c in costs}) != 1:   # (0 is even)
+        return None
+    ctx.source.state['wz:soul_off'] = True
+
+    def run():
+        # DETERMINATION's own effect is the Save artifact (its soul gave it a moment ago): that goes quiet too.
+        for a in list(me.artifacts):
+            if me.soul.definition_id == 'DETERMINATION' and a.name == "Save" and a.active:
+                yield RESOLVE_ENTITY(a.id).toggle_artifact(False)
+        yield YOU.add_artifact(ARTIFACT_BY_NAME(counterpart))
+    return run()
+
+
+def _soul_is_off(player):
+    """While The SOUL is active and upgraded your SOUL, the SOUL's own effect does nothing (like an Aura)."""
+    return any(a.active and a.state.get('wz:soul_off') for a in player.artifacts)
 
 
 # ---------------------------------------------------------------- 16l Mantle Holder / Become a HERO / The Shadow Mantle / Friendling
@@ -1462,6 +1490,36 @@ if not getattr(_Game._iter_event_sources_of_player, '_wz_hand', False):
 
     _wz_sources._wz_hand = True
     _Game._iter_event_sources_of_player = _wz_sources
+
+# The SOUL: a switched-off soul is left out wherever the engine asks who has an effect (abilities, reactions and
+# "would die", modifiers, and the turn start / end windows).
+from deltacards.engine.modifiers import RulesEngine as _Modifiers
+if not getattr(_Game, '_wz_soul_off', False):
+    _Game._wz_soul_off = True
+    _wz_sources_with_soul = _Game._iter_event_sources_of_player
+    _wz_modifier_sources = _Modifiers.iter_modifier_sources
+    _wz_valid_source = _tw._resolve_valid_source
+
+    def _wz_sources_soul(self, player, board_only=False):
+        for e in _wz_sources_with_soul(self, player, board_only):
+            if e is player.soul and _soul_is_off(player):
+                continue
+            yield e
+
+    def _wz_modifiers_soul(self):
+        off = {id(p.soul) for p in self.game.players.values() if _soul_is_off(p)}
+        for e in _wz_modifier_sources(self):
+            if id(e) not in off:
+                yield e
+
+    def _wz_valid_soul(entry, ctx, player):
+        if entry.bucket == 'soul' and _soul_is_off(player):
+            return None
+        return _wz_valid_source(entry, ctx, player)
+
+    _Game._iter_event_sources_of_player = _wz_sources_soul
+    _Modifiers.iter_modifier_sources = _wz_modifiers_soul
+    _tw._resolve_valid_source = _wz_valid_soul
 
 # Bubble Lad: healing beyond full HP becomes +HP (a buff, like any HP buff). Hooked on the monster's own
 # heal(), which every heal ends in: the Heal action (spells, Magic…) and Candy's turn-end heal, which

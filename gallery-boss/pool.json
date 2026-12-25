@@ -833,7 +833,7 @@
    "boss": true,
    "author": "gilzinPvP",
    "sig": "c26a1580ad86",
-   "note": "Only the ACT Button part is built: the upgraded SOUL isn't defined yet."
+   "note": "The upgraded SOUL is the artifact Frisk gives for that soul; while The SOUL is active, your SOUL itself does nothing."
   },
   {
    "key": "16l:0",

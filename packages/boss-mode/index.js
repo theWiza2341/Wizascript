@@ -97,7 +97,9 @@ export function buildPicker(box, opts = {}) {
   addStyle();
   const W = getPageWindow();
   const $ = W.jQuery;
+  const own = new Map();   // custom souls: key -> { name, color }
   const soulName = (soul) => {
+    if (own.has(soul)) return own.get(soul).name;
     try { const t = $ && $.i18n ? $.i18n(`soul-${soul.toLowerCase()}`) : ""; return t && !/^soul-/.test(t) ? t : soul; } catch (e) { return soul; }
   };
 
@@ -106,7 +108,7 @@ export function buildPicker(box, opts = {}) {
   const note = el("span", { class: "wz-boss-note" }, "Reading your decks…");
   let hadDeltacards = false;
   // Each deck in its soul's colour (Patch Maker's list). Set on the element itself: page styles colour every <option>.
-  const paint = (node, soul) => { if (BASE_WORD_COLORS[soul]) node.style.setProperty("color", BASE_WORD_COLORS[soul], "important"); else node.style.removeProperty("color"); };
+  const paint = (node, soul) => { const c = (own.get(soul) || {}).color || BASE_WORD_COLORS[soul]; if (c) node.style.setProperty("color", c, "important"); else node.style.removeProperty("color"); };
   const setSoulClass = () => { const r = parseRef(select.value); select.className = `form-control ${r ? r.soul : ""}`; paint(select, r && r.soul); };
   select.addEventListener("change", () => { setSoulClass(); rememberDeck(select.value, hadDeltacards); syncButtons(); });
   box.append(el("div", { class: "wz-boss-deck" }, el("b", {}, "Play deck"), select, note));
@@ -146,6 +148,7 @@ export function buildPicker(box, opts = {}) {
 
   playableDecks(opts.preferDeck).then((r) => {
     hadDeltacards = r.dc.length > 0;
+    for (const d of r.dc) if (d.custom) own.set(d.soul, d.custom);
     if (r.error) { note.textContent = r.error; return; }
     if (!r.dc.length && !r.uc.length) { note.textContent = "No complete deck yet: build one on the Decks page."; return; }
     note.textContent = "";

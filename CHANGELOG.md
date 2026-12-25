@@ -6,6 +6,10 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### New
 - **Deltacards (Custom UC Content):** a new switch on the General tab, **Enable Deltacards**. It adds a **Deltacards** tab with everything built on the Deltacards engine: **Legacy Boss Mode** (Boss Mode's new name), the **Deltacards Editor** and **Deltacards Decks**.
+- **Custom souls:** make your own soul in the Deltacards Editor (**New: Soul**): a sprite or a heart in the colour you pick, a passive made with blocks, and a counter that shows by your name. Turn on the Deltacards deck (DC) on the Decks page and it's in the soul list, with its own deck and save slots. Its decks work in boss matches, and deck codes carry it with its spells.
+- **Custom souls:** a soul can also let its decks use other souls' spells. Those still count as their own soul's spells for effects like "another soul's spell".
+- **Spells with several souls:** in the editor, a spell's soul is now a list of ticks. A spell with more than one is a spell of each of them, and its name has all their colours.
+- **Test my Card:** tick a soul to play your deck as it.
 - **Deltacards Editor:** a new Quick block, "it's [your / the enemy's] turn". The game's cards that check this show it too.
 - **Deltacards Decks:** your custom cards on the game's own pages. On **Decks** and **Crafting**, the card icon next to the filters shows only your custom cards. On **Artifacts**, the **Deltacards** button adds your custom artifacts and quests to the list.
 - **Deltacards Decks:** **DC**, next to your passive on the Decks page, switches to a **Deltacards deck** with its own save slots. Add custom cards and artifacts next to your own cards, with the usual limits. Your real decks are never changed.
@@ -32,6 +36,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when … becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Pictures of custom cards:** the gallery cards' pictures now come in one file that your browser keeps, instead of one download per card on every page and in every match. A picture stays even if its gallery post is deleted.
+- **Deltacards Editor:** share codes no longer leave out big pictures, and a card you load from **Find a card** asks again for a picture that didn't arrive.
 - **Boss Mode:** a download that doesn't arrive is asked for again for about 15 seconds before the match gives up.
 - **Boss Mode:** pictures of custom cards show right away, and the console stays quiet about files that don't exist.
 - **Gallery cards:** The SOUL works in decks against Wiza, and its upgraded SOULs are in: with only odd or only even costs in your deck, your SOUL is swapped for the artifact Frisk would give.

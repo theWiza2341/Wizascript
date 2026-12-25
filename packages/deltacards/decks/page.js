@@ -4,13 +4,14 @@
 //   Decks:     a filter that shows only custom cards, and a "Deltacards deck" (DC) with its own save slots, laid
 //              over the real one, which is put back untouched when it's turned off
 //   Crafting:  the same filter (Token cards too; nothing custom can be crafted)
+//              Custom souls are in its soul list while it's on, each with its own deck and slots
 //   Both also have the Card Gallery cards made for the Wiza fight (content.js, readPool), which everyone can use.
 //   Artifacts: a button that adds custom artifacts and quests to the list
 // How the page works was read from UC's own scripts (/js/decks.js, craft.js, card.js, helper.js, 2026-12-24).
 // Tested first as its own userscript (dc-custom-cards-test 0.1-0.2). It works through the page's own functions and
 // lists (deckCollections, applyFilters, addCard…). Nothing custom is sent to Undercards: guardNetwork() stops any
 // request that names a custom card, and every deck change while the Deltacards deck is on.
-import { POOL_ART, addRecords, cleanDef, cleanName, isReady, noDollar, numericId, poolEnchants, readDb, readPool } from '../content.js';
+import { POOL_ART, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolArt, poolEnchants, readDb, readPool, readSouls, soulCss, soulsOf } from '../content.js';
 import { cardTextFormatter } from '../card-text.js';
 import { deckCode, readCode } from './codes.js';
 import { DECK_SIZE, mine as mineOf, readStore, writeStore } from './store.js';
@@ -28,8 +29,9 @@ export function startDeckPages(W, plugin) {
   const warn = (...a) => console.warn('[Wizascript Deltacards Decks]', ...a);
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  const S = { cards: [], artifacts: [], byId: new Map(), artById: new Map(), art: new Map(), filter: false, deck: false, artToggle: false, real: null, pending: 0 };
+  const S = { cards: [], artifacts: [], byId: new Map(), artById: new Map(), art: new Map(), souls: [], pics: new Map(), lastSoul: null, filter: false, deck: false, artToggle: false, real: null, pending: 0 };
   const isCustom = (id) => S.byId.has(Number(id));
+  const soulBy = (key) => S.souls.find((x) => x.key === key) || null;
   const isCustomArt = (id) => S.artById.has(Number(id));
 
   // ------------------------------------------------------------------ small DOM helpers
@@ -102,19 +104,24 @@ export function startDeckPages(W, plugin) {
     return out;
   }
   async function loadContent() {
-    const [got, pool] = await Promise.all([readDb(W), readPool()]);
-    for (const url of S.art.values()) if (url.startsWith('blob:')) W.URL.revokeObjectURL(url);
+    // (the pictures' file is usually here at once, from the browser; the first time the cards don't wait long for it)
+    const pictures = poolArt(); let packed = null; pictures.then((x) => { packed = x; });
+    const [got, pool] = await Promise.all([readDb(W), readPool()]); await Promise.race([pictures, new Promise((ok) => setTimeout(ok, 1500))]);
     S.cards = []; S.artifacts = []; S.byId.clear(); S.artById.clear(); S.art.clear();
     const tr = {}; const words = { keywords: new Set(), tribes: new Set() }; S.blobs = null; S.records = (got && got.entities) || []; const blobs = new Map(((got && got.assets) || []).filter((a) => a && a.blob).map((a) => [a.assetId, a.blob])); S.blobs = blobs;
+    const picOf = (id) => { if (!S.pics.has(id) && blobs.has(id)) S.pics.set(id, W.URL.createObjectURL(blobs.get(id))); return S.pics.get(id) || null; };
+    S.souls = readSouls(S.records, picOf); const ourSouls = new Set(S.souls.map((x) => x.key));
+    for (const x of S.souls) { tr[`soul-${x.key.toLowerCase()}`] = esc(x.name); tr[`soul-${x.key.toLowerCase()}-desc`] = x.text; }
+    let look = doc.getElementById('wzdc-souls'); if (!look) { look = el('style', { id: 'wzdc-souls' }); doc.head.append(look); } look.textContent = soulCss(S.souls);
     for (const r of (got && got.entities) || []) {
-      if (!r || !r.contentId || !r.definition || r.wzHelperOf || r.wzKeyword) continue;
+      if (!r || !r.contentId || !r.definition || r.wzHelperOf || r.wzKeyword || isSoul(r)) continue;
       const d = cleanDef(r.definition); const isArt = r.kind === 'artifact';
       if (!isArt && r.kind !== 'monster' && r.kind !== 'spell') continue;
       let id; try { id = numericId(r.contentId); } catch (e) { continue; }
       // an artifact's <img> asks for its picture at once, so its name points at one that exists (Health) until it's swapped
       const mark = MARK + id; let image = isArt ? `Health.png?${mark}` : mark;
       if (d.image && d.image.source === 'existing' && d.image.name) image = d.image.name;
-      else if (d.image && d.image.source === 'client' && blobs.has(d.image.assetId)) S.art.set(mark, W.URL.createObjectURL(blobs.get(d.image.assetId)));
+      else if (d.image && d.image.source === 'client' && picOf(d.image.assetId)) S.art.set(mark, picOf(d.image.assetId));
       const name = d.name;
       for (const k of d.wzKeywords || []) { tr[`kw-wz-${slug(k.name)}`] = esc(k.name); tr[`kw-wz-${slug(k.name)}-desc`] = k.text; words.keywords.add(k.name); }
       for (const t of d.wzCustomTribes || []) if (t.name) words.tribes.add(t.name);
@@ -130,12 +137,13 @@ export function startDeckPages(W, plugin) {
       const c = { id, fixedId: id, name, image, baseImage: image, extension: d.wzExtension || 'BASE', rarity: d.rarity || 'COMMON', typeCard: spell ? 1 : 0, typeSkin: 0, shiny: false,
         cost, originalCost: cost, ownerId: 0, target: null, frameSkinName: 'undertale',
         tribes: [...(d.tribes || []), ...(d.wzCustomTribes || []).map((t, i) => `WZCT${i}_`)], statuses: statusesOf(d, r.implementation), quantity: MAX_COPIES[d.rarity || 'COMMON'] || 1, wzCustom: r.contentId, wzReady: isReady(r) };
-      if (spell) { if (d.soulId) c.soul = { name: d.soulId }; } else { c.attack = c.originalAttack = d.attack ?? 0; c.hp = c.maxHp = c.originalHp = d.hp ?? 1; }
+      if (spell) { const l = soulsOf(d).filter((x) => !SOUL_KEY.test(x) || ourSouls.has(x)); if (l.length) { c.soul = { name: l[0] }; if (l.length > 1) c.wzSouls = l; } } else { c.attack = c.originalAttack = d.attack ?? 0; c.hp = c.maxHp = c.originalHp = d.hp ?? 1; }
       Object.defineProperty(c, 'wzDef', { value: d, enumerable: false });
       S.cards.push(c); S.byId.set(id, c);
       tr[`card-name-${id}`] = esc(name); tr[`card-${id}`] = d.description || '';
     }
-    addPool(pool, tr);
+    addPool(pool, tr, packed);
+    if (!packed && pool) pictures.then((x) => latePictures(pool, x || { url: (k) => `${POOL_ART}${k}.png` }));
     const order = (a, b) => a.cost - b.cost || a.name.localeCompare(b.name);
     S.cards.sort(order); S.artifacts.sort((a, b) => a.name.localeCompare(b.name));
     // what players typed -> the game's codes (coloured G, underlined keywords…), like Patch Maker
@@ -145,12 +153,18 @@ export function startDeckPages(W, plugin) {
     S.tr = tr; loadTexts();
   }
   // The gallery cards everyone can use: same lists as your own, told apart by their number (7,100,001…) and wzPool.
-  function addPool(pool, tr) {
+  const poolPic = (p, packed) => (p.art && packed && packed.url(p.art)) || BLANK;
+  // the pictures arrived after the cards were drawn (or not at all: then one by one from the gallery)
+  function latePictures(pool, packed) {
+    for (const p of [...pool.cards, ...pool.artifacts]) if (p.art) S.art.set(MARK + p.id, poolPic(p, packed));
+    for (const n of doc.querySelectorAll('[data-wzart]')) { const u = S.art.get(n.dataset.wzart); if (!u) continue; if (n.tagName === 'IMG') n.src = u; else n.style.backgroundImage = `url("${u}")`; }
+  }
+  function addPool(pool, tr, packed) {
     if (!pool) return;
     for (const [k, t] of Object.entries(pool.text || {})) tr[k] = t;
     for (const p of pool.cards) {
       if (S.byId.has(p.id)) continue;
-      const image = MARK + p.id; S.art.set(image, p.art ? `${POOL_ART}${p.art}.png` : BLANK); const attack = p.attack; const hp = p.hp;
+      const image = MARK + p.id; S.art.set(image, poolPic(p, packed)); const attack = p.attack; const hp = p.hp;
       const c = { id: p.id, fixedId: p.id, name: p.name, image, baseImage: image, extension: p.extension || 'BASE', rarity: p.rarity, typeCard: p.typeCard, typeSkin: 0, shiny: false, cost: p.cost, originalCost: p.cost,
         ownerId: 0, target: null, frameSkinName: 'undertale', tribes: p.tribes || [], statuses: p.statuses || [], quantity: MAX_COPIES[p.rarity] || 1, wzPool: true, wzReady: true };
       if (p.soul) c.soul = p.soul; if (attack != null) { c.attack = c.originalAttack = attack; c.hp = c.maxHp = c.originalHp = hp; }
@@ -159,7 +173,7 @@ export function startDeckPages(W, plugin) {
     }
     for (const p of pool.artifacts) {
       if (S.artById.has(p.id)) continue;
-      const mark = MARK + p.id; S.art.set(mark, p.art ? `${POOL_ART}${p.art}.png` : BLANK);
+      const mark = MARK + p.id; S.art.set(mark, poolPic(p, packed));
       const a = { id: p.id, name: p.name, image: `Health.png?${mark}`, cost: 0, legendary: p.rarity === 'LEGENDARY', unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: p.rarity, wzPool: true, wzReady: true, wzQuest: !!p.quest };
       S.artifacts.push(a); S.artById.set(p.id, a); tr[`artifact-name-${p.id}`] = esc(p.name); tr[`artifact-${p.id}`] = p.text || '';
     }
@@ -174,9 +188,9 @@ export function startDeckPages(W, plugin) {
   const markOf = (s) => { const m = String(s || '').match(/WZDC_\d+/); return m ? m[0] : null; };
   function fixNode(n) {
     if (n.nodeType !== 1) return;
-    if (n.tagName === 'IMG') { const m = markOf(n.getAttribute('src')); if (m) n.src = S.art.get(m) || BLANK; }
+    if (n.tagName === 'IMG') { const m = markOf(n.getAttribute('src')); if (m) { n.dataset.wzart = m; n.src = S.art.get(m) || BLANK; } }
     const st = n.getAttribute('style');
-    if (st && st.includes(MARK)) { const u = S.art.get(markOf(st)); n.style.backgroundImage = u ? `url("${u}")` : 'none'; n.style.backgroundRepeat = 'no-repeat'; n.style.backgroundSize = 'cover'; }
+    if (st && st.includes(MARK)) { const u = S.art.get(markOf(st)); n.dataset.wzart = markOf(st); n.style.backgroundImage = u ? `url("${u}")` : 'none'; n.style.backgroundRepeat = 'no-repeat'; n.style.backgroundSize = 'cover'; }
     if (n.classList.contains('card') && isCustom(n.id) && !n.dataset.wzdc) dressCard(n);
   }
   function swapMarked(root, mark, url, title) {
@@ -194,7 +208,10 @@ export function startDeckPages(W, plugin) {
     if (CRAFT) c.classList.add('wzdc-craft');
     if (d.wzAuthor) c.title = `Card Gallery, by ${d.wzAuthor}`;
     const pic = c.querySelector('.cardImage'); const url = S.art.get(MARK + card.id);
+    if (pic && markOf(card.image)) pic.dataset.wzart = MARK + card.id;
     if (pic && url) { pic.style.backgroundImage = `url("${url}")`; pic.style.backgroundRepeat = 'no-repeat'; pic.style.backgroundSize = 'cover'; } else if (pic && markOf(card.image)) pic.style.backgroundImage = 'none';
+    // a spell of several souls has its name in all their colours
+    const nm = card.wzSouls && c.querySelector('.cardName'); if (nm) { nm.title = card.wzSouls.map(soulName).join(' + '); const x = nm.querySelector('div') || nm; x.style.cssText += `;background:linear-gradient(90deg, ${card.wzSouls.map(colorOf).join(', ')});-webkit-background-clip:text;background-clip:text;width:fit-content;text-shadow:none;filter:drop-shadow(1px 1px 0 #000);color:transparent !important`; }
     const tribes = c.querySelector('.cardTribes');
     (d.wzCustomTribes || []).forEach((t, i) => { if (!swapMarked(c, `WZCT${i}_`, t.icon, t.name) && tribes) tribes.append(el('img', { src: t.icon || BLANK, alt: t.name, title: t.name, className: 'wzdc-tribe' })); });
     const powers = c.querySelector('.cardStatus');
@@ -261,7 +278,8 @@ export function startDeckPages(W, plugin) {
   // ------------------------------------------------------------------ the custom cards filter (Decks, Crafting)
   // The page's own filter code runs on a list we choose: only custom cards while the filter is on, only real
   // ones while it's off. Afterwards its list is put back, so nothing else on the page ever sees custom cards.
-  const fitsSoul = (c, soul) => c.typeCard === 0 || !c.soul || c.soul.name === soul;
+  // A spell fits a deck of any of its souls, and of a custom soul that lists one of them.
+  const fitsSoul = (c, soul) => { if (c.typeCard === 0 || !c.soul) return true; const l = c.wzSouls || [c.soul.name]; return l.includes(soul) || ((soulBy(soul) || {}).spells || []).some((x) => l.includes(x)); };
   // our copy of a custom card for the deck's collection; one that can't be used yet counts as 0 copies, so UnderScript's fill button skips it
   const copyOf = (c) => Object.assign({}, c, c.wzReady && (c.typeCard === 0 || c.soul) ? {} : { quantity: 0 });
   const playable = (c) => c.rarity in MAX_COPIES;
@@ -426,10 +444,35 @@ export function startDeckPages(W, plugin) {
     }
     const update = W.updateSoul;
     if (typeof update === 'function') W.updateSoul = function (...a) {
-      const r = update.apply(this, a);
+      // a custom soul: UC's part runs as the last real one (it would ask for that soul's sprite), then ours is shown
+      const own = soulBy(W.soul); let r; const sel = doc.getElementById('selectSouls');
+      if (own) { W.soul = S.lastSoul; try { r = update.apply(this, a); } finally { W.soul = own.key; } paintSoul(own); } else { r = update.apply(this, a); S.lastSoul = W.soul; if (sel && sel.value !== W.soul) sel.value = W.soul; }
       if (S.deck) { draw(); drawSlots(); } else if (S.filter) refreshGrid(0);
       setTimeout(place, 0); return r;
     };
+  }
+  function paintSoul(s) {
+    const sel = doc.getElementById('selectSouls'); if (sel) { sel.value = s.key; sel.className = `form-control ${s.key}`; }
+    const box = doc.getElementById('soulInfo'); if (!box) return; box.setAttribute('data-soul', s.key);
+    const img = box.querySelector('img'); if (img) img.src = s.picture; box.querySelectorAll('span').forEach((x) => { x.className = s.key; });
+  }
+  // what UC's own soul list does on a change (its handler sets `soul`, then redraws)
+  function pickSoul(soul) { const sel = doc.getElementById('selectSouls'); if (sel) sel.value = soul; W.soul = soul; if (sel && W.jQuery) W.jQuery(sel).trigger('change'); else W.updateSoul(); }
+  function wrapSoulInfo() {
+    const info = W.soulInfo; if (typeof info !== 'function') return;
+    W.soulInfo = function (soul, ...a) {
+      const s = soulBy(soul); if (!s) return info.call(this, soul, ...a);
+      return win(s.name, el('p', { style: 'text-align:center' }, el('img', { src: s.picture, alt: '', style: 'max-width:96px;max-height:96px' })), el('p', { innerHTML: textOf(`soul-${s.key.toLowerCase()}-desc`) }),
+        s.spells.length ? el('p', { className: 'dim', textContent: `Its decks can also have spells of ${s.spells.map(soulName).join(', ')}.` }) : null, el('div', { className: 'row' }, button('OK', closeWin, 'go')));
+    };
+  }
+  // A custom soul in the soul list, with its deck: every monster you own, its own spells, and those of the souls it lists.
+  function addSoul(s, saved) {
+    const own = S.real.owned; const std = Object.keys(own); const first = own[std[0]] || [];
+    W.deckCollections[s.key] = [...first.filter((c) => c.typeCard === 0), ...std.filter((x) => s.spells.includes(x)).flatMap((x) => own[x].filter((c) => c.typeCard !== 0))].map((c) => Object.assign({}, c))
+      .concat(S.cards.filter((c) => playable(c) && fitsSoul(c, s.key)).map(copyOf));
+    W.decks[s.key] = []; W.decksArtifacts[s.key] = []; S.real.added.push(s.key); fill(s.key, saved || {});
+    const sel = doc.getElementById('selectSouls'); if (sel) sel.append(el('option', { className: s.key, value: s.key, textContent: s.name }));
   }
   function withCustomArtifacts(list) {
     const out = list.slice(); const pick = (r) => S.artifacts.filter((a) => a.rarity === r && !a.wzQuest);
@@ -441,7 +484,7 @@ export function startDeckPages(W, plugin) {
   async function enterDeck() {
     if (S.pending) { toast('Undercards is still saving your deck. Try again in a moment.'); return; }
     await loadContent();
-    const souls = Object.keys(W.decks); const real = (S.real = { decks: {}, arts: {}, colls: {}, rows: {}, nb: {}, userArtifacts: W.userArtifacts });
+    const souls = Object.keys(W.decks); const real = (S.real = { decks: {}, arts: {}, colls: {}, rows: {}, nb: {}, owned: {}, added: [], userArtifacts: W.userArtifacts });
     const saved = mine(store()).working; let missing = 0;
     S.deck = true; W.userArtifacts = withCustomArtifacts(real.userArtifacts);
     for (const soul of souls) {
@@ -454,6 +497,7 @@ export function startDeckPages(W, plugin) {
         const e = coll.find((x) => x.id === c.id && !!x.shiny === !!c.shiny);
         if (e) e.quantity++; else coll.push(Object.assign({}, c, { quantity: 1 }));
       }
+      real.owned[soul] = coll.map((c) => Object.assign({}, c));
       W.deckCollections[soul] = [...coll, ...S.cards.filter((c) => playable(c) && fitsSoul(c, soul)).map(copyOf)];
       W.decks[soul] = []; W.decksArtifacts[soul] = [];
       // your Deltacards deck for this soul; the first time a copy of the real one, or empty (setting)
@@ -462,6 +506,7 @@ export function startDeckPages(W, plugin) {
       if (soul === W.soul) missing = m.length;
       if (nb) nb.textContent = W.decks[soul].length;
     }
+    for (const s of S.souls) if (s.ready) addSoul(s, saved[s.key]);
     deckLook(true); draw(); drawSlots();
     toast(missing ? `Deltacards deck on. ${missing} saved card${missing === 1 ? ' is' : 's are'} gone, so left out.` : 'Deltacards deck on. Your real deck stays as it is.');
   }
@@ -473,6 +518,9 @@ export function startDeckPages(W, plugin) {
       const box = doc.getElementById('deckCards' + soul); if (box && real.rows[soul]) box.replaceChildren(...real.rows[soul]);
       const nb = doc.getElementById('nbCardDeck' + soul); if (nb && soul in real.nb) nb.innerHTML = real.nb[soul];
     }
+    for (const key of real.added) { delete W.decks[key]; delete W.decksArtifacts[key]; delete W.deckCollections[key]; }
+    doc.querySelectorAll('#selectSouls option').forEach((o) => { if (real.added.includes(o.value)) o.remove(); });
+    if (real.added.includes(W.soul)) pickSoul(S.lastSoul);
     deckLook(false); hideTip();
     // (UC has one list, #deckCards, drawn from decks[soul])
     for (const f of ['refreshDeckList', 'updateArtifactSlots', 'checkCompletion']) if (typeof W[f] === 'function') { try { W[f](); } catch (e) { warn(f, e); } }
@@ -526,13 +574,15 @@ export function startDeckPages(W, plugin) {
   function closeWin() { const w = doc.getElementById('wzdc-win'); if (w) w.remove(); }
   const button = (text, onclick, cls = '') => el('button', { type: 'button', className: `wzdc-btn ${cls}`, textContent: text, onclick });
   function saveAs(blob, name) { const a = el('a', { href: W.URL.createObjectURL(blob), download: name }); doc.body.append(a); a.click(); a.remove(); setTimeout(() => W.URL.revokeObjectURL(a.href), 30000); }
-  const soulName = (soul) => soul.charAt(0) + soul.slice(1).toLowerCase();
+  function soulName(soul) { return (soulBy(soul) || {}).name || (SOUL_KEY.test(soul) ? 'Custom soul' : soul.charAt(0) + soul.slice(1).toLowerCase()); }
+  const fileName = () => soulName(W.soul).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'custom';
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
   // ------------------------------------------------------------------ deck codes (codes.js)
   // after cards were added while the deck is on: give every soul's collection the new ones
   async function refreshCustoms() {
     await loadContent();
+    for (const s of S.souls) if (s.ready && !W.decks[s.key]) addSoul(s, mine(store()).working[s.key]);
     for (const soul of Object.keys(W.decks)) for (const c of S.cards) if (playable(c) && fitsSoul(c, soul) && !W.deckCollections[soul].some((x) => x.id === c.id)) W.deckCollections[soul].push(copyOf(c));
     W.userArtifacts = withCustomArtifacts(S.real.userArtifacts);
   }
@@ -542,7 +592,7 @@ export function startDeckPages(W, plugin) {
   }
   async function useCode(got) {
     if (got.records.length) { await addRecords(W, got.records, got.assets); await refreshCustoms(); }
-    if (got.soul !== W.soul) { const sel = doc.getElementById('selectSouls'); if (sel) sel.value = got.soul; W.updateSoul(); if (W.soul !== got.soul) throw new Error(`Switch to ${soulName(got.soul)} first, then load it again.`); }
+    if (got.soul !== W.soul) { if (!W.decks[got.soul]) throw new Error('That deck\'s soul isn\'t finished. Open it in the Deltacards Editor.'); pickSoul(got.soul); if (W.soul !== got.soul) throw new Error(`Switch to ${soulName(got.soul)} first, then load it again.`); }
     const gone = fill(W.soul, got); changed('wzdcLoad'); drawSlots(); closeWin();
     if (!gone.length) { toast('Deck loaded.'); return; }
     const count = new Map(); for (const id of gone) { const n = nameOf(id, got.artifacts.includes(id) && !got.cards.some((c) => c.id === id)); count.set(n, (count.get(n) || 0) + 1); }
@@ -558,7 +608,7 @@ export function startDeckPages(W, plugin) {
         if (!got.records.length) { await useCode(got); return; }
         const err = el('p', { className: 'err' });
         win('This deck comes with custom cards', el('p', { textContent: `${plural(shown.length, 'card')} you don't have yet. They'll be added to your Deltacards Editor cards.` }),
-          el('ul', {}, ...shown.map((r) => el('li', { textContent: `${r.definition.name} (${r.definition.rarity.toLowerCase()} ${r.definition.questGoal ? 'quest' : r.kind})` }))), err,
+          el('ul', {}, ...shown.map((r) => el('li', { textContent: `${r.definition.name} (${isSoul(r) ? 'soul' : `${r.definition.rarity.toLowerCase()} ${r.definition.questGoal ? 'quest' : r.kind}`})` }))), err,
           el('div', { className: 'row' }, button('Add them and load', async () => { try { await useCode(got); } catch (e) { warn(e); err.textContent = String((e && e.message) || e); } }, 'go'), button('Cancel', closeWin)));
       } catch (e) { say.textContent = String((e && e.message) || e); }
     }
@@ -571,11 +621,12 @@ export function startDeckPages(W, plugin) {
     const copy = button('Copy code', async () => { try { await W.navigator.clipboard.writeText(got.code); } catch (e) { area.select(); doc.execCommand('copy'); } copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy code'; }, 1500); }, long ? '' : 'go');
     win('Share this deck', el('p', { textContent: got.custom ? `${plural(got.custom, 'custom card')} travel${got.custom === 1 ? 's' : ''} inside this code. Players need the Deltacards deck on to load it.` : got.pool ? 'Players need the Deltacards deck on to load this code.' : 'No custom cards, so this is a normal Undercards code.' }), area,
       long ? el('p', { className: 'dim', textContent: `Too long for one Discord message (${Math.ceil(got.code.length / 1000)} KB). Send the file instead.` }) : null,
-      el('div', { className: 'row' }, copy, button('Save as file', () => saveAs(new W.Blob([got.code], { type: 'text/plain' }), `deltacards-${W.soul.toLowerCase()}-deck.txt`), long ? 'go' : ''), button('Close', closeWin)));
+      el('div', { className: 'row' }, copy, button('Save as file', () => saveAs(new W.Blob([got.code], { type: 'text/plain' }), `deltacards-${fileName()}-deck.txt`), long ? 'go' : ''), button('Close', closeWin)));
   }
 
   // ------------------------------------------------------------------ the deck as a picture
   const COLORS = { DETERMINATION: '#ff3b3b', BRAVERY: '#fca600', JUSTICE: '#ffff00', KINDNESS: '#00c000', PATIENCE: '#41fcff', INTEGRITY: '#3b6bff', PERSEVERANCE: '#d535d9' };
+  function colorOf(soul) { return (soulBy(soul) || {}).color || COLORS[soul] || '#fff'; }
   const loadPic = (src) => new Promise((ok) => { const i = new W.Image(); i.onload = () => ok(i); i.onerror = () => ok(null); if (/^https:/.test(src)) i.crossOrigin = 'anonymous'; i.src = src; });
   async function drawPicture() {
     const soul = W.soul; const rows = [];
@@ -587,13 +638,13 @@ export function startDeckPages(W, plugin) {
     const src = (dir, x) => { const m = markOf(x.image); return m ? S.art.get(m) || BLANK : `/images/${dir}/${encodeURIComponent(x.image)}.png`; };
     const [cardPics, artPics] = await Promise.all([Promise.all(rows.map((r) => loadPic(src('cards', r.c)))), Promise.all(arts.map((a) => loadPic(src('artifacts', a))))]);
     g.fillStyle = '#000'; g.fillRect(0, 0, w, cv.height); g.textBaseline = 'middle';
-    g.fillStyle = COLORS[soul] || '#fff'; font(22); g.fillText(soulName(soul), 14, 30); font(16); g.fillStyle = '#fff'; const count = `${W.decks[soul].length} / ${DECK_SIZE}`; g.fillText(count, w - 14 - g.measureText(count).width, 30);
+    g.fillStyle = colorOf(soul); font(22); g.fillText(soulName(soul), 14, 30); font(16); g.fillStyle = '#fff'; const count = `${W.decks[soul].length} / ${DECK_SIZE}`; g.fillText(count, w - 14 - g.measureText(count).width, 30);
     arts.forEach((a, i) => { const y = 56 + i * 34; if (artPics[i]) g.drawImage(artPics[i], 14, y, 28, 28); g.fillStyle = a.legendary ? '#ffff00' : '#fff'; font(15); g.fillText(fit(a.name, w - 70), 52, y + 15); });
     rows.forEach(({ c, n }, i) => {
       const y = top + i * rh; const pic = cardPics[i]; g.fillStyle = '#111'; g.fillRect(10, y, w - 20, rh - 4);
       if (pic && pic.width > 1) { const sh = pic.width * ((rh - 4) / 130); g.drawImage(pic, 0, Math.max(0, (pic.height - sh) / 2), pic.width, Math.min(sh, pic.height), w - 180, y, 130, rh - 4); const fade = g.createLinearGradient(w - 180, 0, w - 90, 0); fade.addColorStop(0, '#111'); fade.addColorStop(1, 'rgba(17,17,17,0)'); g.fillStyle = fade; g.fillRect(w - 181, y, 100, rh - 4); }
       font(15); g.fillStyle = '#41c8ff'; g.fillText(String(c.cost), 20, y + 16);
-      g.fillStyle = c.typeCard === 1 && c.soul ? COLORS[c.soul.name] || '#fff' : '#fff'; g.fillText(fit((c.shiny ? 'S ' : '') + c.name, 230), 50, y + 16);
+      g.fillStyle = c.typeCard === 1 && c.soul ? colorOf(c.soul.name) : '#fff'; g.fillText(fit((c.shiny ? 'S ' : '') + c.name, 230), 50, y + 16);
       if (n > 1) { g.fillStyle = '#fff'; g.fillText(`x${n}`, w - 38, y + 16); }
     });
     return new Promise((ok) => cv.toBlob(ok, 'image/png'));
@@ -602,7 +653,7 @@ export function startDeckPages(W, plugin) {
     if (!W.decks[W.soul].length) { toast('Your deck is empty.'); return; }
     let blob; try { blob = await drawPicture(); } catch (e) { warn(e); } if (!blob) { toast('The picture couldn\'t be made.'); return; }
     const copy = button('Copy picture', async () => { try { await W.navigator.clipboard.write([new W.ClipboardItem({ 'image/png': blob })]); copy.textContent = 'Copied'; } catch (e) { copy.textContent = 'Can\'t copy here'; } setTimeout(() => { copy.textContent = 'Copy picture'; }, 1500); });
-    win('Deck picture', el('img', { className: 'pic', alt: 'Your deck', src: W.URL.createObjectURL(blob) }), el('div', { className: 'row' }, button('Save picture', () => saveAs(blob, `deltacards-${W.soul.toLowerCase()}-deck.png`), 'go'), copy, button('Close', closeWin)));
+    win('Deck picture', el('img', { className: 'pic', alt: 'Your deck', src: W.URL.createObjectURL(blob) }), el('div', { className: 'row' }, button('Save picture', () => saveAs(blob, `deltacards-${fileName()}-deck.png`), 'go'), copy, button('Close', closeWin)));
   }
 
   // ---- saved Deltacards decks: works like UnderScript's numbered buttons, kept apart from them
@@ -615,7 +666,7 @@ export function startDeckPages(W, plugin) {
   }
   const slotOf = (s, i) => (mine(s).slots[W.soul] || {})[i];
   function slotTip(b, i) {
-    const d = slotOf(store(), i); const base = `${W.soul.charAt(0)}${W.soul.slice(1).toLowerCase()} ${i + 1}`;
+    const d = slotOf(store(), i); const base = `${soulName(W.soul)} ${i + 1}`;
     if (!d) return showTip(b, el('div', { className: 'n', textContent: base }), el('div', { textContent: 'Empty. Click to save this deck here.' }));
     const count = new Map();
     for (const c of d.cards) { const f = W.deckCollections[W.soul].find((x) => sameId(x, c.id)); const n = f ? f.name : '(gone)'; count.set(n, (count.get(n) || 0) + 1); }
@@ -668,7 +719,7 @@ export function startDeckPages(W, plugin) {
     for (const n of [tr, ...tr.querySelectorAll('*')]) { n.removeAttribute('onclick'); n.removeAttribute('data-id'); }
     const cells = [...tr.children]; const desc = tr.querySelector('.artifactDesc'); const rar = rarityCell(tr); const at = cells.indexOf(rar);
     const pic = cells.find((c) => c.querySelector('img')); const img = pic && pic.querySelector('img');
-    if (img) { img.removeAttribute('onerror'); img.alt = a.name; img.src = a.image.includes(MARK) ? S.art.get(markOf(a.image)) || BLANK : `/images/artifacts/${a.image}.png`; }
+    if (img) { img.removeAttribute('onerror'); img.alt = a.name; if (a.image.includes(MARK)) { img.dataset.wzart = markOf(a.image); img.src = S.art.get(markOf(a.image)) || BLANK; } else img.src = `/images/artifacts/${a.image}.png`; }
     const name = pic && pic !== cells[cells.indexOf(desc) - 1] ? cells[cells.indexOf(desc) - 1] : null;
     if (name) { name.removeAttribute('data-i18n'); name.textContent = a.name; }
     desc.removeAttribute('data-i18n'); desc.innerHTML = textOf(`artifact-${a.id}`);
@@ -740,7 +791,7 @@ export function startDeckPages(W, plugin) {
       const need = ['addCard', 'removeCard', 'removeAllCards', 'addArtifact', 'clearArtifacts', 'refreshDeckList', 'updateArtifactSlots', 'checkCompletion'].filter((n) => typeof W[n] !== 'function');
       for (const n of ['decks', 'decksArtifacts', 'userArtifacts']) if (!W[n]) need.push(n);
       if (need.length) { warn('missing on this page:', need); toast('The Deltacards deck can\'t start on this page: some of its code has changed.'); } else {
-        wrapDeck(); takeButtons();
+        S.lastSoul = W.soul; wrapDeck(); wrapSoulInfo(); takeButtons();
         S.slots = el('div', { id: 'wzdc-slots' });
         S.deckBtn = el('button', { id: 'wzdc-deck', className: 'wzdc-btn', type: 'button', textContent: 'DC', title: 'Deltacards deck: add custom cards. Your real deck stays as it is.', aria: { pressed: 'false', label: 'Deltacards deck' }, onclick: toggleDeck });
       }

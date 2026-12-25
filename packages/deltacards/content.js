@@ -48,13 +48,40 @@ export function addRecords(W, records, assets) {
 // A card the engine can be given: finished in the editor (its blocks compiled).
 export const isReady = (r) => !!(r && r.contentId && r.definition && r.implementation && r.workspaceValid !== false);
 
-// These cards, plus any of your cards they mention (cards they add or summon, "choose one" options).
+// ------------------------------------------------------------------ custom souls
+// A soul made in the editor is saved as an artifact with definition.wzSoul = { color, spells: [soul] } (wz_ir_ext 26). A spell's
+// souls are definition.wzSouls (several) or soulId (one); a custom soul is named there by its contentId. In the game, in
+// addresses and in saved decks it goes by its key: WZS + that id without dashes, which is also a safe class and file name.
+export const STANDARD_SOULS = ['DETERMINATION', 'BRAVERY', 'JUSTICE', 'KINDNESS', 'PATIENCE', 'INTEGRITY', 'PERSEVERANCE'];
+export const SOUL_KEY = /^WZS[0-9A-F]{32}$/;
+export const soulKey = (s) => (UUID.test(s) ? 'WZS' + String(s).replace(/-/g, '').toUpperCase() : s);
+export const soulId = (key) => (SOUL_KEY.test(key) ? key.slice(3).toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-') : null);
+export const isSoul = (r) => !!(r && r.kind === 'artifact' && r.definition && r.definition.wzSoul);
+export const soulsOf = (d) => ((d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []).map(soulKey));
+const hex = (c) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toLowerCase() : '#ffffff');
+// The heart UC's souls have, in the soul's colour, for one without a sprite.
+export const heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64" shape-rendering="crispEdges" fill="${hex(color)}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
+const SOUL_COLORS = { DETERMINATION: '#ff0000', BRAVERY: '#fca600', JUSTICE: '#ffff00', KINDNESS: '#00c000', PATIENCE: '#41fcff', INTEGRITY: '#0064ff', PERSEVERANCE: '#d535d9' };
+const rgb = (c) => [1, 3, 5].map((i) => parseInt(hex(c).slice(i, i + 2), 16));
+export const nearestSoul = (color) => Object.entries(SOUL_COLORS).map(([s, c]) => [s, rgb(c).reduce((n, v, i) => n + (v - rgb(color)[i]) ** 2, 0)]).sort((a, b) => a[1] - b[1])[0][0];
+// your souls: [{ key, id, name, color, text, picture (a blob: address), spells: [soul keys its decks may also use], ready }]
+export function readSouls(records, pictureOf) {
+  return records.filter(isSoul).map((r) => {
+    const d = cleanDef(r.definition); const pic = d.image && d.image.source === 'client' ? pictureOf(d.image.assetId) : null;
+    return { key: soulKey(r.contentId), id: r.contentId, name: d.name, color: d.wzSoul.color, text: d.description || '', picture: pic || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+export const soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }`).join('\n');
+
+// These cards, plus any of your cards they mention (cards they add or summon, "choose one" options). For a soul also its
+// own spells, which "add a random spell of your soul" can give.
 export function neededRecords(records, ids) {
   const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r])); const out = new Map(); const todo = [...ids];
+  for (const id of ids) if (isSoul(all.get(id))) for (const r of all.values()) if (r.kind === 'spell' && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo.push(r.contentId);
   while (todo.length) {
     const id = todo.pop(); const r = all.get(id); if (!r || out.has(id)) continue; out.set(id, r);
     const text = JSON.stringify([r.definition, r.implementation]);
-    for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text.includes(other))) todo.push(other);
+    for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text.includes(other) || (isSoul(o) && text.includes(soulKey(other))))) todo.push(other);
   }
   return [...out.values()];
 }
@@ -76,7 +103,10 @@ export function cleanDef(d) {
   if ('tribes' in d) o.tribes = list(d.tribes); if ('keywords' in d) o.keywords = list(d.keywords);
   if ('statuses' in d) o.statuses = Object.fromEntries(Object.entries(d.statuses || {}).filter(([k, n]) => CODE.test(k) && Number.isInteger(n)));
   for (const [k, max] of [['cost', 99], ['attack', 999], ['hp', 999]]) if (k in d) o[k] = whole(d[k], 0, max, 0);
-  if (d.soulId != null) o.soulId = CODE.test(d.soulId) ? d.soulId : null;
+  const souls = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => STANDARD_SOULS.includes(x) || UUID.test(x)))].slice(0, 40);
+  if (d.soulId != null) o.soulId = souls([d.soulId])[0] || null;
+  if ('wzSouls' in d) { const l = souls(d.wzSouls); if (l.length > 1) { o.wzSouls = l; o.soulId = l[0]; } else { delete o.wzSouls; o.soulId = l[0] || o.soulId || null; } }
+  if ('wzSoul' in d) { if (d.wzSoul && typeof d.wzSoul === 'object') o.wzSoul = { color: hex(d.wzSoul.color), spells: souls(d.wzSoul.spells) }; else delete o.wzSoul; }
   if (d.wzExtension != null) { if (CODE.test(d.wzExtension)) o.wzExtension = d.wzExtension; else delete o.wzExtension; }
   if ('wzCustomTribes' in d) o.wzCustomTribes = (Array.isArray(d.wzCustomTribes) ? d.wzCustomTribes : []).slice(0, 8).filter(Boolean).map((t) => ({ name: cleanName(t.name, 24), icon: isIcon(t.icon) ? t.icon : null }));
   if ('wzKeywords' in d) o.wzKeywords = (Array.isArray(d.wzKeywords) ? d.wzKeywords : []).slice(0, 8).filter(Boolean).map((k) => Object.assign({}, k, { name: cleanName(k.name, 40), text: cleanText(k.text).replace(/[<>]/g, ''), icon: isIcon(k.icon) ? k.icon : null, x: Number.isInteger(k.x) ? whole(k.x, 0, 99) : null }));
@@ -90,7 +120,8 @@ export function cleanDef(d) {
 // Deltacards decks by everyone; a card that isn't in it (never tagged, or taken out again) shows up nowhere.
 export const isPoolId = (id) => Number.isInteger(id) && id > 7100000 && id < 7100900;   // 7,100,900+ are the boss's own
 export const POOL_ART = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/';
-const POOL_VIEW = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/view.json';
+const POOL_SRC = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/';
+const POOL_VIEW = POOL_SRC + 'view.json';
 const POOL_COPY = 'underscript.plugin.Wizascript.deltacards.decks.pool';   // the last one read, for when GitHub can't be reached (not in Back up)
 let poolGot = null;
 const usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
@@ -109,6 +140,33 @@ export function readPool() {
     }
   })();
   return poolGot;
+}
+// Their pictures: art.json, one file with all of them ({ art: { '<post>-<n>': base64 PNG } }), kept by the browser until
+// view.json's stamp for it changes. (One download per picture, on every page and in every match, is what left some of them
+// blank: GitHub doesn't answer dozens of requests at once reliably, and a picture that failed was never asked for again.)
+// Returns { bytes(key), url(key) } with null for a picture there isn't, or null when the file can't be had. Read once per page.
+let artGot = null;
+export function poolArt() {
+  if (!artGot) artGot = (async () => {
+    const view = await readPool(); if (!view || !/^[0-9a-f]+$/.test(view.art || '')) return null;
+    const url = `${POOL_SRC}art.json?v=${view.art}`; const read = (t) => { const v = JSON.parse(t); if (!v || v.format !== 1 || !v.art) throw new Error('unknown format'); return v.art; };
+    let box = null; let art = null;
+    try { box = await caches.open('wizascript-pictures'); const had = await box.match(url); if (had) art = read(await had.text()); } catch (e) { /* no cache here, or a damaged copy: download */ }
+    for (let i = 0; !art && i < 4; i++) {
+      const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 20000);
+      try {
+        if (i) await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
+        const r = await fetch(url, { signal: stop.signal }); if (r.status === 404) break; if (!r.ok) throw new Error(String(r.status));
+        const t = await r.text(); art = read(t);
+        if (box) try { for (const k of await box.keys()) await box.delete(k); await box.put(url, new Response(t)); } catch (e) { /* no space: no copy */ }
+      } catch (e) { if (i === 3) console.warn('[Wizascript] The gallery cards\' pictures were not read.', e); } finally { clearTimeout(timer); }
+    }
+    if (!art) { artGot = null; return null; }
+    const urls = new Map(); const has = (k) => Object.prototype.hasOwnProperty.call(art, k);
+    const bytes = (k) => (has(k) ? Uint8Array.from(atob(art[k]), (c) => c.charCodeAt(0)) : null);
+    return { bytes, url: (k) => { if (!has(k)) return null; if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes(k)], { type: 'image/png' }))); return urls.get(k); } };
+  })();
+  return artGot;
 }
 // name -> code for the enchantments these cards come with
 export const poolEnchants = (v) => Object.fromEntries(Object.entries((v && v.text) || {}).filter(([k]) => !k.endsWith('-desc')).map(([k, n]) => [noDollar(n), k.replace(/^enchant-/, '').toUpperCase().replace(/-/g, '_')]));

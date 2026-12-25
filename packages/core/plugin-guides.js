@@ -176,7 +176,7 @@ const GUIDES = {
   dcEditor: {
     tab: "Deltacards",
     pages: "every page but matches: the DC Editor button at the bottom left, or F8",
-    summary: "Make your own cards, artifacts, quests and enchantments with blocks. The Deltacards engine checks them.",
+    summary: "Make your own cards, artifacts, quests, enchantments and souls with blocks. The Deltacards engine checks them.",
     points: () => [
       'New to it? <b>? Help me</b> at the top has short lessons: make a card, test it, build one from other cards.',
       '<b>New:</b> starts a card. Click its name, numbers, text, picture or rarity to change them. Artifacts and quests use a small sprite (64×64, like the game\'s).',
@@ -195,6 +195,7 @@ const GUIDES = {
       'The <b>card icon</b> left of the filters (Decks, Crafting) shows only your custom cards. Search and the other filters work with it.',
       '<b>DC</b>, next to your passive on Decks, switches to a <b>Deltacards deck</b>. Add custom and real cards (the usual limits), pick artifacts, and use the numbered slots: click saves or loads, Shift saves over, Ctrl deletes, right-click renames.',
       'With DC on, <b>share</b> gives a code that carries your custom cards, so other players can load the deck. <b>Load</b> asks before adding cards to yours.',
+      'Souls you made in the editor are in the soul list while DC is on, each with its own deck and slots. Click the passive to read it.',
       'Play them in <b>Legacy Boss Mode</b>: Deltacards decks come first in its deck list. If a card can\'t be loaded, the match tells you which one.',
       'On Artifacts, the <b>Deltacards</b> button adds your custom artifacts and quests to the list.'
     ]

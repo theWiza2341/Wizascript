@@ -67,6 +67,16 @@ def _wz_card_view(self, card):
     return r
 wz_ser.ViewSerializer.card_view = _wz_card_view
 
+# A custom soul's counter shows by the player's name, where UC shows a soul's lives.
+_wz_orig_soul_view = wz_ser.ViewSerializer.soul_view
+def _wz_soul_view(soul):
+    v = _wz_orig_soul_view(soul)
+    n = getattr(soul, 'counter', None)
+    if isinstance(n, int) and n > 0:
+        v['lives'] = n
+    return v
+wz_ser.ViewSerializer.soul_view = staticmethod(_wz_soul_view)
+
 # Every boss shows LV 999 (Wiza: LV ???), wherever the game shows the opponent's level (its
 # player views, and the owner of a caught card). Deltacards gives everyone LV 1. Set by wz_start.
 WZ_BOSS_LEVEL = None
@@ -220,9 +230,29 @@ _wz_orig_validate = wz_games.validate_deck_for_catalog
 # artifact and keep the deck's own artifacts (each must still exist in the engine).
 WZ_STANDIN_ART = 12  # Science (Legendary)
 _WZ_ART_RULE = ('A deck requires one Legendary Artifact', 'Token Artifacts cannot be placed in a deck')
+# Custom souls (wz_ir_ext 26): a deck may also have spells of the souls its soul lists. The engine only knows "the same
+# soul", so those spells are checked as a plain monster and put back. WZ_TEST_SOUL: Test my Card plays a saved Undercards
+# deck as the soul being tested, whatever spells that deck has.
+WZ_TEST_SOUL = None
+WZ_STANDIN_CARD = 1  # Dummy
+def _wz_validate_cards(deck, content):
+    soul = content.souls.get(deck.get('soul')) if isinstance(deck.get('soul'), str) else None
+    if not hasattr(soul, 'wz_spell_souls'):
+        return _wz_orig_validate(deck, content)
+    from wz_ir_ext import soul_takes
+    cards, test = list(deck.get('cardIds') or []), WZ_TEST_SOUL == deck['soul']
+    def ok(cid):
+        try:
+            s = getattr(content.cards.get(cid), 'soul_id', None)
+        except KeyError:
+            return False
+        return s is not None and (test or soul_takes(soul, s))
+    out = _wz_orig_validate(dict(deck, cardIds=[WZ_STANDIN_CARD if ok(c) else c for c in cards]), content)
+    out['cardIds'] = tuple(cards)
+    return out
 def _wz_validate_core(deck, content):
     try:
-        return _wz_orig_validate(deck, content)
+        return _wz_validate_cards(deck, content)
     except ValueError as e:
         if not any(m in str(e) for m in _WZ_ART_RULE):
             raise
@@ -234,7 +264,7 @@ def _wz_validate_core(deck, content):
                 raise ValueError(f'Deck uses unknown Artifact ID {a}')
         base = dict(deck)
         base['artifactIds'] = [WZ_STANDIN_ART]
-        out = _wz_orig_validate(base, content)
+        out = _wz_validate_cards(base, content)
         out['artifactIds'] = tuple(arts)
         print('[wz] artifact rarity differs from the engine; the deck\'s artifacts are kept:', arts)
         return out
@@ -382,6 +412,9 @@ def _wz_add_editor_cards(base):
         if tr is not None:
             tr['on'] = False
     WZ_EDITOR['ids'] = dict(build.assigned_ids)
+    for e in ents:   # a custom soul's id is its name in the game
+        if (e.get('definition') or {}).get('wzSoul') is not None:
+            WZ_EDITOR['ids'][e['contentId']] = wz_ir_ext.soul_key(e['contentId'])
     return build.catalog
 
 def wz_editor_state():
@@ -559,6 +592,22 @@ def wz_spawn_list():
             continue
         arts.append([aid, _WZ_TAG.sub('', str(a.name)), getattr(getattr(a, 'rarity', None), 'name', ''), 2 if aid in _wz_editor_ids else 1 if aid in gallery_arts else 0])
     return json.dumps({'cards': cards, 'artifacts': arts})
+
+def wz_wrong_spells(soul, ids_json):
+    # Names of the spells a deck of this soul can't have (a spell's souls, or a custom soul's list, changed since it was saved).
+    t = CATALOG.souls.get(str(soul))
+    takes = lambda s: s == str(soul)
+    if hasattr(t, 'wz_spell_souls'):
+        from wz_ir_ext import soul_takes
+        takes = lambda s: soul_takes(t, s)
+    cards = [CATALOG.cards.get(i) for i in json.loads(ids_json)]
+    return json.dumps(sorted({wz_display_name(c.name) for c in cards if hasattr(c, 'soul_id') and c.type.name == 'SPELL' and not takes(c.soul_id)}))
+
+def wz_play_as(soul):
+    # Test my Card with a soul ticked: the saved deck is played as that soul.
+    global WZ_TEST_SOUL
+    WZ_TEST_SOUL = str(soul) if soul else None
+    return True
 
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
     global WZ_SOCK, WZ_TASK, WZ_HOSTED, WZ_BOSS_LEVEL, WZ_EXTRA_SOUL

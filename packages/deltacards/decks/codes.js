@@ -1,10 +1,10 @@
 // packages/deltacards/decks/codes.js
 //
 // Deck codes. A deck of real cards gives UC's own code (base64 JSON { soul, cardIds, artifactIds }), so it works
-// anywhere. With custom pieces it's "WZD1." + deflated JSON that also carries those cards (blocks and pictures,
+// anywhere. With custom pieces (a custom soul comes with all of its own spells) it's "WZD1." + deflated JSON that also carries those cards (blocks and pictures,
 // never Python), because they only exist in the browser of whoever made them.
-import { UUID, cleanDef, isIcon, neededRecords } from '../content.js';
-import { DECK_SIZE, SOULS } from './store.js';
+import { SOUL_KEY, UUID, cleanDef, isIcon, isSoul, neededRecords, soulId } from '../content.js';
+import { DECK_SIZE, SOULS, isSoulName } from './store.js';
 
 const b64 = (buf) => { let t = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 1) t += String.fromCharCode(a[i]); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64 = (t) => { const x = atob(t.replace(/-/g, '+').replace(/_/g, '/')); const a = new Uint8Array(x.length); for (let i = 0; i < x.length; i += 1) a[i] = x.charCodeAt(i); return a; };
@@ -29,8 +29,9 @@ export async function deckCode(W, d) {
   const { soul, deck, artifacts: arts } = d; const custom = [...deck, ...arts].filter((x) => x.wzCustom);
   // (the shared gallery cards are only a number, but one Undercards' own code window doesn't know)
   const pool = [...deck, ...arts].some((x) => x.wzPool);
-  if (!custom.length && !pool) return { code: btoa(JSON.stringify({ soul, cardIds: deck.map((c) => c.id), artifactIds: arts.map((a) => a.id) })), custom: 0 };
-  const recs = neededRecords(d.records, [...new Set(custom.map((c) => c.wzCustom))]); const pics = {}; const entities = [];
+  const own = soulId(soul);
+  if (!custom.length && !pool && !own) return { code: btoa(JSON.stringify({ soul, cardIds: deck.map((c) => c.id), artifactIds: arts.map((a) => a.id) })), custom: 0 };
+  const recs = neededRecords(d.records, [...new Set([...custom.map((c) => c.wzCustom), own].filter(Boolean))]); const pics = {}; const entities = [];
   for (const r of recs) {
     const img = r.definition.image;
     if (img && img.source === 'client' && !pics[img.assetId] && d.blobs.has(img.assetId)) pics[img.assetId] = await dataOf(W, await lighter(W, d.blobs.get(img.assetId)));
@@ -40,7 +41,7 @@ export async function deckCode(W, d) {
   }
   const p = d.saved; const json = JSON.stringify({ v: 1, t: 'deck', soul, cards: p.cards.map((c) => (c.shiny ? [c.id, 1] : c.id)), artifacts: p.artifacts, entities, pics });
   const packed = await new W.Response(new W.Blob([json]).stream().pipeThrough(new W.CompressionStream('deflate-raw'))).arrayBuffer();
-  return { code: 'WZD1.' + b64(packed), custom: new Set(custom.map((c) => c.wzCustom)).size, pool };
+  return { code: 'WZD1.' + b64(packed), custom: new Set(custom.map((c) => c.wzCustom)).size + (own ? 1 : 0), pool };
 }
 const NOT_A_CODE = 'That isn\'t a deck code.';
 // What a code holds; its cards that aren't in `mine` (your records) yet come back ready to add.
@@ -54,7 +55,7 @@ export async function readCode(W, text, mine) {
     return { soul: o.soul, cards: o.cardIds.slice(0, DECK_SIZE).map((id) => ({ id: Number(id) })), artifacts: (Array.isArray(o.artifactIds) ? o.artifactIds : []).slice(0, 2).map(Number), records: [], assets: [] };
   }
   try { o = JSON.parse(await inflate(W, unb64(t.slice(5).replace(/\s+/g, '')), 24000000)); } catch (e) { throw new Error(/too big/.test(e.message) ? e.message : 'That deck code is damaged. Copy the whole code, or use the file.'); }
-  if (!o || o.v !== 1 || o.t !== 'deck' || !SOULS.includes(o.soul) || !Array.isArray(o.cards) || !Array.isArray(o.entities)) throw new Error('That deck code is damaged, or from a newer version.');
+  if (!o || o.v !== 1 || o.t !== 'deck' || !isSoulName(o.soul) || !Array.isArray(o.cards) || !Array.isArray(o.entities)) throw new Error('That deck code is damaged, or from a newer version.');
   const idOf = (x) => (Number.isInteger(x) || (typeof x === 'string' && UUID.test(x)) ? x : null);
   const have = new Set(mine.map((r) => r.contentId)); const names = new Set(mine.filter((r) => r.definition).map((r) => String(r.definition.name).toLowerCase()));
   const records = []; const assets = [];
@@ -71,5 +72,6 @@ export async function readCode(W, text, mine) {
     if (e.own && typeof e.own === 'object') rec.wzOwnImplementation = e.own; if (UUID.test(e.of || '')) rec.wzHelperOf = e.of;
     records.push(rec);
   }
+  if (SOUL_KEY.test(o.soul) && ![...mine, ...records].some((r) => isSoul(r) && r.contentId === soulId(o.soul))) throw new Error('That deck code is damaged: its soul is missing.');
   return { soul: o.soul, cards: o.cards.slice(0, DECK_SIZE).map((c) => (Array.isArray(c) ? { id: idOf(c[0]), shiny: true } : { id: idOf(c) })).filter((c) => c.id != null), artifacts: (Array.isArray(o.artifacts) ? o.artifacts : []).slice(0, 2).map(idOf).filter((x) => x != null), records, assets };
 }

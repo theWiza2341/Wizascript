@@ -31,7 +31,7 @@ import WIZA_PROFILE from './assets/wiza-profile.png';
 import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
-import { isPoolId, cleanDef, isReady, neededRecords, readDb } from '../deltacards/content.js';
+import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, readDb, readSouls, soulCss, soulId, soulKey } from '../deltacards/content.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
@@ -663,8 +663,10 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     const gone = savedDeck.pool.filter((id) => !have.has(id));
     if (gone.length) throw Object.assign(new Error(`Your deck can't be played: ${gone.length === 1 ? 'one of its gallery cards isn\'t' : `${gone.length} of its gallery cards aren't`} available any more. Open the deck on the Decks page to see what's left out.`), { deckProblem: true });
     const num = (id) => (typeof id === 'string' ? st.ids[id] : id);
-    customIds = new Set([...savedDeck.custom.map(num), ...savedDeck.pool]);
+    customIds = new Set([...savedDeck.custom.filter((id) => id !== soulId(savedDeck.soul)).map(num), ...savedDeck.pool]);
     myDeck = { soul: savedDeck.soul, cardIds: savedDeck.cards.map(num), artifactIds: savedDeck.artifacts.map(num) };
+    const wrong = JSON.parse(String(py.globals.get('wz_wrong_spells')(myDeck.soul, JSON.stringify(myDeck.cardIds))));
+    if (wrong.length) throw Object.assign(new Error(`Your deck can't be played: ${SOUL_KEY.test(myDeck.soul) ? editorNames[soulId(myDeck.soul)] : myDeck.soul[0] + myDeck.soul.slice(1).toLowerCase()} can't have these spells: ${wrong.join(', ')}. Take them out on the Decks page.`), { deckProblem: true });
     note('deltacards deck', { soul: myDeck.soul, custom: customIds.size });
   }
   // Other players' pages would show these cards' names, text and pictures, and nobody has reviewed them: a match with
@@ -677,10 +679,11 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     ui.ov.querySelector('#wzb-foot').firstChild.textContent = `Boss Mode runs on your computer; nothing is sent to Undercards. ${dcDeck && savedDeck && savedDeck.custom.length ? "Others can't watch this match, because your deck has custom cards. " : ''}`;
   }
   function deckLine() {
-    const soul = deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : '?';
-    if (!dcDeck) return `Your deck: ${soul}`;
+    const own = SOUL_KEY.test(deckSoul); const soul = own ? editorNames[soulId(deckSoul)] || 'your custom soul' : deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : '?';
+    if (!dcDeck) return `Your deck: ${soul}${testSoul ? `, played as ${editorNames[soulId(testSoul)] || 'your soul'}` : ''}`;
+    const custom = savedDeck ? savedDeck.custom.length - (own ? 1 : 0) : 0;
     const slot = deckRef.slot ? ` ${deckRef.slot}` : '';
-    return `Your Deltacards deck: ${soul}${slot}${savedDeck && savedDeck.name ? ` (${savedDeck.name})` : ''}${savedDeck && savedDeck.custom.length ? `, ${savedDeck.custom.length} custom` : ''}`;
+    return `Your Deltacards deck: ${soul}${slot}${savedDeck && savedDeck.name ? ` (${savedDeck.name})` : ''}${custom ? `, ${custom} custom` : ''}`;
   }
 
   // ---------- engine boot ----------
@@ -977,6 +980,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   // Opened from the editor's "Test my Card" (?wzEditor=1), the cards ticked there (localStorage
   // wzDcEditor.testPick, content ids) are listed first and the Card Spawner opens by itself.
   const editorArt = {};   // assetId → blob URL
+  let editorSouls = [];   // your custom souls (content.js, readSouls)
+  let testSoul = '';      // Test my Card with a soul ticked: its key
   const fromEditor = new URLSearchParams(location.search).get('wzEditor') === '1';
   let editorPick = [];    // content ids ticked in the editor
   let pickedIds = new Set();   // their engine ids, once loaded
@@ -991,10 +996,13 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       const got = await readDb(W);
       const records = (got && got.entities) || [];
       for (const r of records) if (r && r.contentId && r.definition) editorNames[r.contentId] = String(r.definition.name || 'Unnamed');
+      showDeckLine();
       const entities = (only ? neededRecords(records, only) : records).filter(isReady)
         .map((r) => (only ? { ...r, definition: cleanDef(r.definition) } : r));
       if (!entities.length) { py.globals.get('wz_set_editor_pack')(''); return; }
       for (const a of (got.assets || [])) if (a && a.assetId && a.blob) editorArt[a.assetId] = URL.createObjectURL(a.blob);
+      editorSouls = readSouls(entities, (id) => editorArt[id] || null);
+      if (fromEditor) { const r = entities.find((x) => isSoul(x) && editorPick.includes(x.contentId)); if (r) testSoul = soulKey(r.contentId); }
       entities.sort((a, b) => a.contentId.localeCompare(b.contentId));
       for (const r of entities) {
         for (const t of (r.definition.wzCustomTribes || [])) if (t && t.name) editorWords.tribes.push(String(t.name));
@@ -1031,9 +1039,13 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     try {
       const st = JSON.parse(String(py.globals.get('wz_editor_state')()));
       const left = st.skipped || [];
-      pickedIds = new Set(editorPick.map((cid) => (st.ids || {})[cid]).filter((x) => x != null));
+      pickedIds = new Set(editorPick.map((cid) => (st.ids || {})[cid]).filter((x) => typeof x === 'number'));   // (a soul is played, not spawned)
       editorNote = st.loaded || left.length ? `Your DC Editor cards: ${st.loaded}${left.length ? ` (${left.length} left out: ${left.map((x) => x.name).join(', ')})` : ''}` : '';
       if (left.length) note('editor cards left out', left);
+      if (testSoul) {   // the saved deck, played as the soul you're testing
+        if ((st.ids || {})[soulId(testSoul)]) { py.globals.get('wz_play_as')(testSoul); } else testSoul = '';
+        showDeckLine();
+      }
       const $ = W.jQuery;
       if ($ && $.i18n && Object.keys(editorKeywords).length) {
         const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
@@ -1057,32 +1069,22 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     py.FS.writeFile('/dc/custom_content/gallery_pool.json', poolText);
     py.FS.mkdirTree('/dc/custom_content/art');
     const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))];
-    // Parts posted without art (e.g. Honey, 10k:0) would 404: the gallery's index says which parts have art.
-    let noArt = 0;
-    const skip = new Set();   // written as a blank picture, not fetched
-    try {
-      const index = JSON.parse(await must(GALLERY_ART + 'index.json' + fresh));
-      const hasArt = new Set();
-      for (const p of index.posts || []) (p.parts || []).forEach((pt, n) => { if (pt.art || pt.picture) hasArt.add(`${p.id}-${n}`); });
-      const known = new Set((index.posts || []).flatMap((p) => (p.parts || []).map((pt, n) => `${p.id}-${n}`)));
-      // (a post its author deleted isn't in the index at all, and its picture is gone too)
-      for (const k of keys) if (known.size && !hasArt.has(k)) { skip.add(k); noArt++; }
-    } catch (e) { note('gallery index: no answer', String(e)); }
-    // Pictures hardly ever change, so the browser keeps them for as long as this batch of cards is the current one:
-    // asking GitHub for all of them in every match is what made it refuse some.
-    const batch = (() => { try { return JSON.parse(poolText).built || 0; } catch { return 0; } })();
+    // All pictures come in one file the browser keeps (content.js, poolArt). One by one from the gallery is the way out
+    // when that file can't be had.
+    const pack = await poolArt();
     const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
     let i = 0, missing = 0;
     const worker = async () => {
       while (i < keys.length) {
         const k = keys[i++];
-        let bytes = blank;
-        if (!skip.has(k)) try { bytes = await retry(() => ask(`${GALLERY_ART}art/${k}.png?b=${batch}`, { cache: 'force-cache' }), [1500]); galleryArtByHash.set(hashBytes(bytes), `${GALLERY_ART}art/${k}.png`); } catch { missing++; }
-        py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes);
+        let bytes = pack && pack.bytes(k);
+        if (!bytes && !pack) try { bytes = await retry(() => ask(`${GALLERY_ART}art/${k}.png`, { cache: 'force-cache' }), [1500, 4000]); } catch { missing++; }
+        if (bytes) galleryArtByHash.set(hashBytes(bytes), `${GALLERY_ART}art/${k}.png`);
+        py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes || blank);
       }
     };
-    await Promise.all(Array.from({ length: 12 }, worker));
-    note('gallery loaded', { art: keys.length, missing, noArt });
+    await Promise.all(Array.from({ length: 6 }, worker));
+    note('gallery loaded', { art: keys.length, missing, pack: !!pack });
   }
 
   // Card test mode (bottom left): "+ Custom card" plays Pick a Blueprint (gallery.py): choose a gallery
@@ -1330,7 +1332,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     try {
       py.globals.get('wz_ai_set')(!lobotomized);
       setLooks();
-      started_ = JSON.parse(py.globals.get('wz_start')(JSON.stringify(myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, 'none', true));
+      started_ = JSON.parse(py.globals.get('wz_start')(JSON.stringify(testSoul ? { ...myDeck, soul: testSoul } : myDeck), botSpec, selfName(), seed, JSON.stringify(waits), false, 'none', true));
     } catch (e) {
       const msg = String(e && e.message || e);
       showError('The engine refused this match:\n' + (msg.split('\n').filter(Boolean).slice(-3).join('\n') || msg));
@@ -1416,6 +1418,9 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     registerArt('/images/powers/WzCounter.png', WZ_COUNTER_ICON);
     // Boss souls have no icon on UC's server: bosses use UC's standard MONSTER soul icon.
     for (const s of BOSS_SOULS) { registerArt(`/images/souls/${s}.png`, '/images/souls/MONSTER.png'); registerArt(`/images/breakAnimations/${s}_Soul_Break.gif`, '/images/breakAnimations/DETERMINATION_Soul_Break.gif'); }
+    // Custom souls: their sprite (or a heart in their colour), the breaking animation of the closest normal soul, their colour.
+    for (const s of editorSouls) { registerArt(`/images/souls/${s.key}.png`, s.picture); registerArt(`/images/breakAnimations/${s.key}_Soul_Break.gif`, `/images/breakAnimations/${nearestSoul(s.color)}_Soul_Break.gif`); }
+    if (editorSouls.length && !document.getElementById('wzb-souls')) { const st = document.createElement('style'); st.id = 'wzb-souls'; st.textContent = soulCss(editorSouls); (document.head || document.documentElement).append(st); }
     note('custom art served', artSwap.size());
     if (artSwap.size()) hookArt();
   }
@@ -1433,6 +1438,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
         if (id && own(id)) tr[k] = (isPoolId(id) ? poolText : mineText)(tr[k]); else if (/^enchant-gallery-.*-desc$/.test(k)) tr[k] = poolText(tr[k]);
       }
       for (const k of Object.keys(editorKeywords)) if (k.endsWith('-desc')) editorKeywords[k] = mineText(editorKeywords[k]);
+      // (UC asks for a soul's texts by its name in small letters)
+      for (const s of editorSouls) { tr[`soul-${s.key.toLowerCase()}`] = s.name; tr[`soul-${s.key.toLowerCase()}-desc`] = mineText(s.text); }
     } catch (e) { note('card texts not formatted', String(e)); }
   }
   function showCustomOnPage(built) {

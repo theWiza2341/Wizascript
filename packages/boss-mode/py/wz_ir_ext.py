@@ -1518,7 +1518,7 @@ def _instead_hooks(cls, instead):
         if ev == 'dying':
             def on_would_die(self, entity, game, _c=cond, _e=eff, **kwargs):
                 mine = getattr(entity, 'id', None) == self.id or (  # (19c) an artifact's: instead of you dying
-                    isinstance(self, _Artifact19) and isinstance(entity, _Player19) and entity.id == self.controller_id)
+                    isinstance(self, (_Artifact19, _Soul26)) and isinstance(entity, _Player19) and entity.id == self.controller_id)
                 if not mine:
                     return None
                 if _c is not None and not bool(evaluate_expr(_c, ctx=ActionContext(game=game, source=self))):
@@ -3443,3 +3443,131 @@ def trace_reset():
 
 
 WZ_EXT_VERSION = 19
+
+
+# 26. Custom souls and spells of several souls (Wizascript 1.10.0, 2026-12-24).
+#   a. A spell's definition may have "wzSouls": the souls it belongs to, by name ("PATIENCE") or by the UUID of a custom
+#      soul (its "soulId" may be such a UUID too). A spell of several souls counts as a spell of each of them, everywhere
+#      the game compares souls (deck building, "a spell of your soul", "another soul's spell"); it's drawn as the first one.
+#   b. An artifact whose definition has "wzSoul": {"spells": [soul, ...]} becomes a Soul: its blocks run as the soul's
+#      passive. Its id is soul_key(uuid). "spells" = other souls whose spells its decks may also have. Those spells still
+#      belong to their own soul, so effects that ask for a card's soul don't change. Its counter is shown by the player's name.
+import re as _re26
+from deltacards.model.souls import Soul as _Soul26
+
+_SOUL_UUID26 = _re26.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+
+
+def soul_key(soul):
+    """The engine's (and the page's) name of a soul: a custom soul's UUID -> WZS..., others as they are."""
+    return 'WZS' + soul.replace('-', '').upper() if _SOUL_UUID26.match(soul) else soul
+
+
+class MultiSoul(str):
+    """The soul of a spell that belongs to several: reads as the first one, equals each of them."""
+
+    def __new__(cls, first, souls=()):
+        self = str.__new__(cls, first)
+        self.souls = frozenset(str(s) for s in souls) | {str.__str__(self)}
+        return self
+
+    def __getnewargs__(self):
+        return str.__str__(self), tuple(self.souls)
+
+    def __eq__(self, other):
+        if isinstance(other, MultiSoul):
+            return bool(self.souls & other.souls)
+        return isinstance(other, str) and other in self.souls
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = str.__hash__
+
+
+def _souls26(raw, what):
+    if type(raw) is not list or len(raw) > 60 or any(type(s) is not str or not (_SOUL_UUID26.match(s) or _re26.match(r'^[A-Z][A-Z_]{1,40}$', s)) for s in raw):
+        raise ValueError(f'{what} must be a list of souls.')
+    return list(dict.fromkeys(soul_key(s) for s in raw))
+
+
+_i26_orig_parse = _VAL._parse_definition
+
+
+def _i26_parse(raw, kind, *, limits, base):
+    if type(raw) is dict and kind == 'spell':
+        souls = raw.get('wzSouls')
+        if souls is None and type(raw.get('soulId')) is str and _SOUL_UUID26.match(raw['soulId']):
+            souls = [raw['soulId']]
+        if souls:
+            souls = _souls26(souls, 'wzSouls')
+            for s in souls:
+                if not s.startswith('WZS') and s not in base.souls:
+                    raise ValueError('Spell uses an unknown Soul.')
+            out = _i26_orig_parse(dict(raw, soulId=None), kind, limits=limits, base=base)
+            out['soulId'] = souls[0] if len(souls) == 1 else MultiSoul(souls[0], souls)
+            return out
+    if type(raw) is dict and kind == 'artifact' and raw.get('wzSoul') is not None:
+        spells = _souls26((raw['wzSoul'].get('spells') if type(raw['wzSoul']) is dict else None) or [], 'wzSoul.spells')
+        out = _i26_orig_parse(dict(raw, rarity='LEGENDARY', questGoal=None, initialCounter=raw.get('initialCounter') or 0), kind, limits=limits, base=base)
+        out['wzSoul'] = tuple(spells)
+        return out
+    return _i26_orig_parse(raw, kind, limits=limits, base=base)
+
+
+_VAL._parse_definition = _i26_parse
+
+
+class ScriptedSoul(_Soul26):
+    __slots__ = ('counter', 'active')
+    initial_counter = 0
+    wz_spell_souls = ()
+
+    def __init__(self, id, controller_id):
+        super().__init__(id, controller_id)
+        self.counter = self.initial_counter
+        self.active = True
+
+
+_i26_orig_build_artifact = _BLD._build_artifact_registration
+
+
+def _i26_build_artifact(entity, assigned_id, program):
+    reg = _i26_orig_build_artifact(entity, assigned_id, program)
+    d = entity.definition
+    if d.get('wzSoul') is None:
+        return reg
+    key = soul_key(entity.content_id)
+    impl = _BLD.make_scripted_type(
+        ScriptedSoul, _SDef(content_id=entity.content_id, kind=entity.kind, program=program),
+        attributes={'definition_id': key, 'name': d['name'], 'initial_counter': d['initialCounter'], 'wz_spell_souls': d['wzSoul']})
+    return _dcs.replace(reg, kind='soul', content_id=key, implementation=impl,
+                        presentation=_BLD._presentation(kind='soul', content_id=key, definition=d, image=_BLD._scripted_image(d['image'])))
+
+
+_BLD._build_artifact_registration = _i26_build_artifact
+
+
+# c. value.soul {soul}: a soul, to compare a card's or a player's soul with (a name, or a custom soul's UUID).
+_i26_orig_value = IRCompiler._value
+
+
+def _i26_value(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'value.soul':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        try:
+            return LiteralValue(_souls26([raw.get('soul')], 'soul')[0])
+        except ValueError:
+            self._fail('UNKNOWN_SOUL', 'Pick a soul.', path=f'{path}.soul', node_id=node_id)
+    return _i26_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+IRCompiler._value = _i26_value
+
+
+def soul_takes(soul_type, card_soul):
+    """Whether a deck of this soul may have a spell of card_soul: its own, or one of a soul it lists."""
+    return card_soul == soul_type.definition_id or any(card_soul == s for s in getattr(soul_type, 'wz_spell_souls', ()))
+
+
+WZ_EXT_VERSION = 20

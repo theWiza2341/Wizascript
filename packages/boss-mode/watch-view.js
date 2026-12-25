@@ -15,6 +15,7 @@ import { bossById } from "./bosses.js";
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from "./look.js";
 import { createArtSwap, MISSING_GIF } from "./art-swap.js";
 import { VIEWER_DROP } from "./watch-host.js";
+import { poolArt } from "../deltacards/content.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
 import BALANCE_ICON from "./assets/balance-icon.png";
@@ -160,6 +161,8 @@ export function startWatchView(W, { room, side }) {
     // Pictures: gallery cards from the gallery branch (paths the player's page served from the engine).
     const ok = (u) => typeof u === "string" && /^https:\/\/raw\.githubusercontent\.com\/theWiza2341\/Wizascript\//.test(u);
     for (const [path, url] of Object.entries(c.art || {})) if (/^\/images\//.test(path) && ok(url)) artSwap.registerArt(path, url);
+    // (the pictures' one file, when it's there: one download, and a picture whose post was deleted still shows)
+    poolArt().then((pack) => { if (pack) for (const [path, url] of Object.entries(c.art || {})) { const k = (/\/gallery\/art\/([\w-]+)\.png$/.exec(url) || [])[1]; const u = k && ok(url) && /^\/images\//.test(path) && pack.url(k); if (u) artSwap.registerArt(path, u); } });
     for (const name of c.enchants || []) {
       for (const kind of ["backgrounds", "overlays", "logs"]) if (!(c.art || {})[`/images/enchants/${kind}/${name}.png`]) artSwap.registerArt(`/images/enchants/${kind}/${name}.png`, MISSING_GIF);
     }

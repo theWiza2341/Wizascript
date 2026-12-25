@@ -1348,8 +1348,8 @@ def _quest_of(game, pid, key):
 
 
 def _gain_now(ctx, key, n, info=None):
-    """+n counters on your quest `key` (capped at its goal); at the goal, its reward, then a reset
-    (or the quest ends). Worked out now, so run it from inside a _script."""
+    """+n counters on your quest `key` (capped at its goal); at the goal, a reset (or the quest
+    ends), then its reward. Worked out now, so run it from inside a _script."""
     q = _quest_of(ctx.game, ctx.source.controller_id, key)
     if q is None or n <= 0:
         return None
@@ -1361,8 +1361,10 @@ def _gain_now(ctx, key, n, info=None):
         got = _REWARDS[key](ctx, q, info)
         if got is not None:
             reward, reset = got
+            # The quest resets (or ends) before its reward: the reward can set off this same quest again, like a
+            # copy from Refuse to Die that Furnace kills at once, and it would pay out forever while still at its goal.
             after = me.toggle_artifact(False) if reset is None else me.update_artifact_counter(reset - goal)
-            eff = (eff >> reward >> after) if eff is not None else (reward >> after)
+            eff = (eff >> after >> reward) if eff is not None else (after >> reward)
     return eff
 
 

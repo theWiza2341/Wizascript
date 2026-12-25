@@ -687,6 +687,18 @@ def _():
     act(r, Kill(target=sp))
     check("Refuse to Die: a DT dying at the goal gives no reward (waits at 10)", q.counter == 10 and q.active, (q.counter, q.active))
 
+@T("Refuse to Die + Furnace")
+def _():
+    for hp, left in ((25, 1), (8, 6)):
+        r = new_game(p1_deck=deck_with(ID["148:1"]))
+        q = arts(r, PlayerId.P1).get("Refuse to Die"); r.game.player(PlayerId.P1).hp = hp
+        fu = give(r, PlayerId.P1, ID["12x:0"]); r.p1.play_monster(fu, slot=1)
+        for p in r.game.players: p.gold = 30
+        q.counter = 9; a0 = fu.base.attack; n0 = len(r.game.log)
+        f = give(r, PlayerId.P1, FROGGIT); r.p1.play_monster(f, slot=2)
+        dead = sum(1 for x in r.game.log[n0:] if type(x).__name__ == "MonsterKilledResult")
+        check(f"Refuse to Die + Furnace ({hp} HP): one copy, which Furnace kills too, and no loop", dead == 2 and q.counter == left and fu.base.attack == a0 + 2 and [m.id for m in board(r, PlayerId.P1)] == [fu.id], (dead, q.counter, fu.base.attack - a0, names(board(r, PlayerId.P1))))
+
 @T("Lancer + The Bad Guy + Splat")
 def _():
     r = new_game(p1_deck=deck_with(ID["17n:1"]))

@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "John G. Takis",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/11t-0-pic.png"
+      "desc": "Taunt. At the end of the opponents turn, Erase their hand. Turn end: Draw 7 cards.",
+      "cost": 10,
+      "atk": 5,
+      "hp": 4,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/11t-0.png"
     }
   ]
 }

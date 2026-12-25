@@ -1,18 +1,19 @@
 {
   "id": "11s",
   "kind": "single",
-  "title": "[Pushed] Spawn Overseer",
+  "title": "Spawn Overseer",
   "author": "Enugie",
   "postedAt": 1793816785244,
   "parts": [
     {
       "type": "Monster",
-      "name": "[Pushed] Spawn Overseer",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/11s-0-pic.png"
+      "name": "Spawn Overseer",
+      "desc": "Darkspawn. BASE cards in your hand have -1 cost. Ally BASE monsters have Taunt and Darkspawn. Magic: Summon a {Migosp}.",
+      "cost": 3,
+      "atk": 1,
+      "hp": 4,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/11s-0.png"
     }
   ]
 }

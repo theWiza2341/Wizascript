@@ -8,17 +8,19 @@
     {
       "type": "Artifact",
       "name": "Echo",
-      "desc": "",
-      "picture": "art/139-0-pic.png"
+      "desc": "Turn end and Turn start: Gain a counter. At 5 counters, spend them to deal 5 DMG to the player with the least combined ATK of their monsters.",
+      "rarity": "TOKEN",
+      "art": "art/139-0.png"
     },
     {
       "type": "Monster",
       "name": "Gerson Statue",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/139-1-pic.png"
+      "desc": "Transparency. Magic: Noises _Echo_ around you.",
+      "cost": 7,
+      "atk": 4,
+      "hp": 6,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/139-1.png"
     }
   ]
 }

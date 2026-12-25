@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Fire Extinguisher",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13a-0-pic.png"
+      "desc": "Loop (1). Haste. Magic: Heal 2 HP to a random ally monster, deal 2 DMG to a random enemy monster, and set the copy's base stats to 0/2/3.",
+      "cost": 7,
+      "atk": 1,
+      "hp": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/13a-0.png"
     }
   ]
 }

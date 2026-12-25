@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Business Dude",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/11r-0-pic.png"
+      "desc": "Taunt. Turn end: Switch: [[Earn 1 G]] or [[Spend all your G. Summon a {Business Dude} with base stats equal to the amount of G spent.]]",
+      "cost": 5,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "BASE_RARE",
+      "art": "art/11r-0.png"
     }
   ]
 }

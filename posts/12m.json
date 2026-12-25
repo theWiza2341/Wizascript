@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Arcade Queen",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/12m-0-pic.png"
+      "desc": "Dodge (2). After this loses a Dodge, deal its ATK as DMG to the monster in front of it.",
+      "cost": 8,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/12m-0.png"
     }
   ]
 }

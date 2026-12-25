@@ -8,9 +8,11 @@
     {
       "type": "Spell",
       "name": "Wizardry",
-      "desc": "",
-      "cost": null,
-      "picture": "art/18i-0-pic.png"
+      "desc": "Look at 5 random unique spells of a different SOUL costing equal or less than this and choose one to cast. Gain G equal to how much less the chosen spell costed.",
+      "cost": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "soul": "JUSTICE",
+      "art": "art/18i-0.png"
     }
   ]
 }

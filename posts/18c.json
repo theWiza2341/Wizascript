@@ -8,9 +8,11 @@
     {
       "type": "Spell",
       "name": "Hymn",
-      "desc": "",
-      "cost": null,
-      "picture": "art/18c-0-pic.png"
+      "desc": "In your hand this costs 1 less for each unique card played this turn. Give all ally monsters +2/+2.",
+      "cost": 7,
+      "rarity": "DELTARUNE_EPIC",
+      "soul": "INTEGRITY",
+      "art": "art/18c-0.png"
     }
   ]
 }

@@ -8,29 +8,32 @@
     {
       "type": "Monster",
       "name": "Honeydew Vendor",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/18l-0-pic.png"
+      "desc": "Shock: Summon a {Honeydew Coffee}. Program (2): Summon a {G.B Bear} instead.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 4,
+      "rarity": "UTY_EPIC",
+      "art": "art/18l-0.png"
     },
     {
       "type": "Monster",
       "name": "Honeydew Coffee",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/18l-1-pic.png"
+      "desc": "Transparency",
+      "cost": 1,
+      "atk": 1,
+      "hp": 2,
+      "rarity": "UTY_TOKEN",
+      "art": "art/18l-1.png"
     },
     {
       "type": "Monster",
-      "name": "G. B. Bear",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/18l-2-pic.png"
+      "name": "G.B Bear",
+      "desc": "Taunt. Dust: Draw a spell and give it +2 cost.",
+      "cost": 3,
+      "atk": 4,
+      "hp": 5,
+      "rarity": "UTY_TOKEN",
+      "art": "art/18l-2.png"
     }
   ]
 }

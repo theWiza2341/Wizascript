@@ -1,18 +1,25 @@
 {
   "id": "19b",
   "kind": "single",
-  "title": "Screenshot 2026-12-16 152530",
+  "title": "Shooting Bud",
   "author": "EthanielGaming",
   "postedAt": 1797402363897,
   "parts": [
     {
       "type": "Monster",
-      "name": "Screenshot 2026-12-16 152530",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/19b-0-pic.png"
+      "name": "Shooting Bud",
+      "desc": "Magic: Deal 1 DMG. Bullseye: Draw a card.",
+      "cost": 2,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "UTY_COMMON",
+      "tribes": [
+        {
+          "name": "PLANT",
+          "icon": "art/tribe-61e089bd19d6.png"
+        }
+      ],
+      "art": "art/19b-0.png"
     }
   ]
 }

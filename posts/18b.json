@@ -8,9 +8,11 @@
     {
       "type": "Spell",
       "name": "Overcome",
-      "desc": "",
-      "cost": null,
-      "picture": "art/18b-0-pic.png"
+      "desc": "Give an ally monster +1/+1 and Armor (2).",
+      "cost": 4,
+      "rarity": "DELTARUNE_EPIC",
+      "soul": "BRAVERY",
+      "art": "art/18b-0.png"
     }
   ]
 }

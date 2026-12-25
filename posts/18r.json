@@ -1,18 +1,19 @@
 {
   "id": "18r",
   "kind": "single",
-  "title": "The Final        Starwalker",
+  "title": "The Final",
   "author": "coffedout1225",
   "postedAt": 1797102216923,
   "parts": [
     {
       "type": "Monster",
-      "name": "The Final        Starwalker",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/18r-0-pic.png"
+      "name": "The Final",
+      "desc": "Starwalker. Need: Your deck contains no non-Generated duplicates and you have 7+ rarities in your dustpile. Magic: Give all allies on board and in your hand +3/+3 and Haste.",
+      "cost": 9,
+      "atk": 7,
+      "hp": 7,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/18r-0.png"
     }
   ]
 }

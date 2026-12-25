@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Ranger Ralsei",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/19d-0-pic.png"
+      "desc": "Magic: Fully heal a non-DT monster. Summon a copy of it with Haste and ATK and HP equal to the amount healed.",
+      "cost": 9,
+      "atk": 6,
+      "hp": 5,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/19d-0.png"
     }
   ]
 }

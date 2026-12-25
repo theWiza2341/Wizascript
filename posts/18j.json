@@ -8,16 +8,19 @@
     {
       "type": "Spell",
       "name": "Study",
-      "desc": "",
-      "cost": null,
-      "picture": "art/18j-0-pic.png"
+      "desc": "Shuffle an {Insight} to your deck. Program (1): Add another to your hand.",
+      "cost": 1,
+      "rarity": "DELTARUNE_EPIC",
+      "soul": "PATIENCE",
+      "art": "art/18j-0.png"
     },
     {
       "type": "Spell",
       "name": "Insight",
-      "desc": "",
-      "cost": null,
-      "picture": "art/18j-1-pic.png"
+      "desc": "Draw up to 2 cards.",
+      "cost": 1,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/18j-1.png"
     }
   ]
 }

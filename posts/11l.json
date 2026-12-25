@@ -9,17 +9,24 @@
     {
       "type": "Enchantment",
       "name": "Cycle",
-      "desc": "",
-      "picture": "art/11l-0-pic.png"
+      "desc": "When this effect triggers, if the number of times this has triggered is an odd number, do the first effect, highlighted in blue. Otherwise, do the second effect, highlighted in red.",
+      "rule": true
     },
     {
       "type": "Monster",
       "name": "Cowboy Flowey",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/11l-1-pic.png"
+      "desc": "Haste. Bullseye: _Cycle_: Deal 2 DMG to [[the opponent]] or [[A random enemy monster]]. Delay: Heal 4 HP to this.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 6,
+      "rarity": "UTY_EPIC",
+      "tribes": [
+        {
+          "name": "PLANT",
+          "icon": "art/tribe-61e089bd19d6.png"
+        }
+      ],
+      "art": "art/11l-1.png"
     }
   ]
 }

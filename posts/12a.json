@@ -1,19 +1,26 @@
 {
   "id": "12a",
   "kind": "single",
-  "title": "tree",
+  "title": "Burning Tree",
   "author": "Lightswing",
   "postedAt": 1794092340163,
   "contest": "c6",
   "parts": [
     {
       "type": "Monster",
-      "name": "tree",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/12a-0-pic.png"
+      "name": "Burning Tree",
+      "desc": "Taunt. Magic: Deal 1 DMG to all other monsters. Gain +1 ATK for each one killed.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 7,
+      "rarity": "BASE_EPIC",
+      "tribes": [
+        {
+          "name": "PLANT",
+          "icon": "art/tribe-61e089bd19d6.png"
+        }
+      ],
+      "art": "art/12a-0.png"
     }
   ]
 }

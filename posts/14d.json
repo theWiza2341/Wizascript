@@ -1,19 +1,20 @@
 {
   "id": "14d",
   "kind": "single",
-  "title": "Delta-Rock",
+  "title": "Delta Rock",
   "author": "Jaded_Obscurity",
   "postedAt": 1794773689572,
   "contest": "c6",
   "parts": [
     {
       "type": "Monster",
-      "name": "Delta-Rock",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/14d-0-pic.png"
+      "name": "Delta Rock",
+      "desc": "Taunt. Magic: Summon 2 {Frost Igloos} and Silence them. Dust: Remove all negative effects from ally {Frost Igloos}.",
+      "cost": 9,
+      "atk": 3,
+      "hp": 2,
+      "rarity": "UTY_EPIC",
+      "art": "art/14d-0.png"
     }
   ]
 }

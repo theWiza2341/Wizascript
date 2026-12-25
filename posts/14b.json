@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Rosa",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/14b-0-pic.png"
+      "desc": "Taunt. Magic: Add a {Red Flower} to your hand for each enemy monster.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 4,
+      "rarity": "UTY_RARE",
+      "art": "art/14b-0.png"
     }
   ]
 }

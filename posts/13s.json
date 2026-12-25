@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Mr. Sunshine",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13s-0-pic.png"
+      "desc": "Taunt. Magic: Silence an enemy monster, then deal 3 DMG to all other enemy monsters.",
+      "cost": 9,
+      "atk": 5,
+      "hp": 6,
+      "rarity": "BASE_EPIC",
+      "art": "art/13s-0.png"
     }
   ]
 }

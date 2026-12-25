@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Tao",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13p-0-pic.png"
+      "desc": "Magic: Trigger a random Magic effect.",
+      "cost": 4,
+      "atk": 3,
+      "hp": 6,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/13p-0.png"
     }
   ]
 }

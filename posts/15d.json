@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Bounty Board",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/15d-0-pic.png"
+      "desc": "Magic: Draw a card. If played on the left, [[give it -1 cost and make this Wanted]].",
+      "cost": 2,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "UTY_COMMON",
+      "art": "art/15d-0.png"
     }
   ]
 }

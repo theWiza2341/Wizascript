@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Queenriel",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/12j-0-pic.png"
+      "desc": "Disarmed. Support: Gain -1/-1 to give the target -3 ATK.",
+      "cost": 7,
+      "atk": 8,
+      "hp": 6,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/12j-0.png"
     }
   ]
 }

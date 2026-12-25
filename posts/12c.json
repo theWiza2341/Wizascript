@@ -1,19 +1,26 @@
 {
   "id": "12c",
   "kind": "single",
-  "title": "chomp",
+  "title": "Wall Plug Chain",
   "author": "Lightswing",
   "postedAt": 1794259658928,
   "contest": "c6",
   "parts": [
     {
       "type": "Monster",
-      "name": "chomp",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/12c-0-pic.png"
+      "name": "Wall Plug Chain",
+      "desc": "Magic: Attack the monster in front of this. If it survived, give it -2 ATK.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "DELTARUNE_RARE",
+      "tribes": [
+        {
+          "name": "PLUG",
+          "icon": "art/tribe-172dfb4325ce.png"
+        }
+      ],
+      "art": "art/12c-0.png"
     }
   ]
 }

@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Ed",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/14c-0-pic.png"
+      "desc": "Magic: This attacks all monsters with negative effects. Bullseye: Heal 2 HP to you.",
+      "cost": 4,
+      "atk": 3,
+      "hp": 4,
+      "rarity": "UTY_EPIC",
+      "art": "art/14c-0.png"
     }
   ]
 }

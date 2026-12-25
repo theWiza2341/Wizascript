@@ -28,19 +28,20 @@ def read_cards_py():
     tree = ast.parse((HERE / "cards.py").read_text(encoding="utf-8"))
     found = {}
     for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id in ("IDS", "ENCHANTMENTS", "NOTES", "ARTIFACTS", "QUESTS"):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id in ("IDS", "ENCHANTMENTS", "NOTES", "ARTIFACTS", "QUESTS", "SOULS", "ALSO"):
             found[node.targets[0].id] = node.value
     def lit(node, G=7_100_000):
         # IDS values are (G + n, "name"): evaluate with G bound.
         return eval(compile(ast.Expression(node), "cards.py", "eval"), {"G": G, "Z": "​"})
     return (lit(found["IDS"]), lit(found["ENCHANTMENTS"]), lit(found["NOTES"]),
-            lit(found["ARTIFACTS"]) if "ARTIFACTS" in found else {}, lit(found["QUESTS"]) if "QUESTS" in found else {})
+            lit(found["ARTIFACTS"]) if "ARTIFACTS" in found else {}, lit(found["QUESTS"]) if "QUESTS" in found else {},
+            lit(found["SOULS"]) if "SOULS" in found else {}, lit(found["ALSO"]) if "ALSO" in found else [])
 
 
 def main():
     export = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     prev = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")) if len(sys.argv) > 2 and Path(sys.argv[2]).exists() else {"cards": []}
-    ids, enchs, notes, artifacts, quests = read_cards_py()
+    ids, enchs, notes, artifacts, quests, souls, also = read_cards_py()
     tagged, parts, gone = set(), {}, []
     for post in export["posts"]:
         if post.get("gone"):
@@ -50,6 +51,7 @@ def main():
             parts[f"{post['id']}:{n}"] = (post, p)
         for n in post.get("tagged", []):
             tagged.add(f"{post['id']}:{n}")
+    tagged_or_needed = tagged | set(also)   # ALSO: built for a ticked card, though not ticked itself
     cards = []
     for key, (cid, name) in ids.items():
         if key not in parts:
@@ -58,7 +60,7 @@ def main():
         rar = str(p.get("rarity") or "").partition("_")[2] or "COMMON"
         cards.append({
             "key": key, "id": cid, "name": name.replace("​", ""), "type": p["type"], "rarity": p.get("rarity"),
-            "copies": COPIES.get(rar, 3), "deck": rar not in ("TOKEN",) and key in tagged,
+            "copies": COPIES.get(rar, 3), "deck": rar not in ("TOKEN",) and key in tagged_or_needed,
             "author": post.get("author"), "sig": sig(p), **({"note": notes[key]} if key in notes else {}),
             **({"quest": artifacts[quests[key]][0]} if key in quests else {}),
         })
@@ -78,6 +80,15 @@ def main():
             post, p = parts[key]
             cards.append({"key": key, "enchantment": ench_id, "name": p["name"], "type": p["type"], "deck": False,
                           "author": post.get("author"), "sig": sig(p), **({"note": notes[key]} if key in notes else {})})
+    for key, (soul, name, colors) in souls.items():   # a soul (its passive is the post's artifact)
+        if key in parts:
+            post, p = parts[key]
+            cards.append({"key": key, "soul": soul, "name": name, "type": "Soul", "colors": colors, "deck": False,
+                          "author": post.get("author"), "sig": sig(p), **({"note": notes[key]} if key in notes else {})})
+    for c in cards:   # a picture that was replaced has another name on the gallery (11m-0-5873334477d1.png)
+        pic = re.sub(r"^art/|\.png$", "", str(parts[c["key"]][1].get("art") or ""))
+        if pic and pic != c["key"].replace(":", "-"):
+            c["pic"] = pic
     built = {c["key"] for c in cards}
     out = {"format": 1, "built": int(time.time() * 1000), "cards": cards}
     (HERE / "pool.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

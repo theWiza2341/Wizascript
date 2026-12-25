@@ -22,7 +22,7 @@ Z = "\u200b"
 ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/"
 
 
-def pictures(keys):
+def pictures(keys, names):
     """{key: base64 PNG} for these cards: the ones art.json has already, the others from the gallery."""
     old = HERE / "art.json"
     had = json.loads(old.read_text(encoding="utf-8"))["art"] if old.exists() else {}
@@ -30,7 +30,7 @@ def pictures(keys):
     for k in keys:
         if k not in had:
             try:
-                data = urllib.request.urlopen(f"{ART}{k}.png", timeout=20).read()
+                data = urllib.request.urlopen(f"{ART}{names.get(k, k)}.png", timeout=20).read()
             except urllib.error.HTTPError as e:
                 if e.code != 404:
                     raise   # GitHub is having trouble: never save a file with holes in it
@@ -59,20 +59,24 @@ def main():
     view, tr = cat.frontend.custom_content_view(), cat.presentation.localization_entries("en")
     art_of = lambda e: e["key"].replace(":", "-")
     # every key in cards.py (IDS, ARTIFACTS, ENCHANTMENTS), as a match asks for them
-    have = pictures(sorted({f"{a}-{b}" for a, b in re.findall(r'"([0-9a-z]+):(\d+)":\s', (HERE / "cards.py").read_text(encoding="utf-8"))}))
+    have = pictures(sorted({f"{a}-{b}" for a, b in re.findall(r'"([0-9a-z]+):(\d+)":\s', (HERE / "cards.py").read_text(encoding="utf-8"))}),
+                    {art_of(e): e["pic"] for e in pool["cards"] if e.get("pic")})
     text = '{"format":1,"art":{\n' + ",\n".join(f"{json.dumps(k)}:{json.dumps(v)}" for k, v in have.items()) + "\n}}\n"
     (HERE / "art.json").write_text(text, encoding="utf-8")
     stamp = hashlib.sha256(text.encode()).hexdigest()[:12]   # changes with the pictures: pages know when to download again
 
     def art(e):
         return art_of(e) if art_of(e) in have else None
-    out = {"format": 1, "built": pool["built"], "cards": [], "artifacts": [], "text": {}}
+    out = {"format": 1, "built": pool["built"], "cards": [], "artifacts": [], "souls": [], "text": {}}
     for c in view["cards"]:
         e = entries.get(c["fixedId"])
         if not e:
             continue
         row = {k: c[k] for k in KEEP if c.get(k) not in (None, [])}
         row.update(id=c["fixedId"], name=e["name"], text=tr.get(f"card-{c['fixedId']}", ""), art=art(e), author=e.get("author"))
+        souls = getattr(cat.cards.get(c["fixedId"]).soul_id, "souls", None)   # a spell of several souls
+        if souls:
+            row["souls"] = [row["soul"]["name"], *sorted(souls - {row["soul"]["name"]})]
         if e.get("quest"):
             row["quest"] = e["quest"]
         out["cards"].append(row)
@@ -83,6 +87,10 @@ def main():
         rar = str(e.get("rarity") or "").partition("_")[2] or str(e.get("rarity") or "COMMON")
         out["artifacts"].append({"id": a["id"], "name": e["name"], "text": tr.get(f"artifact-{a['id']}", ""), "rarity": rar,
                                  "quest": bool(e.get("questOf")), "art": art(e), "author": e.get("author")})
+    for e in pool["cards"]:   # souls decks can have (Deltacards only)
+        if e.get("soul"):
+            out["souls"].append({"key": e["soul"], "name": e["name"], "text": tr.get(f"soul-{e['soul'].lower()}-desc") or tr.get(f"soul-{e['soul']}-desc", ""),
+                                 "colors": e["colors"], "art": art(e), "author": e.get("author")})
     # words the texts use that aren't UC's own (enchantments made for these cards)
     out["text"] = {k: v.replace(Z, "") for k, v in tr.items() if k.startswith("enchant-gallery-")}
     missing = [i for i in entries if i not in {c["id"] for c in out["cards"] + out["artifacts"]}]
@@ -90,7 +98,7 @@ def main():
         sys.exit(f"in pool.json but not in cards.py: {missing}")
     lines = ",\n".join(json.dumps(x, ensure_ascii=False) for x in out["cards"])
     arts = ",\n".join(json.dumps(x, ensure_ascii=False) for x in out["artifacts"])
-    (HERE / "view.json").write_text('{"format":1,"built":%d,"art":"%s","text":%s,\n"cards":[\n%s\n],\n"artifacts":[\n%s\n]}\n' % (out["built"], stamp, json.dumps(out["text"], ensure_ascii=False), lines, arts), encoding="utf-8")
+    (HERE / "view.json").write_text('{"format":1,"built":%d,"art":"%s","text":%s,\n"cards":[\n%s\n],\n"artifacts":[\n%s\n],\n"souls":%s}\n' % (out["built"], stamp, json.dumps(out["text"], ensure_ascii=False), lines, arts, json.dumps(out["souls"], ensure_ascii=False)), encoding="utf-8")
     json.loads((HERE / "view.json").read_text(encoding="utf-8"))
     print(f"view.json: {len(out['cards'])} cards, {len(out['artifacts'])} artifacts and quests; art.json: {len(have)} pictures, {len(text) // 1000} KB")
 

@@ -11,7 +11,8 @@ Art: CustomImage("art/<post>-<n>.png") is fetched from the gallery branch when t
 import json as _json
 import re as _re
 from deltacards.dsl.api import *
-from deltacards.engine.modifiers import IntModifier, ModKind, StatLayer
+from deltacards.dsl.values import AttrValue
+from deltacards.engine.modifiers import CostLayer, DamageLayer, IntModifier, ModKind, StatLayer
 from deltacards.model.snapshots import MonsterSnapshot
 
 G = 7_100_000          # content ids: G + n (cards), enchantments by name
@@ -87,6 +88,147 @@ IDS = {
     "185:2": (G + 82, "Yellow's Pattern"),
     "18k:0": (G + 83, "Skateboard"),
     "18x:0": (G + 84, "Pain Scale"),
+    # batch 4 (2026-12-25)
+    "11m:0": (G + 85, "Armored Undyne" + Z),
+    "11r:0": (G + 86, "Business Dude" + Z),
+    "11s:0": (G + 87, "Spawn Overseer"),
+    "11t:0": (G + 88, "John G. Takis"),
+    "12m:0": (G + 89, "Arcade Queen"),
+    "12n:0": (G + 90, "First Aid"),
+    "12n:1": (G + 91, "First Aid" + Z),
+    "12o:0": (G + 92, "Indominable Hope"),
+    "12o:1": (G + 93, "Indominable Hope" + Z),
+    "12p:0": (G + 94, "Twirl"),
+    "12p:1": (G + 95, "Twirl" + Z),
+    "12q:0": (G + 96, "Rushdown"),
+    "12r:0": (G + 97, "Fair Play"),
+    "12s:0": (G + 98, "Exploit"),
+    "12s:1": (G + 99, "Exploit" + Z),
+    "12s:2": (G + 100, "Purple Flower"),
+    "12t:0": (G + 101, "Stop, Criminell!!"),
+    "12t:1": (G + 102, "Stop, Criminell!!" + Z),
+    "13a:0": (G + 103, "Fire Extinguisher"),
+    "139:1": (G + 105, "Gerson Statue"),
+    "13c:0": (G + 106, "Campfire" + Z),
+    "13h:0": (G + 107, "Jitterbuggerer"),
+    "144:0": (G + 108, "Pedla"),
+    "143:0": (G + 109, "Clock Robot"),
+    "141:0": (G + 110, "Mr. Screen"),
+    "140:0": (G + 111, "Jandroid"),
+    "13y:0": (G + 112, "Shambling Miner" + Z),
+    "13x:0": (G + 113, "Manta"),
+    "13w:0": (G + 114, "Flier"),
+    "13v:0": (G + 115, "Vendy"),
+    "13v:1": (G + 116, "Gravity Granola"),
+    "13u:0": (G + 117, "Boba Drinker"),
+    "14a:0": (G + 118, "Cool Bone" + Z),
+    "14e:0": (G + 119, "Mooch"),
+    "14k:0": (G + 120, "Heartbreak"),
+    "14k:1": (G + 121, "Date Night"),
+    "14k:2": (G + 122, "Rejection"),
+    "14k:3": (G + 123, "Cleave"),
+    "14k:4": (G + 124, "Maze"),
+    "14k:5": (G + 125, "Warped Perception"),
+    "14k:6": (G + 126, "Transition"),
+    "14k:7": (G + 127, "Mean Face"),
+    "14k:8": (G + 128, "Elusive Exclusive"),
+    "14k:9": (G + 129, "Tearjerker"),
+    "14k:10": (G + 130, "Dance Battle"),
+    "14k:11": (G + 131, "Royal Switch"),
+    "14k:12": (G + 132, "Switch Doors"),
+    "14g:0": (G + 133, "Takoyaki Stand"),
+    "159:0": (G + 134, "SWORD"),
+    "14x:0": (G + 135, "Documents"),
+    "15g:0": (G + 136, "Bath Bombs"),
+    "15f:0": (G + 137, "Card Treasure"),
+    "15e:0": (G + 138, "Top Bakery Sweets"),
+    "11l:1": (G + 139, "Cowboy Flowey"),
+    "11f:0": (G + 140, "Virus" + Z + Z),
+    "12a:0": (G + 141, "Burning Tree"),
+    "12c:0": (G + 142, "Wall Plug Chain"),
+    "12j:0": (G + 143, "Queenriel"),
+    "13p:0": (G + 144, "Tao"),
+    "13s:0": (G + 145, "Mr. Sunshine"),
+    "14b:0": (G + 146, "Rosa"),
+    "14c:0": (G + 147, "Ed"),
+    "14d:0": (G + 148, "Delta Rock"),
+    "15d:0": (G + 149, "Bounty Board"),
+    "16j:0": (G + 150, "Hex Flame"),
+    "174:0": (G + 151, "Diner Menu"),
+    "175:0": (G + 152, "Recycling Bin"),
+    "17c:0": (G + 153, "Lanino & Elnina"),
+    "176:0": (G + 154, "Pixel Monster" + Z),
+    "16v:1": (G + 156, "AXIS MODEL 14"),
+    "17f:0": (G + 157, "Pacify"),
+    "17u:0": (G + 158, "Titan Eye"),
+    "17t:0": (G + 159, "Mail Whale"),
+    "186:0": (G + 160, "The Warrior" + Z),
+    "187:0": (G + 161, "Spook"),
+    "188:0": (G + 162, "Recruiter"),
+    "18b:0": (G + 163, "Overcome"),
+    "18c:0": (G + 164, "Hymn"),
+    "18d:0": (G + 165, "Bitter Tear"),
+    "18j:0": (G + 166, "Study"),
+    "18j:1": (G + 167, "Insight"),
+    "18l:0": (G + 168, "Honeydew Vendor"),
+    "18l:1": (G + 169, "Honeydew Coffee"),
+    "18l:2": (G + 170, "G.B Bear"),
+    "18r:0": (G + 171, "The Final"),
+    "18i:0": (G + 172, "Wizardry"),
+    "18z:0": (G + 173, "Melting Undyne"),
+    "194:0": (G + 174, "Aqua Kris" + Z),
+    "194:1": (G + 175, "Yellow Kris"),
+    "194:2": (G + 176, "Heal Prayer Kris"),
+    "194:3": (G + 177, "Rude Buster Kris"),
+    "196:0": (G + 178, "Wig Plug"),
+    "196:1": (G + 179, "Wall Plug Chain" + Z),
+    "197:0": (G + 180, "Mr. Sunshine" + Z),
+    "19b:0": (G + 181, "Shooting Bud"),
+    "19d:0": (G + 182, "Ranger Ralsei"),
+    "19i:0": (G + 183, "Kris Manual"),
+    "19j:0": (G + 184, "Casette"),
+    "19k:0": (G + 185, "Jigsaw Joe"),
+    "19k:1": (G + 186, "Jigsaw Piece"),
+    "19t:0": (G + 187, "Mail Whale" + Z),
+    "19t:1": (G + 188, "Mail"),
+    "19u:0": (G + 189, "Squeme"),
+    "19u:1": (G + 190, "Grand Meal"),
+    "19u:2": (G + 191, "Harsh Rain"),
+    "19u:3": (G + 192, "Overcome" + Z),
+    "19u:4": (G + 193, "Gift For You!"),
+    "19u:5": (G + 194, "Deal Denied"),
+    "19u:6": (G + 195, "Selflessness"),
+    "19v:0": (G + 196, "Reset Bell"),
+    "19w:0": (G + 197, "Pixel Pippins"),
+    "1a3:0": (G + 203, "Shell"),
+    "1a3:1": (G + 204, "Falling Hammer"),
+    "1a3:2": (G + 205, "Detonation Hammer"),
+    "1a4:0": (G + 206, "Pixel Rouxls"),
+    "1a4:1": (G + 207, "Pixel Box"),
+    "1a7:0": (G + 208, "Scarfmark"),
+    "1ad:0": (G + 209, "Quiz Vortex"),
+    "1ah:0": (G + 210, "Casual Susie"),
+    "1ah:1": (G + 211, "Regret"),
+    "1ak:0": (G + 212, "Ice Cap Trio"),
+    "1al:0": (G + 213, "Wall Temmie"),
+    "1am:0": (G + 214, "Long Leg Tem"),
+    "1an:0": (G + 215, "Chef Susie"),
+    "1av:0": (G + 216, "Frog Spaceship"),
+    "1av:1": (G + 217, "Knight Frog"),
+    "1av:2": (G + 218, "Meca Froggit"),
+    "1az:0": (G + 219, "Candle Stand"),
+    "1ay:0": (G + 220, "Asgore Flower"),
+    "1aw:0": (G + 221, "Shooting Bud" + Z),
+    "1ax:0": (G + 222, "Noelle Undertale"),
+    "1b9:0": (G + 223, "Dancing Santa"),
+    "1b6:0": (G + 224, "Lillypad"),
+    "1bb:0": (G + 225, "Funny Egg"),
+    "1bc:0": (G + 226, "Short Mike"),
+    "1bc:1": (G + 227, "Dancing Kikky"),
+    "1bd:0": (G + 228, "Waitress Lion"),
+    "1be:0": (G + 229, "Band Sweet"),
+    "1bf:0": (G + 230, "Band K_K"),
+    "1bh:0": (G + 231, "Takoyaki Stand" + Z),
 }
 # Artifacts (quests too): same number range as the cards, never reused.
 ARTIFACTS = {
@@ -98,12 +240,29 @@ ARTIFACTS = {
     "12k:0": (G + 74, "The SOUL"),
     "16l:0": (G + 75, "Become a HERO"),
     "16l:1": (G + 76, "The Shadow Mantle"),
+    # batch 4
+    "139:0": (G + 104, "Echo"),
+    "16v:0": (G + 155, "DEFENS1VE PR0TOCOL"),
+    "19y:0": (G + 198, "Old Man's Study"),
+    "19y:1": (G + 199, "Crab Apple"),
+    "19y:2": (G + 200, "Cloudy Glasses"),
+    "19y:3": (G + 201, "Sea Tea"),
+    "19y:4": (G + 202, "Worn Notebook"),
 }
+CHASING_SPEARS = G + 232    # the game's own Chasing Spears artifact, which the engine doesn't have
+# The Switch soul (14k): its passive is the post's "Switch Soul Passive"; pool.json lists it for the Decks page.
+# souls: key (WZS + 32 hex digits, 7100000000… is ours), name, its two colours
+SWITCH_SOUL = "WZS71000000000040008000000000000001"
+SOULS = {"14k:13": ("WZS71000000000040008000000000000001", "Switch", ["#41fcff", "#ff0000"])}
+# Built because a ticked card needs them, though they aren't ticked themselves (they can go in a deck).
+ALSO = ["13u:0"]
+
 # Card -> the quest it starts (the boss's deck swap adds these itself; game_start does it otherwise).
 QUESTS = {"148:1": "148:0", "17n:1": "17n:0", "12d:1": "12d:0", "12f:1": "12f:0", "16l:2": "16l:0"}
 # Enchantments that came with a tagged card's post (built so the card works).
 ENCHANTMENTS = {"10e:1": "gallery-fluffy-tail", "10k:0": "gallery-honey", "10p:1": "gallery-enchantery",
-                "11y:1": "gallery-sun", "11y:2": "gallery-rain"}
+                "11y:1": "gallery-sun", "11y:2": "gallery-rain",
+                "13u:1": "gallery-coolant", "19y:5": "gallery-retirement-funds"}
 NOTES = {
     "10f:0": "\"a non-DT monster\" = a random non-DT, non-token monster from the whole card list.",
     "10e:1": "The monster on its slot turns into a copy of each non-Charge, non-DT monster played (by either player), keeping its own current ATK/HP.",
@@ -141,6 +300,52 @@ NOTES = {
     "185:2": "Only when the killer is a monster. Not Silenced when Quick Draw kills it exactly (its Bullseye).",
     "18k:0": "Switch by position, like the other Switch cards (left: +1 HP, right: +1 ATK).",
     "18x:0": "Each hit on its own. The 3-DMG bonus applies even if the hit kills it.",
+    "11m:0": "Playing a second one sets the counters again. Its Spears attack the lowest HP enemy (you count as one).",
+    "11r:0": "With 0 G it does nothing on the right.",
+    "11s:0": "The Taunt and Darkspawn are there only while it is on the board and not Silenced.",
+    "11t:0": "7 real draws: cards past a full hand are Erased, and an empty deck deals Fatigue DMG.",
+    "12n:0": "\"Give Dodge (1)\" = at least 1 Dodge; \"+1 Dodge\" on other cards adds.",
+    "12q:0": "Nothing in front of the chosen monster: nothing happens.",
+    "12r:0": "No room for the Blue Rose: your cards don't get cheaper.",
+    "139:0": "On its owner's turn start and turn end. A tie deals the 5 DMG to both players.",
+    "13c:0": "_The Flames_ = the game's The Flame, on any slot you choose. HP is healed 1 at a time, to random damaged ally monsters.",
+    "13v:0": "Both monsters have to die in the same fight.",
+    "13u:0": "Not ticked: built because Coolant needs it.",
+    "13u:1": "Killed in combat doesn't count. The +2 ATK goes to an enemy of the slot's owner.",
+    "14k:0": "Halving rounds up (7 HP becomes 4). Switch on a spell goes by the target's slot.",
+    "14k:4": "The -2 cost is for the copy you get.",
+    "14k:5": "The copy is made after halving. Taunt or Dodge by where the monster stands at the end of the turn.",
+    "14k:6": "With no monster that fits in your hand, Program (1) still gives the ally monster Haste.",
+    "14k:13": "Your turns 1, 3, 5…: the first monster you summon that turn.",
+    "14x:0": "\"2 cards\" = 2 random monsters in your hand. 0 is even.",
+    "14g:0": "-2 cost at the end of the turn, on the card you chose.",
+    "15e:0": "It has to be alive at the end of the turn.",
+    "11l:1": "_Cycle_ counts this monster's own Bullseyes: odd = left, even = right.",
+    "13p:0": "Any non-TOKEN monster of the game (not gallery cards) that has a Magic. Target and choices are random.",
+    "14c:0": "Both sides' monsters, including your own.",
+    "16v:0": "Your opponent isn't affected. Counters: 2 when it's activated and at each of your turn starts.",
+    "17u:0": "It doesn't answer an attack while it is attacking itself (two of them would never stop).",
+    "18b:0": "Written as \"takes 2 less DMG\", so regular Armor doesn't change. Two of them: 4 less. Silence removes it.",
+    "18i:0": "The cast spell picks random targets.",
+    "18r:0": "All rarities count, TOKEN and DETERMINATION too.",
+    "18z:0": "The other monster keeps at least 1 HP.",
+    "194:2": "Candy's healing counts. You count as an ally.",
+    "194:1": "The Shock is lost before the 3 DMG, so a kill with exactly 3 gives it right back.",
+    "196:0": "The copy is drawn from your deck, if there is one.",
+    "19u:1": "With no excess healing nothing is summoned.",
+    "19u:2": "Neighbours are worked out before anything dies. An empty slot stops the rain.",
+    "19u:4": "If the enemy hand is full, the copy is Erased.",
+    "19y:5": "Slots 1 to 4: Crab Apple, Cloudy Glasses, Sea Tea, Worn Notebook. It stays until the Program is paid.",
+    "1a3:0": "The new Shell grows from the base stats of the one that got the Bullseye.",
+    "1ad:0": "Only cards still in your hand get the -1 cost.",
+    "1ah:1": "\"If you have none\" = no ally monsters. Half rounds up.",
+    "1av:0": "Frogs = the Froggit tribe, plus this post's own Frog cards.",
+    "1av:1": "Positive effects = keywords like Taunt, Candy or Dodge, not stat buffs.",
+    "1ax:0": "It grows every time it goes back: +2/+1 and +1 base cost each trip.",
+    "1b9:0": "It has to be alive at the end of the turn.",
+    "1bb:0": "With several, the leftmost one takes the DMG.",
+    "1bc:1": "You can win the Support back once.",
+    "1bf:0": "Healing past full HP is lost. The base HP is only gained when it was at full HP.",
 }
 
 # ---------------------------------------------------------------- text: gallery wording -> UC markup
@@ -155,8 +360,13 @@ _OUR_ARTIFACTS = {name.lower(): aid for aid, name in ARTIFACTS.values()}
 _KW = ["Turn start", "Turn end", "Magic", "Dust", "Taunt", "Haste", "Charge", "Armor", "Dodge", "Turbo",
        "Support", "Shock", "Bullseye", "Delay", "Loop", "Darkspawn", "Candy", "Transparency", "Paralyze",
        "Silenced", "Silence", "Erase", "Generated", "Need", "Wanted", "Program", "Switch", "Catch", "Release",
-       "Fatigue"]
+       "Fatigue", "Disarmed", "Invulnerable"]
 _KW_RE = _re.compile(r"\b(" + "|".join(_re.escape(k) for k in sorted(_KW, key=len, reverse=True)) + r")\b")
+
+
+_SOUL_RE = _re.compile(r"\b(DETERMINATION|BRAVERY|JUSTICE|KINDNESS|PATIENCE|INTEGRITY|PERSEVERANCE)\b(?=[^a-z]*(?:\b[A-Z]{6,}\b|\s|$))")
+_OUR_ARTIFACTS["defens1ve pr0toc0l"] = _OUR_ARTIFACTS["defens1ve pr0tocol"]
+_OUR_ARTIFACTS.update({"chasing spears": 81, "preservation": 11})
 
 
 def _card_ref(m, post=None):
@@ -183,25 +393,31 @@ def _emphasis(m):
 
 def uc(text, post=None):
     """The author's text in UC markup: keywords, card references, stats, DMG/ATK/HP/G."""
-    t = text.replace("\n", " ").replace("[[", "").replace("]]", "")
+    t = text.replace("\n", " ").replace("[[", "\1").replace("]]", "\2")     # [[left]] or [[right]]
     t = _re.sub(r"\{([^{}]+)\}", lambda m: "\0" + _card_ref(m, post) + "\0", t)    # {Card}
     t = _re.sub(r"_([^_\0]+)_", _emphasis, t)                               # author emphasis / artifacts
     parts = t.split("\0")
     for i in range(0, len(parts), 2):                                      # not inside {{CARD:…}}
         s = parts[i]
         s = _re.sub(r"([+-]\d+)/([+-]\d+)/([+-]\d+)", r"{{STATS:\1|\2|\3}}", s)
+        s = _re.sub(r"(?<![\w/])(\d+)/(\d+)/(\d+)(?![\w/])", r"{{STATS:\1|\2|\3}}", s)
         s = _re.sub(r"(?<![\w/])(\d+)/(\d+)(?![\w/])", r"{{STATS:\1|\2}}", s)
         s = _re.sub(r"([+-]\d+)/([+-]\d+)", r"{{STATS:\1|\2}}", s)
+        s = _re.sub(r"\bTurn (Start|End)\b", lambda m: "Turn " + m.group(1).lower(), s)
+        s = _SOUL_RE.sub(lambda m: "{{SOUL:%s}}" % m.group(1), s)
         s = _KW_RE.sub(lambda m: "{{KW:%s}}" % m.group(1).upper().replace(" ", "_"), s)
         s = _re.sub(r"\bKR\b", "{{KR}}", s)
         s = _re.sub(r"\bDMG\b", "{{DMG}}", s)
-        s = _re.sub(r"\bATK\b", "{{ATK}}", s)
-        s = _re.sub(r"\bHP\b", "{{HP}}", s)
+        s = _re.sub(r"(?<![A-Za-z])ATK\b", "{{ATK}}", s)
+        s = _re.sub(r"(?<![A-Za-z])HP\b", "{{HP}}", s)
         s = _re.sub(r"(\d+)\+? ?G\b", lambda m: m.group(0).replace("G", "{{GOLD}}"), s)
+        s = _re.sub(r"(?<=[a-z] )G\b", "{{GOLD}}", s)
         s = _re.sub(r"\bcost\b", "{{COST}}", s)
         s = s.replace("{{KW:SILENCED}}", "{{KW:SILENCE}}d")
         parts[i] = s
-    return "".join(parts).strip()
+    sides = iter(("LEFT", "RIGHT") * 9)
+    t = _re.sub("\1([^\1\2]*)\2", lambda m: "{{SWITCH_%s:1|%s}}" % (next(sides), m.group(1)), "".join(parts))
+    return t.strip()
 
 
 def _rar(r):
@@ -239,6 +455,268 @@ def _id(key):
 
 def _name(key):
     return IDS[key][1]
+
+
+# ---- shared engine pieces (batch 4; the same block is item 27 of Wizascript's wz_ir_ext.py: whichever loads first installs it)
+import deltacards.engine.timing_windows as _tw27
+import deltacards.actions.results as _res27
+from deltacards.actions.base import ActionContext as _Ctx27, evaluate_expr as _eval27, Action as _Action27, ActionCall as _Call27, ActionOutcome as _Outcome27, Arg as _Arg27
+from deltacards.actions.standard import SpendGold as _Spend27, Hit as _Hit27, AdvanceTurn as _Advance27, TriggerAbility as _Trigger27
+from deltacards.engine.game import Game as _Game27
+from deltacards.engine.modifiers import RulesEngine as _Rules27, IntModifier as _Mod27, ModKind as _Kind27, DamageLayer as _DLayer27
+from deltacards.model.cards import Card as _Card27, Monster as _Monster27
+from deltacards.model.enums import Ability as _Ab27, CardKeyword as _Kw27, CardStatusId as _St27, CardZone as _Zone27
+
+
+def _install27():
+    from dataclasses import dataclass
+    from typing import ClassVar
+    from deltacards.model.entity import Entity
+
+    # "a turn ends" (either player's; after their Turn end effects) and "a Program effect is triggered", as events
+    @dataclass(slots=True, kw_only=True)
+    class TurnEndedResult(_res27.ActionResult):
+        history_player_id_attr: ClassVar[str | None] = 'player_id'
+        player_id: object
+
+    @dataclass(slots=True, kw_only=True)
+    class ProgramTriggeredResult(_res27.ActionResult):
+        history_player_id_attr: ClassVar[str | None] = 'player_id'
+        player_id: object
+        amount: int
+
+    # Candy heals its monster directly at the end of its owner's turn (no healing event): told here, for "whenever this is healed"
+    @dataclass(slots=True, kw_only=True)
+    class CandyHealedResult(_res27.ActionResult):
+        history_player_id_attr: ClassVar[str | None] = 'player_id'
+        player_id: object
+        monster_id: int
+        amount: int
+
+    class AnnounceCandy(_Action27):
+        healed: _Arg27[object] = _Arg27(raw=True)
+
+        def execute(self, healed, *, ctx, **kwargs):
+            return _Outcome27(success=True, presentation_results=(), results=[
+                CandyHealedResult(source_id=m.id, player_id=m.controller_id, monster_id=m.id, amount=n) for m, n in healed])
+
+    class AnnounceTurnEnd(_Action27):
+        player: _Arg27['Player'] = _Arg27()
+
+        def execute(self, player, *, ctx, **kwargs):
+            return _Outcome27(success=True, results=[TurnEndedResult(source_id=player.id, player_id=player.id)], presentation_results=())
+
+    orig_end = _tw27.run_player_end_turn_window
+
+    def end_window(ctx, player):
+        candy = [(m, m.hp_missing) for m in player.board.cards if m.keywords & _Kw27.CANDY]
+        gen, sent, first = orig_end(ctx, player), None, True
+        while True:
+            try:
+                item = gen.send(sent)
+            except StopIteration:
+                return
+            if first:
+                first = False
+                healed = [(m, before - m.hp_missing) for m, before in candy if before > m.hp_missing]
+                if healed:
+                    yield AnnounceCandy(healed=healed)
+            if isinstance(item, _Advance27):
+                yield AnnounceTurnEnd(player=player)
+            sent = yield item
+
+    _tw27.run_player_end_turn_window = end_window
+    import deltacards.actions.standard as std
+    if hasattr(std, 'run_player_end_turn_window'):
+        std.run_player_end_turn_window = end_window
+
+    # Rules a card's class can carry (blocks: implementation "wzRules"):
+    #   wz_pays_program = 5             ally Program effects costing up to that deal DMG to this instead of spending G
+    #   wz_lends = (predicate, keywords)  ally monsters the predicate fits have these keywords while this is on the board
+    #   wz_locks_cards = condition      while it's true, this card's player can't play cards
+    #   wz_from_hand = True             its event reactions also work from its owner's hand
+    for name, value in (('wz_pays_program', 0), ('wz_lends', None), ('wz_locks_cards', None), ('wz_from_hand', False)):
+        setattr(Entity, name, value)
+    orig_spend = _Spend27.execute
+
+    def spend(self, player, amount, allow_partial, reason, card, is_generated, *, ctx, **kwargs):
+        if reason != 'program':
+            return orig_spend(self, player, amount, allow_partial, reason, card, is_generated, ctx=ctx, **kwargs)
+        paid = next((m for m in player.board.cards if 0 < amount <= m.wz_pays_program and not m.silenced), None)
+        note = lambda: ProgramTriggeredResult(source_id=ctx.source.id, player_id=player.id, amount=amount)
+        if paid is not None:
+            return _Outcome27(success=True, results=[note()], presentation_results=(), affected=[player],
+                              action_calls=[_Call27(_Hit27(target=paid, damage=amount), source=ctx.source)])
+        out = orig_spend(self, player, amount, allow_partial, reason, card, is_generated, ctx=ctx, **kwargs)
+        if out.success:
+            shown = list(out.results)
+            out.results = [*shown, note()]
+            out.presentation_results = shown
+        return out
+
+    _Spend27.execute = spend
+
+    # "takes N less DMG": a status, so Silence and leaving the board end it and exact copies keep it. It shows as a number on the card.
+    tough = object.__new__(_St27)
+    tough._name_, tough._value_, tough.__objclass__, tough._sort_order_ = 'WZ_TOUGH', 'wz_tough', _St27, 99   # (shown as the Armor icon with its number)
+    try:
+        import wz_text   # Boss Mode's own texts: what hovering the icon says
+        wz_text.ENTRIES['status-wz-tough'] = "This monster takes that much less {{DMG}} from all sources. (Positive status effect)"
+    except ImportError:
+        pass
+
+    class ToughMods:
+        def __init__(self, card, n):
+            self.id, self.card, self.n = card.id, card, n
+
+        def iter_modifiers(self, game):
+            card, n = self.card, self.n
+            yield _Mod27(kind=_Kind27.DAMAGE, layer=_DLayer27.ADD, source=card, description=f'Takes {n} less DMG',
+                         applies=lambda q: q.target is card, apply=lambda dmg, q: dmg - n)
+
+    orig_sources = _Rules27.iter_modifier_sources
+
+    def sources(self):
+        yield from orig_sources(self)
+        for player in self.game.players.values():
+            for card in player.board.cards:
+                n = card.statuses.get(tough, 0)
+                if n:
+                    yield ToughMods(card, n)
+
+    _Rules27.iter_modifier_sources = sources
+
+    class TakeLess(_Action27):
+        target: _Arg27['Monster'] = _Arg27(many=True)
+        amount: _Arg27[int] = _Arg27()
+
+        def execute(self, target, amount, *, ctx, **kwargs):
+            if not isinstance(target, _Monster27) or target.zone is not _Zone27.BOARD or amount <= 0:
+                return _Outcome27(success=False)
+            target.set_status(tough, target.statuses.get(tough, 0) + amount)
+            return _Outcome27(success=True, affected=[target])
+
+    # keywords a card lends its allies
+    def aura_of(card):
+        out = _Kw27.NONE
+        if isinstance(card, _Monster27) and card.zone is _Zone27.BOARD and card.game is not None:
+            for o in card.game.players[card.controller_id].board.cards:
+                lends = o.wz_lends
+                if lends is not None and not o.__dict__.get('_wz_kw', _Kw27.NONE) & _Kw27.SILENCED \
+                        and lends[0].test(entity=card, ctx=_Ctx27(game=card.game, source=o)):
+                    out |= lends[1]
+        return out
+
+    def get_kw(self):
+        own = self.__dict__.get('_wz_kw', _Kw27.NONE)
+        return own | aura_of(self)
+
+    def set_kw(self, value):
+        own = self.__dict__.get('_wz_kw', _Kw27.NONE)
+        lent = aura_of(self) & ~own if hasattr(self, '_zone') and hasattr(self, 'game') else _Kw27.NONE
+        self.__dict__['_wz_kw'] = value & ~lent
+
+    _Card27.keywords = property(get_kw, set_kw)
+    orig_add = _Card27.add_keyword
+
+    def add_keyword(self, keyword):
+        self.__dict__['_wz_kw'] = self.__dict__.get('_wz_kw', _Kw27.NONE) | keyword   # really its own, aura or not
+        self._invalidate_rules()
+
+    _Card27.add_keyword = add_keyword
+
+    orig_exact = _Card27.copy_exact_state_from
+
+    def copy_exact(self, other):
+        orig_exact(self, other)
+        self.__dict__['_wz_kw'] = other.__dict__.get('_wz_kw', _Kw27.NONE) & ~_Kw27.HASTE   # not what an aura lent it
+        self._invalidate_rules()
+
+    _Card27.copy_exact_state_from = copy_exact
+
+    orig_can = _Game27.can_play_from_hand
+
+    def can_play(self, player, card_id, pos=None):
+        for e in (*player.artifacts, *player.board.cards):
+            if e.wz_locks_cards is not None and getattr(e, 'active', True) and not getattr(e, 'silenced', False) \
+                    and bool(_eval27(e.wz_locks_cards, ctx=_Ctx27(game=self, source=e))):
+                return False, 'cannot_play'
+        return orig_can(self, player, card_id, pos)
+
+    _Game27.can_play_from_hand = can_play
+
+    orig_events = _Game27._iter_event_sources_of_player
+
+    def event_sources(self, player, board_only=False):
+        yield from orig_events(self, player, board_only)
+        if not board_only:
+            for c in list(player.hand.cards):
+                if c.wz_from_hand:
+                    yield c
+
+    _Game27._iter_event_sources_of_player = event_sources
+
+    # a random monster's Magic, as if `source` had it: random target, random choices
+    class RandomMagic(_Action27):
+        def execute(self, *, ctx, **kwargs):
+            game, me = ctx.game, ctx.source
+            if not isinstance(me, _Card27):
+                return _Outcome27(success=False)
+            player = game.player(me.controller_id)
+            pool = []
+            for t in game.content.cards.templates:
+                if t.id >= 1_000_000 or t.type.name != 'MONSTER' or t.rarity.name == 'TOKEN':
+                    continue
+                pool.append(t)
+            rng = game.rng
+            for _ in range(200):
+                t = rng.choice(pool)
+                donor = game.create_card(t.id, controller_id=player.id, creator_id=me.id, creator_base_identity=me.base_identity)
+                effect = donor.get_ability(_Ab27.MAGIC)
+                if effect is None:
+                    continue
+                target = None
+                if donor.targets is not None:
+                    options = [o for o in game.play_target_options(card=donor, player=player) if o is not me]
+                    if not options:
+                        continue
+                    target = rng.choice(options)
+                return _Outcome27(success=True, affected=[me], action_calls=[
+                    _Call27(effect, source=me, env={'target': target, 'loop_copy': None, '_auto_choose': True, 'wz_magic_of': t.name})])
+            return _Outcome27(success=False)
+
+    # a spell of several souls: its soul reads as the first one and equals each of them (like wz_ir_ext 26)
+    class MultiSoul(str):
+        def __new__(cls, first, souls=()):
+            self = str.__new__(cls, first)
+            self.souls = frozenset(str.__str__(s) for s in souls) | {str.__str__(self)}
+            return self
+
+        def __getnewargs__(self):
+            return str.__str__(self), tuple(self.souls)
+
+        def __eq__(self, other):
+            if hasattr(other, 'souls'):
+                return bool(self.souls & other.souls)
+            return isinstance(other, str) and other in self.souls
+
+        def __ne__(self, other):
+            return not self == other
+
+        __hash__ = str.__hash__
+
+    class Wz27:
+        pass
+    api = Wz27()
+    api.MultiSoul, api.CandyHealed = MultiSoul, CandyHealedResult
+    api.TurnEnded, api.ProgramTriggered, api.TOUGH, api.TakeLess, api.RandomMagic = \
+        TurnEndedResult, ProgramTriggeredResult, tough, TakeLess, RandomMagic
+    _res27._wz27 = api
+
+
+if not hasattr(_res27, '_wz27'):
+    _install27()
+WZ27 = _res27._wz27
 
 
 # ================================================================== the cards
@@ -712,7 +1190,7 @@ class CastlePoster(Monster):
 def _excess_on_death(cls_key):
     @on_event(EntityDamagedResult)
     def on_damaged(self, res, game, **kwargs):
-        if res.target_id != self.id or not res.killed or (res.excess_damage or 0) <= 0 or getattr(self, 'silenced', False):
+        if res.target_id != self.id or not res.killed or res.excess_damage <= 0 or getattr(self, 'silenced', False):
             return None
         return ENEMY_MONSTERS.hit(res.excess_damage)
     return on_damaged
@@ -1412,6 +1890,1580 @@ _REWARDS = {
     "12f:0": _angel_reward,
     "16l:0": lambda ctx, q, info: (YOU.add_artifact(ARTIFACT_BY_NAME(ARTIFACTS["16l:1"][1])), None),
 }
+
+
+# ================================================================== batch 4 (2026-12-25)
+
+def _new(key, **kw):
+    """A new copy of one of these cards (by its own name, so a card of the game with that name isn't taken)."""
+    return CARD_BY_NAME(_name(key)) >> GENERATE_CARD(**kw)
+
+
+def _split_heal(amount, among=ALLY_MONSTERS):
+    """Heal `amount` HP, 1 at a time, each to a random damaged one of `among`."""
+    return For(amount, ((among & DAMAGED) >> RANDOM(1)).heal(1))
+
+
+def _on_side(left, right):
+    """Switch on a spell: by where its target stands (your or the enemy's 2 left slots / 2 right slots)."""
+    return Check(TARGET.pos <= 1).to(left, else_=right)
+
+
+def _copy_positive(of):
+    """SELF gets every positive keyword `of` has."""
+    out = NO_EFFECT
+    for k in (TAUNT, CHARGE, HASTE, ARMOR, CANDY, TRANSPARENCY, INVULNERABLE, DARKSPAWN):
+        step = Check(EXISTS(of & HAS_KEYWORD(k))).to(SELF.add_keyword(k))
+        out = step if out is NO_EFFECT else out >> step
+    return out
+
+
+MAX_HP = AttrValue('max_hp')
+_SPEARS = "Chasing Spears" + Z      # (the story pieces of the blocks branch have one with the plain name)
+
+# Undertale / Undercards artifacts these cards name that the engine doesn't have.
+@artifact(CHASING_SPEARS, name=_SPEARS, rarity=ArtifactRarity.TOKEN, image=ExistingImage("Chasing_Spears"), initial_counter=6,
+          description="Starts with 6 counters. {{KW:TURN_START}}: Spend a counter. Summon a {{CARD:574|1}}. It attacks the lowest {{HP}} enemy.")
+class ChasingSpears(Artifact):
+    spear: Var[Card] = Var(Card)
+    turn_start = Check(SELF.counter > 0).to(
+        SELF.update_artifact_counter(-1)
+        >> SetVar(var=spear, value=GENERATE_CARD("Spear"))
+        >> spear.summon().to(spear.force_attack(ENEMIES >> MIN(HP)))
+    )
+
+
+@gcard("11m:0", cost=10, attack=7, hp=7, rarity="BASE_EPIC", keywords=TAUNT | ARMOR,
+       text="Taunt. Armor. Magic: Invoke _Chasing Spears_. Give it a counter for each {Spear} not Generated by it in your dustpile.")
+class GalleryArmoredUndyne(Monster):
+    magic = (
+        YOU.add_artifact(ARTIFACT_BY_NAME(_SPEARS))
+        >> YOU.artifact(_SPEARS).update_artifact_counter(
+            COUNT(DUSTPILE & (TEMPLATE_NAME == "Spear") & ~GENERATED_BY(YOU.artifact(_SPEARS))) - YOU.artifact(_SPEARS).counter
+        )
+    )
+
+
+@gcard("11r:0", cost=5, attack=4, hp=4, rarity="BASE_RARE", keywords=TAUNT,
+       text="Taunt. Turn end: Switch: [[Earn 1 G]] or [[Spend all your G. Summon a {Business Dude} with base stats equal to the amount of G spent.]]")
+class BusinessDude(Monster):
+    spent: Var[int] = Var(int, default=0)
+    turn_end = Switch(
+        left=YOU.earn_gold(1),
+        right=Check(YOU.gold > 0).to(
+            SetVar(var=spent, value=YOU.gold)
+            >> YOU.spend_gold(spent)
+            >> _new("11r:0").summon(attack=spent, hp=spent)
+        ),
+    )
+
+
+@gcard("11s:0", cost=3, attack=1, hp=4, rarity="DELTARUNE_EPIC", keywords=DARKSPAWN,
+       text="Darkspawn. BASE cards in your hand have -1 cost. Ally BASE monsters have Taunt and Darkspawn. Magic: Summon a {Migosp}.")
+class SpawnOverseer(Monster):
+    magic = GENERATE_CARD("Migosp").summon()
+    wz_lends = (RARITY == BASE, TAUNT | DARKSPAWN)
+
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.BOARD:
+            return
+        yield IntModifier(
+            kind=ModKind.COST, layer=CostLayer.ADD, source=self,
+            description="BASE cards in your hand have -1 cost",
+            applies=lambda q: (q.card.zone is CardZone.HAND and q.card.controller_id == self.controller_id
+                               and q.card.rarity is CardRarity.BASE),
+            apply=lambda cost, q: cost - 1,
+        )
+
+
+@gcard("11t:0", cost=10, attack=5, hp=4, rarity="DELTARUNE_LEGENDARY", keywords=TAUNT,
+       text="Taunt. At the end of the opponents turn, Erase their hand. Turn end: Draw 7 cards.")
+class JohnGTakis(Monster):
+    turn_end = For(7, YOU.draw_next())
+
+    @on_event(WZ27.TurnEnded)
+    def on_turn_ended(self, res, game, **kwargs):
+        if res.player_id == self.controller_id:
+            return None
+        return OPPONENT_HAND.erase()
+
+
+@gcard("12m:0", cost=8, attack=4, hp=4, rarity="DELTARUNE_RARE", statuses={DODGE: 2},
+       text="Dodge (2). After this loses a Dodge, deal its ATK as DMG to the monster in front of it.")
+class ArcadeQueen(Monster):
+    @on_event(DodgeConsumedResult)
+    def on_dodge(self, res, game, **kwargs):
+        if res.monster_id != self.id or self.zone is not CardZone.BOARD:
+            return None
+        return FRONT(SELF).hit(SELF.attack)
+
+
+@gcard("12n:0", cost=3, rarity="DELTARUNE_RARE", soul_id="KINDNESS",
+       text="Give a damaged ally monster at 1 HP Dodge (1) and Candy.")
+class FirstAid(Spell):
+    targets = ALLY_MONSTERS & DAMAGED & (HP == 1)
+    magic = TARGET.set_status(DODGE, value=GREATEST(1, TARGET.status(DODGE))) >> TARGET.add_keyword(CANDY)
+
+
+@gcard("12n:1", cost=3, rarity="DELTARUNE_RARE", soul_id="KINDNESS",
+       text="Give a damaged ally monster at 2 HP or less Dodge (1) and Candy.")
+class FirstAid2(Spell):
+    targets = ALLY_MONSTERS & DAMAGED & (HP <= 2)
+    magic = TARGET.set_status(DODGE, value=GREATEST(1, TARGET.status(DODGE))) >> TARGET.add_keyword(CANDY)
+
+
+@gcard("12o:0", cost=4, rarity="DELTARUNE_RARE", soul_id="DETERMINATION",
+       text="Add 2 {Dreams} to your hand.")
+class IndominableHope(Spell):
+    magic = GENERATE_CARD("Dream").to_hand() * 2
+
+
+@gcard("12o:1", cost=3, rarity="DELTARUNE_RARE", soul_id="DETERMINATION",
+       text="Add a {Dream} to your hand and the top of your deck.")
+class IndominableHope2(Spell):
+    magic = GENERATE_CARD("Dream").to_hand() >> GENERATE_CARD("Dream").to_deck(pos='top')
+
+
+@gcard("12p:0", cost=3, rarity="DELTARUNE_EPIC", soul_id="PATIENCE",
+       text="Shuffle the most expensive card in both hands to the bottom of the owners deck. Add a {Change of Winds} to both hands.")
+class Twirl(Spell):
+    magic = (
+        (HAND >> MAX(COST)).to_deck(pos='bottom')
+        >> (OPPONENT_HAND >> MAX(COST)).to_deck(pos='bottom')
+        >> GENERATE_CARD("Change of Winds").to_hand()
+        >> GENERATE_CARD("Change of Winds", controller=OPPONENT).to_hand()
+    )
+
+
+@gcard("12p:1", cost=2, rarity="DELTARUNE_EPIC", soul_id="PATIENCE",
+       text="Shuffle a card in the enemy hand to the bottom of their deck. Add 2 {Change of Winds} to their hand.")
+class Twirl2(Spell):
+    magic = (
+        (OPPONENT_HAND >> RANDOM(1)).to_deck(pos='bottom')
+        >> GENERATE_CARD("Change of Winds", controller=OPPONENT).to_hand() * 2
+    )
+
+
+@gcard("12q:0", cost=5, rarity="DELTARUNE_EPIC", soul_id="BRAVERY",
+       text="Choose an ally monster. It attacks the monster in front of it twice. If the target dies, attack the opponent instead.")
+class Rushdown(Spell):
+    targets = ALLY_MONSTERS
+    foe: Var[Card] = Var(Card)
+    magic = SetVar(var=foe, value=FRONT(TARGET)) >> Check(EXISTS(foe)).to(
+        For(2, Check(EXISTS(foe & ENEMY_MONSTERS)).to(TARGET.force_attack(foe), else_=TARGET.force_attack(OPPONENT)))
+    )
+
+
+@gcard("12r:0", cost=2, rarity="DELTARUNE_RARE", soul_id="INTEGRITY",
+       text="Summon an enemy {Blue Rose} to give all cards in your hand -1 cost.")
+class FairPlay(Spell):
+    magic = GENERATE_CARD("Blue Rose", controller=OPPONENT).summon(controller=OPPONENT).to(HAND.buff(cost=-1))
+
+
+@gcard("12s:0", cost=3, rarity="DELTARUNE_RARE", soul_id="PERSEVERANCE",
+       text="Summon a {Red Flower} for every enemy monster with KR.")
+class Exploit(Spell):
+    magic = For(COUNT(ENEMY_MONSTERS & HAS_KEYWORD(KR)), GENERATE_CARD("Red Flower").summon())
+
+
+@gcard("12s:1", cost=3, rarity="DELTARUNE_RARE", soul_id="PERSEVERANCE",
+       text="Summon a {Purple Flower} for every enemy monster with KR.")
+class Exploit2(Spell):
+    magic = For(COUNT(ENEMY_MONSTERS & HAS_KEYWORD(KR)), _new("12s:2").summon())
+
+
+@gcard("12s:2", cost=3, attack=4, hp=3, rarity="DELTARUNE_TOKEN", keywords=KR, tribes=[Tribe.PLANT],
+       text="KR. ITS PURPLE.")
+class PurpleFlower(Monster):
+    pass
+
+
+@gcard("12t:0", cost=2, rarity="DELTARUNE_RARE", soul_id="JUSTICE",
+       text="Paralyze an enemy monster. If it's damaged, give it Wanted and deal 2 DMG to it.")
+class StopCriminell(Spell):
+    targets = ENEMY_MONSTERS
+    magic = TARGET.paralyze() >> Check(TARGET & DAMAGED).to(TARGET.add_keyword(WANTED) >> TARGET.hit(2))
+
+
+@gcard("12t:1", cost=2, rarity="DELTARUNE_RARE", soul_id="JUSTICE",
+       text="Both players draw a card. If the enemy drew a monster, Paralyze it and give it Wanted.")
+class StopCriminell2(Spell):
+    top: Var[Card] = Var(Card)
+    magic = (
+        YOU.draw_next()
+        >> SetVar(var=top, value=OPPONENT_DECK.first())
+        >> OPPONENT.draw_next()
+        >> Check(EXISTS(top & OPPONENT_HAND & IS_MONSTER)).to(top.paralyze() >> top.add_keyword(WANTED))
+    )
+
+
+@gcard("13a:0", cost=7, attack=1, hp=3, rarity="DELTARUNE_EPIC", keywords=HASTE, statuses={LOOP: 1},
+       text="Loop (1). Haste. Magic: Heal 2 HP to a random ally monster, deal 2 DMG to a random enemy monster, and set the copy's base stats to 0/2/3.")
+class FireExtinguisher(Monster):
+    magic = (
+        (ALLY_MONSTERS >> RANDOM(1)).heal(2)
+        >> (ENEMY_MONSTERS >> RANDOM(1)).hit(2)
+        >> LOOP_COPY.set_base_stats(cost=0, attack=2, hp=3)
+    )
+
+
+@gartifact("139:0", rarity="TOKEN", text="Turn end and Turn start: Gain a counter. At 5 counters, spend them to deal 5 DMG to the player with the least combined ATK of their monsters.")
+class Echo(Artifact):
+    mine: Var[int] = Var(int, default=0)
+    theirs: Var[int] = Var(int, default=0)
+    _ring = SELF.update_artifact_counter(+1) >> Check(SELF.counter >= 5).to(
+        SELF.update_artifact_counter(-5)
+        >> SetVar(var=mine, value=SUM(ALLY_MONSTERS, ATTACK))
+        >> SetVar(var=theirs, value=SUM(ENEMY_MONSTERS, ATTACK))
+        >> Check(mine <= theirs).to(YOU.hit(5))
+        >> Check(theirs <= mine).to(OPPONENT.hit(5))
+    )
+    turn_start = _ring
+    turn_end = _ring
+
+
+@gcard("139:1", cost=7, attack=4, hp=6, rarity="DELTARUNE_LEGENDARY", keywords=TRANSPARENCY,
+       text="Transparency. Magic: Noises _Echo_ around you.")
+class GersonStatue(Monster):
+    magic = YOU.add_artifact(ARTIFACT_BY_NAME("Echo"))
+
+
+@gcard("13c:0", cost=3, rarity="DELTARUNE_COMMON", soul_id="KINDNESS",
+       text="Enchant a slot with _The Flames_ and heal 5 HP among all ally monsters. Give 3 random monsters in your hand +1/+1.")
+class Campfire(Spell):
+    targets = ALL_SLOTS
+    magic = (
+        TARGET.enchant(ENCHANTMENT_BY_NAME("The Flame"))
+        >> _split_heal(5)
+        >> ((HAND & IS_MONSTER) >> RANDOM(3)).buff(attack=+1, hp=+1)
+    )
+
+
+@gcard("13h:0", cost=5, attack=3, hp=4, rarity="DELTARUNE_RARE", keywords=TAUNT,
+       text="Taunt. Turbo: Give the most expensive monster in the enemy hand +1 cost.")
+class Jitterbuggerer(Monster):
+    turbo = ((OPPONENT_HAND & IS_MONSTER) >> MAX(COST)).buff(cost=+1)
+
+
+@gcard("144:0", cost=8, attack=3, hp=3, rarity="UTY_RARE", keywords=TRANSPARENCY,
+       text="Transparency. Magic: Add a {Green Clover} to your hand. Give it +1/+1 for each other card in your hand.")
+class Pedla(Monster):
+    clover: Var[Card] = Var(Card)
+    others: Var[int] = Var(int, default=0)
+    magic = (
+        SetVar(var=others, value=COUNT(HAND))
+        >> SetVar(var=clover, value=GENERATE_CARD("Green Clover"))
+        >> clover.to_hand().to(clover.buff(attack=others, hp=others))
+    )
+
+
+@gcard("143:0", cost=6, attack=7, hp=6, rarity="UTY_RARE",
+       text="Magic: Add {Overheat} to both player's hands.")
+class ClockRobot(Monster):
+    magic = GENERATE_CARD("Overheat").to_hand() >> GENERATE_CARD("Overheat", controller=OPPONENT).to_hand()
+
+
+@gcard("141:0", cost=5, attack=3, hp=2, rarity="UTY_COMMON", statuses={LOOP: 1},
+       text="Loop (1). Magic: All allies with more ATK than HP gain +2 HP.")
+class MrScreen(Monster):
+    magic = (ALLY_MONSTERS & (ATTACK > HP)).buff(hp=+2)
+
+
+@gcard("140:0", cost=5, attack=4, hp=4, rarity="UTY_COMMON",
+       text="Magic: Send your hand to your deck. Draw cards equal to the amount of cards sent.")
+class Jandroid(Monster):
+    sent: Var[int] = Var(int, default=0)
+    magic = SetVar(var=sent, value=COUNT(HAND)) >> HAND.to_deck() >> For(sent, YOU.draw_next())
+
+
+@gcard("13y:0", cost=3, attack=2, hp=3, rarity="UTY_COMMON", keywords=HASTE,
+       text="Haste. Dust: Heal 5 HP randomly split among all living ally monsters.")
+class ShamblingMiner2(Monster):
+    dust = _split_heal(5)
+
+
+@gcard("13x:0", cost=3, attack=2, hp=3, rarity="UTY_COMMON", statuses={LOOP: 1},
+       text="Loop (1). Magic: Give all damaged ally monsters +1 ATK.")
+class Manta(Monster):
+    magic = (ALLY_MONSTERS & DAMAGED).buff(attack=+1)
+
+
+@gcard("13w:0", cost=2, attack=2, hp=2, rarity="UTY_BASE", keywords=TRANSPARENCY,
+       text="Transparency.")
+class Flier(Monster):
+    pass
+
+
+@gcard("13v:0", cost=9, attack=2, hp=8, rarity="UTY_EPIC",
+       text="After an ally monster dies while killing an enemy monster, summon a {Gravity Granola} in the ally monster's place.")
+class GalleryVendy(Monster):
+    @on_event(AttackResolvedResult)
+    def on_attack(self, res, game, **kwargs):
+        if self.zone is not CardZone.BOARD or not (res.attacker_dead and res.defender_dead):
+            return None
+        if not isinstance(game.entity(res.defender_id), Monster) or res.attacker.controller_id == res.defender.controller_id:
+            return None
+        ally = res.attacker if res.attacker.controller_id == self.controller_id else res.defender
+        return _new("13v:1").summon(pos=ally.pos)
+
+
+@gcard("13v:1", cost=3, attack=2, hp=1, rarity="UTY_TOKEN", keywords=CHARGE | INVULNERABLE,
+       text="Charge. Invulnerable. Turn end: Die.")
+class GravityGranola(Monster):
+    turn_end = SELF.kill()
+
+
+@gcard("13u:0", cost=6, attack=3, hp=3, rarity="UTY_COMMON",
+       text="Magic: Enchant all enemy slots with _Coolant_ and draw 2 cards.")
+class BobaDrinker(Monster):
+    magic = ENEMY_SLOTS.enchant(ENCHANTMENT_BY_NAME("Coolant")) >> YOU.draw_next() * 2
+
+
+@enchantment("gallery-coolant", name="Coolant", image=_art("13u:1"),
+             description=uc("After a monster on this slot is killed by a spell or effect, give a random enemy monster +2 ATK and this effect expires."))
+class Coolant(Enchantment):
+    @on_event(MonsterKilledResult)
+    def on_killed(self, res, game, **kwargs):
+        if res.monster.slot_id != self.slot_id or res.cause is KillCause.COMBAT:
+            return None
+        return (ENEMY_MONSTERS >> RANDOM(1)).buff(attack=+2) >> SELF.expire_enchantment()
+
+
+@gcard("14a:0", cost=6, attack=5, hp=5, rarity="BASE_RARE", keywords=HASTE,
+       text="Haste. After this attacks and kills a monster, enchant a random enemy slot with _Blue Bones_.")
+class CoolBone(Monster):
+    @on_event(AttackResolvedResult)
+    def on_attack(self, res, game, **kwargs):
+        if res.attacker_id != self.id or not res.defender_dead or not isinstance(game.entity(res.defender_id), Monster):
+            return None
+        return (ENEMY_SLOTS >> RANDOM(1)).enchant(ENCHANTMENT_BY_NAME("Blue Bones"))
+
+
+@gcard("14e:0", cost=5, attack=4, hp=4, rarity="UTY_EPIC",
+       text="Magic: Make all enemy monsters Wanted. Add a {Quick Draw} to your hand.")
+class Mooch(Monster):
+    magic = ENEMY_MONSTERS.add_keyword(WANTED) >> GENERATE_CARD("Quick Draw").to_hand()
+
+
+# ---------------------------------------------------------------- 14k the SWITCH soul
+
+@soul(SWITCH_SOUL, name="Switch", image=_art("14k:13"),
+      description="Every other turn, the first time you summon a monster: {{KW:SWITCH}}: Give it {{SWITCH_LEFT:1|+1 {{ATK}}}} or {{SWITCH_RIGHT:1|+1 {{HP}}}}.")
+class SwitchSoul(Soul):
+    done: StateVar[int] = StateVar(default=0)
+
+    @on_event(MonsterSummonedResult)
+    def on_summoned(self, res, game, **kwargs):
+        if res.player_id != self.controller_id or game.turn_player.id != self.controller_id:
+            return None
+        if game.turn_player.turn % 2 == 0 or res.monster.pos is None:
+            return None
+        turn, new = game.turn_player.turn, RESOLVE_ENTITY(res.monster_id)
+        return Check(SwitchSoul.done != turn).to(
+            SetEntityState(state_var=SwitchSoul.done, value=turn)
+            >> (new.buff(attack=+1) if res.monster.pos <= 1 else new.buff(hp=+1))
+        )
+
+
+@gcard("14k:0", cost=2, rarity="DELTARUNE_BASE", soul_id=SWITCH_SOUL,
+       text="Halve an enemy monster's HP. Switch: Heal HP lost [[as HP to you]] or [[randomly split among all allies]].")
+class Heartbreak(Spell):
+    targets = ENEMY_MONSTERS
+    lost: Var[int] = Var(int, default=0)
+    magic = (
+        SetVar(var=lost, value=TARGET.hp // 2)
+        >> TARGET.buff(hp=-lost)
+        >> _on_side(YOU.heal(lost), _split_heal(lost, ALLIES))
+    )
+
+
+@gcard("14k:1", cost=1, rarity="DELTARUNE_COMMON", soul_id=SWITCH_SOUL,
+       text="Switch: Give an ally monster Wanted and [[+2 ATK]] or [[+2 HP]].")
+class DateNight(Spell):
+    targets = ALLY_MONSTERS
+    magic = TARGET.add_keyword(WANTED) >> _on_side(TARGET.buff(attack=+2), TARGET.buff(hp=+2))
+
+
+@gcard("14k:2", cost=2, rarity="DELTARUNE_COMMON", soul_id=SWITCH_SOUL,
+       text="Silence the leftmost and rightmost enemy monsters.")
+class Rejection(Spell):
+    ends: Var[TargetSelector] = Var(TargetSelector)
+    magic = (
+        SetVar(var=ends, value=(ENEMY_MONSTERS >> LEFTMOST) | (ENEMY_MONSTERS >> RIGHTMOST))
+        >> ends.silence()
+    )
+
+
+@gcard("14k:3", cost=3, rarity="DELTARUNE_COMMON", soul_id=SWITCH_SOUL,
+       text="Halve an ally monsters ATK and HP. Switch: Give stats lost as buffs to a random [[other ally monster]] or [[monster in your hand]].")
+class Cleave(Spell):
+    targets = ALLY_MONSTERS
+    atk: Var[int] = Var(int, default=0)
+    life: Var[int] = Var(int, default=0)
+    magic = (
+        SetVar(var=atk, value=TARGET.attack // 2)
+        >> SetVar(var=life, value=TARGET.hp // 2)
+        >> TARGET.halve_stats(round_up=True, halve_cost=False)
+        >> _on_side(
+            ((ALLY_MONSTERS & ~TARGET) >> RANDOM(1)).buff(attack=atk, hp=life),
+            ((HAND & IS_MONSTER) >> RANDOM(1)).buff(attack=atk, hp=life),
+        )
+    )
+
+
+@gcard("14k:4", cost=3, rarity="DELTARUNE_RARE", soul_id=SWITCH_SOUL,
+       text="Choose an ally monster. Add a copy of it to the enemy hand and a copy of the non-DT monster in front of it to your hand with -2 cost.")
+class Maze(Spell):
+    targets = ALLY_MONSTERS
+    prize: Var[Card] = Var(Card)
+    magic = (
+        (TARGET >> COPY(controller=OPPONENT)).to_hand()
+        >> Check(EXISTS(FRONT(TARGET) & NON_DT)).to(
+            SetVar(var=prize, value=(FRONT(TARGET) & NON_DT) >> COPY())
+            >> prize.to_hand()
+            >> prize.buff(cost=-2)
+        )
+    )
+
+
+@gcard("14k:5", cost=3, rarity="DELTARUNE_RARE", soul_id=SWITCH_SOUL,
+       text="Choose a non-DT ally monster. Delay: Switch: If it is alive, halve its stats and summon an exact copy with [[Taunt]] or [[Dodge (1)]].")
+class WarpedPerception(Spell):
+    targets = ALLY_MONSTERS & NON_DT
+    double: Var[Card] = Var(Card)
+    magic = SELF.schedule_delay_effect()
+    delay = Check(EXISTS(TARGET & ALLY_MONSTERS)).to(
+        TARGET.halve_stats(round_up=True, halve_cost=False)
+        >> SetVar(var=double, value=TARGET >> EXACT_COPY())
+        >> double.summon().to(
+            _on_side(double.add_keyword(TAUNT), double.set_status(DODGE, value=GREATEST(1, double.status(DODGE))))
+        )
+    )
+
+
+@gcard("14k:6", cost=5, rarity="DELTARUNE_RARE", soul_id=SWITCH_SOUL,
+       text="Switch: Turn an ally monster into a copy of the [[leftmost]] or [[rightmost]] non-DT monster in your hand (max. 7 cost). Program (1): Give it Haste.")
+class Transition(Spell):
+    targets = ALLY_MONSTERS
+    become: Var[Card] = Var(Card)
+    _fit = HAND & IS_MONSTER & NON_DT & (COST <= 7)
+    magic = Check(EXISTS(_fit)).to(
+        SetVar(var=become, value=TARGET)
+        >> _on_side(
+            SetVar(var=become, value=_fit.first() >> COPY()),
+            SetVar(var=become, value=_fit.last() >> COPY()),
+        )
+        >> TARGET.turn_into(become)
+        >> Program(1).to(become.add_keyword(HASTE)),
+        else_=Program(1).to(TARGET.add_keyword(HASTE)),
+    )
+
+
+@gcard("14k:7", cost=3, rarity="DELTARUNE_RARE", soul_id=SWITCH_SOUL,
+       text="Choose an ally monster. If it costs 4+ G, give it +2 HP and Taunt. Otherwise, give it +1 HP and Armor.")
+class MeanFace(Spell):
+    targets = ALLY_MONSTERS
+    magic = Check(TARGET.cost >= 4).to(
+        TARGET.buff(hp=+2) >> TARGET.add_keyword(TAUNT),
+        else_=TARGET.buff(hp=+1) >> TARGET.add_keyword(ARMOR),
+    )
+
+
+@gcard("14k:12", cost=4, attack=1, hp=4, rarity="BASE_TOKEN",
+       text="Dust: Release the caught monster and halve its stats.")
+class SwitchDoors(Monster):
+    freed: Var[Card] = Var(Card)
+    dust = SELF.release_caught_card(var=freed).to(
+        freed.summon(controller=freed.controller)
+        >> freed.halve_stats(round_up=True, halve_cost=False)
+    )
+
+
+@gcard("14k:8", cost=4, rarity="BASE_RARE", statuses={LOOP: 1}, soul_id=SWITCH_SOUL,
+       text="Loop (1). Summon {Switch Doors} that catches the highest ATK enemy monster. If this has no Loop, give it +2 HP.")
+class ElusiveExclusive(Spell):
+    doors: Var[Card] = Var(Card)
+    magic = SetVar(var=doors, value=_new("14k:12")) >> doors.summon().to(
+        doors.catch(ENEMY_MONSTERS >> MAX(ATTACK))
+        >> Check(SELF.status(LOOP) == 0).to(doors.buff(hp=+2))
+    )
+
+
+@gcard("14k:9", cost=3, rarity="DELTARUNE_EPIC", soul_id=SWITCH_SOUL,
+       text="Draw a non-TOKEN card. If it was a monster, give it +1 Dodge. Otherwise, give it +1 Loop.")
+class Tearjerker(Spell):
+    drawn: Var[Card] = Var(Card)
+    magic = (
+        SetVar(var=drawn, value=(DECK & NON_TOKEN).first())
+        >> YOU.draw(drawn)
+        >> Check(EXISTS(drawn & HAND)).to(
+            Check(EXISTS(drawn & IS_MONSTER)).to(
+                drawn.set_status(DODGE, value=drawn.status(DODGE) + 1),
+                else_=drawn.set_status(LOOP, value=drawn.status(LOOP) + 1),
+            )
+        )
+    )
+
+
+@gcard("14k:10", cost=8, rarity="BASE_EPIC", soul_id=SWITCH_SOUL,
+       text="Give all ally monsters +1 Dodge. They attack the monsters in front of them.")
+class DanceBattle(Spell):
+    each: Var[Card] = Var(Card)
+    magic = (
+        ForEach(ALLY_MONSTERS, var=each, effect=each.set_status(DODGE, value=each.status(DODGE) + 1))
+        >> ForEach(ALLY_MONSTERS, var=each, effect=Check(EXISTS(each & ALLY_MONSTERS)).to(each.force_attack(FRONT(each))))
+    )
+
+
+@gcard("14k:11", cost=5, rarity="BASE_TOKEN", soul_id=SWITCH_SOUL,
+       text="Choose a monster. Switch: Give all ally monsters [[+2 ATK and Haste]] or [[+3 HP and Taunt]].")
+class RoyalSwitch(Spell):
+    targets = ALL_MONSTERS
+    magic = _on_side(
+        ALLY_MONSTERS.buff(attack=+2) >> ALLY_MONSTERS.add_keyword(HASTE),
+        ALLY_MONSTERS.buff(hp=+3) >> ALLY_MONSTERS.add_keyword(TAUNT),
+    )
+
+
+# ----------------------------------------------------------------
+
+@gcard("14g:0", cost=6, attack=4, hp=5, rarity="DELTARUNE_RARE",
+       text="Magic: Look at 3 random 2-cost cards and choose one. Delay: It's only free.")
+class TakoyakiStand(Monster):
+    found: Var[Card] = Var(Card)
+    magic = YOU.choose(DISCOVER(COST == 2, NON_TOKEN, NON_DT, n=3)).to(
+        SetVar(var=found, value=CHOICE_SELECTED)
+        >> CHOICE_SELECTED.to_hand()
+        >> SELF.schedule_delay_effect()
+    )
+    delay = (found & (HAND | DECK)).buff(cost=-2)
+
+
+@gcard("159:0", cost=6, attack=6, hp=6, rarity="DELTARUNE_EPIC",
+       text="Magic: TRIPLE an ally monster's ATK. It attacks the highest HP enemy monster, then Silence it.")
+class Sword(Monster):
+    targets = ALLY_MONSTERS
+    magic = (
+        TARGET.buff(attack=TARGET.attack * 2)
+        >> Check(EXISTS(ENEMY_MONSTERS)).to(TARGET.force_attack(ENEMY_MONSTERS >> MAX(HP)))
+        >> (TARGET & ALLY_MONSTERS).silence()
+    )
+
+
+@gcard("14x:0", cost=5, attack=4, hp=4, rarity="DELTARUNE_COMMON",
+       text="Turn end: Switch: If you have an even amount of cards in your [[deck]] or [[dustpile]], give 2 cards in your hand -1/+1/-1 (Min. 1 HP).")
+class Documents(Monster):
+    _swap = ((HAND & IS_MONSTER) >> RANDOM(2)).buff(cost=-1, attack=+1, hp=-1, min_hp=1)
+    turn_end = Switch(
+        left=Check(COUNT(DECK) % 2 == 0).to(_swap),
+        right=Check(COUNT(DUSTPILE) % 2 == 0).to(_swap),
+    )
+
+
+@gcard("15g:0", cost=8, attack=7, hp=5, rarity="BASE_EPIC", keywords=ARMOR,
+       text="Armor. Turn Start, Turn End, Shock, Support and Magic: Deal 1 DMG to everything.")
+class BathBombs(Monster):
+    _splash = (ALL_MONSTERS | ALL_PLAYERS).hit(1)
+    magic = _splash
+    turn_start = _splash
+    turn_end = _splash
+    shock = _splash
+    support = _splash
+
+
+@gcard("15f:0", cost=8, attack=6, hp=7, rarity="DELTARUNE_EPIC",
+       text="Need: You spent at least 10 G last turn. Magic: Add 3 {Breaking Love} to your deck.")
+class CardTreasure(Monster):
+    need = SPENT_GOLD_LAST_TURN >= 10
+    magic = GENERATE_CARD("Breaking Love").to_deck() * 3
+
+
+@gcard("15e:0", cost=4, attack=3, hp=5, rarity="DELTARUNE_RARE",
+       text="Delay: If this has HP buffs, give another random ally monster +2 HP and Candy.")
+class TopBakerySweets(Monster):
+    treat: Var[Card] = Var(Card)
+    magic = SELF.schedule_delay_effect()
+    delay = Check(EXISTS(SELF & BOARD) & (SELF.buffs.max_hp > 0)).to(
+        SetVar(var=treat, value=(ALLY_MONSTERS & ~SELF) >> RANDOM(1))
+        >> treat.buff(hp=+2)
+        >> treat.add_keyword(CANDY)
+    )
+
+
+@gcard("11l:1", cost=5, attack=3, hp=6, rarity="UTY_EPIC", keywords=HASTE, tribes=[Tribe.PLANT],
+       text="Haste. Bullseye: _Cycle_: Deal 2 DMG to [[the opponent]] or [[A random enemy monster]]. Delay: Heal 4 HP to this.")
+class CowboyFlowey(Monster):
+    shots: StateVar[int] = StateVar(default=0)
+    magic = SELF.schedule_delay_effect()
+    bullseye = SetEntityState(state_var=shots, value=shots + 1) >> Check(shots % 2 == 1).to(
+        OPPONENT.hit(2),
+        else_=(ENEMY_MONSTERS >> RANDOM(1)).hit(2),
+    )
+    delay = SELF.heal(4)
+
+
+@gcard("11f:0", cost=3, attack=3, hp=3, rarity="DELTARUNE_RARE", keywords=KR,
+       text="KR. Magic: Give a monster KR. It attacks this.")
+class Virus3(Monster):
+    targets = ALL_MONSTERS
+    magic = TARGET.add_keyword(KR) >> TARGET.force_attack(SELF)
+
+
+@gcard("12a:0", cost=5, attack=3, hp=7, rarity="BASE_EPIC", keywords=TAUNT, tribes=[Tribe.PLANT],
+       text="Taunt. Magic: Deal 1 DMG to all other monsters. Gain +1 ATK for each one killed.")
+class BurningTree(Monster):
+    before: Var[int] = Var(int, default=0)
+    _kills = COUNT(MONSTERS_DIED(killer=SELF))
+    magic = (
+        SetVar(var=before, value=_kills)
+        >> (ALL_MONSTERS & ~SELF).hit(1)
+        >> SELF.buff(attack=_kills - before)
+    )
+
+
+@gcard("12c:0", cost=3, attack=3, hp=3, rarity="DELTARUNE_RARE", tribes=[Tribe.PLUG],
+       text="Magic: Attack the monster in front of this. If it survived, give it -2 ATK.")
+class WallPlugChain(Monster):
+    foe: Var[Card] = Var(Card)
+    magic = SetVar(var=foe, value=FRONT(SELF)) >> Check(EXISTS(foe)).to(
+        SELF.force_attack(foe) >> (foe & ENEMY_MONSTERS).buff(attack=-2)
+    )
+
+
+@gcard("12j:0", cost=7, attack=8, hp=6, rarity="DELTARUNE_LEGENDARY", keywords=DISARMED,
+       text="Disarmed. Support: Gain -1/-1 to give the target -3 ATK.")
+class Queenriel(Monster):
+    support = Check(EXISTS(DEFENDER & ENEMY_MONSTERS)).to(
+        SELF.buff(attack=-1, hp=-1) >> DEFENDER.buff(attack=-3)
+    )
+
+
+@gcard("13p:0", cost=4, attack=3, hp=6, rarity="DELTARUNE_RARE",
+       text="Magic: Trigger a random Magic effect.")
+class Tao(Monster):
+    magic = WZ27.RandomMagic()
+
+
+@gcard("13s:0", cost=9, attack=5, hp=6, rarity="BASE_EPIC", keywords=TAUNT,
+       text="Taunt. Magic: Silence an enemy monster, then deal 3 DMG to all other enemy monsters.")
+class MrSunshine(Monster):
+    targets = ENEMY_MONSTERS
+    magic = TARGET.silence() >> (ENEMY_MONSTERS & ~TARGET).hit(3)
+
+
+@gcard("14b:0", cost=3, attack=3, hp=4, rarity="UTY_RARE", keywords=TAUNT,
+       text="Taunt. Magic: Add a {Red Flower} to your hand for each enemy monster.")
+class Rosa(Monster):
+    magic = For(COUNT(ENEMY_MONSTERS), GENERATE_CARD("Red Flower").to_hand())
+
+
+def _attack_all(of, each):
+    """SELF attacks each of these in turn, for as long as it lives."""
+    return ForEach(of, var=each, effect=Check(EXISTS(SELF & BOARD) & EXISTS(each & ALL_MONSTERS)).to(SELF.force_attack(each)))
+
+
+@gcard("14c:0", cost=4, attack=3, hp=4, rarity="UTY_EPIC",
+       text="Magic: This attacks all monsters with negative effects. Bullseye: Heal 2 HP to you.")
+class Ed(Monster):
+    each: Var[Card] = Var(Card)
+    magic = _attack_all(ALL_MONSTERS & HAS_NEGATIVE_EFFECTS & ~SELF, each)
+    bullseye = YOU.heal(2)
+
+
+@gcard("14d:0", cost=9, attack=3, hp=2, rarity="UTY_EPIC", keywords=TAUNT,
+       text="Taunt. Magic: Summon 2 {Frost Igloos} and Silence them. Dust: Remove all negative effects from ally {Frost Igloos}.")
+class DeltaRock(Monster):
+    igloo: Var[Card] = Var(Card)
+    magic = For(2, SetVar(var=igloo, value=GENERATE_CARD("Frost Igloo")) >> igloo.summon().to(igloo.silence()))
+    dust = (ALLY_MONSTERS & (TEMPLATE_NAME == "Frost Igloo")).remove_negative_effects()
+
+
+@gcard("15d:0", cost=2, attack=2, hp=2, rarity="UTY_COMMON",
+       text="Magic: Draw a card. If played on the left, [[give it -1 cost and make this Wanted]].")
+class BountyBoard(Monster):
+    top: Var[Card] = Var(Card)
+    magic = SetVar(var=top, value=DECK.first()) >> YOU.draw_next() >> Switch(
+        left=(top & HAND).buff(cost=-1) >> SELF.add_keyword(WANTED),
+        right=NO_EFFECT,
+    )
+
+
+@gcard("16j:0", cost=4, attack=5, hp=4, rarity="DELTARUNE_RARE",
+       text="Magic: Deal DMG to a monster for each non-TOKEN monster that died this turn.")
+class HexFlame(Monster):
+    targets = ALL_MONSTERS
+    magic = TARGET.hit(COUNT(MONSTERS_DIED(scope=THIS_TURN) & (RARITY != CardRarity.TOKEN)))
+
+
+@gcard("174:0", cost=6, attack=3, hp=5, rarity="DELTARUNE_RARE",
+       text="Turn Start: Add a 0 cost {Pie} to your hand and deck and Silence this.")
+class DinerMenu(Monster):
+    pie: Var[Card] = Var(Card)
+    _free = SetVar(var=pie, value=GENERATE_CARD("Pie")) >> pie.set_stats(cost=0)
+    turn_start = _free >> pie.to_hand() >> _free >> pie.to_deck() >> SELF.silence()
+
+
+@gcard("175:0", cost=4, attack=5, hp=4, rarity="DELTARUNE_EPIC",
+       text="Delay: Add a copy of every BASE monster that died this turn to your deck with -1/-1/-1 (min. 1 HP).")
+class RecyclingBin(Monster):
+    scraps: Var[TargetSelector] = Var(TargetSelector)
+    magic = SELF.schedule_delay_effect()
+    delay = (
+        SetVar(var=scraps, value=(MONSTERS_DIED(scope=THIS_TURN) & (RARITY == BASE)) >> AS_TEMPLATES() >> GENERATE_CARD())
+        >> scraps.buff(cost=-1, attack=-1, hp=-1, min_hp=1)
+        >> scraps.to_deck()
+    )
+
+
+@gcard("17c:0", cost=7, attack=5, hp=5, rarity="DELTARUNE_LEGENDARY",
+       text="Magic: Switch: Clear all enchantments on the board. For each enchantment cleared, give all ally monsters in your [[board]] or [[hand]] +1/+1.")
+class LaninoAndElnina(Monster):
+    cleared: Var[int] = Var(int, default=0)
+    magic = (
+        SetVar(var=cleared, value=COUNT(ALL_ENCHANTMENTS))
+        >> ALL_ENCHANTMENTS.remove_enchantment()
+        >> Switch(
+            left=ALLY_MONSTERS.buff(attack=cleared, hp=cleared),
+            right=(HAND & IS_MONSTER).buff(attack=cleared, hp=cleared),
+        )
+    )
+
+
+@gcard("176:0", cost=4, attack=4, hp=3, rarity="DELTARUNE_COMMON", keywords=CANDY,
+       text="Candy. Dust: Give a random ally monster Candy.")
+class PixelMonster(Monster):
+    dust = (ALLY_MONSTERS >> RANDOM(1)).add_keyword(CANDY)
+
+
+@gartifact("16v:0", rarity="TOKEN", counter=2, text="You take 1 less damage and your cards cost 1 less. Turn Start: Set counters to 2. Whenever you play a card with a base cost higher then 1, spend a counter. At zero counters, you can't play any more cards.")
+class DefensiveProtocol(Artifact):
+    wz_locks_cards = SELF.counter <= 0
+    turn_start = SELF.update_artifact_counter(2 - SELF.counter)
+
+    @on_event(CardPlayedResult)
+    def on_played(self, res, game, **kwargs):
+        if not self.active or res.player_id != self.controller_id or res.card.base.cost <= 1 or self.counter <= 0:
+            return None
+        return SELF.update_artifact_counter(-1)
+
+    def iter_modifiers(self, game):
+        if not self.active:
+            return
+        yield IntModifier(
+            kind=ModKind.DAMAGE, layer=DamageLayer.ADD, source=self, description="You take 1 less DMG",
+            applies=lambda q: isinstance(q.target, Player) and q.target.id == self.controller_id,
+            apply=lambda damage, q: damage - 1,
+        )
+        yield IntModifier(
+            kind=ModKind.COST, layer=CostLayer.ADD, source=self, description="Your cards cost 1 less",
+            applies=lambda q: q.card.zone is CardZone.HAND and q.card.controller_id == self.controller_id,
+            apply=lambda cost, q: cost - 1,
+        )
+
+
+@gcard("16v:1", cost=8, attack=6, hp=8, rarity="UTY_LEGENDARY", keywords=TAUNT | ARMOR,
+       text="Taunt. Armor. Delay: Activate the _DEFENS1VE PR0TOC0L_.")
+class AxisModel14(Monster):
+    magic = SELF.schedule_delay_effect()
+    delay = YOU.add_artifact(ARTIFACT_BY_NAME(ARTIFACTS["16v:0"][1]))
+
+
+@gcard("17f:0", cost=4, rarity="DELTARUNE_RARE", soul_id="PERSEVERANCE",
+       text="Kill a monster with half or less its max HP. If it is non-DT, Program (2): add a copy of it to your hand.")
+class Pacify(Spell):
+    targets = ALL_MONSTERS & (HP * 2 <= MAX_HP)
+    magic = TARGET.kill() >> Check(EXISTS(TARGET & NON_DT)).to(Program(2).to((TARGET >> COPY()).to_hand()))
+
+
+@gcard("17u:0", cost=6, attack=4, hp=4, rarity="DELTARUNE_EPIC", keywords=DARKSPAWN | DISARMED,
+       text="Darkspawn. Disarmed. This takes no DMG while attacking. Support: Attack the target, then gain -1/-1.")
+class TitanEye(Monster):
+    busy: StateVar[bool] = StateVar(default=False)
+    support = Check(busy == False).to(   # noqa: E712 (two Titan Eyes would answer each other's attack for ever)
+        SetEntityState(state_var=busy, value=True)
+        >> SELF.force_attack(DEFENDER)
+        >> SetEntityState(state_var=busy, value=False)
+        >> (SELF & BOARD).buff(attack=-1, hp=-1)
+    )
+
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.BOARD:
+            return
+        yield IntModifier(
+            kind=ModKind.DAMAGE, layer=DamageLayer.PREVENT, source=self, description="Takes no DMG while attacking",
+            applies=lambda q: q.target is self and q.combat_attacker is self,
+            apply=lambda damage, q: 0,
+        )
+
+
+@gcard("17t:0", cost=7, attack=4, hp=5, rarity="UTY_EPIC", keywords=TRANSPARENCY,
+       text="Transparency. Magic: Equip _Preservation_ and set it to 3 counters. Turn start: Draw a card and give it -2 cost.")
+class MailWhale(Monster):
+    top: Var[Card] = Var(Card)
+    magic = (
+        YOU.add_artifact(ARTIFACT_BY_NAME("Preservation"))
+        >> YOU.artifact("Preservation").update_artifact_counter(3 - YOU.artifact("Preservation").counter)
+    )
+    turn_start = SetVar(var=top, value=DECK.first()) >> YOU.draw_next() >> (top & HAND).buff(cost=-2)
+
+
+@gcard("186:0", cost=3, attack=5, hp=3, rarity="DELTARUNE_RARE", keywords=HASTE,
+       text="Haste. Whenever this deals DMG to a monster, deal excess DMG to you.")
+class TheWarrior(Monster):
+    @on_event(EntityDamagedResult)
+    def on_damage(self, res, game, **kwargs):
+        if res.source_id != self.id or not isinstance(game.entity(res.target_id), Monster) or res.excess_damage <= 0:
+            return None
+        return YOU.hit(res.excess_damage)
+
+
+@gcard("187:0", cost=2, rarity="DELTARUNE_EPIC", soul_id="KINDNESS",
+       text="Look at the enemy hand and choose a monster (max. EPIC) to Silence. Give it +1/+2.")
+class Spook(Spell):
+    magic = YOU.choose(OPPONENT_HAND & IS_MONSTER & (RARITY <= EPIC)).to(
+        CHOICE_SELECTED.silence() >> CHOICE_SELECTED.buff(attack=+1, hp=+2)
+    )
+
+
+@gcard("188:0", cost=3, rarity="DELTARUNE_EPIC", soul_id="DETERMINATION",
+       text="Enchant an empty enemy slot with _Purple Tile_.")
+class Recruiter(Spell):
+    targets = ENEMY_SLOTS & EMPTY_SLOT
+    magic = TARGET.enchant(ENCHANTMENT_BY_NAME("Purple Tile"))
+
+
+@gcard("18b:0", cost=4, rarity="DELTARUNE_EPIC", soul_id="BRAVERY",
+       text="Give an ally monster +1/+1. It takes 2 less DMG from all sources.")
+class Overcome(Spell):
+    targets = ALLY_MONSTERS
+    magic = TARGET.buff(attack=+1, hp=+1) >> WZ27.TakeLess(target=TARGET, amount=2)
+
+
+@gcard("18c:0", cost=7, rarity="DELTARUNE_EPIC", soul_id="INTEGRITY",
+       text="In your hand this costs 1 less for each unique card played this turn. Give all ally monsters +2/+2.")
+class GalleryHymn(Spell):
+    magic = ALLY_MONSTERS.buff(attack=+2, hp=+2)
+
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.HAND:
+            return
+        n = len({r.card.template.id for r in game.log_by_type.get(CardPlayedResult, ()) if r.player_id == self.controller_id
+                 and r.turn == game.turn and r.turn_player_id == game.turn_player.id})
+        yield IntModifier(
+            kind=ModKind.COST, layer=CostLayer.ADD, source=self, description="In your hand this costs 1 less for each unique card played this turn",
+            applies=lambda q: q.card is self, apply=lambda cost, q: cost - n,
+        )
+
+
+@gcard("18d:0", cost=4, rarity="DELTARUNE_EPIC", soul_id="PERSEVERANCE",
+       text="Heal 5 HP to a damaged monster and give it KR. Give it -1/-1 for each HP not healed.")
+class BitterTear(Spell):
+    targets = ALL_MONSTERS & DAMAGED
+    short: Var[int] = Var(int, default=0)
+    magic = (
+        SetVar(var=short, value=GREATEST(0, 5 - TARGET.hp_missing))
+        >> TARGET.heal(5)
+        >> TARGET.add_keyword(KR)
+        >> TARGET.buff(attack=-short, hp=-short)
+    )
+
+
+@gcard("18j:0", cost=1, rarity="DELTARUNE_EPIC", soul_id="PATIENCE",
+       text="Shuffle an {Insight} to your deck. Program (1): Add another to your hand.")
+class Study(Spell):
+    magic = _new("18j:1").to_deck() >> Program(1).to(_new("18j:1").to_hand())
+
+
+@gcard("18j:1", cost=1, rarity="DELTARUNE_TOKEN",
+       text="Draw up to 2 cards.")
+class Insight(Spell):
+    magic = DrawUpTo(2)
+
+
+@gcard("18l:0", cost=5, attack=3, hp=4, rarity="UTY_EPIC",
+       text="Shock: Summon a {Honeydew Coffee}. Program (2): Summon a {G.B Bear} instead.")
+class HoneydewVendor(Monster):
+    shock = Program(2).to(_new("18l:2").summon(), else_=_new("18l:1").summon())
+
+
+@gcard("18l:1", cost=1, attack=1, hp=2, rarity="UTY_TOKEN", keywords=TRANSPARENCY,
+       text="Transparency")
+class HoneydewCoffee(Monster):
+    pass
+
+
+@gcard("18l:2", cost=3, attack=4, hp=5, rarity="UTY_TOKEN", keywords=TAUNT,
+       text="Taunt. Dust: Draw a spell and give it +2 cost.")
+class GBBear(Monster):
+    found: Var[Card] = Var(Card)
+    dust = SetVar(var=found, value=(DECK & IS_SPELL).first()) >> YOU.draw(found) >> (found & HAND).buff(cost=+2)
+
+
+@gcard("18r:0", cost=9, attack=7, hp=7, rarity="DELTARUNE_LEGENDARY",
+       text="Starwalker. Need: Your deck contains no non-Generated duplicates and you have 7+ rarities in your dustpile. Magic: Give all allies on board and in your hand +3/+3 and Haste.")
+class TheFinal(Monster):
+    _own = DECK & NON_GENERATED
+    need = (COUNT(_own) == COUNT_DISTINCT(_own, TEMPLATE_ID)) & (COUNT_DISTINCT(DUSTPILE, RARITY) >= 7)
+    _all = ALLY_MONSTERS | (HAND & IS_MONSTER)
+    magic = _all.buff(attack=+3, hp=+3) >> _all.add_keyword(HASTE)
+
+
+@gcard("18i:0", cost=3, rarity="DELTARUNE_EPIC", soul_id="JUSTICE",
+       text="Look at 5 random unique spells of a different SOUL costing equal or less than this and choose one to cast. Gain G equal to how much less the chosen spell costed.")
+class Wizardry(Spell):
+    pick: Var[Card] = Var(Card)
+    saved: Var[int] = Var(int, default=0)
+    magic = YOU.choose(
+        DISCOVER(IS_SPELL, NON_TOKEN, CARD_SOUL != None, CARD_SOUL != PLAYER_SOUL(YOU), COST <= SELF.cost, n=5)   # noqa: E711
+    ).to(
+        SetVar(var=pick, value=CHOICE_SELECTED)
+        >> SetVar(var=saved, value=SELF.cost - pick.cost)
+        >> Cast(card=pick, controller=YOU)
+        >> Check(saved > 0).to(YOU.earn_gold(saved))
+    )
+
+
+@gcard("18z:0", cost=7, attack=7, hp=7, rarity="BASE_EPIC", keywords=ARMOR,
+       text="Armor. Turn end: Lose -2/-1.\nDust: Give a random enemy monster this cards stat debuffs (Min. 1 HP). Program (1): Repeat.")
+class MeltingUndyne(Monster):
+    foe: Var[Card] = Var(Card)
+    _melt = SetVar(var=foe, value=ENEMY_MONSTERS >> RANDOM(1)) >> Check(EXISTS(foe)).to(
+        foe.buff(attack=LEAST(0, SELF.buffs.attack), hp=GREATEST(LEAST(0, SELF.buffs.max_hp), 1 - foe.hp))
+    )
+    turn_end = SELF.buff(attack=-2, hp=-1)
+    dust = _melt >> Program(1).to(_melt)
+
+
+@gcard("194:0", cost=3, attack=3, hp=2, rarity="DELTARUNE_EPIC",
+       text="Magic: Deal DMG to a monster equal to the amount of cards you have drawn this turn.")
+class AquaKris2(Monster):
+    targets = ALL_MONSTERS
+    magic = TARGET.hit(COUNT(CARDS_DRAWN(scope=THIS_TURN)))
+
+
+@gcard("194:1", cost=4, attack=3, hp=3, rarity="DELTARUNE_EPIC",
+       text="Shock: Deal 3 DMG to the lowest HP enemy monster and lose this Shock.\nBullseye: Draw a card and regain this Shock.")
+class YellowKris(Monster):
+    shock = SELF.toggle_ability(SHOCK, False) >> (ENEMY_MONSTERS >> MIN(HP)).hit(3)
+    bullseye = YOU.draw_next() >> SELF.toggle_ability(SHOCK, True)
+
+
+@gcard("194:2", cost=5, attack=2, hp=6, rarity="DELTARUNE_EPIC", keywords=CANDY,
+       text="Candy.\n When this card heals HP, give the HP it healed to the lowest HP ally (except {Heal Prayer Kris}).")
+class HealPrayerKris(Monster):
+    _lowest = (YOU | (ALLY_MONSTERS & (TEMPLATE_NAME != "Heal Prayer Kris"))) >> MIN(HP)
+
+    @on_event(EntityHealedResult)
+    def on_healed(self, res, game, **kwargs):
+        if res.target_id != self.id or res.amount <= 0 or self.zone is not CardZone.BOARD:
+            return None
+        return HealPrayerKris._lowest.heal(res.amount)
+
+    @on_event(WZ27.CandyHealed)
+    def on_candy(self, res, game, **kwargs):
+        if res.monster_id != self.id or self.zone is not CardZone.BOARD:
+            return None
+        return HealPrayerKris._lowest.heal(res.amount)
+
+
+@gcard("194:3", cost=6, attack=4, hp=4, rarity="DELTARUNE_EPIC",
+       text="Magic: Erase a card in your hand to trigger this card's Dust.\nDust: Deal 4 DMG to the highest HP enemy monster.")
+class RudeBusterKris(Monster):
+    magic = YOU.choose(HAND).to(CHOICE_SELECTED.erase() >> SELF.trigger_ability(DUST))
+    dust = (ENEMY_MONSTERS >> MAX(HP)).hit(4)
+
+
+@gcard("196:0", cost=4, attack=3, hp=5, rarity="DELTARUNE_RARE",
+       text="Magic: Choose a card in your hand to catch. Dust: Release it to your hand and draw a copy of it.")
+class WigPlug(Monster):
+    wig: Var[Card] = Var(Card)
+    magic = YOU.choose(HAND).to(SELF.catch(CHOICE_SELECTED))
+    dust = SELF.release_caught_card(var=wig).to(
+        wig.to_hand() >> YOU.draw((DECK & (TEMPLATE_ID == wig.template_id)).first())
+    )
+
+
+@gcard("196:1", cost=4, attack=2, hp=3, rarity="DELTARUNE_EPIC", keywords=HASTE,
+       text="Haste. Magic: Catch an ally plug to gain its ATK. Dust: Release it.")
+class WallPlugChain2(Monster):
+    targets = ALLY_MONSTERS & HAS_TRIBE(Tribe.PLUG)
+    power: Var[int] = Var(int, default=0)
+    freed: Var[Card] = Var(Card)
+    magic = SetVar(var=power, value=TARGET.attack) >> SELF.catch(TARGET).to(SELF.buff(attack=power))
+    dust = SELF.release_caught_card(var=freed).to(freed.summon(controller=freed.controller))
+
+
+@gcard("197:0", cost=9, attack=9, hp=8, rarity="BASE_RARE",
+       text="Magic: Attack all other ally monsters. Attack all enemy monsters.")
+class MrSunshine2(Monster):
+    each: Var[Card] = Var(Card)
+    magic = _attack_all(ALLY_MONSTERS & ~SELF, each) >> _attack_all(ENEMY_MONSTERS, each)
+
+
+@gcard("19b:0", cost=2, attack=2, hp=2, rarity="UTY_COMMON", tribes=[Tribe.PLANT],
+       text="Magic: Deal 1 DMG. Bullseye: Draw a card.")
+class ShootingBud(Monster):
+    targets = ALLIES | ENEMIES
+    magic = TARGET.hit(1)
+    bullseye = YOU.draw_next()
+
+
+@gcard("19d:0", cost=9, attack=6, hp=5, rarity="DELTARUNE_EPIC",
+       text="Magic: Fully heal a non-DT monster. Summon a copy of it with Haste and ATK and HP equal to the amount healed.")
+class RangerRalsei(Monster):
+    targets = ALL_MONSTERS & NON_DT
+    healed: Var[int] = Var(int, default=0)
+    double: Var[Card] = Var(Card)
+    magic = SetVar(var=healed, value=TARGET.hp_missing) >> Check(healed > 0).to(
+        TARGET.heal(healed)
+        >> SetVar(var=double, value=TARGET >> COPY())
+        >> double.summon(attack=healed, hp=healed).to(double.add_keyword(HASTE))
+    )
+
+
+@gcard("19i:0", cost=4, attack=4, hp=2, rarity="DELTARUNE_RARE", keywords=HASTE,
+       text="Haste. Dust: Draw a monster and give it this cards stat buffs.")
+class KrisManual(Monster):
+    found: Var[Card] = Var(Card)
+    dust = (
+        SetVar(var=found, value=(DECK & IS_MONSTER).first())
+        >> YOU.draw(found)
+        >> (found & HAND).buff(attack=GREATEST(0, SELF.buffs.attack), hp=GREATEST(0, SELF.buffs.max_hp))
+    )
+
+
+@gcard("19j:0", cost=5, attack=3, hp=3, rarity="DELTARUNE_RARE", statuses={LOOP: 1},
+       text="Loop (1). Magic: Draw a Turbo monster, send it to your deck, then draw it again.")
+class Casette(Monster):
+    tape: Var[Card] = Var(Card)
+    magic = (
+        SetVar(var=tape, value=(DECK & IS_MONSTER & HAS_ABILITY(TURBO)).first())
+        >> YOU.draw(tape)
+        >> (tape & HAND).to_deck()
+        >> YOU.draw(tape & DECK)
+    )
+
+
+@gcard("19k:0", cost=3, attack=3, hp=4, rarity="DELTARUNE_RARE",
+       text="After you summon a BASE or COMMON monster, add a {Jigsaw Piece} to your deck. Delay: Silence this.")
+class JigsawJoe(Monster):
+    magic = SELF.schedule_delay_effect()
+    delay = (SELF & BOARD).silence()
+
+    @on_event(MonsterSummonedResult)
+    def on_summoned(self, res, game, **kwargs):
+        if res.player_id != self.controller_id or res.monster.template.rarity not in (CardRarity.BASE, CardRarity.COMMON):
+            return None
+        return _new("19k:1").to_deck()
+
+
+@gcard("19k:1", cost=1, rarity="DELTARUNE_TOKEN",
+       text="Give a monster in your hand +1/+1. Give it another +1/+1 for each other {Jigsaw Piece} you've cast this game.")
+class JigsawPiece(Spell):
+    targets = HAND & IS_MONSTER
+    _cast = COUNT(SPELLS_CAST() & (TEMPLATE_NAME == "Jigsaw Piece"))
+    magic = TARGET.buff(attack=1 + _cast, hp=1 + _cast)
+
+
+@gcard("19t:0", cost=5, attack=3, hp=6, rarity="UTY_EPIC",
+       text="Turbo: Give a random enemy monster -1/-1 and add a {Mail} to your deck. Magic: Look at the top 3 cards in your deck and choose one. If it's a Turbo card, draw it.")
+class MailWhale2(Monster):
+    turbo = (ENEMY_MONSTERS >> RANDOM(1)).buff(attack=-1, hp=-1) >> _new("19t:1").to_deck()
+    magic = YOU.choose(DECK.top(3)).to(YOU.draw(CHOICE_SELECTED & HAS_ABILITY(TURBO)))
+
+
+@gcard("19t:1", cost=0, rarity="UTY_TOKEN",
+       text="Turbo: Erase this and draw a card. Give a random ally monster +1/+1.")
+class Mail(Spell):
+    turbo = SELF.erase() >> YOU.draw_next() >> (ALLY_MONSTERS >> RANDOM(1)).buff(attack=+1, hp=+1)
+
+
+# ---------------------------------------------------------------- 19u spells of two souls (their souls are named in their text)
+
+@gcard("19u:0", cost=1, rarity="DELTARUNE_RARE", soul_id=WZ27.MultiSoul("PATIENCE", ("PATIENCE", "PERSEVERANCE")),
+       text="PATIENCE PERSEVERANCE \nSend the 3 rightmost cards in the enemy hand to the top of their deck. Delay: Add a {Change of Winds} to the opponent's hand.")
+class Squeme(Spell):
+    magic = For(3, OPPONENT_HAND.last().to_deck(pos='top')) >> SELF.schedule_delay_effect()
+    delay = GENERATE_CARD("Change of Winds", controller=OPPONENT).to_hand()
+
+
+@gcard("19u:1", cost=3, rarity="DELTARUNE_RARE", soul_id=WZ27.MultiSoul("KINDNESS", ("KINDNESS", "BRAVERY")),
+       text="KINDNESS BRAVERY \nHeal 5 HP to a damaged monster. Summon a monster with cost equal to excess HP healed.")
+class GrandMeal(Spell):
+    targets = ALL_MONSTERS & DAMAGED
+    extra: Var[int] = Var(int, default=0)
+    magic = (
+        SetVar(var=extra, value=GREATEST(0, 5 - TARGET.hp_missing))
+        >> TARGET.heal(5)
+        >> Check(extra > 0).to(DISCOVER(IS_MONSTER, NON_DT, NON_TOKEN, COST == extra).summon())
+    )
+
+
+@gcard("19u:2", cost=5, rarity="DELTARUNE_RARE", soul_id=WZ27.MultiSoul("INTEGRITY", ("INTEGRITY", "JUSTICE")),
+       text="INTEGRITY JUSTICE Deal 1 DMG to an enemy monster. Repeat this on the monsters adjacent to it that haven't been damaged by this effect yet, dealing 1 more damage each time.\nBullseye: Earn 1 G.")
+class HarshRain(Spell):
+    targets = ENEMY_MONSTERS
+    l1, l2, l3 = Var(Card), Var(Card), Var(Card)
+    r1, r2, r3 = Var(Card), Var(Card), Var(Card)
+    # who is next to whom is worked out before anything dies
+    magic = (
+        SetVar(var=l1, value=LEFT(TARGET)) >> SetVar(var=l2, value=LEFT(l1)) >> SetVar(var=l3, value=LEFT(l2))
+        >> SetVar(var=r1, value=RIGHT(TARGET)) >> SetVar(var=r2, value=RIGHT(r1)) >> SetVar(var=r3, value=RIGHT(r2))
+        >> TARGET.hit(1) >> (l1 | r1).hit(2) >> (l2 | r2).hit(3) >> (l3 | r3).hit(4)
+    )
+    bullseye = YOU.earn_gold(1)
+
+
+@gcard("19u:3", cost=25, rarity="DELTARUNE_RARE", soul_id=WZ27.MultiSoul("DETERMINATION", ("DETERMINATION", "BRAVERY")),
+       text="DETERMINATION BRAVERY\nThis costs 1 less for each HP you are missing. Give every monster in your hand +1/+1, draw up to 3 cards and summon 2 random Lost Souls.")
+class Overcome2(Spell):
+    magic = (
+        (HAND & IS_MONSTER).buff(attack=+1, hp=+1)
+        >> DrawUpTo(3)
+        >> DISCOVER(HAS_TRIBE(Tribe.LOST_SOUL), ~HAS_TRIBE(Tribe.ALL), n=2).summon()
+    )
+
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.HAND:
+            return
+        me = game.player(self.controller_id)
+        n = me.max_hp - me.hp
+        yield IntModifier(
+            kind=ModKind.COST, layer=CostLayer.ADD, source=self, description="This costs 1 less for each HP you are missing",
+            applies=lambda q: q.card is self, apply=lambda cost, q: cost - n,
+        )
+
+
+@gcard("19u:4", cost=1, rarity="DELTARUNE_RARE", statuses={LOOP: 1}, soul_id=WZ27.MultiSoul("PATIENCE", ("PATIENCE", "INTEGRITY")),
+       text="PATIENCE INTEGRITY Loop (1). Draw up to 3 cards. Send the copy to the opponent's hand.")
+class GiftForYou(Spell):
+    magic = DrawUpTo(3) >> Check(COUNT(OPPONENT_HAND) < MAX_HAND_SIZE).to(
+        LOOP_COPY.to_hand(controller=OPPONENT), else_=LOOP_COPY.erase()
+    )
+
+
+@gcard("19u:5", cost=5, rarity="DELTARUNE_RARE", soul_id=WZ27.MultiSoul("PERSEVERANCE", ("PERSEVERANCE", "JUSTICE")),
+       text="PERSEVERANCE JUSTICE\nGive KR to every enemy monster with 3  ATK or less.\nKill every enemy monster with 3 HP or less.")
+class DealDenied(Spell):
+    magic = (ENEMY_MONSTERS & (ATTACK <= 3)).add_keyword(KR) >> (ENEMY_MONSTERS & (HP <= 3)).kill()
+
+
+@gcard("19u:6", cost=2, rarity="UTY_RARE", soul_id=WZ27.MultiSoul("KINDNESS", ("KINDNESS", "DETERMINATION")),
+       text="KINDNESS DETERMINATION\nKill an ally monster. Give it's remaining stats randomly split to monsters in your hand.")
+class Selflessness(Spell):
+    targets = ALLY_MONSTERS
+    atk: Var[int] = Var(int, default=0)
+    life: Var[int] = Var(int, default=0)
+    _heir = (HAND & IS_MONSTER) >> RANDOM(1)
+    magic = (
+        SetVar(var=atk, value=TARGET.attack)
+        >> SetVar(var=life, value=TARGET.hp)
+        >> TARGET.kill()
+        >> For(atk, _heir.buff(attack=+1))
+        >> For(life, _heir.buff(hp=+1))
+    )
+
+
+# ----------------------------------------------------------------
+
+@gcard("19v:0", cost=7, attack=4, hp=6, rarity="BASE_EPIC",
+       text="Magic: Summon an exact copy of an ally non-DT monster.\nDelay: Kill the original one.")
+class ResetBell(Monster):
+    targets = ALLY_MONSTERS & NON_DT
+    magic = (TARGET >> EXACT_COPY()).summon() >> SELF.schedule_delay_effect()
+    delay = (TARGET & ALL_MONSTERS).kill()
+
+
+@gcard("19w:0", cost=4, attack=3, hp=5, rarity="DELTARUNE_RARE",
+       text="After you spend G on spells, draw a monster with +1/+1. Turbo: Add a {Fortune} to your hand.")
+class PixelPippins(Monster):
+    found: Var[Card] = Var(Card)
+    turbo = GENERATE_CARD("Fortune").to_hand()
+
+    @on_event(GoldSpentResult)
+    def on_spent(self, res, game, **kwargs):
+        if res.player_id != self.controller_id or res.reason != 'play_spell' or res.amount <= 0:
+            return None
+        return (
+            SetVar(var=PixelPippins.found, value=(DECK & IS_MONSTER).first())
+            >> YOU.draw(PixelPippins.found)
+            >> (PixelPippins.found & HAND).buff(attack=+1, hp=+1)
+        )
+
+
+@gartifact("19y:1", rarity="TOKEN", text="Turn start: Give +1 ATK to a random ally monster.")
+class CrabApple(Artifact):
+    turn_start = (ALLY_MONSTERS >> RANDOM(1)).buff(attack=+1)
+
+
+@gartifact("19y:2", rarity="TOKEN", text="Turn start: Give +1 HP to a random ally monster.")
+class CloudyGlasses(Artifact):
+    turn_start = (ALLY_MONSTERS >> RANDOM(1)).buff(hp=+1)
+
+
+@gartifact("19y:3", rarity="TOKEN", text="Turn start: Heal 3 HP to a random damaged ally monster.")
+class SeaTea(Artifact):
+    turn_start = ((ALLY_MONSTERS & DAMAGED) >> RANDOM(1)).heal(3)
+
+
+@gartifact("19y:4", rarity="TOKEN", text="Turn start: Deal 1 DMG to a random enemy monster.")
+class WornNotebook(Artifact):
+    turn_start = (ENEMY_MONSTERS >> RANDOM(1)).hit(1)
+
+
+@enchantment("gallery-retirement-funds", name="Retirement Funds", image=_art("19y:5"),
+             description=uc("After a monster is played here, Program (2): Switch: Equip [[_Crab Apple_]] or [[_Worn Notebook_]]. If it was a central slot, gain [[_Cloudy Glasses_]] or [[_Sea Tea_]] instead. This effect expires."))
+class RetirementFunds(Enchantment):
+    _equip = lambda name: YOU.add_artifact(ARTIFACT_BY_NAME(name))   # noqa: E731
+    _gift = Check(SLOT_OF(SELF).pos == 0).to(_equip("Crab Apple"), else_=Check(SLOT_OF(SELF).pos == 1).to(
+        _equip("Cloudy Glasses"), else_=Check(SLOT_OF(SELF).pos == 2).to(_equip("Sea Tea"), else_=_equip("Worn Notebook"))))
+
+    @on_event(MonsterSummonedResult)
+    def on_monster_summoned(self, res, game, **kwargs):
+        if not res.is_played or res.monster.slot_id != self.slot_id:
+            return None
+        return Program(2).to(RetirementFunds._gift >> SELF.expire_enchantment())
+
+
+@gartifact("19y:0", rarity="LEGENDARY", text="The first time you trigger a Program effect this game, gain 2 G. At the start of the game, enchant all ally slots with _Retirement Funds_.")
+class OldMansStudy(Artifact):
+    paid: StateVar[bool] = StateVar(default=False)
+    game_start = ALLY_SLOTS.enchant(ENCHANTMENT_BY_NAME("Retirement Funds"))
+
+    @on_event(WZ27.ProgramTriggered)
+    def on_program(self, res, game, **kwargs):
+        if res.player_id != self.controller_id or not self.active:
+            return None
+        return Check(OldMansStudy.paid == False).to(   # noqa: E712
+            SetEntityState(state_var=OldMansStudy.paid, value=True) >> YOU.earn_gold(2)
+        )
+
+
+@gcard("1a3:0", cost=3, attack=3, hp=1, rarity="DELTARUNE_EPIC", keywords=HASTE,
+       text="Haste. Bullseye: Add a {Shell} to your hand with base +1/+1/+2.")
+class Shell(Monster):
+    next: Var[Card] = Var(Card)
+    bullseye = (
+        SetVar(var=next, value=_new("1a3:0"))
+        >> next.set_base_stats(cost=SELF.base.cost + 1, attack=SELF.base.attack + 1, hp=SELF.base.hp + 2)
+        >> next.to_hand()
+    )
+
+
+@gcard("1a3:1", cost=5, attack=2, hp=2, rarity="DELTARUNE_EPIC", keywords=ARMOR,
+       text="Armor. Magic: Summon 2 {Falling Hammers} adjacent to this. They attack the monsters in front of them.")
+class FallingHammer(Monster):
+    one: Var[Card] = Var(Card)
+    two: Var[Card] = Var(Card)
+    magic = (
+        SetVar(var=one, value=_new("1a3:1"))
+        >> SetVar(var=two, value=_new("1a3:1"))
+        >> one.summon(pos=SELF.pos - 1)
+        >> two.summon(pos=SELF.pos + 1)
+        >> Check(EXISTS(one & BOARD)).to(one.force_attack(FRONT(one)))
+        >> Check(EXISTS(two & BOARD)).to(two.force_attack(FRONT(two)))
+    )
+
+
+@gcard("1a3:2", cost=8, attack=6, hp=3, rarity="DELTARUNE_EPIC",
+       text="In your hand, this has -1 cost for each enemy monster on the board. Magic: Silence and attack the monster in front of this.")
+class DetonationHammer(Monster):
+    foe: Var[Card] = Var(Card)
+    magic = SetVar(var=foe, value=FRONT(SELF)) >> Check(EXISTS(foe)).to(foe.silence() >> SELF.force_attack(foe))
+
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.HAND:
+            return
+        n = len(game.player(self.controller_id).opponent.board.cards)
+        yield IntModifier(
+            kind=ModKind.COST, layer=CostLayer.ADD, source=self, description="In your hand, this has -1 cost for each enemy monster",
+            applies=lambda q: q.card is self, apply=lambda cost, q: cost - n,
+        )
+
+
+@gcard("1a4:0", cost=4, attack=5, hp=6, rarity="DELTARUNE_RARE", keywords=TRANSPARENCY,
+       text="Transparency Magic: Addeth a {Pixel Box} to your hand.")
+class PixelRouxls(Monster):
+    magic = _new("1a4:1").to_hand()
+
+
+@gcard("1a4:1", cost=2, rarity="DELTARUNE_TOKEN",
+       text="If this card is in your hand at the end of your turn, give a random ally monster -1/-1.")
+class PixelBox(Spell):
+    wz_from_hand = True
+
+    @on_event(WZ27.TurnEnded)
+    def on_turn_ended(self, res, game, **kwargs):
+        if res.player_id != self.controller_id or self.zone is not CardZone.HAND:
+            return None
+        return (ALLY_MONSTERS >> RANDOM(1)).buff(attack=-1, hp=-1)
+
+
+@gcard("1a7:0", cost=4, attack=4, hp=3, rarity="DELTARUNE_RARE",
+       text="Dust: Silence all enemy monsters.")
+class Scarfmark(Monster):
+    dust = ENEMY_MONSTERS.silence()
+
+
+@gcard("1ad:0", cost=5, attack=4, hp=4, rarity="DELTARUNE_RARE",
+       text="Magic: Draw a card. If you have played another card costing 1+ G this turn, draw another.\nDust: Give all cards drawn by this -1 cost.")
+class QuizVortex(Monster):
+    first: StateVar[int] = StateVar(default=0)
+    second: StateVar[int] = StateVar(default=0)
+    top: Var[Card] = Var(Card)
+    magic = (
+        SetVar(var=top, value=DECK.first())
+        >> YOU.draw_next()
+        >> Check(EXISTS(top & HAND)).to(SetEntityState(state_var=first, value=top.id))
+        >> Check(EXISTS(CARDS_PLAYED(scope=THIS_TURN) & (COST >= 1))).to(
+            SetVar(var=top, value=DECK.first())
+            >> YOU.draw_next()
+            >> Check(EXISTS(top & HAND)).to(SetEntityState(state_var=second, value=top.id))
+        )
+    )
+    dust = (
+        Check(first != 0).to((RESOLVE_ENTITY(first) & HAND).buff(cost=-1))
+        >> Check(second != 0).to((RESOLVE_ENTITY(second) & HAND).buff(cost=-1))
+    )
+
+
+@gcard("1ah:0", cost=8, attack=5, hp=7, rarity="DELTARUNE_LEGENDARY", keywords=TAUNT,
+       text="Taunt. Magic: Choose a card in your hand to Erase to add a {Regret} to the enemy hand. Add another to their deck for every 3 G it cost (Max. 3).")
+class CasualSusie(Monster):
+    worth: Var[int] = Var(int, default=0)
+    magic = YOU.choose(HAND).to(
+        SetVar(var=worth, value=CHOICE_SELECTED.cost)
+        >> CHOICE_SELECTED.erase()
+        >> _new("1ah:1", controller=OPPONENT).to_hand()
+        >> For(LEAST(3, worth // 3), _new("1ah:1", controller=OPPONENT).to_deck())
+    )
+
+
+@gcard("1ah:1", cost=0, rarity="DELTARUNE_TOKEN",
+       text="Choose a monster in your hand. Deal its ATK as DMG to the highest HP ally monster. If you have none, deal half its ATK to you instead. Draw a card.")
+class Regret(Spell):
+    power: Var[int] = Var(int, default=0)
+    magic = YOU.choose(HAND & IS_MONSTER).to(
+        SetVar(var=power, value=CHOICE_SELECTED.attack)
+        >> Check(EXISTS(ALLY_MONSTERS)).to(
+            (ALLY_MONSTERS >> MAX(HP)).hit(power),
+            else_=YOU.hit((power + 1) // 2),
+        )
+    ) >> YOU.draw_next()
+
+
+@gcard("1ak:0", cost=3, attack=3, hp=1, rarity="BASE_EPIC", keywords=HASTE,
+       text="Haste. Need: {Ice}, {Ice Cap} and {Snowman} in your dustpile. Magic: Erase them to add 3 {Ice Cap} to your hand.")
+class IceCapTrio(Monster):
+    _ice, _cap, _man = (DUSTPILE & (TEMPLATE_NAME == n) for n in ("Ice", "Ice Cap", "Snowman"))
+    need = EXISTS(_ice) & EXISTS(_cap) & EXISTS(_man)
+    magic = _ice.first().erase() >> _cap.first().erase() >> _man.first().erase() >> GENERATE_CARD("Ice Cap").to_hand() * 3
+
+
+@gcard("1al:0", cost=2, attack=2, hp=2, rarity="BASE_RARE", keywords=TRANSPARENCY, tribes=[Tribe.TEMMIE],
+       text="Transparency. Before this attacks, add a {Temmie 2} to your hand.")
+class WallTemmie(Monster):
+    @on_event(AttackDeclaredResult)
+    def on_attack(self, res, game, **kwargs):
+        return GENERATE_CARD("Temmie 2").to_hand() if res.attacker_id == self.id else None
+
+
+@gcard("1am:0", cost=5, attack=3, hp=2, rarity="BASE_RARE", keywords=HASTE, tribes=[Tribe.TEMMIE],
+       text="Haste. In your hand, this has -1 cost for each different Temmie you've played this game.")
+class GalleryLongLegTem(Monster):
+
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.HAND:
+            return
+        n = len({r.card.template.id for r in game.log_by_type.get(CardPlayedResult, ()) if r.player_id == self.controller_id
+                 and r.card.has_tribe(Tribe.TEMMIE)})
+        yield IntModifier(
+            kind=ModKind.COST, layer=CostLayer.ADD, source=self, description="In your hand, this has -1 cost for each different Temmie you've played this game",
+            applies=lambda q: q.card is self, apply=lambda cost, q: cost - n,
+        )
+
+
+@gcard("1an:0", cost=3, attack=3, hp=3, rarity="DELTARUNE_EPIC",
+       text="Magic: Send an ally monster with a base cost of 2 or less G to your hand to gain Charge.")
+class ChefSusie(Monster):
+    targets = ALLY_MONSTERS & (BASE_COST <= 2)
+    magic = TARGET.to_hand() >> SELF.add_keyword(CHARGE)
+
+
+# "A Frog": the FROGGIT tribe, plus this post's own frogs (the gallery cards don't list a tribe).
+_FROG = HAS_TRIBE(Tribe.FROGGIT) | (TEMPLATE_NAME == "Frog Spaceship") | (TEMPLATE_NAME == "Knight Frog") | (TEMPLATE_NAME == "Meca Froggit")
+_POSITIVE = (HAS_KEYWORD(TAUNT) | HAS_KEYWORD(CHARGE) | HAS_KEYWORD(HASTE) | HAS_KEYWORD(ARMOR) | HAS_KEYWORD(CANDY)
+             | HAS_KEYWORD(TRANSPARENCY) | HAS_KEYWORD(INVULNERABLE) | HAS_KEYWORD(DARKSPAWN) | HAS_STATUS(DODGE))
+
+
+@gcard("1av:0", cost=4, attack=4, hp=4, rarity="UTY_EPIC", keywords=HASTE,
+       text="Haste. Bullseye: Draw a Frog. Give it Haste.")
+class FrogSpaceship(Monster):
+    frog: Var[Card] = Var(Card)
+    bullseye = SetVar(var=frog, value=(DECK & IS_MONSTER & _FROG).first()) >> YOU.draw(frog) >> (frog & HAND).add_keyword(HASTE)
+
+
+@gcard("1av:1", cost=4, attack=5, hp=3, rarity="UTY_COMMON",
+       text="Delay: If this has positive effects, gain Armor.")
+class KnightFrog(Monster):
+    magic = SELF.schedule_delay_effect()
+    delay = Check(EXISTS(SELF & BOARD & _POSITIVE)).to(SELF.add_keyword(ARMOR))
+
+
+@gcard("1av:2", cost=6, attack=5, hp=6, rarity="UTY_LEGENDARY", keywords=TAUNT,
+       text="Taunt. Magic: Erase a Frog in your hand to copy it positive effects and stat buffs.")
+class MecaFroggit(Monster):
+    frog: Var[Card] = Var(Card)
+    magic = YOU.choose(HAND & IS_MONSTER & _FROG).to(
+        SetVar(var=frog, value=CHOICE_SELECTED)
+        >> _copy_positive(frog)
+        >> Check(frog.status(DODGE) > 0).to(SELF.set_status(DODGE, value=GREATEST(SELF.status(DODGE), frog.status(DODGE))))
+        >> SELF.buff(attack=GREATEST(0, frog.buffs.attack), hp=GREATEST(0, frog.buffs.max_hp))
+        >> frog.erase()
+    )
+
+
+@gcard("1az:0", cost=5, attack=3, hp=6, rarity="DELTARUNE_RARE", keywords=TAUNT,
+       text="Taunt. Delay: if an ally monster died this turn, Catch a copy of it. Turn Start: If this has a caught monster, erase it to heal this equal to its cost.")
+class CandleStand(Monster):
+    wax: Var[Card] = Var(Card)
+    magic = SELF.schedule_delay_effect()
+    delay = Check(EXISTS(SELF & BOARD) & EXISTS(MONSTERS_DIED(scope=THIS_TURN, controller=YOU))).to(
+        SELF.catch(MONSTERS_DIED(scope=THIS_TURN, controller=YOU).last() >> AS_TEMPLATES() >> GENERATE_CARD())
+    )
+    turn_start = SELF.release_caught_card(var=wax).to(SELF.heal(wax.cost))
+
+
+@gcard("1ay:0", cost=6, attack=4, hp=3, rarity="DELTARUNE_EPIC", tribes=[Tribe.PLANT],
+       text="Turn End: Erase 4 random Plants in your dustpile to summon a {Red Flower}.")
+class AsgoreFlower(Monster):
+    _plants = DUSTPILE & HAS_TRIBE(Tribe.PLANT)
+    turn_end = Check(COUNT(_plants) >= 4).to((_plants >> RANDOM(4)).erase() >> GENERATE_CARD("Red Flower").summon())
+
+
+@gcard("1aw:0", cost=1, attack=1, hp=1, rarity="UTY_COMMON", keywords=CHARGE, tribes=[Tribe.PLANT],
+       text="Charge. Bullseye: Summon a {Green Clover}.")
+class ShootingBud2(Monster):
+    bullseye = GENERATE_CARD("Green Clover").summon()
+
+
+@gcard("1ax:0", cost=2, attack=2, hp=2, rarity="BASE_LEGENDARY",
+       text="Magic: Paralyze an enemy monster. Shock: Return this to your deck with +2/+1 and +1 base cost.")
+class NoelleUndertale(Monster):
+    targets = ENEMY_MONSTERS
+    trips: StateVar[int] = StateVar(default=0)
+    magic = TARGET.paralyze()
+    shock = (
+        SetEntityState(state_var=trips, value=trips + 1)
+        >> SELF.to_deck()
+        >> SELF.set_base_stats(cost=2 + trips)
+        >> SELF.buff(attack=trips * 2, hp=trips)
+    )
+
+
+@gcard("1b9:0", cost=6, attack=4, hp=4, rarity="DELTARUNE_RARE", statuses={DODGE: 1},
+       text="Dodge (1). Delay: If this has no Dodge, add a 2/2/2 {Ice Crystal} to your hand.")
+class DancingSanta(Monster):
+    ice: Var[Card] = Var(Card)
+    magic = SELF.schedule_delay_effect()
+    delay = Check(EXISTS(SELF & BOARD)).to(Check(SELF.status(DODGE) == 0).to(
+        SetVar(var=ice, value=GENERATE_CARD("Ice Crystal"))
+        >> ice.set_base_stats(cost=2, attack=2, hp=2)
+        >> ice.to_hand()
+    ))
+
+
+@gcard("1b6:0", cost=2, attack=2, hp=2, rarity="DELTARUNE_COMMON", keywords=HASTE, statuses={LOOP: 1}, tribes=[Tribe.PLANT],
+       text="Haste. Loop (1). Delay: If this is alive, give the copy +1 Loop.")
+class Lillypad(Monster):
+    magic = SELF.schedule_delay_effect()
+    delay = Check(EXISTS(SELF & BOARD) & EXISTS(LOOP_COPY & HAND)).to(
+        LOOP_COPY.set_status(LOOP, value=LOOP_COPY.status(LOOP) + 1)
+    )
+
+
+@gcard("1bb:0", cost=7, attack=4, hp=8, rarity="DELTARUNE_EPIC",
+       text="Ally Program effects costing 5 or less deal DMG to this instead of spending G.")
+class FunnyEgg(Monster):
+    wz_pays_program = 5
+
+
+@gcard("1bc:0", cost=4, attack=3, hp=2, rarity="DELTARUNE_EPIC", keywords=TRANSPARENCY,
+       text="Transparency. After this loses Transparency: Summon {Dancing Kikky}.")
+class ShortMike(Monster):
+    hidden: StateVar[bool] = StateVar(default=True)
+    _reveal = Check((hidden == True) & EXISTS(SELF & BOARD & ~HAS_KEYWORD(TRANSPARENCY))).to(   # noqa: E712
+        SetEntityState(state_var=hidden, value=False) >> _new("1bc:1").summon()
+    )
+    turn_start = _reveal
+
+    @on_event(AttackResolvedResult)
+    def on_attack(self, res, game, **kwargs):
+        return ShortMike._reveal if res.attacker_id == self.id else None
+
+    @on_event(EntityDamagedResult)
+    def on_damaged(self, res, game, **kwargs):
+        return ShortMike._reveal if res.target_id == self.id and not res.killed else None
+
+
+@gcard("1bc:1", cost=3, attack=2, hp=2, rarity="DELTARUNE_TOKEN", statuses={DODGE: 1},
+       text="Dodge (1). Support: Give the attacker +1 Dodge and lose this Support. Program (1): Regain this support and lose this Program.")
+class DancingKikky(Monster):
+    spare: StateVar[bool] = StateVar(default=True)
+    support = (
+        ATTACKER.set_status(DODGE, value=ATTACKER.status(DODGE) + 1)
+        >> SELF.toggle_ability(SUPPORT, False)
+        >> Check(spare == True).to(Program(1).to(   # noqa: E712
+            SELF.toggle_ability(SUPPORT, True) >> SetEntityState(state_var=spare, value=False)
+        ))
+    )
+
+
+@gcard("1bd:0", cost=6, attack=2, hp=3, rarity="DELTARUNE_RARE", keywords=HASTE,
+       text="Haste. In your hand, this has -1 cost for each ally monster. Magic: Gain +1 ATK for each enemy monster.")
+class WaitressLion(Monster):
+    magic = SELF.buff(attack=COUNT(ENEMY_MONSTERS))
+
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.HAND:
+            return
+        n = len(game.player(self.controller_id).board.cards)
+        yield IntModifier(
+            kind=ModKind.COST, layer=CostLayer.ADD, source=self, description="In your hand, this has -1 cost for each ally monster",
+            applies=lambda q: q.card is self, apply=lambda cost, q: cost - n,
+        )
+
+
+@gcard("1be:0", cost=5, attack=2, hp=6, rarity="DELTARUNE_RARE",
+       text="After an ally Program is triggered, deal DMG equal to its cost randomly split among all enemy monsters and Silence this.")
+class BandSweet(Monster):
+    @on_event(WZ27.ProgramTriggered)
+    def on_program(self, res, game, **kwargs):
+        if res.player_id != self.controller_id or self.zone is not CardZone.BOARD:
+            return None
+        return For(res.amount, (ENEMY_MONSTERS >> RANDOM(1)).hit(1)) >> SELF.silence()
+
+
+@gcard("1bf:0", cost=3, attack=3, hp=3, rarity="DELTARUNE_RARE", keywords=TAUNT,
+       text="Taunt. After an ally Program is triggered, heal HP equal to its cost. If this has full HP, gain base HP instead.")
+class BandKK(Monster):
+    @on_event(WZ27.ProgramTriggered)
+    def on_program(self, res, game, **kwargs):
+        if res.player_id != self.controller_id or self.zone is not CardZone.BOARD:
+            return None
+        return Check(EXISTS(SELF & DAMAGED)).to(SELF.heal(res.amount), else_=SELF.set_base_stats(hp=SELF.base.hp + res.amount))
+
+
+@gcard("1bh:0", cost=3, attack=2, hp=2, rarity="DELTARUNE_COMMON", keywords=ARMOR,
+       text="Armor. Magic: Switch: Summon a [[{Left Tentacle}]] or a [[{Right Tentacle}]].\nDust: Kill it.")
+class TakoyakiStand2(Monster):
+    arm: Var[Card] = Var(Card)
+    held: StateVar[int] = StateVar(default=0)
+    magic = (
+        Switch(left=SetVar(var=arm, value=GENERATE_CARD("Left Tentacle")), right=SetVar(var=arm, value=GENERATE_CARD("Right Tentacle")))
+        >> arm.summon().to(SetEntityState(state_var=held, value=arm.id))
+    )
+    dust = Check(held != 0).to((RESOLVE_ENTITY(held) & ALL_MONSTERS).kill())
 
 
 # ================================================================== engine hooks (run once per session)

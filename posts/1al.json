@@ -8,11 +8,18 @@
     {
       "type": "Monster",
       "name": "Wall Temmie",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1al-0-pic.png"
+      "desc": "Transparency. Before this attacks, add a {Temmie 2} to your hand.",
+      "cost": 2,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "BASE_RARE",
+      "tribes": [
+        {
+          "name": "TEMMIE",
+          "icon": "art/tribe-f6270ce74f96.png"
+        }
+      ],
+      "art": "art/1al-0.png"
     }
   ]
 }

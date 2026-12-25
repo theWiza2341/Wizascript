@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Chef Susie",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1an-0-pic.png"
+      "desc": "Magic: Send an ally monster with a base cost of 2 or less G to your hand to gain Charge.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1an-0.png"
     }
   ]
 }

@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Ice Cap Trio",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1ak-0-pic.png"
+      "desc": "Haste. Need: {Ice}, {Ice Cap} and {Snowman} in your dustpile. Magic: Erase them to add 3 {Ice Cap} to your hand.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 1,
+      "rarity": "BASE_EPIC",
+      "art": "art/1ak-0.png"
     }
   ]
 }

@@ -1,18 +1,19 @@
 {
   "id": "1ax",
   "kind": "single",
-  "title": "Noelle Deltarune",
+  "title": "Noelle Undertale",
   "author": "bagels5899",
   "postedAt": 1797968129979,
   "parts": [
     {
       "type": "Monster",
-      "name": "Noelle Deltarune",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1ax-0-pic.png"
+      "name": "Noelle Undertale",
+      "desc": "Magic: Paralyze an enemy monster. Shock: Return this to your deck with +2/+1 and +1 base cost.",
+      "cost": 2,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "BASE_LEGENDARY",
+      "art": "art/1ax-0.png"
     }
   ]
 }

@@ -8,18 +8,20 @@
     {
       "type": "Monster",
       "name": "Mail Whale",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/19t-0-pic.png"
+      "desc": "Turbo: Give a random enemy monster -1/-1 and add a {Mail} to your deck. Magic: Look at the top 3 cards in your deck and choose one. If it's a Turbo card, draw it.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 6,
+      "rarity": "UTY_EPIC",
+      "art": "art/19t-0.png"
     },
     {
       "type": "Spell",
       "name": "Mail",
-      "desc": "",
-      "cost": null,
-      "picture": "art/19t-1-pic.png"
+      "desc": "Turbo: Erase this and draw a card. Give a random ally monster +1/+1.",
+      "cost": 0,
+      "rarity": "UTY_TOKEN",
+      "art": "art/19t-1.png"
     }
   ]
 }

@@ -8,11 +8,18 @@
     {
       "type": "Monster",
       "name": "Long Leg Tem",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1am-0-pic.png"
+      "desc": "Haste. In your hand, this has -1 cost for each different Temmie you've played this game.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 2,
+      "rarity": "BASE_RARE",
+      "tribes": [
+        {
+          "name": "TEMMIE",
+          "icon": "art/tribe-f6270ce74f96.png"
+        }
+      ],
+      "art": "art/1am-0.png"
     }
   ]
 }

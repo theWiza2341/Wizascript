@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Candle Stand",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1az-0-pic.png"
+      "desc": "Taunt. Delay: if an ally monster died this turn, Catch a copy of it. Turn Start: If this has a caught monster, erase it to heal this equal to its cost.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 6,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1az-0.png"
     }
   ]
 }

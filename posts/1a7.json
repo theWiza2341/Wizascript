@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Scarfmark",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1a7-0-pic.png"
+      "desc": "Dust: Silence all enemy monsters.",
+      "cost": 4,
+      "atk": 4,
+      "hp": 3,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1a7-0.png"
     }
   ]
 }

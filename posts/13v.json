@@ -13,7 +13,7 @@
       "atk": 2,
       "hp": 8,
       "rarity": "UTY_EPIC",
-      "art": "art/13v-0.png"
+      "art": "art/13v-0-82f7aefe2c72.png"
     },
     {
       "type": "Monster",
@@ -23,7 +23,7 @@
       "atk": 2,
       "hp": 1,
       "rarity": "UTY_TOKEN",
-      "art": "art/13v-1.png"
+      "art": "art/13v-1-09897fd7996c.png"
     }
   ]
 }

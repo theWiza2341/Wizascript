@@ -24,7 +24,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Legacy Boss Mode:** fight bosses with your Deltacards decks. They come first in the deck list. If a custom card can't be loaded, the match says which one instead of starting.
 - **Deltacards Editor:** make your own cards, artifacts, quests and enchantments with blocks, one power per tab, checked by the engine. Open it with the **DC Editor** button (bottom left) or F8. **Find a card** shows any game card as blocks to copy, and **Test my Card** plays your cards against a CPU.
 - **Deltacards Editor:** artifacts and quests use a small sprite, like the game's (64×64). Quests use Deltacards' default meter with the quest's sprite.
-- **Deltacards Editor:** **Show Advanced Mode** (Deltacards tab) adds Advanced mode, for writing cards in Deltacards Python. **Enable AI Compatibility** adds its **Copy AI brief** button. Both are off until you turn them on.
+- **Deltacards Editor:** **Show Advanced Mode** (Deltacards tab) adds Advanced mode, for writing cards in Deltacards Python. **Enable AI Compatibility** adds **Copy AI brief**: paste it to an AI with your idea, paste its code back and turn it into blocks. If something's wrong, **Copy this for the AI** tells it what to fix. Both are off until you turn them on.
 - **Deltacards Editor: Help me.** Four short lessons in the editor that light up where to click: what's where, make your first card, test it in a match, and build one card from parts of three others. Each step can also do itself for you.
 - **Deltacards Editor: Help me** also has two advanced lessons: make your own keyword (a rule you give to many cards), and make your own soul with a spell that belongs to it.
 - **Deltacards Editor:** **Variables** has its own category in the block menu, with buttons to make one and ready blocks for the ones on your card.
@@ -33,6 +33,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Editor:** new blocks: when a turn ends, when a Program effect is paid, when Candy heals, take N less DMG, a random Magic, and four rules (keywords for your other monsters, paying Programs with HP, no card plays while…, working from the hand).
 - **Test my Card:** the Deltacards Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
+- **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes, a magic circle or nothing.
+- **The Switch soul:** Alphys now gives its Royal Invention, Royal Switch.
 
 ### Changes
 - **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once. Buffs, debuffs, cost changes and poison now show Undercards' own arrows and numbers, Dusts show their card first, and spells glow as long as in the game. Long chains gradually speed up, like in Undercards. **Original Match Pacing** (Deltacards tab) turns the extra moments off. The same goes for matches you watch.
@@ -44,6 +46,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when … becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
+- **Custom enchantments:** the picture you upload now shows in matches.
+- **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention…) when you copy one from **Find a card**.
 - **Deltacards Editor:** you can delete all your cards. A new card is only saved once you change something, so a blank "My Monster" no longer turns up in your decks, crafting or matches.
 - **Custom cards without text** no longer show their own code (like "card-1234") as their text.
 - **Pictures of custom cards:** the gallery cards' pictures now come in one file that your browser keeps, instead of one download per card on every page and in every match. A picture stays even if its gallery post is deleted.

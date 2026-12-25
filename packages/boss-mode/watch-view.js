@@ -14,6 +14,7 @@ import { server } from "../core/account.js";
 import { bossById } from "./bosses.js";
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from "./look.js";
 import { createArtSwap, MISSING_GIF } from "./art-swap.js";
+import { enchantLook, enchantPicture } from "../deltacards/enchant-look.js";
 import { VIEWER_DROP } from "./watch-host.js";
 import { createPacer } from "./pace.js";
 import { nearestSoul, poolArt, poolSouls, readPool, soulCss } from "../deltacards/content.js";
@@ -174,7 +175,9 @@ export function startWatchView(W, { room, side }) {
       const st = document.createElement("style"); st.textContent = soulCss(souls); (document.head || document.documentElement).append(st);
     });
     for (const name of c.enchants || []) {
-      for (const kind of ["backgrounds", "overlays", "logs"]) if (!(c.art || {})[`/images/enchants/${kind}/${name}.png`]) artSwap.registerArt(`/images/enchants/${kind}/${name}.png`, MISSING_GIF);
+      const has = (kind) => (c.art || {})[`/images/enchants/${kind}/${name}.png`];
+      const none = has("backgrounds") || has("overlays") ? null : enchantPicture(name, enchantLook());   // no picture at all: the viewer's own pick
+      for (const kind of ["backgrounds", "overlays", "logs"]) if (!has(kind)) artSwap.registerArt(`/images/enchants/${kind}/${name}.png`, (kind !== "overlays" && none) || MISSING_GIF);
     }
     if (bossId === "gallery") {
       artSwap.registerArt("/images/avatars/Wz_Wiza.png", WIZA_AVATAR);

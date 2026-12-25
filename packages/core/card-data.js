@@ -10,7 +10,7 @@ const KEYWORD_IDS = [
   "transparency","invulnerable","taunt","dodge","shock","loop","bullseye",
   "wanted","darkspawn","magic","dust","turn-start","turn-end","fatigue",
   "turbo","paralyze","silence","synergy","delay","generated","need",
-  "program","erase","switch","catch"
+  "program","erase","switch","catch","quest","quest-goal","quest-reward"
 ];
 
 const TRIBE_IDS = [
@@ -29,7 +29,7 @@ const FALLBACK_KEYWORDS = [
   "Transparency","Invulnerable","Taunt","Dodge","Shock","Loop","Bullseye",
   "Wanted","Darkspawn","Magic","Dust","Turn start","Turn end","Fatigue",
   "Turbo","Paralyze","Silence","Synergy","Delay","Generated","Need",
-  "Program","Erase","Switch","Catch"
+  "Program","Erase","Switch","Catch","Quest","Goal","Reward"
 ];
 
 const FALLBACK_TRIBES = [

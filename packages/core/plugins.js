@@ -176,6 +176,7 @@ export const PLUGINS = [
 ];
 
 import { registerSettingWidget } from "./setting-widgets.js";
+import { ENCHANT_LOOKS, ENCHANT_LOOK_KEY, enchantPicture } from "../deltacards/enchant-look.js";
 
 const LS_PREFIX = "underscript.plugin.Wizascript.";
 const MIGRATION_FLAG = "wizascript.migration.v150";
@@ -276,6 +277,33 @@ export function registerPluginToggles(plugin) {
       });
       if (sub.key === "misc.notepadOpenOnLoad") notepadOpenOnLoad = subs[sub.key];
     });
+  });
+
+  // 1.10.0, the Deltacards tab's one option of its own: what a custom enchantment without a picture looks like.
+  settingsApi.page("Deltacards").add({
+    key: ENCHANT_LOOK_KEY,
+    name: "Enchantments Without a Picture",
+    note: "What their slot looks like in matches. Counts from your next match.",
+    type: "select",
+    options: ENCHANT_LOOKS,
+    default: ENCHANT_LOOKS[0],
+    hidden: () => !isPluginEnabled("deltacards")
+  });
+  registerSettingWidget(ENCHANT_LOOK_KEY, (el) => {   // a small sample of the picked look, next to the list
+    const sample = document.createElement("span");
+    sample.className = "wz-enchant-sample";
+    sample.style.cssText = "display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle;";
+    const draw = () => {
+      sample.replaceChildren(...["Honey", "Coolant"].map((n) => {
+        const box = document.createElement("span"); const pic = enchantPicture(n, el.value);
+        box.style.cssText = "width:44px;height:50px;border:1px solid #555;background:rgba(0,0,0,.6) center/100% 100% no-repeat;";
+        if (pic) box.style.backgroundImage = `url("${pic.replace(/"/g, "%22")}")`;
+        return box;
+      }));
+    };
+    el.addEventListener("change", draw);
+    el.insertAdjacentElement("afterend", sample);
+    draw();
   });
 
   Object.entries(SUB_SETTINGS).forEach(([pluginId, list]) => {

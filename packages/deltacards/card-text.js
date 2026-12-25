@@ -8,7 +8,7 @@
 // Used by the Decks / Crafting / Artifacts pages, matches (boss-mode/runtime.js) and the Deltacards Editor's preview.
 
 const KEYWORDS = ['Magic', 'Dust', 'Charge', 'Haste', 'Armor', 'Disarmed', 'Candy', 'Support', 'Transparency', 'Invulnerable', 'Taunt', 'Dodge', 'Shock', 'Loop', 'Bullseye', 'Wanted',
-  'Darkspawn', 'Turn start', 'Turn end', 'Fatigue', 'Turbo', 'Paralyze', 'Silence', 'Synergy', 'Delay', 'Generated', 'Need', 'Program', 'Erase', 'Switch', 'Catch', 'Mold Spore', 'Flowery Power'];
+  'Darkspawn', 'Turn start', 'Turn end', 'Fatigue', 'Turbo', 'Paralyze', 'Silence', 'Synergy', 'Delay', 'Generated', 'Need', 'Program', 'Erase', 'Switch', 'Catch', 'Mold Spore', 'Flowery Power', 'Prophecy Murals', 'Quest'];
 const TRIBES = { Temmie: 'TEMMIE', Tem: 'TEMMIE', Dog: 'DOG', Amalgamate: 'AMALGAMATE', 'G Follower': 'G_FOLLOWER', 'Lost Soul': 'LOST_SOUL', Froggit: 'FROGGIT', Frog: 'FROGGIT', Mold: 'MOLD', Snail: 'SNAIL', Bomb: 'BOMB',
   Plant: 'PLANT', 'Royal Guard': 'ROYAL_GUARD', 'Chaos Weapon': 'CHAOS_WEAPON', Piece: 'PIECE', Arachnid: 'ARACHNID', 'Royal Invention': 'ROYAL_INVENTION', Plug: 'PLUG', 'Thrashing Part': 'THRASHING_PART',
   Bargain: 'BARGAIN', Dance: 'DANCE', 'Giga Attack': 'GIGA_ATTACK', Round: 'ROUND', Pack: 'PACK' };
@@ -47,6 +47,8 @@ export function cardTextFormatter(W, names = {}) {
     const ok = known('tribe-' + c.toLowerCase().replace(/_/g, '-'));
     add(n, ok ? `{{TRIBE:${c}|1}}` : (w) => style('underlined', w)); add(n + 's', ok ? `{{TRIBE:${c}|2}}` : (w) => style('underlined', w));
   }
+  // a quest's words (the game's own codes are longer than what they show)
+  for (const n of ['Goal', 'Reward']) add(n, known('kw-quest-' + n.toLowerCase()) ? `{{KW:QUEST_${n.toUpperCase()}}}` : (w) => style('underlined', w));
   for (const [n, c] of [['Silenced', 'SILENCE'], ['Paralyzed', 'PARALYZE']]) add(n, known('kw-' + c.toLowerCase()) ? `{{KW:${c}}}d` : (w) => style('underlined', w));
   const anyCase = (w) => [...w].map((ch, i) => { const lo = ch.toLowerCase(); const up = ch.toUpperCase(); return i && lo !== up ? `[${escRe(lo)}${escRe(up)}]` : escRe(ch); }).join('');
   const wordRe = new RegExp(`(^|[^\\p{L}\\p{N}_])(${[...words.values()].map((x) => x.word).sort((a, b) => b.length - a.length).map(anyCase).join('|')})(?![\\p{L}\\p{N}_])`, 'gu');

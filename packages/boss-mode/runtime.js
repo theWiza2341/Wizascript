@@ -38,6 +38,7 @@ import { openDeck } from '../deltacards/decks/store.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
 import { createWatchHost } from './watch-host.js';
 import { createArtSwap, MISSING_GIF } from './art-swap.js';
+import { enchantLook, enchantPicture } from '../deltacards/enchant-look.js';
 import { readSelfLook } from '../core/self-look.js';
 
 const LS = 'underscript.plugin.Wizascript.';
@@ -1406,13 +1407,11 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       // 1.10.0: editor quests use Deltacards' default meter (their own sprite); meter pictures are no longer made
       if (a.clientAssetId) registerArt(`/images/artifacts/overlays/${a.image}.png`, mine(a.clientAssetId));
     }
-    for (const en of v.enchantments || []) {
-      if (en.clientAssetId) for (const k of ['backgrounds', 'logs']) registerArt(`/images/enchants/${k}/${en.name}.png`, mine(en.clientAssetId));
-    }
     // Enchantments: slot background, overlay and battle-log icon (the log uses the background, as in
-    // Deltacards' own bridge). Missing art gets a transparent pixel instead of a 404.
+    // Deltacards' own bridge). One without any picture gets the look picked on the Deltacards tab.
+    const look = enchantLook();
     for (const en of v.enchantments || []) {
-      const bg = blobs[en.backgroundUrl], ov = blobs[en.overlayUrl];
+      const ov = blobs[en.overlayUrl]; const bg = blobs[en.backgroundUrl] || (en.clientAssetId && editorArt[en.clientAssetId]) || (ov ? null : enchantPicture(en.name, look));
       registerArt(`/images/enchants/backgrounds/${en.name}.png`, bg || MISSING_GIF);
       registerArt(`/images/enchants/overlays/${en.name}.png`, ov || MISSING_GIF);
       registerArt(`/images/enchants/logs/${en.name}.png`, bg || ov || MISSING_GIF);

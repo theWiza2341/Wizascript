@@ -555,7 +555,57 @@ class RudeBuster(Spell):
         >> Check(~EXISTS(DECK)).to(LOOP_COPY.turn_into(GENERATE_CARD("Red Buster")))
     )
 
-KEEP = {'MadDummy': ('iter_modifiers',), 'EchoFish': ('targets',), 'Seam': ('magic',), 'Freedom': ('turn_start',),
+# ---------------------------------------------------------------- Card Gallery, batch 4 (gallery-boss/cards.py, 2026-12-25)
+from deltacards.engine.modifiers import CostLayer, IntModifier, ModKind
+from deltacards.model.enums import CardZone
+_UNIQUE_THIS_TURN = COUNT_DISTINCT(CARDS_PLAYED(scope=THIS_TURN), TEMPLATE_ID)
+_TEMMIES_PLAYED = COUNT_DISTINCT(CARDS_PLAYED() & HAS_TRIBE(Tribe.TEMMIE), TEMPLATE_ID)
+
+
+@port('GalleryHymn')
+class GalleryHymn(Spell):
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.HAND:
+            return
+        yield IntModifier(kind=ModKind.COST, layer=CostLayer.ADD, source=self, description="cost",
+                          applies=lambda q: q.card is self, apply=lambda cost, q: cost - _UNIQUE_THIS_TURN)
+
+
+@port('GalleryLongLegTem')
+class GalleryLongLegTem(Monster):
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.HAND:
+            return
+        yield IntModifier(kind=ModKind.COST, layer=CostLayer.ADD, source=self, description="cost",
+                          applies=lambda q: q.card is self, apply=lambda cost, q: cost - _TEMMIES_PLAYED)
+
+
+_theirs = lambda role: EXISTS(EVENT.select(role) & IS_MONSTER & (_CAND('controller') != SELF.controller_id))
+_granola = lambda role: (CARD_BY_NAME("Gravity Granola") >> GENERATE_CARD()).summon(pos=ATTR(EVENT.select(role), 'pos'))
+
+
+@port('GalleryArmoredUndyne')
+class GalleryArmoredUndyne(Monster):   # (cards.py brings its own Chasing Spears; in blocks it's the story pieces')
+    _spears = YOU.artifact("Chasing Spears")
+    magic = (
+        YOU.add_artifact(ARTIFACT_BY_NAME("Chasing Spears"))
+        >> _spears.update_artifact_counter(
+            COUNT(DUSTPILE & (TEMPLATE_NAME == "Spear") & ~GENERATED_BY(_spears)) - _spears.counter
+        )
+    )
+
+
+@port('GalleryVendy')
+class GalleryVendy(Monster):
+    on_attack = on_event(AttackResolvedResult, condition=EVENT.matches(EXISTS(SELF & BOARD), EVENT.attacker_dead, EVENT.defender_dead, _yours('attacker'), _theirs('defender')),
+                         effect=_granola('attacker'))
+    on_attacked = on_event(AttackResolvedResult, condition=EVENT.matches(EXISTS(SELF & BOARD), EVENT.attacker_dead, EVENT.defender_dead, _theirs('attacker'),
+                                                                         EXISTS(EVENT.select('defender') & IS_MONSTER), _yours('defender')),
+                           effect=_granola('defender'))
+
+
+KEEP = {
+    'GalleryHymn': ('magic',),'MadDummy': ('iter_modifiers',), 'EchoFish': ('targets',), 'Seam': ('magic',), 'Freedom': ('turn_start',),
         'TheHeroine': ('magic',), 'Ralsei': ('game_start',), 'KillerCook': ('dust',), 'WaterfallSign': ('dust',),
         'EvilPlan': ('game_start',), 'Science': ('game_start', 'turn_start', 'generated_card'),
         'UltimateFusion': ('turn_start', 'turn_end', '_thrashing_parts')}
@@ -568,6 +618,7 @@ _INFO = ('name', 'rarity', 'initial_counter', 'quest_goal', 'definition_id', 'co
 # live-game patch (cards_live.py, the user's Deltacards pull request) has older versions of some of these, which
 # keep their own conversion. A name ending in _ is a prefix (Boss Mode's custom content modules).
 ORIGIN = {
+    **{k: '_deltacards_custom_content_' for k in ('GalleryArmoredUndyne', 'GalleryHymn', 'GalleryLongLegTem', 'GalleryVendy')},
     'MadDummy': 'deltacards.content.cards.expansions.base.legendary',
     'Sousborg': 'deltacards.content.cards.cards_live',
     'CoolBone': 'deltacards.content.cards.expansions.base.rare',

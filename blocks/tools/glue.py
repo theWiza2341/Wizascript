@@ -275,6 +275,8 @@ def wz_lib_definition(cid):
             keys = WZ_CATALOG.presentation.localization_keys('card', int(s))
     except Exception:  # noqa: BLE001
         keys = None
+    if d.get('soulId') is not None:
+        d['soulId'] = str.__str__(d['soulId'])
     return json.dumps({'kind': kind, 'definition': d, 'textKey': keys[1] if keys else None})
 
 
@@ -292,6 +294,8 @@ def wz_lib_card(cid):
     import uuid
     from deltacards.scripted.builder import _compile_pack
     from deltacards.scripted.limits import DEFAULT_SCRIPTED_CONTENT_LIMITS
+    if d.get('soulId') is not None:   # (a gallery soul or several souls: only the blocks are checked here)
+        d = dict(d, soulId=str.__str__(d['soulId'])); d['soulId'] = d['soulId'] if d['soulId'].isupper() and not d['soulId'].startswith('WZS') else None
     comp = _compile_pack({'schemaVersion': 1, 'packId': str(uuid.uuid4()), 'name': 'check',
                           'entities': [{'contentId': str(uuid.uuid4()), 'kind': kind, 'definition': d, 'implementation': impl}]},
                          base=WZ_CATALOG, limits=DEFAULT_SCRIPTED_CONTENT_LIMITS)

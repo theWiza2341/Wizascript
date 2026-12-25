@@ -128,14 +128,19 @@ def impl_hash(impl):
     return hashlib.sha1(json.dumps(impl, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def split_packs(entities, lim, set_id, title):
+def split_packs(entities, lim, set_id, title, group=None):
     """Deltacards' default limits (1 MB, 128 entities, 16,384 blocks a pack) hold for every pack, so any engine
     that takes custom content takes these: split into as many packs as needed, in a fixed order."""
     packs, cur, size, nodes = [], [], 0, 0
-    for ent in entities:
+    # group(entity): entities with the same group (a gallery post, whose cards name each other) stay in one pack
+    left = lambda i: 1 if group is None else next((j for j in range(1, len(entities) - i) if group(entities[i + j]) != group(entities[i])), len(entities) - i)
+    for i, ent in enumerate(entities):
+        new_group = group is None or i == 0 or group(entities[i - 1]) != group(ent)
+        more = entities[i:i + left(i)] if new_group else [ent]
         es = len(json.dumps(ent, separators=(',', ':'))) + 1
         en = json.dumps(ent).count('"nodeId"')
-        if cur and (len(cur) >= lim.max_entities or size + es > lim.max_pack_bytes * 0.9 or nodes + en > lim.max_ir_nodes_per_pack):
+        if cur and new_group and (len(cur) + len(more) > lim.max_entities or size + len(json.dumps(more, separators=(',', ':'))) > lim.max_pack_bytes * 0.9
+                                  or nodes + json.dumps(more).count('"nodeId"') > lim.max_ir_nodes_per_pack):
             packs.append(cur); cur, size, nodes = [], 0, 0
         cur.append(ent); size += es; nodes += en
     if cur:
@@ -226,6 +231,43 @@ def diff_lines(manifest, prev):
     return L + ['']
 
 
+def soul_uuid(key):
+    """The content id of a soul's key (WZS + the id without dashes): the same one the Decks page and matches use."""
+    return str(uuid.UUID(hex=key[3:]))
+
+
+def gallery_souls(G, mod, cat, failed):
+    """cards.py SOULS: a soul's passive, as an artifact with "wzSoul" (wz_ir_ext 26)."""
+    from deltacards.model.artifacts import Artifact, ArtifactRarity
+    out = []
+    X, tr = G['_wz_lib_setup']()
+    for key, (skey, name, colors) in getattr(mod, 'SOULS', {}).items():
+        cls = cat.souls[skey]
+        keep = {k: v for k, v in cls.__dict__.items() if k not in ('__dict__', '__weakref__', '__slots__', 'definition_id', 'post_event_handlers', 'var_definitions', '_abilities')
+                and not k.startswith('_content') and not k.startswith('__wz')}
+        like = type(cls)(cls.__name__, (Artifact,), {'__module__': cls.__module__, 'rarity': ArtifactRarity.LEGENDARY,
+                                                     **{k: v for k, v in keep.items() if k in X.ABILITY_ATTRS or type(v).__name__ in ('StateVar', 'EventHandler') or isinstance(v, (type(lambda: 0),)) or 'Var' in type(v).__name__},
+                                                     **{f'on_{i}': h for i, h in enumerate(h for hs in cls.__dict__.get('post_event_handlers', {}).values() for h in hs)}})
+        for attr, v in keep.items():
+            if type(v).__name__ == 'StateVar':
+                cls.__dict__[attr]  # (the same object: its name stays)
+        impl, why = X.translate_card(tr, like)
+        if impl is None:
+            failed.append((f'g:{key}', name, why))
+            continue
+        try:
+            text = clean_text(cat.presentation.presentation('soul', skey).text('en').description or '')
+        except Exception:  # noqa: BLE001
+            text = ''
+        art = key.replace(':', '-')
+        ent = {'contentId': soul_uuid(skey), 'kind': 'artifact',
+               'definition': {'name': name, 'description': text, 'rarity': 'LEGENDARY', 'initialCounter': 0, 'questGoal': None, 'overlay': None,
+                              'image': {'source': 'client', 'assetId': str(uuid.uuid5(NS, f'gallery-art:{art}'))}, 'wzSoul': {'color': colors[0], 'spells': []}},
+               'implementation': stable_ids(simplify(impl), f'gallery:{key}')}
+        out.append((f'g:{key}', ent, {'fromPython': True, 'loose': False}, art, skey))
+    return out
+
+
 def gallery_entities(G, gallery_dir, notes):
     """Card Gallery cards: loaded as custom content over the engine, translated like any card, then turned into
     new pack content (their own definition, art from the gallery branch). Keys are the gallery's <post>:<part>."""
@@ -275,11 +317,17 @@ def gallery_entities(G, gallery_dir, notes):
             if kind in ('monster', 'spell'):
                 t = cat.cards.get(int(lid))
                 d['wzExtension'] = getattr(getattr(t, 'expansion', None), 'name', 'BASE')
+                souls = getattr(t.soul_id, 'souls', None)   # a spell of several souls, or of a gallery soul
+                if souls:
+                    d['wzSouls'] = [d['soulId'], *sorted(x for x in souls if x != d['soulId'])]
+                elif kind == 'spell' and str(d.get('soulId') or '').startswith('WZS'):
+                    d['soulId'] = soul_uuid(d['soulId'])
             fix_definition(d, f'g:{key}', name, notes)
             impl = stable_ids(simplify(res['impl']), f'gallery:{key}')
             ent = {'contentId': str(uuid.uuid5(NS, f'gallery:{key}')), 'kind': kind, 'definition': d, 'implementation': impl}
             eid = lid.split(':', 1)[-1]
             out.append((f'g:{key}', ent, res, art, int(eid) if eid.lstrip('-').isdigit() else eid))
+        out = sorted(out + gallery_souls(G, mod, cat, failed), key=lambda x: (x[0].split(':')[1], int(x[0].split(':')[2])))
     finally:
         G['WZ_CATALOG'] = base
         G['_wz_lib'].clear()
@@ -338,13 +386,21 @@ def main():
 
     if gallery_dir:
         S = sets['gallery'] = {'entities': [], 'manifest': {}, 'failed': [], 'notes': [], 'assets': {}}
+        try:   # a picture that was replaced has another name on the gallery (pool.json, next to cards.py)
+            pool = os.path.join(os.path.dirname(a.gallery), 'pool.json')
+            if os.path.exists(pool): pool = open(pool, encoding='utf-8').read()
+            else: pool = __import__('subprocess').run(['git', 'show', 'origin/boss:gallery-boss/pool.json'], capture_output=True, check=True, cwd=os.path.dirname(os.path.abspath(__file__))).stdout.decode()   # the Action only takes cards.py out of the boss branch
+            pics = {c['key'].replace(':', '-'): c['pic'] for c in json.loads(pool)['cards'] if c.get('pic')}
+        except Exception as e:  # noqa  (the cards still work, but replaced pictures are missing in the editor)
+            print('no pool.json for the picture names:', type(e).__name__); pics = {}
         got, S['failed'] = gallery_entities(G, gallery_dir, S['notes'])
         # keep only what builds on its own: a card that names a gallery piece that isn't in blocks can't be loaded
         keep = list(got)
         while keep:
             pack = {'schemaVersion': 1, 'packId': str(uuid.uuid4()), 'name': 'check', 'entities': [e for _, e, *_ in keep]}
             from deltacards.scripted.builder import validate_scripted_pack
-            v = validate_scripted_pack(pack, base=cat)
+            from deltacards.scripted.limits import ScriptedContentLimits
+            v = validate_scripted_pack(pack, base=cat, limits=ScriptedContentLimits(max_pack_bytes=64 << 20, max_entities=2000, max_ir_nodes_per_pack=10 ** 7))
             if v.valid:
                 break
             bad = set()
@@ -363,7 +419,7 @@ def main():
                 del keep[i]
         for k, ent, res, art, engine_id in keep:
             S['entities'].append(ent)
-            S['assets'][ent['definition']['image']['assetId']] = GALLERY_ART.format(art)
+            S['assets'][ent['definition']['image']['assetId']] = GALLERY_ART.format(pics.get(art, art))
             S['manifest'][k] = {'name': ent['definition']['name'], 'kind': ent['kind'], 'hash': impl_hash(ent['implementation']),
                                 'contentId': ent['contentId'], 'fromPython': bool(res.get('fromPython')),
                                 'loose': bool(res.get('loose')), 'bossId': engine_id, 'art': art}
@@ -376,7 +432,8 @@ def main():
         S = sets[set_id]
         info = SET_INFO[set_id]
         prev = read_prev(a.out, set_id)
-        packs = split_packs(S['entities'], lim, set_id, f'Wizascript {info["title"]}')
+        post_of = {e['contentId']: k.split(':')[1] for k, e in ((k, next(x for x in S['entities'] if x['contentId'] == m['contentId'])) for k, m in S['manifest'].items())} if set_id == 'gallery' else None
+        packs = split_packs(S['entities'], lim, set_id, f'Wizascript {info["title"]}', (lambda e: post_of[e['contentId']]) if post_of else None)
         build_error = None
         try:
             for p in packs:

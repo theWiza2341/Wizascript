@@ -1515,7 +1515,7 @@ def _instead_hooks(cls, instead):
         if ev == 'dying':
             def on_would_die(self, entity, game, _c=cond, _e=eff, **kwargs):
                 mine = getattr(entity, 'id', None) == self.id or (  # (19c) an artifact's: instead of you dying
-                    isinstance(self, _Artifact19) and isinstance(entity, _Player19) and entity.id == self.controller_id)
+                    isinstance(self, (_Artifact19, _Soul26)) and isinstance(entity, _Player19) and entity.id == self.controller_id)
                 if not mine:
                     return None
                 if _c is not None and not bool(evaluate_expr(_c, ctx=ActionContext(game=game, source=self))):
@@ -3440,3 +3440,470 @@ def trace_reset():
 
 
 WZ_EXT_VERSION = 19
+
+
+# 26. Custom souls and spells of several souls (Wizascript 1.10.0, 2026-12-24).
+#   a. A spell's definition may have "wzSouls": the souls it belongs to, by name ("PATIENCE") or by the UUID of a custom
+#      soul (its "soulId" may be such a UUID too). A spell of several souls counts as a spell of each of them, everywhere
+#      the game compares souls (deck building, "a spell of your soul", "another soul's spell"); it's drawn as the first one.
+#   b. An artifact whose definition has "wzSoul": {"spells": [soul, ...]} becomes a Soul: its blocks run as the soul's
+#      passive. Its id is soul_key(uuid). "spells" = other souls whose spells its decks may also have. Those spells still
+#      belong to their own soul, so effects that ask for a card's soul don't change. Its counter is shown by the player's name.
+import re as _re26
+from deltacards.model.souls import Soul as _Soul26
+
+_SOUL_UUID26 = _re26.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+
+
+def soul_key(soul):
+    """The engine's (and the page's) name of a soul: a custom soul's UUID -> WZS..., others as they are."""
+    return 'WZS' + soul.replace('-', '').upper() if _SOUL_UUID26.match(soul) else soul
+
+
+class MultiSoul(str):
+    """The soul of a spell that belongs to several: reads as the first one, equals each of them."""
+
+    def __new__(cls, first, souls=()):
+        self = str.__new__(cls, first)
+        self.souls = frozenset(str(s) for s in souls) | {str.__str__(self)}
+        return self
+
+    def __getnewargs__(self):
+        return str.__str__(self), tuple(self.souls)
+
+    def __eq__(self, other):
+        if isinstance(other, MultiSoul):
+            return bool(self.souls & other.souls)
+        return isinstance(other, str) and other in self.souls
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = str.__hash__
+
+
+def _souls26(raw, what):
+    if type(raw) is not list or len(raw) > 60 or any(type(s) is not str or not (_SOUL_UUID26.match(s) or _re26.match(r'^[A-Z][A-Z_]{1,40}$', s)) for s in raw):
+        raise ValueError(f'{what} must be a list of souls.')
+    return list(dict.fromkeys(soul_key(s) for s in raw))
+
+
+_i26_orig_parse = _VAL._parse_definition
+
+
+def _i26_parse(raw, kind, *, limits, base):
+    if type(raw) is dict and kind == 'spell':
+        souls = raw.get('wzSouls')
+        if souls is None and type(raw.get('soulId')) is str and _SOUL_UUID26.match(raw['soulId']):
+            souls = [raw['soulId']]
+        if souls:
+            souls = _souls26(souls, 'wzSouls')
+            for s in souls:
+                if not s.startswith('WZS') and s not in base.souls:
+                    raise ValueError('Spell uses an unknown Soul.')
+            out = _i26_orig_parse(dict(raw, soulId=None), kind, limits=limits, base=base)
+            out['soulId'] = souls[0] if len(souls) == 1 else MultiSoul(souls[0], souls)
+            return out
+    if type(raw) is dict and kind == 'artifact' and raw.get('wzSoul') is not None:
+        spells = _souls26((raw['wzSoul'].get('spells') if type(raw['wzSoul']) is dict else None) or [], 'wzSoul.spells')
+        out = _i26_orig_parse(dict(raw, rarity='LEGENDARY', questGoal=None, initialCounter=raw.get('initialCounter') or 0), kind, limits=limits, base=base)
+        out['wzSoul'] = tuple(spells)
+        return out
+    return _i26_orig_parse(raw, kind, limits=limits, base=base)
+
+
+_VAL._parse_definition = _i26_parse
+
+
+class ScriptedSoul(_Soul26):
+    __slots__ = ('counter', 'active')
+    initial_counter = 0
+    wz_spell_souls = ()
+
+    def __init__(self, id, controller_id):
+        super().__init__(id, controller_id)
+        self.counter = self.initial_counter
+        self.active = True
+
+
+_i26_orig_build_artifact = _BLD._build_artifact_registration
+
+
+def _i26_build_artifact(entity, assigned_id, program):
+    reg = _i26_orig_build_artifact(entity, assigned_id, program)
+    d = entity.definition
+    if d.get('wzSoul') is None:
+        return reg
+    key = soul_key(entity.content_id)
+    impl = _BLD.make_scripted_type(
+        ScriptedSoul, _SDef(content_id=entity.content_id, kind=entity.kind, program=program),
+        attributes={'definition_id': key, 'name': d['name'], 'initial_counter': d['initialCounter'], 'wz_spell_souls': d['wzSoul']})
+    return _dcs.replace(reg, kind='soul', content_id=key, implementation=impl,
+                        presentation=_BLD._presentation(kind='soul', content_id=key, definition=d, image=_BLD._scripted_image(d['image'])))
+
+
+_BLD._build_artifact_registration = _i26_build_artifact
+
+
+# c. value.soul {soul}: a soul, to compare a card's or a player's soul with (a name, or a custom soul's UUID).
+_i26_orig_value = IRCompiler._value
+
+
+def _i26_value(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'value.soul':
+        _, node_id = self._node(raw, path=path, depth=depth)
+        try:
+            return LiteralValue(_souls26([raw.get('soul')], 'soul')[0])
+        except ValueError:
+            self._fail('UNKNOWN_SOUL', 'Pick a soul.', path=f'{path}.soul', node_id=node_id)
+    return _i26_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+IRCompiler._value = _i26_value
+
+
+def soul_takes(soul_type, card_soul):
+    """Whether a deck of this soul may have a spell of card_soul: its own, or one of a soul it lists."""
+    return card_soul == soul_type.definition_id or any(card_soul == s for s in getattr(soul_type, 'wz_spell_souls', ()))
+
+
+WZ_EXT_VERSION = 20
+
+# 27. More for the Card Gallery's cards (Wizascript 1.10.0, 2026-12-25). The first part is the same as in gallery-boss/cards.py:
+#     both can be loaded in a match, and whichever comes first installs it (deltacards.actions.results._wz27).
+#   a. Events: wz_turn_ended (a player's turn ends, after their Turn end effects), wz_program (a Program effect was paid;
+#      amount), wz_candy_healed (Candy healed a monster; amount).
+#   b. action.take_less {target, amount}: takes that much less DMG from all sources, until Silenced or off the board.
+#      action.random_magic {}: a random non-TOKEN monster's Magic, with this as its source and a random target.
+#   c. implementation.wzRules: lends {affects: predicate, keywords: [..]} (ally monsters that fit have them while this is on
+#      the board); paysProgram n (ally Program effects costing up to n deal DMG to this instead of spending G); locksCards
+#      condition (this card's player can't play cards while it's true); fromHand true (its reactions work from the hand too).
+# ---- shared engine pieces (batch 4; the same block is item 27 of Wizascript's wz_ir_ext.py: whichever loads first installs it)
+import deltacards.engine.timing_windows as _tw27
+import deltacards.actions.results as _res27
+from deltacards.actions.base import ActionContext as _Ctx27, evaluate_expr as _eval27, Action as _Action27, ActionCall as _Call27, ActionOutcome as _Outcome27, Arg as _Arg27
+from deltacards.actions.standard import SpendGold as _Spend27, Hit as _Hit27, AdvanceTurn as _Advance27, TriggerAbility as _Trigger27
+from deltacards.engine.game import Game as _Game27
+from deltacards.engine.modifiers import RulesEngine as _Rules27, IntModifier as _Mod27, ModKind as _Kind27, DamageLayer as _DLayer27
+from deltacards.model.cards import Card as _Card27, Monster as _Monster27
+from deltacards.model.enums import Ability as _Ab27, CardKeyword as _Kw27, CardStatusId as _St27, CardZone as _Zone27
+
+
+def _install27():
+    from dataclasses import dataclass
+    from typing import ClassVar
+    from deltacards.model.entity import Entity
+
+    # "a turn ends" (either player's; after their Turn end effects) and "a Program effect is triggered", as events
+    @dataclass(slots=True, kw_only=True)
+    class TurnEndedResult(_res27.ActionResult):
+        history_player_id_attr: ClassVar[str | None] = 'player_id'
+        player_id: object
+
+    @dataclass(slots=True, kw_only=True)
+    class ProgramTriggeredResult(_res27.ActionResult):
+        history_player_id_attr: ClassVar[str | None] = 'player_id'
+        player_id: object
+        amount: int
+
+    # Candy heals its monster directly at the end of its owner's turn (no healing event): told here, for "whenever this is healed"
+    @dataclass(slots=True, kw_only=True)
+    class CandyHealedResult(_res27.ActionResult):
+        history_player_id_attr: ClassVar[str | None] = 'player_id'
+        player_id: object
+        monster_id: int
+        amount: int
+
+    class AnnounceCandy(_Action27):
+        healed: _Arg27[object] = _Arg27(raw=True)
+
+        def execute(self, healed, *, ctx, **kwargs):
+            return _Outcome27(success=True, presentation_results=(), results=[
+                CandyHealedResult(source_id=m.id, player_id=m.controller_id, monster_id=m.id, amount=n) for m, n in healed])
+
+    class AnnounceTurnEnd(_Action27):
+        player: _Arg27['Player'] = _Arg27()
+
+        def execute(self, player, *, ctx, **kwargs):
+            return _Outcome27(success=True, results=[TurnEndedResult(source_id=player.id, player_id=player.id)], presentation_results=())
+
+    orig_end = _tw27.run_player_end_turn_window
+
+    def end_window(ctx, player):
+        candy = [(m, m.hp_missing) for m in player.board.cards if m.keywords & _Kw27.CANDY]
+        gen, sent, first = orig_end(ctx, player), None, True
+        while True:
+            try:
+                item = gen.send(sent)
+            except StopIteration:
+                return
+            if first:
+                first = False
+                healed = [(m, before - m.hp_missing) for m, before in candy if before > m.hp_missing]
+                if healed:
+                    yield AnnounceCandy(healed=healed)
+            if isinstance(item, _Advance27):
+                yield AnnounceTurnEnd(player=player)
+            sent = yield item
+
+    _tw27.run_player_end_turn_window = end_window
+    import deltacards.actions.standard as std
+    if hasattr(std, 'run_player_end_turn_window'):
+        std.run_player_end_turn_window = end_window
+
+    # Rules a card's class can carry (blocks: implementation "wzRules"):
+    #   wz_pays_program = 5             ally Program effects costing up to that deal DMG to this instead of spending G
+    #   wz_lends = (predicate, keywords)  ally monsters the predicate fits have these keywords while this is on the board
+    #   wz_locks_cards = condition      while it's true, this card's player can't play cards
+    #   wz_from_hand = True             its event reactions also work from its owner's hand
+    for name, value in (('wz_pays_program', 0), ('wz_lends', None), ('wz_locks_cards', None), ('wz_from_hand', False)):
+        setattr(Entity, name, value)
+    orig_spend = _Spend27.execute
+
+    def spend(self, player, amount, allow_partial, reason, card, is_generated, *, ctx, **kwargs):
+        if reason != 'program':
+            return orig_spend(self, player, amount, allow_partial, reason, card, is_generated, ctx=ctx, **kwargs)
+        paid = next((m for m in player.board.cards if 0 < amount <= m.wz_pays_program and not m.silenced), None)
+        note = lambda: ProgramTriggeredResult(source_id=ctx.source.id, player_id=player.id, amount=amount)
+        if paid is not None:
+            return _Outcome27(success=True, results=[note()], presentation_results=(), affected=[player],
+                              action_calls=[_Call27(_Hit27(target=paid, damage=amount), source=ctx.source)])
+        out = orig_spend(self, player, amount, allow_partial, reason, card, is_generated, ctx=ctx, **kwargs)
+        if out.success:
+            shown = list(out.results)
+            out.results = [*shown, note()]
+            out.presentation_results = shown
+        return out
+
+    _Spend27.execute = spend
+
+    # "takes N less DMG": a status, so Silence and leaving the board end it and exact copies keep it. It shows as a number on the card.
+    tough = object.__new__(_St27)
+    tough._name_, tough._value_, tough.__objclass__, tough._sort_order_ = 'WZ_TOUGH', 'wz_tough', _St27, 99   # (shown as the Armor icon with its number)
+    try:
+        import wz_text   # Boss Mode's own texts: what hovering the icon says
+        wz_text.ENTRIES['status-wz-tough'] = "This monster takes that much less {{DMG}} from all sources. (Positive status effect)"
+    except ImportError:
+        pass
+
+    class ToughMods:
+        def __init__(self, card, n):
+            self.id, self.card, self.n = card.id, card, n
+
+        def iter_modifiers(self, game):
+            card, n = self.card, self.n
+            yield _Mod27(kind=_Kind27.DAMAGE, layer=_DLayer27.ADD, source=card, description=f'Takes {n} less DMG',
+                         applies=lambda q: q.target is card, apply=lambda dmg, q: dmg - n)
+
+    orig_sources = _Rules27.iter_modifier_sources
+
+    def sources(self):
+        yield from orig_sources(self)
+        for player in self.game.players.values():
+            for card in player.board.cards:
+                n = card.statuses.get(tough, 0)
+                if n:
+                    yield ToughMods(card, n)
+
+    _Rules27.iter_modifier_sources = sources
+
+    class TakeLess(_Action27):
+        target: _Arg27['Monster'] = _Arg27(many=True)
+        amount: _Arg27[int] = _Arg27()
+
+        def execute(self, target, amount, *, ctx, **kwargs):
+            if not isinstance(target, _Monster27) or target.zone is not _Zone27.BOARD or amount <= 0:
+                return _Outcome27(success=False)
+            target.set_status(tough, target.statuses.get(tough, 0) + amount)
+            return _Outcome27(success=True, affected=[target])
+
+    # keywords a card lends its allies
+    def aura_of(card):
+        out = _Kw27.NONE
+        if isinstance(card, _Monster27) and card.zone is _Zone27.BOARD and card.game is not None:
+            for o in card.game.players[card.controller_id].board.cards:
+                lends = o.wz_lends
+                if lends is not None and not o.__dict__.get('_wz_kw', _Kw27.NONE) & _Kw27.SILENCED \
+                        and lends[0].test(entity=card, ctx=_Ctx27(game=card.game, source=o)):
+                    out |= lends[1]
+        return out
+
+    def get_kw(self):
+        own = self.__dict__.get('_wz_kw', _Kw27.NONE)
+        return own | aura_of(self)
+
+    def set_kw(self, value):
+        own = self.__dict__.get('_wz_kw', _Kw27.NONE)
+        lent = aura_of(self) & ~own if hasattr(self, '_zone') and hasattr(self, 'game') else _Kw27.NONE
+        self.__dict__['_wz_kw'] = value & ~lent
+
+    _Card27.keywords = property(get_kw, set_kw)
+    orig_add = _Card27.add_keyword
+
+    def add_keyword(self, keyword):
+        self.__dict__['_wz_kw'] = self.__dict__.get('_wz_kw', _Kw27.NONE) | keyword   # really its own, aura or not
+        self._invalidate_rules()
+
+    _Card27.add_keyword = add_keyword
+
+    orig_exact = _Card27.copy_exact_state_from
+
+    def copy_exact(self, other):
+        orig_exact(self, other)
+        self.__dict__['_wz_kw'] = other.__dict__.get('_wz_kw', _Kw27.NONE) & ~_Kw27.HASTE   # not what an aura lent it
+        self._invalidate_rules()
+
+    _Card27.copy_exact_state_from = copy_exact
+
+    orig_can = _Game27.can_play_from_hand
+
+    def can_play(self, player, card_id, pos=None):
+        for e in (*player.artifacts, *player.board.cards):
+            if e.wz_locks_cards is not None and getattr(e, 'active', True) and not getattr(e, 'silenced', False) \
+                    and bool(_eval27(e.wz_locks_cards, ctx=_Ctx27(game=self, source=e))):
+                return False, 'cannot_play'
+        return orig_can(self, player, card_id, pos)
+
+    _Game27.can_play_from_hand = can_play
+
+    orig_events = _Game27._iter_event_sources_of_player
+
+    def event_sources(self, player, board_only=False):
+        yield from orig_events(self, player, board_only)
+        if not board_only:
+            for c in list(player.hand.cards):
+                if c.wz_from_hand:
+                    yield c
+
+    _Game27._iter_event_sources_of_player = event_sources
+
+    # a random monster's Magic, as if `source` had it: random target, random choices
+    class RandomMagic(_Action27):
+        def execute(self, *, ctx, **kwargs):
+            game, me = ctx.game, ctx.source
+            if not isinstance(me, _Card27):
+                return _Outcome27(success=False)
+            player = game.player(me.controller_id)
+            pool = []
+            for t in game.content.cards.templates:
+                if t.id >= 1_000_000 or t.type.name != 'MONSTER' or t.rarity.name == 'TOKEN':
+                    continue
+                pool.append(t)
+            rng = game.rng
+            for _ in range(200):
+                t = rng.choice(pool)
+                donor = game.create_card(t.id, controller_id=player.id, creator_id=me.id, creator_base_identity=me.base_identity)
+                effect = donor.get_ability(_Ab27.MAGIC)
+                if effect is None:
+                    continue
+                target = None
+                if donor.targets is not None:
+                    options = [o for o in game.play_target_options(card=donor, player=player) if o is not me]
+                    if not options:
+                        continue
+                    target = rng.choice(options)
+                return _Outcome27(success=True, affected=[me], action_calls=[
+                    _Call27(effect, source=me, env={'target': target, 'loop_copy': None, '_auto_choose': True, 'wz_magic_of': t.name})])
+            return _Outcome27(success=False)
+
+    # a spell of several souls: its soul reads as the first one and equals each of them (like wz_ir_ext 26)
+    class MultiSoul(str):
+        def __new__(cls, first, souls=()):
+            self = str.__new__(cls, first)
+            self.souls = frozenset(str.__str__(s) for s in souls) | {str.__str__(self)}
+            return self
+
+        def __getnewargs__(self):
+            return str.__str__(self), tuple(self.souls)
+
+        def __eq__(self, other):
+            if hasattr(other, 'souls'):
+                return bool(self.souls & other.souls)
+            return isinstance(other, str) and other in self.souls
+
+        def __ne__(self, other):
+            return not self == other
+
+        __hash__ = str.__hash__
+
+    class Wz27:
+        pass
+    api = Wz27()
+    api.MultiSoul, api.CandyHealed = MultiSoul, CandyHealedResult
+    api.TurnEnded, api.ProgramTriggered, api.TOUGH, api.TakeLess, api.RandomMagic = \
+        TurnEndedResult, ProgramTriggeredResult, tough, TakeLess, RandomMagic
+    _res27._wz27 = api
+
+
+if not hasattr(_res27, '_wz27'):
+    _install27()
+WZ27 = _res27._wz27
+
+# the blocks for the pieces above
+IR._EVENTS['wz_turn_ended'] = IR.EventSpec(WZ27.TurnEnded, live_roles={'subject': ('player_id',), 'player': ('player_id',)}, snapshot_roles={}, value_fields={})
+IR._EVENTS['wz_program'] = IR.EventSpec(WZ27.ProgramTriggered, live_roles={'subject': ('player_id',), 'player': ('player_id',)}, snapshot_roles={}, value_fields={'amount': int})
+IR._EVENTS['wz_candy_healed'] = IR.EventSpec(WZ27.CandyHealed, live_roles={'subject': ('monster_id',), 'monster': ('monster_id',), 'player': ('player_id',)}, snapshot_roles={}, value_fields={'amount': int, 'monster_id': int})
+IR._ACTIONS['action.take_less'] = ActionSpec(WZ27.TakeLess, selectors=('target',), values=('amount',))
+IR._ACTIONS['action.random_magic'] = ActionSpec(WZ27.RandomMagic)
+_RULES27 = {'lends': ('monster',), 'paysProgram': ('monster',), 'locksCards': ('monster', 'artifact'), 'fromHand': ('monster', 'spell')}
+_i27_orig_compile = IRCompiler.compile
+
+
+def _i27_compile(self):
+    prog = _i27_orig_compile(self)
+    raw = self.entity.implementation
+    rules = raw.get('wzRules') if type(raw) is dict else None
+    if prog is None or rules is None:
+        return prog
+    p = f'{self.entity.path}.implementation.wzRules'
+    out = {}
+    try:
+        if type(rules) is not dict or not rules:
+            self._fail('INVALID_RULES', 'wzRules must say at least one rule.', path=p)
+        for k, v in rules.items():
+            if self.entity.kind not in _RULES27.get(k, ()):
+                self._fail('INVALID_RULES', f'{k!r} isn\'t a rule for a {self.entity.kind}.', path=p)
+            if k == 'lends':
+                kws = v.get('keywords') if type(v) is dict else None
+                if type(kws) is not list or not kws or any(x not in _Kw27.__members__ or x in ('NONE', 'SILENCED') for x in kws):
+                    self._fail('INVALID_RULES', 'Pick the keywords it gives.', path=f'{p}.lends.keywords')
+                flags = _Kw27.NONE
+                for x in kws:
+                    flags |= _Kw27[x]
+                if v.get('affects') is None:
+                    self._fail('MISSING_INPUT', 'Say which ally monsters get them.', path=f'{p}.lends.affects')
+                out['wz_lends'] = (self._predicate(v['affects'], path=f'{p}.lends.affects', depth=1, allow_target=False), flags)
+            elif k == 'paysProgram':
+                if type(v) is not int or not 1 <= v <= 99:
+                    self._fail('INVALID_RULES', 'The highest cost it pays must be 1-99.', path=f'{p}.paysProgram')
+                out['wz_pays_program'] = v
+            elif k == 'locksCards':
+                out['wz_locks_cards'] = self._condition(v, path=f'{p}.locksCards', depth=1, allow_target=False)
+            elif v is True:
+                out['wz_from_hand'] = True
+    except _Abort24:
+        return None
+    base = {f.name: getattr(prog, f.name) for f in _dc_fields(type(prog))}
+    return WzProgram27(**base, rules27=out)
+
+
+@_dc24(frozen=True, slots=True)
+class WzProgram27(WzProgram24):
+    rules27: object = None
+
+
+IRCompiler.compile = _i27_compile
+_i27_orig_make = _RT.make_scripted_type
+
+
+def _i27_make_scripted_type(base, definition, *, attributes=None):
+    cls = _i27_orig_make(base, definition, attributes=attributes)
+    for k, v in (getattr(definition.program, 'rules27', None) or {}).items():
+        setattr(cls, k, v)
+    return cls
+
+
+_RT.make_scripted_type = _i27_make_scripted_type
+_BLD.make_scripted_type = _i27_make_scripted_type
+
+WZ_EXT_VERSION = 21

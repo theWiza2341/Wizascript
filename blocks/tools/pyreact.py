@@ -325,6 +325,10 @@ class SelfP:
             return CX.S.SELF
         if name == 'state':
             raise Unsupported('per-card memory (self.state)')
+        if name == 'silenced':      # a Silenced monster hears no events, and a disabled artifact neither: these checks are always passed
+            return False
+        if name == 'active':
+            return True
         if name in cls.__dict__ or any(name in c.__dict__ for c in cls.__mro__[1:] if c.__module__.startswith('deltacards.content')):
             v = getattr(cls, name)
             if isinstance(v, _types.FunctionType):
@@ -657,6 +661,8 @@ def _sym_isinstance(x, classes):
         if v and isinstance(x, Ent) and not x._safe:
             BR.guards[repr(x._sel)] = s
         return v
+    if isinstance(x, (RoleId, EntAttr, HistFact)):   # plain Python would say False here, and quietly drop that whole path
+        raise Unsupported('isinstance() of an event value')
     return builtins.isinstance(x, classes)
 
 

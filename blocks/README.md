@@ -33,7 +33,7 @@ Each generated set has `report.md`: what converted, what didn't and why, and wha
 
 The Action exports everything again. Check each set's `report.md` against the patch notes.
 
-**New Card Gallery cards** (after `gallery-boss/cards.py` changes on the boss branch): run the Action again (Actions → Blocks branch → Run workflow), or upload anything to `blocks/source/`. Gallery cards that don't convert yet are listed in `gallery/report.md`; they stay Boss Mode-only (Python) until they get a block version.
+**New Card Gallery cards** (after `gallery-boss/cards.py` changes on the boss branch): upload the boss branch **first**, then run the Action again (Actions → Blocks branch → Run workflow), or upload anything to `blocks/source/`. Gallery cards that don't convert yet are listed in `gallery/report.md`; they stay Boss Mode-only (Python) until they get a block version.
 
 **A new set:** make a folder here with a `set.json` (`{"title": "…", "tag": "…", "order": 50, "layer": true}`; `tag` is the short label the library shows), put packs in it, and rebuild the index.
 

@@ -1071,7 +1071,10 @@ def translate_card(tr, cls):
             try:
                 if h.function is not None:
                     try:
-                        impl['reactions'].extend(PYREACT.handler_reactions(tr, cls, h, ev))
+                        got = PYREACT.handler_reactions(tr, cls, h, ev)
+                        if not got:   # (a handler that does nothing on every path was misread)
+                            raise PYREACT.Unsupported('does nothing on every path')
+                        impl['reactions'].extend(got)
                     except PYREACT.Unsupported as e:
                         raise Untranslatable('PYHANDLER ' + str(e)[:110])
                     except Untranslatable:
@@ -1097,6 +1100,17 @@ def translate_card(tr, cls):
                                          'effect': tr.eff(i.effect)}) for i in instead]
         if getattr(cls, 'wz_blocks_slot', False):  # (wz_ir_ext 19b) monsters can't be played or summoned here
             impl['blocksSlot'] = True
+        rules = {}   # (wz_ir_ext 27) wz_lends, wz_pays_program, wz_locks_cards, wz_from_hand
+        if own.get('wz_lends'):
+            rules['lends'] = {'affects': tr.pred(own['wz_lends'][0]), 'keywords': [k.name for k in IR.CardKeyword if k.value and k in own['wz_lends'][1]]}
+        if own.get('wz_pays_program'):
+            rules['paysProgram'] = own['wz_pays_program']
+        if own.get('wz_locks_cards') is not None:
+            rules['locksCards'] = tr.cond(own['wz_locks_cards'])
+        if own.get('wz_from_hand'):
+            rules['fromHand'] = True
+        if rules:
+            impl['wzRules'] = rules
         # scoped variables declared during translation are not card variables
         impl['variables'] = []
         for n_, v in tr.vars.items():

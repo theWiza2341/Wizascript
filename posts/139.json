@@ -10,7 +10,7 @@
       "name": "Echo",
       "desc": "Turn end and Turn start: Gain a counter. At 5 counters, spend them to deal 5 DMG to the player with the least combined ATK of their monsters.",
       "rarity": "TOKEN",
-      "art": "art/139-0.png"
+      "art": "art/139-0-b1d32d14819f.png"
     },
     {
       "type": "Monster",
@@ -20,7 +20,7 @@
       "atk": 4,
       "hp": 6,
       "rarity": "DELTARUNE_LEGENDARY",
-      "art": "art/139-1.png"
+      "art": "art/139-1-d2722cc462fe.png"
     }
   ]
 }

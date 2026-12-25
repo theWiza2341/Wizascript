@@ -1,0 +1,29 @@
+{
+  "id": "1bc",
+  "kind": "set",
+  "title": "Short Mike",
+  "author": "Legacy_03",
+  "postedAt": 1798101823574,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Short Mike",
+      "desc": "Transparency. After this loses Transparency: Summon {Dancing Kikky}.",
+      "cost": 4,
+      "atk": 3,
+      "hp": 2,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1bc-0.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Dancing Kikky",
+      "desc": "Dodge (1). Support: Give the attacker +1 Dodge and lose this Support. Program (1): Regain this support and lose this Program.",
+      "cost": 3,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/1bc-1.png"
+    }
+  ]
+}

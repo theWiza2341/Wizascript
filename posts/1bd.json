@@ -1,0 +1,19 @@
+{
+  "id": "1bd",
+  "kind": "single",
+  "title": "Waitress Lion",
+  "author": "Legacy_03",
+  "postedAt": 1798101823574,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Waitress Lion",
+      "desc": "Haste. In your hand, this has -1 cost for each ally monster. Magic: Gain +1 ATK for each enemy monster.",
+      "cost": 6,
+      "atk": 2,
+      "hp": 3,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1bd-0.png"
+    }
+  ]
+}

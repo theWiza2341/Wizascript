@@ -18,12 +18,23 @@ export function readDb(W) {
       const db = req.result;
       if (!db.objectStoreNames.contains('entities') || !db.objectStoreNames.contains('assets')) { db.close(); resolve(null); return; }
       const out = {}; const tx = db.transaction(['entities', 'assets'], 'readonly');
-      tx.objectStore('entities').getAll().onsuccess = (e) => { out.entities = e.target.result || []; };
+      tx.objectStore('entities').getAll().onsuccess = (e) => { out.entities = (e.target.result || []).filter((r) => !isBlank(r)); };
       tx.objectStore('assets').getAll().onsuccess = (e) => { out.assets = e.target.result || []; };
       tx.oncomplete = () => { db.close(); resolve(out); };
       tx.onerror = tx.onabort = () => { db.close(); resolve(null); };
     };
   });
+}
+
+// A card the editor made and nobody touched ("My Monster": no text, picture or powers). Editors before 0.32.0 stored one as
+// soon as the list was empty. It never counts as a card: not in decks, crafting, deck codes or matches.
+export function isBlank(r) {
+  const d = r && r.definition; const im = (r && r.implementation) || {}; if (!d || r.wzHelperOf || r.wzKeyword) return false;
+  const some = (x) => (Array.isArray(x) ? x.length > 0 : !!x && (typeof x !== 'object' || Object.keys(x).length > 0));
+  return /^My (Monster|Spell|Artifact|Enchantment|Quest|Soul)( \d+)?$/.test(String(d.name || '').trim()) && !String(d.description || '').trim() && !d.image
+    && (r.kind !== 'monster' || (d.cost === 2 && d.attack === 2 && d.hp === 2))
+    && ![d.tribes, d.keywords, d.statuses, d.wzCustomTribes, d.wzKeywords, d.wzSoul && d.wzSoul.spells].some(some)
+    && !['abilities', 'reactions', 'auras', 'insteadOf', 'variables', 'wzRules', 'blocksSlot'].some((k) => some(im[k]));
 }
 
 // Adds records (a deck code's cards). Makes the database the way the editor does if this browser never opened it.
@@ -56,6 +67,7 @@ export const STANDARD_SOULS = ['DETERMINATION', 'BRAVERY', 'JUSTICE', 'KINDNESS'
 export const SOUL_KEY = /^WZS[0-9A-F]{32}$/;
 export const soulKey = (s) => (UUID.test(s) ? 'WZS' + String(s).replace(/-/g, '').toUpperCase() : s);
 export const soulId = (key) => (SOUL_KEY.test(key) ? key.slice(3).toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-') : null);
+// (soul names are in capitals wherever one is shown, like the game's)
 export const isSoul = (r) => !!(r && r.kind === 'artifact' && r.definition && r.definition.wzSoul);
 export const soulsOf = (d) => ((d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []).map(soulKey));
 const hex = (c) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toLowerCase() : '#ffffff');
@@ -86,7 +98,7 @@ export const nearestSoul = (color) => Object.entries(SOUL_COLORS).map(([s, c]) =
 export function readSouls(records, pictureOf) {
   return records.filter(isSoul).map((r) => {
     const d = cleanDef(r.definition); const pic = d.image && d.image.source === 'client' ? pictureOf(d.image.assetId) : null;
-    return { key: soulKey(r.contentId), id: r.contentId, name: d.name, color: d.wzSoul.color, text: d.description || '', picture: pic || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
+    return { key: soulKey(r.contentId), id: r.contentId, name: String(d.name).toUpperCase(), color: d.wzSoul.color, text: d.description || '', picture: pic || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 // (Undercards draws a black outline around card names; on letters that show a background it would cover them. The colours go on the
@@ -197,7 +209,7 @@ export const isPoolSoul = (key) => /^WZS7100000000/.test(String(key || ''));
 export function poolSouls(view, art) {
   return ((view && view.souls) || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
     const [color, color2] = [].concat(s.colors || []).map(hex);
-    return { key: s.key, id: null, name: cleanName(s.name) || 'Soul', color: color || '#ffffff', color2: color2 || null, text: cleanText(s.text), picture: (art && s.art && art.url(s.art)) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
+    return { key: s.key, id: null, name: (cleanName(s.name) || 'Soul').toUpperCase(), color: color || '#ffffff', color2: color2 || null, text: cleanText(s.text), picture: (art && s.art && art.url(s.art)) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
   });
 }
 // name -> code for the enchantments these cards come with

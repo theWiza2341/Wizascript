@@ -15,6 +15,8 @@ import { bossById } from "./bosses.js";
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from "./look.js";
 import { createArtSwap, MISSING_GIF } from "./art-swap.js";
 import { VIEWER_DROP } from "./watch-host.js";
+import { createPacer } from "./pace.js";
+import { startCardMotion } from "./card-motion.js";
 import { nearestSoul, poolArt, poolSouls, readPool, soulCss } from "../deltacards/content.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
@@ -36,6 +38,8 @@ export function startWatchView(W, { room, side }) {
   let meta = null, live = false, ended = false, ws = null, pingTimer = null, contentApplied = false;
   let hide = false, bossId = null, look = null, customLook = { background: null, music: null }, lookApplied = false;
   const animationsOff = lsOn("bossMode.disableAnimations");
+  // (the player's page sends the engine's own output, so a viewer paces it here, like the player's page does: pace.js)
+  const pacer = lsOn("bossMode.originalPacing") ? null : createPacer({});
   const artSwap = createArtSwap(W, note);
 
   // ---------- the page's game socket ----------
@@ -114,11 +118,12 @@ export function startWatchView(W, { room, side }) {
       waveArmed = false;
       fake._message(JSON.stringify({ action: "getAnimation", animation: "BLACK_OUT", waitTime: 0.7 }));
     }
-    const delay = botDelayBefore(action, text);
-    if (delay) fake._message(delay);
+    const paced = pacer ? pacer.feed(text) : [botDelayBefore(action, text), text].filter(Boolean);
+    for (const t of paced.slice(0, -1)) fake._message(t);
+    text = paced[paced.length - 1];
     if (action === "getVictory" || action === "getDefeat" || action === "getResult") { ended = true; lookBg = null; }
     fake._message(text);
-    if (action === "connect") applyMatchLook();
+    if (action === "connect") { applyMatchLook(); if (!animationsOff) startCardMotion(document); }
     if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
     if (!animationsOff && (action === "getSpellPlayed" || action === "getShowCard" || action === "getMonsterPlayed")) {
       let anim;

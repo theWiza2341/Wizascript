@@ -326,7 +326,7 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
         const out = {};
         const tx = db.transaction(["entities", "assets"], "readonly");
         tx.objectStore("entities").getAll().onsuccess = (e) => {
-          out.entities = e.target.result || [];
+          out.entities = (e.target.result || []).filter((r) => !isBlank(r));
         };
         tx.objectStore("assets").getAll().onsuccess = (e) => {
           out.assets = e.target.result || [];
@@ -341,6 +341,13 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
         };
       };
     });
+  }
+  function isBlank(r) {
+    const d = r && r.definition;
+    const im = r && r.implementation || {};
+    if (!d || r.wzHelperOf || r.wzKeyword) return false;
+    const some = (x) => Array.isArray(x) ? x.length > 0 : !!x && (typeof x !== "object" || Object.keys(x).length > 0);
+    return /^My (Monster|Spell|Artifact|Enchantment|Quest|Soul)( \d+)?$/.test(String(d.name || "").trim()) && !String(d.description || "").trim() && !d.image && (r.kind !== "monster" || d.cost === 2 && d.attack === 2 && d.hp === 2) && ![d.tribes, d.keywords, d.statuses, d.wzCustomTribes, d.wzKeywords, d.wzSoul && d.wzSoul.spells].some(some) && !["abilities", "reactions", "auras", "insteadOf", "variables", "wzRules", "blocksSlot"].some((k) => some(im[k]));
   }
   var isReady = (r) => !!(r && r.contentId && r.definition && r.implementation && r.workspaceValid !== false);
   var STANDARD_SOULS = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
@@ -395,7 +402,7 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
     return records.filter(isSoul).map((r) => {
       const d = cleanDef(r.definition);
       const pic = d.image && d.image.source === "client" ? pictureOf(d.image.assetId) : null;
-      return { key: soulKey(r.contentId), id: r.contentId, name: d.name, color: d.wzSoul.color, text: d.description || "", picture: pic || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
+      return { key: soulKey(r.contentId), id: r.contentId, name: String(d.name).toUpperCase(), color: d.wzSoul.color, text: d.description || "", picture: pic || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
   var soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `
@@ -556,7 +563,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   function poolSouls(view, art) {
     return (view && view.souls || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
       const [color, color2] = [].concat(s.colors || []).map(hex);
-      return { key: s.key, id: null, name: cleanName(s.name) || "Soul", color: color || "#ffffff", color2: color2 || null, text: cleanText(s.text), picture: art && s.art && art.url(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
+      return { key: s.key, id: null, name: (cleanName(s.name) || "Soul").toUpperCase(), color: color || "#ffffff", color2: color2 || null, text: cleanText(s.text), picture: art && s.art && art.url(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
     });
   }
 
@@ -623,6 +630,7 @@ from deltacards.app.websocket.config import ServerConfig
 from deltacards.app.websocket.games import HostedGame
 from deltacards.app.websocket.session import WebSocketSession
 from deltacards.model.enums import PlayerId
+from deltacards.engine.runner import EngineUpdate
 from deltacards.app.websocket.config import PresentationConfig, WAIT_TIMES
 import deltacards.app.websocket.adapter as wz_adapter
 
@@ -1398,8 +1406,41 @@ def _wz_advance_with_capture(self):
     capture = self.hosted.adapter.begin_update_capture(self.player_id)
     if WZ_WATCH['boss'] and self.player_id is PlayerId.P1:
         capture._wz_p2 = self.hosted.adapter.begin_update_capture(PlayerId.P2)
-    update = self.hosted.advance(step_listener=capture)
-    return update, capture
+    import wz_ai
+    self.hosted.game.wz_ai_pieces = WZ_THINK['pieces']
+    seen = []
+    def listen(upd):
+        seen.append(upd)
+        capture(upd)
+    try:
+        return self.hosted.advance(step_listener=listen), capture
+    except wz_ai.NeedPlan as e:
+        # The boss is about to think: what happened up to here is shown first (_wz_emit_update goes on from here).
+        capture._wz_think = e.request
+        return EngineUpdate(results=[r for u in seen for r in (u.results or ())], pending=(e.request,), game_over=False,
+                            log_records=[r for u in seen for r in (u.log_records or ())], steps=len(seen)), capture
+    finally:
+        self.hosted.game.wz_ai_pieces = False
+
+# The boss plans its turn by trying it out many times, for up to 2.5 s. Doing that in one go stood the whole page still at
+# every boss turn. Now the match goes on up to that point, its events are sent, and the planning is done one try at a time,
+# with the page free to draw in between (1.10.0). 'pieces': False = all at once, as before.
+WZ_THINK = {'pieces': True}
+async def _wz_think(self, request):
+    import wz_ai, time
+    game = self.hosted.game
+    last = time.perf_counter()
+    try:
+        for _ in wz_ai.plan_steps(self.hosted.runner, request):
+            if time.perf_counter() - last > 0.008:
+                await asyncio.sleep(0.004)   # a real timer, so the page's own timers and drawing get their turn
+                last = time.perf_counter()
+        game.wz_ai_planned = request.request_id
+    except Exception as e:      # the planner never stops a match: this request is planned the old way
+        wz_ai.STATS['fail'] += 1
+        game.wz_ai_error = repr(e)[:300]
+        game.wz_ai_plan = {'turn': game.turn, 'pid': request.player_id, 'steps': [], 'score': None}
+        game.wz_ai_planned = request.request_id
 WebSocketSession._advance_with_capture = _wz_advance_with_capture
 
 # The P2 capture sees each step too. Dialogue lines are taken by the first capture that reads them, so
@@ -1428,6 +1469,21 @@ def _wz_send_boss(events):
 
 _wz_prev_emit_update = WebSocketSession._emit_update
 async def _wz_emit_update(self, update, *, synchronize, capture=None, present_request=True):
+    await _wz_emit_part(self, update, synchronize=synchronize, capture=capture, present_request=present_request)
+    think = getattr(capture, '_wz_think', None)
+    while think is not None:
+        # (a command's messages are collected and sent at its end: these go now, in the same order)
+        buf = self._network_buffer
+        if buf is not None:
+            for ev in buf.events:
+                await self.websocket.send_text(json.dumps(ev, ensure_ascii=False, default=str))
+            buf.events.clear()
+        await _wz_think(self, think)
+        update, capture = self._advance_with_capture()
+        await _wz_emit_part(self, update, synchronize=True, capture=capture)
+        think = getattr(capture, '_wz_think', None)
+
+async def _wz_emit_part(self, update, *, synchronize, capture=None, present_request=True):
     await _wz_prev_emit_update(self, update, synchronize=synchronize, capture=capture, present_request=present_request)
     if not WZ_WATCH['boss'] or self.player_id is not PlayerId.P1:
         return
@@ -5384,7 +5440,8 @@ def _policy_action(game, legal, rng):
 
 
 def _rollout(runner, me, ctx):
-    """Play out the rest of \`me\`'s turn in this copy (its first step is already in). Returns (score, steps)."""
+    """Play out the rest of \`me\`'s turn in this copy (its first step is already in), one decision at a time. Returns
+    (score, steps)."""
     game = runner.game
     ai = SimpleAI()
     for _ in range(200):
@@ -5396,6 +5453,7 @@ def _rollout(runner, me, ctx):
             ok, _ = runner.provide_input(resp)
             if not ok:
                 raise RuntimeError('rollout input rejected')
+        yield
     roll = game.wz_ai_roll
     ctx = dict(ctx, gold_end=roll.get('gold_end'), fizzles=roll.get('fizzles', 0))
     return score(game, me, ctx), roll['steps']
@@ -5409,7 +5467,23 @@ def _turn_ctx(game, me):
     return tc
 
 
+class NeedPlan(Exception):
+    """The boss has to plan now, and the match page wants to do that in small pieces (match.py catches this
+    between two engine steps; nothing has happened yet for this request)."""
+    def __init__(self, request):
+        super().__init__('plan')
+        self.request = request
+
+
 def plan(runner, request):
+    for _ in plan_steps(runner, request):
+        pass
+    return runner.game.wz_ai_plan
+
+
+def plan_steps(runner, request):
+    """The planning itself, a small step at a time: the caller may let the page draw in between. Only the time spent
+    in here counts for the time budget, so the boss plays the same either way."""
     me = request.player_id
     game = runner.game
     cfg = game.wz_ai.get(me, {})
@@ -5421,10 +5495,14 @@ def plan(runner, request):
     seed_rng = random.Random(hash((game.turn, request.request_id, len(game.player(me).hand.cards))))
     legal = runner.legal_player_actions(me)
     t0 = time.perf_counter()
+    spent = 0.0
     best = None
     done = 0
     for i in range(sims):
-        if budget is not None and i >= len(legal) and time.perf_counter() - t0 > budget:
+        spent += time.perf_counter() - t0
+        yield
+        t0 = time.perf_counter()
+        if budget is not None and i >= len(legal) and spent > budget:
             break
         try:
             r2 = _clone(runner)
@@ -5438,7 +5516,16 @@ def plan(runner, request):
             ok, _ = r2.provide_input(SimpleAI().choose_response(r2, request))
             if not ok:
                 continue
-            s, steps = _rollout(r2, me, ctx)
+            run = _rollout(r2, me, ctx)
+            while True:
+                try:
+                    next(run)
+                except StopIteration as end:
+                    s, steps = end.value
+                    break
+                spent += time.perf_counter() - t0
+                yield
+                t0 = time.perf_counter()
         except Exception:  # a broken copy never stops the real game
             STATS['fail'] += 1
             continue
@@ -5448,9 +5535,8 @@ def plan(runner, request):
     tc['used'] += done
     STATS['sims'] += done
     STATS['plans'] += 1
-    STATS['plan_s'].append(time.perf_counter() - t0)
+    STATS['plan_s'].append(spent + time.perf_counter() - t0)
     game.wz_ai_plan = {'turn': game.turn, 'pid': me, 'steps': list(best[1]) if best else [], 'score': best[0] if best else None}
-    return game.wz_ai_plan
 
 
 # ---------------------------------------------------------------- the SimpleAI patch
@@ -5496,10 +5582,17 @@ def install():
             STATS['followed'] += 1
             act = p['steps'].pop(0)[1]
         else:
-            if p and p['turn'] == game.turn and p.get('pid') == pid:
+            if p and p['turn'] == game.turn and p.get('pid') == pid and getattr(game, 'wz_ai_planned', None) != request.request_id:
                 STATS['replans'] += 1
+            if getattr(game, 'wz_ai_planned', None) == request.request_id:
+                pass                # planned just now, in pieces
+            elif getattr(game, 'wz_ai_pieces', False):
+                raise NeedPlan(request)
+            else:
+                p = None
             try:
-                p = plan(runner, request)
+                if p is None or getattr(game, 'wz_ai_planned', None) != request.request_id:
+                    p = plan(runner, request)
             except Exception as e:      # never let the planner stop a real match
                 STATS['fail'] += 1
                 game.wz_ai_error = repr(e)[:300]
@@ -9537,6 +9630,233 @@ WZ_EXT_VERSION = 21
     return BOSSES.find((b) => b.id === id) || SECRET_BOSSES.find((b) => b.id === id) || null;
   }
 
+  // packages/boss-mode/pace.js
+  var BEAT = { hit: 0.4, heal: 0.35, death: 0.45, summon: 0.45, play: 0.35, draw: 0.3, change: 0.3, slot: 0.3, status: 0.35, turn: 0.55 };
+  var SAME_AGAIN = 0.22;
+  var BEFORE_WAIT = 0.6;
+  var FIXED = /* @__PURE__ */ new Set(["BLACK_OUT", "BARRIER_BREAK", "SAVE", "LOAD"]);
+  var CPU = /* @__PURE__ */ new Set(["getMonsterPlayed", "getSpellPlayed", "getFight", "getFightPlayer", "getTurnEnd"]);
+  var CALM = 4;
+  var HALF = 5;
+  var MIN = 0.35;
+  var parse = (x) => {
+    if (typeof x !== "string") return x;
+    try {
+      return JSON.parse(x);
+    } catch {
+      return null;
+    }
+  };
+  var look = (c) => [c.attack, c.hp, c.maxHp, c.cost, (c.statuses || []).map((s) => `${s.name}${s.counter}`).join()].join("|");
+  function createPacer({ now = () => performance.now() / 1e3, think = [0.7, 1.5], cpu = 2, random = Math.random } = {}) {
+    const cards = /* @__PURE__ */ new Map();
+    let board = null;
+    let hand = null;
+    let free = 0;
+    let group = null;
+    let chain = 0;
+    let turnOf = null;
+    const speed = () => chain <= CALM ? 1 : Math.max(MIN, HALF / (HALF + chain - CALM));
+    const spend = (s) => {
+      free = Math.max(free, now()) + s;
+      chain += s;
+    };
+    const pause = (s) => s > 0.02 ? [JSON.stringify({ action: "getBotDelay", waitTime: Math.round(s * 100) / 100 })] : [];
+    function seen(m) {
+      var _a;
+      const a = m.action;
+      if (a === "getAnimation") {
+        if (m.animation === "HP_STAT") return { kind: Number(m.value) > 0 ? "heal" : "hit", ids: [`${m.target}${m.idTarget}`] };
+        if (m.animation === "HEAL") return { kind: "heal", ids: [], with: true };
+        if (["SILENCE", "FREEZE", "POISON"].includes(m.animation)) return { kind: "status", ids: [`MONSTER${m.idTarget}`] };
+        return null;
+      }
+      if (a === "updateCard") {
+        const c = parse(m.card);
+        if (!c) return null;
+        const is = look(c);
+        const was = cards.get(c.id);
+        cards.set(c.id, is);
+        if (was === void 0 || was === is) return null;
+        return { kind: "change", ids: [`MONSTER${c.id}`], with: true };
+      }
+      if (a === "getUpdatePlayerHp") return m.animation ? { kind: m.isDamage ? "hit" : "heal", ids: [`PLAYER${m.playerId}`], with: true } : null;
+      if (a === "getMonsterDestroyed") return { kind: "death", ids: [`MONSTER${m.monsterId}`] };
+      if (a === "getUpdateBoard") {
+        const list = (parse(m.board) || []).filter(Boolean);
+        const ids = new Set(list.map((c) => c.id));
+        const before = board;
+        board = ids;
+        const changed = list.filter((c) => {
+          const is = look(c);
+          const was = cards.get(c.id);
+          cards.set(c.id, is);
+          return was !== void 0 && was !== is;
+        });
+        if (!before) return null;
+        const added = list.filter((c) => !before.has(c.id));
+        if (added.length) return { kind: "summon", ids: added.map((c) => `MONSTER${c.id}`) };
+        return changed.length ? { kind: "change", ids: changed.map((c) => `MONSTER${c.id}`), with: true } : null;
+      }
+      if (a === "getUpdateHand") {
+        const list = (parse(m.hand) || []).filter(Boolean);
+        const ids = new Set(list.map((c) => c.id));
+        const before = hand;
+        hand = ids;
+        for (const c of list) cards.set(c.id, look(c));
+        const added = before ? list.filter((c) => !before.has(c.id)) : [];
+        return added.length ? { kind: "draw", ids: added.map((c) => `HAND${c.id}`) } : null;
+      }
+      if (a === "getUpdateSlot") return { kind: "slot", ids: [`SLOT${typeof m.slot === "string" ? (_a = (parse(m.slot) || {}).id) != null ? _a : m.slot.slice(0, 40) : ""}`] };
+      if (a === "getMonsterPlayed") {
+        const c = parse(m.card);
+        if (c) {
+          cards.set(c.id, look(c));
+          if (board) board.add(c.id);
+          if (hand) hand.delete(c.id);
+          return { kind: "play", ids: [`MONSTER${c.id}`] };
+        }
+        return null;
+      }
+      if (a === "getTurnStart") return { kind: "turn", ids: [] };
+      return null;
+    }
+    function owed(factor) {
+      if (!group) return 0;
+      const shown = Math.max(free, now()) - group.at;
+      const left = group.need * factor * speed() - shown;
+      group = null;
+      return Math.max(0, left);
+    }
+    function feed(text) {
+      let m;
+      try {
+        m = JSON.parse(text);
+      } catch {
+        return [text];
+      }
+      const a = m.action;
+      const out = [];
+      if (a === "connect") {
+        board = new Set((parse(m.board) || []).filter(Boolean).map((c) => c.id));
+        hand = new Set((parse(m.hand) || []).filter(Boolean).map((c) => c.id));
+        return [text];
+      }
+      if (a === "getTurnStart") {
+        turnOf = m.idPlayer;
+        chain = 0;
+      }
+      if (CPU.has(a) && a !== "getTurnEnd") chain = 0;
+      if (turnOf === cpu && CPU.has(a) && (m.idPlayer == null || m.idPlayer === cpu)) {
+        const rest = owed(1);
+        const idle = Math.max(0, now() - free);
+        const want = (think ? think[0] + random() * (think[1] - think[0]) : 0) - idle;
+        const s = Math.max(rest, want);
+        out.push(...pause(s));
+        if (s > 0.02) spend(s);
+        chain = 0;
+        if (a === "getTurnEnd") turnOf = null;
+      }
+      const what = seen(m);
+      const wait = Number(m.waitTime) || 0;
+      if (wait > 0 && a !== "getBotDelay") {
+        const s = owed(BEFORE_WAIT);
+        out.push(...pause(s));
+        if (s > 0.02) spend(s);
+        const w = FIXED.has(m.animation) ? wait : Math.round(wait * speed() * 100) / 100;
+        if (w !== wait) {
+          m.waitTime = w;
+          text = JSON.stringify(m);
+        }
+        out.push(text);
+        spend(w);
+        if (what) group = { kind: what.kind, ids: new Set(what.ids), at: free - w, need: BEAT[what.kind] };
+        return out;
+      }
+      if (what) {
+        const again = group && what.ids.some((id) => group.ids.has(id));
+        const joins = group && (what.kind === group.kind && (!again || what.with) || what.with && (what.kind !== "change" || again || group.kind === "summon" || group.kind === "draw") || group.kind === "turn" && what.kind === "draw");
+        if (joins) {
+          what.ids.forEach((id) => group.ids.add(id));
+          group.need = Math.max(group.need, BEAT[what.kind]);
+        } else {
+          if (group && again && what.kind === group.kind) group.need = Math.min(group.need, SAME_AGAIN);
+          const s = owed(1);
+          out.push(...pause(s));
+          if (s > 0.02) spend(s);
+          group = { kind: what.kind, ids: new Set(what.ids), at: Math.max(free, now()), need: BEAT[what.kind] };
+        }
+      }
+      out.push(text);
+      return out;
+    }
+    return { feed, acted() {
+      chain = 0;
+    } };
+  }
+
+  // packages/boss-mode/card-motion.js
+  var CSS = `
+@keyframes wz-card-in { from { scale: .82; opacity: .15; } to { scale: 1; opacity: 1; } }
+@keyframes wz-card-out { to { scale: .86; opacity: 0; } }
+.wz-card-in { animation: wz-card-in .22s ease-out; }
+.wz-card-ghost { position: fixed !important; margin: 0 !important; pointer-events: none !important; z-index: 40; animation: wz-card-out .36s ease-in forwards; }`;
+  function startCardMotion(doc = document) {
+    const W = doc.defaultView;
+    if (!W || !W.MutationObserver || W.matchMedia && W.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+    const areas = [doc.getElementById("board"), doc.getElementById("handCards")].filter(Boolean);
+    if (!areas.length) return false;
+    const st = doc.createElement("style");
+    st.textContent = CSS;
+    (doc.head || doc.documentElement).append(st);
+    const known = /* @__PURE__ */ new Map();
+    const cardsIn = (root) => [...root.querySelectorAll(".card")].filter((c) => /^\d+$/.test(c.id) && !c.classList.contains("wz-card-ghost"));
+    let first = true;
+    function look2(list) {
+      const now = /* @__PURE__ */ new Map();
+      for (const area of areas) for (const c of cardsIn(area)) now.set(c.id, { c, board: area.id === "board" });
+      if (!first) {
+        for (const [id, x] of now) if (!known.has(id)) {
+          x.c.classList.add("wz-card-in");
+          x.c.addEventListener("animationend", () => x.c.classList.remove("wz-card-in"), { once: true });
+        }
+        const gone = /* @__PURE__ */ new Map();
+        for (const m of list) for (const n of m.removedNodes) if (n.nodeType === 1 && n.classList.contains("card")) gone.set(n.id, n);
+        else if (n.nodeType === 1) for (const c of n.querySelectorAll(".card")) gone.set(c.id, c);
+        for (const [id, was] of known) {
+          if (now.has(id) || !was.board || !was.rect || !was.rect.width || !gone.has(id) || doc.getElementById(id)) continue;
+          const g = gone.get(id).cloneNode(true);
+          g.removeAttribute("id");
+          g.removeAttribute("onclick");
+          g.classList.remove("wz-card-in", "fight", "doingEffect", "affected");
+          g.classList.add("wz-card-ghost");
+          g.style.left = `${was.rect.left}px`;
+          g.style.top = `${was.rect.top}px`;
+          g.style.opacity = "";
+          g.style.display = "";
+          doc.body.append(g);
+          setTimeout(() => g.remove(), 400);
+        }
+      }
+      first = false;
+      known.clear();
+      for (const [id, x] of now) {
+        const r = x.board ? x.c.getBoundingClientRect() : null;
+        known.set(id, { board: x.board, rect: r && { left: r.left, top: r.top, width: r.width } });
+      }
+    }
+    const ob = new W.MutationObserver((list) => {
+      try {
+        look2(list);
+      } catch (e) {
+        ob.disconnect();
+      }
+    });
+    for (const a of areas) ob.observe(a, { childList: true, subtree: true });
+    look2([]);
+    return true;
+  }
+
   // packages/deltacards/card-text.js
   var KEYWORDS = [
     "Magic",
@@ -9804,10 +10124,10 @@ WZ_EXT_VERSION = 21
     } catch {
     }
   }
-  async function resolveCustomLook(look, artBase, note = () => {
+  async function resolveCustomLook(look2, artBase, note = () => {
   }) {
     const out = { background: null, music: null };
-    if (!look) return out;
+    if (!look2) return out;
     const base = (artBase || DEFAULT_ART_BASE).replace(/\/?$/, "/");
     const check = async (path) => {
       if (!path) return null;
@@ -9821,7 +10141,7 @@ WZ_EXT_VERSION = 21
         return null;
       }
     };
-    [out.background, out.music] = await Promise.all([check(look.customBackground), check(look.customMusic)]);
+    [out.background, out.music] = await Promise.all([check(look2.customBackground), check(look2.customMusic)]);
     if (out.music) {
       try {
         const r = await fetch(out.music, { cache: "no-cache" });
@@ -10427,6 +10747,7 @@ WZ_EXT_VERSION = 21
     const bossName = boss ? boss.name : "Boss";
     const isGallery = bossId === "gallery" || bossId === "gallerytest";
     const animationsOff = lsOn("bossMode.disableAnimations");
+    const originalPacing = lsOn("bossMode.originalPacing");
     const omegaDebug = lsOn("bossMode.omegaDebug");
     const lobotomized = lsOn("bossMode.lobotomizeCpus");
     const t0 = performance.now();
@@ -10666,14 +10987,21 @@ WZ_EXT_VERSION = 21
         const action = actionOf3(text);
         trackWaveCounter(action, text);
         if (hideBossArtifacts && (action === "connect" || action === "getPlayersStats")) text = stripEnemyArtifacts(action, text);
-        const delay = botDelayBefore(action, text);
-        if (delay) this._emit("message", new MessageEvent("message", { data: delay }));
+        const paced = pacer ? pacer.feed(text) : [botDelayBefore(action, text), text].filter(Boolean);
+        for (const t of paced.slice(0, -1)) {
+          if (pacer) stats.beats = (stats.beats || 0) + 1;
+          this._emit("message", new MessageEvent("message", { data: t }));
+        }
+        text = paced[paced.length - 1];
         stats.in[action] = (stats.in[action] || 0) + 1;
         seqPush(action, text);
         if (/Error/.test(action)) note("engine error message", text.slice(0, 500));
         if (action === "getVictory" || action === "getDefeat" || action === "getResult") lookBg = null;
         this._emit("message", new MessageEvent("message", { data: text }));
-        if (action === "connect") applyMatchLook();
+        if (action === "connect") {
+          applyMatchLook();
+          if (!animationsOff) startCardMotion(document);
+        }
         if (action === "getVictory" || action === "getDefeat" || action === "getResult") {
           stats.result = action;
           stats.endedAt = Math.round(performance.now() - t0);
@@ -10687,6 +11015,7 @@ WZ_EXT_VERSION = 21
         if (action !== "ping") stats.seq.push(">> " + action);
         if (action === "effectTarget" || action === "cancelWaitingTarget" || action === "surrender") releaseChoiceHold();
         holdReplies(action);
+        if (pacer && PLAYER_ACTIONS.has(action)) pacer.acted();
         if (api.debug && action !== "ping") note("game.js \u2192", text);
         if (started && py) pushToEngine(text);
         else outbox.push(text);
@@ -11104,11 +11433,11 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       ui.ov.querySelector("#wzb-sub").textContent = deckLine();
       ui.ov.querySelector("#wzb-foot").firstChild.textContent = `Boss Mode runs on your computer; nothing is sent to Undercards. ${dcDeck && savedDeck && savedDeck.custom.length ? "Others can't watch this match, because your deck has custom cards. " : ""}`;
     }
-    const ownSoulName = (key) => (gallerySouls.find((s) => s.key === key) || {}).name || editorNames[soulId(key)] || "your custom soul";
+    const ownSoulName = (key) => (gallerySouls.find((s) => s.key === key) || {}).name || String(editorNames[soulId(key)] || "your custom soul").toUpperCase();
     function deckLine() {
       const own = SOUL_KEY.test(deckSoul);
-      const soul = own ? ownSoulName(deckSoul) : deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : "?";
-      if (!dcDeck) return `Your deck: ${soul}${testSoul ? `, played as ${editorNames[soulId(testSoul)] || "your soul"}` : ""}`;
+      const soul = own ? ownSoulName(deckSoul) : deckSoul || "?";
+      if (!dcDeck) return `Your deck: ${soul}${testSoul ? `, played as ${String(editorNames[soulId(testSoul)] || "your soul").toUpperCase()}` : ""}`;
       const custom = savedDeck ? savedDeck.custom.length - (own && !savedDeck.poolSoul ? 1 : 0) : 0;
       const slot = deckRef.slot ? ` ${deckRef.slot}` : "";
       return `Your Deltacards deck: ${soul}${slot}${savedDeck && savedDeck.name ? ` (${savedDeck.name})` : ""}${custom ? `, ${custom} custom` : ""}`;
@@ -11389,6 +11718,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       stats.botDelays = (stats.botDelays || 0) + 1;
       return JSON.stringify({ action: "getBotDelay", waitTime: Math.round((lo + Math.random() * (hi - lo)) * 100) / 100 });
     }
+    const pacer = originalPacing ? null : createPacer({});
     async function jingleCheck() {
       const names = [...new Set(stats.audio.filter((a) => a.call === "playJingle").map((a) => a.arg))].slice(0, 10);
       const out = {};
@@ -12030,12 +12360,17 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
     }
     function showCustomOnPage(built) {
+      var _a;
       lastBuilt = built;
       customView = built.view;
       serveCustomArt(built);
       const $ = W.jQuery;
       if ($ && $.i18n) {
         const tr = Object.fromEntries(Object.entries(built.translations || {}).map(([k, v]) => [k, typeof v === "string" ? v.replace(/\$/g, "\uFF04") : v]));
+        for (const [kind, list] of [["card", customView.cards], ["artifact", customView.artifacts]]) for (const c of list || []) {
+          const k = `${kind}-${(_a = c.fixedId) != null ? _a : c.id}`;
+          if (!tr[k]) tr[k] = "\u200B";
+        }
         const locales = [...new Set(["en", $.i18n().locale].filter(Boolean))];
         $.i18n().load(Object.fromEntries(locales.map((l) => [l, tr])));
       }
@@ -12116,8 +12451,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     const api = { log, debug: false, status: () => ({ room, side, meta, live, ended }) };
     W.wzWatch = api;
     let meta = null, live = false, ended = false, ws = null, pingTimer = null, contentApplied = false;
-    let hide = false, bossId = null, look = null, customLook = { background: null, music: null }, lookApplied = false;
+    let hide = false, bossId = null, look2 = null, customLook = { background: null, music: null }, lookApplied = false;
     const animationsOff = lsOn2("bossMode.disableAnimations");
+    const pacer = lsOn2("bossMode.originalPacing") ? null : createPacer({});
     const artSwap = createArtSwap(W, note);
     const RealWebSocket = W.WebSocket;
     let fake = null;
@@ -12226,14 +12562,18 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         waveArmed = false;
         fake._message(JSON.stringify({ action: "getAnimation", animation: "BLACK_OUT", waitTime: 0.7 }));
       }
-      const delay = botDelayBefore(action, text);
-      if (delay) fake._message(delay);
+      const paced = pacer ? pacer.feed(text) : [botDelayBefore(action, text), text].filter(Boolean);
+      for (const t of paced.slice(0, -1)) fake._message(t);
+      text = paced[paced.length - 1];
       if (action === "getVictory" || action === "getDefeat" || action === "getResult") {
         ended = true;
         lookBg = null;
       }
       fake._message(text);
-      if (action === "connect") applyMatchLook();
+      if (action === "connect") {
+        applyMatchLook();
+        if (!animationsOff) startCardMotion(document);
+      }
       if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
       if (!animationsOff && (action === "getSpellPlayed" || action === "getShowCard" || action === "getMonsterPlayed")) {
         let anim;
@@ -12375,8 +12715,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       if (lookApplied) return;
       lookApplied = true;
       try {
-        const bg = look && look.background != null ? look.background : 1;
-        let music = look && look.music != null ? look.music : bg;
+        const bg = look2 && look2.background != null ? look2.background : 1;
+        let music = look2 && look2.music != null ? look2.music : bg;
         if (customLook.music) {
           hookCustomTheme();
           music = "wz:custom-theme";
@@ -12393,7 +12733,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           }).observe(document.body, { attributes: true, attributeFilter: ["style"] });
         }
         if (typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
-        if (look && look.fitSkin) {
+        if (look2 && look2.fitSkin) {
           const st = document.createElement("style");
           st.textContent = `#user2{background-size:100% 100% !important;image-rendering:pixelated}#enemyAvatar,#yourAvatar{image-rendering:pixelated}`;
           (document.head || document.documentElement).append(st);
@@ -12454,7 +12794,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     function onMeta(m) {
       meta = m || {};
       bossId = String(meta.boss || "");
-      look = BOSS_LOOK[bossId] || null;
+      look2 = BOSS_LOOK[bossId] || null;
       hide = hiddenBossArtifacts(bossId);
       if (document.body) showBanner();
       else document.addEventListener("DOMContentLoaded", showBanner, { once: true });
@@ -12463,7 +12803,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       if (live) return;
       if (!meta) onMeta({ boss: m.c && m.c.boss, mode: m.c && m.c.mode });
       applyContent(m.c);
-      customLook = await resolveCustomLook(look, DEFAULT_ART_BASE, note);
+      customLook = await resolveCustomLook(look2, DEFAULT_ART_BASE, note);
       live = true;
       hideOverlay();
       if (fake) {
@@ -13463,6 +13803,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Editor:** artifacts and quests use a small sprite, like the game's (64\xD764). Quests use Deltacards' default meter with the quest's sprite.
 - **Deltacards Editor:** **Show Advanced Mode** (Deltacards tab) adds Advanced mode, for writing cards in Deltacards Python. **Enable AI Compatibility** adds its **Copy AI brief** button. Both are off until you turn them on.
 - **Deltacards Editor: Help me.** Four short lessons in the editor that light up where to click: what's where, make your first card, test it in a match, and build one card from parts of three others. Each step can also do itself for you.
+- **Deltacards Editor: Help me** also has two advanced lessons: make your own keyword (a rule you give to many cards), and make your own soul with a spell that belongs to it.
 - **Deltacards Editor:** **Variables** has its own category in the block menu, with buttons to make one and ready blocks for the ones on your card.
 - **Deltacards Editor:** five colour themes (\u{1F3A8} at the top): Midnight, Undercards, Light, High contrast and Gray. The block menu is easier to read in all of them.
 - **Deltacards Editor:** double-click the red **Delete** button to delete the card you have open (with an Undo). One click lets you pick several.
@@ -13471,6 +13812,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 
 ### Changes
+- **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once, and long chains speed up. Cards also move in and fade out. **Original Match Pacing** (Deltacards tab) turns the new timing off. The same goes for matches you watch.
 - **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review \u2192 Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
@@ -13479,6 +13821,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when \u2026 becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Deltacards Editor:** you can delete all your cards. A new card is only saved once you change something, so a blank "My Monster" no longer turns up in your decks, crafting or matches.
+- **Custom cards without text** no longer show their own code (like "card-1234") as their text.
 - **Pictures of custom cards:** the gallery cards' pictures now come in one file that your browser keeps, instead of one download per card on every page and in every match. A picture stays even if its gallery post is deleted.
 - **Deltacards Editor:** share codes no longer leave out big pictures, and a card you load from **Find a card** asks again for a picture that didn't arrive.
 - **Boss Mode:** a download that doesn't arrive is asked for again for about 15 seconds before the match gives up.
@@ -32307,7 +32651,7 @@ ${NOTES_CSS}
         const out = {};
         const tx = db.transaction(["entities", "assets"], "readonly");
         tx.objectStore("entities").getAll().onsuccess = (e) => {
-          out.entities = e.target.result || [];
+          out.entities = (e.target.result || []).filter((r) => !isBlank(r));
         };
         tx.objectStore("assets").getAll().onsuccess = (e) => {
           out.assets = e.target.result || [];
@@ -32322,6 +32666,13 @@ ${NOTES_CSS}
         };
       };
     });
+  }
+  function isBlank(r) {
+    const d = r && r.definition;
+    const im = r && r.implementation || {};
+    if (!d || r.wzHelperOf || r.wzKeyword) return false;
+    const some = (x) => Array.isArray(x) ? x.length > 0 : !!x && (typeof x !== "object" || Object.keys(x).length > 0);
+    return /^My (Monster|Spell|Artifact|Enchantment|Quest|Soul)( \d+)?$/.test(String(d.name || "").trim()) && !String(d.description || "").trim() && !d.image && (r.kind !== "monster" || d.cost === 2 && d.attack === 2 && d.hp === 2) && ![d.tribes, d.keywords, d.statuses, d.wzCustomTribes, d.wzKeywords, d.wzSoul && d.wzSoul.spells].some(some) && !["abilities", "reactions", "auras", "insteadOf", "variables", "wzRules", "blocksSlot"].some((k) => some(im[k]));
   }
   function addRecords(W2, records, assets) {
     return new Promise((ok, no) => {
@@ -32399,7 +32750,7 @@ ${NOTES_CSS}
     return records.filter(isSoul).map((r) => {
       const d = cleanDef(r.definition);
       const pic2 = d.image && d.image.source === "client" ? pictureOf(d.image.assetId) : null;
-      return { key: soulKey(r.contentId), id: r.contentId, name: d.name, color: d.wzSoul.color, text: d.description || "", picture: pic2 || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
+      return { key: soulKey(r.contentId), id: r.contentId, name: String(d.name).toUpperCase(), color: d.wzSoul.color, text: d.description || "", picture: pic2 || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
   var soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `
@@ -32561,7 +32912,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   function poolSouls(view, art) {
     return (view && view.souls || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
       const [color, color2] = [].concat(s.colors || []).map(hex);
-      return { key: s.key, id: null, name: cleanName(s.name) || "Soul", color: color || "#ffffff", color2: color2 || null, text: cleanText2(s.text), picture: art && s.art && art.url(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
+      return { key: s.key, id: null, name: (cleanName(s.name) || "Soul").toUpperCase(), color: color || "#ffffff", color2: color2 || null, text: cleanText2(s.text), picture: art && s.art && art.url(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
     });
   }
   var poolEnchants = (v) => Object.fromEntries(Object.entries(v && v.text || {}).filter(([k]) => !k.endsWith("-desc")).map(([k, n]) => [noDollar(n), k.replace(/^enchant-/, "").toUpperCase().replace(/-/g, "_")]));
@@ -33682,7 +34033,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
     settings6.add("picker", { name: "Bosses", type: "text", default: "" });
     settings6.add("disableAnimations", {
       name: "Disable Boss Animations",
-      note: "Sans's wave blackout and Omega Flowey's file save/load animations.",
+      note: "Card movements, Sans's blackout and Omega Flowey's save/load animations.",
+      type: "boolean",
+      default: false
+    });
+    settings6.add("originalPacing", {
+      name: "Original Match Pacing",
+      note: "Undercards' own timing, without Wizascript's smoother steps in between.",
       type: "boolean",
       default: false
     });
@@ -34032,6 +34389,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   }
 
   // packages/deltacards/decks/page.js
+  var EMPTY = "\u200B";
   function startDeckPages(W2, plugin2) {
     const doc = W2.document;
     if (W2.wzDcCards) return;
@@ -34245,7 +34603,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const names = { cards: S.cards, artifacts: S.artifacts, keywords: [...words.keywords], tribes: [...words.tribes] };
       const mineText = cardTextFormatter(W2, names);
       const poolText = cardTextFormatter(W2, { ...names, enchants: poolEnchants(pool) });
-      for (const k of Object.keys(tr2)) if (/^(card|artifact)-\d|-desc$/.test(k)) tr2[k] = (/-71\d{5}$|^enchant-/.test(k) ? poolText : mineText)(noDollar(tr2[k]).replace(/"/g, "&quot;"));
+      for (const k of Object.keys(tr2)) if (/^(card|artifact)-\d|-desc$/.test(k)) tr2[k] = (/-71\d{5}$|^enchant-/.test(k) ? poolText : mineText)(noDollar(tr2[k]).replace(/"/g, "&quot;")) || EMPTY;
       else tr2[k] = noDollar(tr2[k]);
       S.tr = tr2;
       loadTexts();
@@ -34991,7 +35349,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       setTimeout(() => W2.URL.revokeObjectURL(a.href), 3e4);
     }
     function soulName2(soul) {
-      return (soulBy(soul) || {}).name || (SOUL_KEY.test(soul) ? "Custom soul" : soul.charAt(0) + soul.slice(1).toLowerCase());
+      return (soulBy(soul) || {}).name || (SOUL_KEY.test(soul) ? "CUSTOM SOUL" : soul);
     }
     const fileName = () => soulName2(W2.soul).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "custom";
     const plural3 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -35526,9 +35884,11 @@ ${main.outerHTML.slice(0, 6e4)}`);
   }
 
   // packages/deltacards/editor/dc-editor.txt
-  var dc_editor_default = `// Wizascript's Deltacards Editor 0.31.1 (the DC Editor), run in the page by packages/deltacards/index.js.
+  var dc_editor_default = `// Wizascript's Deltacards Editor 0.32.0 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
 
+// 0.32.0: two advanced "Help me" lessons (your own keyword, your own soul and its spells). A new card is only stored once
+// you change something, so the list can be empty and a blank "My Monster" never reaches decks or matches.
 // 0.31.1: blocks for the newest gallery cards (wz_ir_ext 27): "When a turn ends", "When a Program effect is paid", "When Candy
 // heals", take N less DMG, a random Magic, and four rules (keywords for allies, paying Programs with HP, no card plays, from the hand).
 // 0.31.0: Variables category, colour themes, "Help me" lessons, red Delete (double-click), not on match pages.
@@ -38033,6 +38393,8 @@ function wzMakeGuide(W, X) {
       #wz-guide .say button.b:hover { border-color: #14161d; } #wz-guide .say button.b:disabled { opacity: .5; cursor: default; }
       #wz-guide .say .wait { color: #7a4b00; font-size: 13.5px; font-weight: 700; margin: 0; } #wz-guide .say .wait.ok { color: #116b38; } #wz-guide .say .wait.no { color: #b3202c; }
       #wz-guide .say .lesson { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; font: inherit; background: #f4f6fb; color: #14161d; border: 1px solid #c5cbd9; border-radius: 10px; padding: 10px 12px; margin: 7px 0 0; cursor: pointer; }
+      #wz-guide .say p.part { margin: 14px 0 0; font-weight: 800; }
+      #wz-guide .say.wide { max-height: calc(100vh - 24px); overflow: auto; }
       #wz-guide .say .lesson:hover { border-color: #2f56d9; background: #e6ecfd; } #wz-guide .say .lesson b { display: block; color: #14161d; } #wz-guide .say .lesson small { color: #3a4052; font-size: 13.5px; }
       #wz-guide .say .lesson i { font-style: normal; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #2f56d9; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; } #wz-guide .say .lesson i.ok { background: #116b38; }
       #wz-guide .say :focus-visible, #wz-ce-help:focus-visible { outline: 3px solid #ffb300; outline-offset: 2px; }
@@ -38049,7 +38411,7 @@ function wzMakeGuide(W, X) {
   const gold = () => (S.ws ? S.ws.getAllBlocks(false).find((b) => b.type === 'dc_action_earn_gold') || null : null);
   const goldLoose = () => loose().find((b) => b.type === 'dc_action_earn_gold') || null;
   const append = (json) => B().serialization.blocks.append(json, S.ws);
-  const typing = () => { const a = doc.activeElement; return !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName))); };
+  const typing = () => { const a = doc.activeElement; return !!(a && (a.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(file|checkbox|radio|color)$/.test(a.type || '')))); };
   const checked = () => { const r = $('#wz-ce-result'); return r && /accepted this card|This card is fine/.test(r.textContent) ? r : null; };
   const L = () => X.lib().state;
   const libOpen = () => { const p = $('#wz-lib'); return !!(p && p.style.display !== 'none' && L().cards); };
@@ -38072,6 +38434,13 @@ function wzMakeGuide(W, X) {
   // step: { at: selector(s) or function -> elements, h: heading, t: text (**bold**), done: () => true when the player
   //         did it, act: "Do it for me", before: runs when the step opens, wide }
   const HOST = '#wz-ce .wz-ce-blockly';
+  const mem = {};   // kept between the steps of a lesson
+  const type = (box, text) => { if (!box) return; box.value = text; box.dispatchEvent(new W.Event('input', { bubbles: true })); };
+  const under = (ability, kind) => { const h = hats(ability)[0]; return (h && chain(h).find((b) => b.type === kind)) || (S.ws ? S.ws.getAllBlocks(false).find((b) => b.type === kind) : null) || null; };
+  const placed = (ability, b) => !!b && !!hats(ability)[0] && chain(hats(ability)[0]).includes(b);
+  const dustHit = () => under('dust', 'dc_action_hit'); const passiveHeal = () => under('turn_start', 'dc_action_heal');
+  const kwName = () => { let n = 'Grudge'; let i = 1; let had = []; try { had = JSON.parse(W.localStorage.getItem('wzDcEditor.customKeywords') || '[]'); } catch (e) { /* none */ } while (had.some((k) => k.name.toLowerCase() === n.toLowerCase())) n = \`Grudge \${++i}\`; return n; };
+  const own = (d) => (d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []).filter((x) => /-/.test(x));
   const FIRST_NAME = 'My First Card'; const MIX_NAME = 'Party Chest';
   async function rename(name) {
     const all = await X.allEntities(); let n = name; let i = 1;
@@ -38150,6 +38519,50 @@ function wzMakeGuide(W, X) {
         done: (m) => S.rec.definition.name.trim() && S.rec.definition.name !== m.name && !typing() },
       checkStep,
       { h: 'That\\'s the trick', t: 'It works for any card: one block, one power, or **Copy whole card**. **Load as a new card** starts from a full copy instead. If a copied block uses a variable, the variable comes along.' },
+    ] },
+    // ---- 0.32.0: advanced
+    keyword: { name: 'Make your own keyword', about: 'A rule you write once and give to many cards. About 4 minutes.', next: 'soul', advanced: true, steps: () => [
+      { h: 'One rule, many cards', t: 'A keyword is a rule with a name, like the game\\'s Taunt or Candy. You build it once, then just tick it on any card. You\\'ll make **Grudge (X)**: when the monster dies, it deals X DMG to the opponent.' },
+      Object.assign({}, newMonster, { h: 'A card to try it on', t: 'Press **Monster**. This is the card that will get your keyword.' }),
+      { at: '#wz-ce-powersbtn', h: 'Open the powers', t: 'Your keywords live next to the built-in ones. Press **Powers & tribes**.', done: () => !!$('#wz-ce-newkeyword'), act: () => { if (!$('#wz-ce-newkeyword')) $('#wz-ce-powersbtn').click(); } },
+      { at: '#wz-ce-newkeyword', h: 'New keyword', t: 'Press **+ New keyword**. It opens in the editor like a card, with its own blocks.', before: () => { const b = $('#wz-ce-newkeyword'); if (b) b.scrollIntoView({ block: 'center' }); }, done: () => !!S.rec && !!S.rec.wzKeyword && !!$('#wz-ce-kw-name'), act: () => X.editKeyword(null) },
+      { at: () => [($('#wz-ce-kw-name') || {}).parentElement], h: 'Name it', t: 'Type a name, then press Tab. An icon is optional: it shows on every card that has the keyword.', before: (m) => { m.name = S.rec.definition.name; },
+        done: (m) => S.rec.definition.name.trim() && S.rec.definition.name !== m.name && !typing(), act: () => { type($('#wz-ce-kw-name'), kwName()); } },
+      { at: () => [($('#wz-ce-kw-x') || {}).parentElement], h: 'Give it a number', t: 'Tick this, and each card picks its own X: Grudge (1) on a small monster, Grudge (3) on a big one.', done: () => !!S.kwDraft && !!S.kwDraft.hasX, act: () => $('#wz-ce-kw-x').click() },
+      { at: '#wz-ce-addpower, #wz-ce-powermenu [data-ability="dust"]', h: 'When does it happen?', t: 'Same as on a card: press **+ Power** and choose **Dust**.', done: () => !!hats('dust')[0], act: () => { if (!S.ui.menu) X.powerMenu(); $('#wz-ce-powermenu [data-ability="dust"]').click(); } },
+      { at: HOST, h: 'What does it do?', t: 'Under **Dust**, put **Deal 1 DMG** (Change the game \u2192 Damage & healing) with **opponent** as its target (Choose things to affect \u2192 Players & monsters).',
+        before: () => { const d = hats('dust')[0]; if (d) X.selectTab(d.id); }, done: () => { const t = placed('dust', dustHit()) && dustHit().getInputTargetBlock('TARGET'); return !!t && t.type === 'dc_selector_opponent'; }, act: () => {
+          const b = dustHit() || append({ type: 'dc_action_hit', x: 60, y: 120, inputs: { DAMAGE: { shadow: { type: 'dc_value_number', fields: { VALUE: 1 } } }, TARGET: { shadow: { type: 'dc_selector_target' } } } });
+          if (!b.getPreviousBlock()) (chain(hats('dust')[0]).pop() || hats('dust')[0]).nextConnection.connect(b.previousConnection);
+          b.getInput('TARGET').connection.connect(append({ type: 'dc_selector_opponent', x: 200, y: 200 }).outputConnection); } },
+      { at: HOST, h: 'Use the number', t: 'Drop **this keyword\\'s X** onto the **1**. It\\'s in the Wizascript blocks, or point at the blocks, press **/** and type **keyword**.',
+        done: () => { const t = dustHit() && dustHit().getInputTargetBlock('DAMAGE'); return !!t && t.type === 'dc_wz_value_keyword_x'; }, act: () => dustHit().getInput('DAMAGE').connection.connect(append({ type: 'dc_wz_value_keyword_x', x: 200, y: 160 }).outputConnection) },
+      { at: () => [($('#wz-ce-kw-text') || {}).parentElement], h: 'Say what it does', t: 'Players see this when they click the keyword. Write one short line, then press Tab.', before: (m) => { m.text = S.rec.definition.description; },
+        done: (m) => (S.rec.definition.description || '').trim() && S.rec.definition.description !== m.text && !typing(), act: () => type($('#wz-ce-kw-text'), 'Dust: Deal X DMG to the opponent.') },
+      { at: '#wz-ce-kw-back', h: 'Back to your card', t: 'Press **\u2190 Back to the card**. The keyword is saved on your list.', done: () => !!S.rec && !S.rec.wzKeyword && !!$('#wz-ce-powersbtn'), act: () => X.exitKeyword() },
+      { at: '#wz-ce-powers .wz-pw:has([data-keyword]), #wz-ce-powersbtn', h: 'Put it on the card', t: 'Under **Your keywords**, tick yours. The number beside it is this card\\'s X.', before: () => { if (!$('#wz-ce-powers')) $('#wz-ce-powersbtn').click(); W.setTimeout(() => { const k = $('#wz-ce-powers [data-keyword]'); if (k) k.scrollIntoView({ block: 'center' }); }, 250); },
+        done: () => (S.rec.definition.wzKeywords || []).length > 0, act: async () => { if (!$('#wz-ce-powers [data-keyword]')) { $('#wz-ce-powersbtn').click(); await new Promise((ok) => W.setTimeout(ok, 400)); } const all = [...doc.querySelectorAll('#wz-ce-powers [data-keyword]')]; (all.find((b) => /^Grudge/.test(b.dataset.keyword)) || all[0]).click(); } },
+      Object.assign({}, checkStep, { before: () => { if (S.ui.pop) { S.ui.pop.remove(); S.ui.pop = null; } checkStep.before(); } }),
+      { h: 'That\\'s your own rule', t: 'Tick it on as many cards as you like. Change the keyword later (**\u270E** next to it) and every card that has it follows. For rules that hold all the time, like "ally monsters have Taunt", see **Rule:** and **Aura** under **+ Power**.' },
+    ] },
+    soul: { name: 'Make your own soul', about: 'Its colour and passive, and spells only its decks can have. About 4 minutes.', advanced: true, steps: () => [
+      { h: 'A soul is a passive with spells', t: 'You\\'ll make a soul that heals you a little every turn, then give it a spell. You can play it in Deltacards decks, against bosses.' },
+      Object.assign({}, newMonster, { at: '#wz-ce button[data-kind="soul"]', h: 'Start a soul', t: 'Press **Soul**.', done: (m) => S.rec && S.rec.contentId !== m.was && !!S.rec.definition.wzSoul && !!S.ws, act: () => X.newCard('soul') }),
+      { at: '#wz-ce .wz-ce-ucwrap, #wz-ce .uc', h: 'Name it', t: 'Click the **name**, type a new one and press Enter. Matches and decks show it in capitals, like the game\\'s souls.', before: (m) => { m.name = S.rec.definition.name; },
+        done: (m) => S.rec.definition.name.trim() && S.rec.definition.name !== m.name && !typing(), act: () => rename('Hope') },
+      { at: () => [($('#wz-ce-soulcolor') || {}).parentElement], h: 'Its colour', t: 'Your spells\\' names get this colour too. Without a picture, the soul is a heart in it. Your own picture works best at 16\xD716.' },
+      { at: '#wz-ce-addpower, #wz-ce-powermenu [data-ability="turn_start"]', h: 'Its passive', t: 'A soul\\'s powers are its passive. Press **+ Power** and choose **Turn start**.', done: () => !!hats('turn_start')[0], act: () => { if (!S.ui.menu) X.powerMenu(); $('#wz-ce-powermenu [data-ability="turn_start"]').click(); } },
+      { at: HOST, h: 'What the passive does', t: 'Under **Turn start**, put **Heal 1 HP** (Change the game \u2192 Damage & healing) with **you** as its target (Choose things to affect \u2192 Players & monsters).',
+        before: () => { const d = hats('turn_start')[0]; if (d) X.selectTab(d.id); }, done: () => { const b = passiveHeal(); const t = placed('turn_start', b) && b.getInputTargetBlock('TARGET'); return !!t && t.type === 'dc_selector_you'; }, act: () => {
+          const b = passiveHeal() || append({ type: 'dc_action_heal', x: 60, y: 120, inputs: { AMOUNT: { shadow: { type: 'dc_value_number', fields: { VALUE: 1 } } }, TARGET: { shadow: { type: 'dc_selector_target' } } } });
+          if (!b.getPreviousBlock()) (chain(hats('turn_start')[0]).pop() || hats('turn_start')[0]).nextConnection.connect(b.previousConnection);
+          b.getInput('TARGET').connection.connect(append({ type: 'dc_selector_you', x: 200, y: 200 }).outputConnection); } },
+      { at: '#wz-ce-soulspells', h: 'Borrow spells', t: 'Your soul starts with no spells. Tick a soul here and its decks can use that soul\\'s spells too.', before: () => { const b = $('#wz-ce-soulspells'); if (b) b.scrollIntoView({ block: 'center' }); } },
+      { at: '#wz-ce button[data-kind="spell"]', h: 'Now a spell of its own', t: 'Press **Spell**. Your soul is saved.', before: (m) => { m.was = S.rec.contentId; mem.soul = S.rec.contentId; }, done: (m) => S.rec && S.rec.contentId !== m.was && S.rec.kind === 'spell' && !!$('#wz-ce-spellsouls'), act: () => X.newCard('spell') },
+      { at: '#wz-ce-spellsouls', h: 'Give the spell to your soul', t: 'Every spell has these ticks, and your souls are at the end. Tick yours. With more than one ticked, the spell belongs to all of them.', before: () => { const b = $('#wz-ce-spellsouls'); if (b) b.scrollIntoView({ block: 'center' }); },
+        done: () => own(S.rec.definition).length > 0, act: () => { const all = [...doc.querySelectorAll('#wz-ce-spellsouls input')]; (all.find((b) => b.value === mem.soul) || all[all.length - 1]).click(); } },
+      Object.assign({}, checkStep, { t: 'Press **\u2713 Check card**. It checks the spell and the soul together. (The spell does nothing yet: give it a **Magic** like on any card.)' }),
+      { h: 'Play as your soul', t: 'On the **Decks** page, turn on the Deltacards deck (**DC**, next to your passive) and pick your soul in the list. Or press **\u25B6 Test my Card** with the soul ticked to try it right away.' },
     ] },
   };
 
@@ -38252,8 +38665,8 @@ function wzMakeGuide(W, X) {
     const d = seen(); let n = 0;
     box.say.className = 'say wide';
     box.say.replaceChildren(X_(), el('h3', { textContent: 'What would you like help with?' }), el('p', { textContent: 'Lessons run right here in the editor and light up where to click. Stop whenever you like.' }),
-      ...Object.entries(LESSONS).map(([id, l]) => el('button', { className: 'lesson', id: \`wz-guide-go-\${id}\`, onclick: () => start(id) },
-        el('i', { className: d[id] ? 'ok' : '', textContent: d[id] ? '\u2713' : String(++n)}), el('span', {}, el('b', { textContent: l.name }), el('small', { textContent: l.about })))));
+      ...Object.entries(LESSONS).flatMap(([id, l], i, all) => [l.advanced && !all[i - 1][1].advanced ? el('p', { className: 'part', textContent: 'Advanced' }) : null, el('button', { className: 'lesson', id: \`wz-guide-go-\${id}\`, onclick: () => start(id) },
+        el('i', { className: d[id] ? 'ok' : '', textContent: d[id] ? '\u2713' : String(++n)}), el('span', {}, el('b', { textContent: l.name }), el('small', { textContent: l.about })))]).filter(Boolean));
     lastLay = ''; lay(null);
     box.root.addEventListener('click', (e) => { if (e.target.classList.contains('shade') && !run) stop(); });
     const f = box.say.querySelector('.lesson'); if (f) f.focus({ preventScroll: true });
@@ -42029,7 +42442,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   const SOUL_COLORS = { DETERMINATION: '#ff0000', BRAVERY: '#fca600', JUSTICE: '#ffff00', KINDNESS: '#00c000', PATIENCE: '#41fcff', INTEGRITY: '#0064ff', PERSEVERANCE: '#d535d9' };
   const heart = (color) => \`data:image/svg+xml,\${encodeURIComponent(\`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64" shape-rendering="crispEdges" fill="\${color}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>\`)}\`;
   const mySouls = () => S.souls || [];   // [{ id, name, color }], kept by refreshPicker
-  const soulName = (s) => (SOUL_COLORS[s] ? nice(s) : (mySouls().find((x) => x.id === s) || {}).name || 'Deleted soul');
+  const soulName = (s) => (SOUL_COLORS[s] ? s : ((mySouls().find((x) => x.id === s) || {}).name || 'Deleted soul').toUpperCase());
   const soulColor = (s) => SOUL_COLORS[s] || (mySouls().find((x) => x.id === s) || {}).color || '#ffffff';
   const soulsOf = (d) => (d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []);
   function setSouls(d, list) { d.soulId = list[0] || null; if (list.length > 1) d.wzSouls = list; else delete d.wzSouls; }
@@ -43093,7 +43506,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       ? 'A match against a normal CPU in a new tab, with your saved deck of that soul. Your cards are in its Card Spawner; their blocks light up here as they run. A ticked soul is the one you play as, with that deck.'
       : 'Needs Wizascript 1.10 or later, with Deltacards turned on.' });
     u.testMenu.replaceChildren(
-      el('div', { className: 'wz-ce-hint', textContent: 'Tick the cards to test (only ones the engine accepts):' }),
+      el('div', { className: 'wz-ce-hint', textContent: rows.length ? 'Tick the cards to test (only ones the engine accepts):' : 'You have no saved cards to test yet. Change something on this one first.' }),
       el('div', { className: 'wz-ce-dellist' }, ...rows),
       el('label', { className: 'wz-ce-hint', style: 'display:flex;gap:8px;align-items:center' }, 'Your deck', deck),
       hint,
@@ -43475,6 +43888,10 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const why = problems(); if (why) { status(why, 5000); return false; }
     const rec = S.rec;
     if (rec.wzKeyword) return saveKeyword(explicit);
+    if (isDraft()) {
+      if (S.draft.sig === null || signature() === S.draft.sig) { S.dirty = false; if (explicit) status('This card is still blank. It\\'s saved once you change something.', 5000); return true; }
+      S.draft = null;
+    }
     if (S.ws) {
       rec.workspace = W.Blockly.serialization.workspaces.save(S.ws);
       try { rec.wzOwnImplementation = I().workspaceProgram(S.ws, rec.kind); rec.workspaceValid = true; } catch (e) { rec.workspaceValid = false; }
@@ -43534,13 +43951,15 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const recs = shown(await allEntities()).sort((a, b) => a.definition.name.localeCompare(b.definition.name)); readSouls(recs);
     const cur = S.rec && S.rec.contentId;
     S.ui.pick.replaceChildren(...(S.rec && S.rec.wzKeyword ? [el('option', { value: cur, selected: true, textContent: \`\u270E Keyword: \${S.rec.definition.name}\` })] : []),
+      ...(isDraft() ? [el('option', { value: cur, selected: true, textContent: \`\${S.rec.definition.name} \xB7 \${KIND_NAMES[kindOf(S.rec)] || S.rec.kind} (new)\` })] : []),
       ...recs.map((r) => el('option', { value: r.contentId, selected: r.contentId === cur, textContent: \`\${r.contentId === cur ? S.rec.definition.name : r.definition.name} \xB7 \${KIND_NAMES[kindOf(r)] || r.kind}\` })));
   }
 
   async function load(contentId) {
     const recs = await allEntities();
-    const rec = recs.find((r) => r.contentId === contentId) || recs[0];
-    if (!rec) { await newCard('monster'); return; }
+    const draft = S.draft && S.draft.id === contentId ? S.draft : null; if (!draft) S.draft = null;
+    const rec = draft ? draft.rec : recs.find((r) => r.contentId === contentId) || shown(recs)[0];
+    if (!rec) { S.rec = null; S.dirty = false; await newCard('monster'); S.banner = 'You have no cards yet. Change anything on this one, or pick another kind above: it\\'s saved from then on.'; await drawCard(); return; }
     S.rec = JSON.parse(JSON.stringify(rec)); S.kwEdit = null; S.sure = null;
     if (S.rec.wzDescTemplate) { S.rec.definition.description = S.rec.wzDescTemplate; delete S.rec.wzDescTemplate; }  // 0.27.0
     S.rec.definition.wzExtension = S.rec.definition.wzExtension || 'BASE'; readSouls(recs);
@@ -43556,8 +43975,9 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     injectWorkspace();
     if (!S.autoText) { try { S.autoText = W.wzQol ? W.wzQol.textMatches(S.rec.definition.description) : S.rec.definition.description === powersText(); } catch (e) { /* keep */ } }  // 0.25.0, 0.29.0
     if (S.autoText) syncText();
+    if (draft) draft.sig = signature();
     compile(); refreshPicker();
-    W.localStorage.setItem('wzDcEditor.last', S.rec.contentId);
+    if (!draft) W.localStorage.setItem('wzDcEditor.last', S.rec.contentId);
     note('opened', S.rec.definition.name, S.rec.kind);
   }
 
@@ -43593,6 +44013,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     S.deleting = true;
     try {
       try { await save(false); } catch (e) { /* the last saved version is kept for Undo */ }
+      if (isDraft()) { S.rec = null; S.dirty = false; S.draft = null; await load(null); return; }  // never stored: nothing to undo
       const id = rec.contentId; const gone = (await allEntities()).filter((r) => r.contentId === id || r.wzHelperOf === id);
       const assets = [];
       for (const r of gone) for (const img of [r.definition && r.definition.image]) if (img && img.source === 'client' && img.assetId) { const blob = await assetBlob(img.assetId); if (blob) assets.push({ assetId: img.assetId, blob, mimeType: blob.type || 'image/png' }); }
@@ -43658,7 +44079,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
         const ids = boxes.filter((b) => b.checked).map((b) => b.value);
         if (!ids.length) return;
         const wasOpen = ids.includes(cur);
-        if (wasOpen) { S.rec = null; S.dirty = false; }
+        if (wasOpen) { S.rec = null; S.dirty = false; S.draft = null; }
         const helpers = (await allEntities()).filter((r) => ids.includes(r.wzHelperOf)).map((r) => r.contentId);  // 0.28.0
         await deleteRecords([...ids, ...helpers]);
         close2();
@@ -43667,7 +44088,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
         if (wasOpen) await load(null); else refreshPicker();
       } });
     u.delMenu = el('div', { className: 'wz-ce-delmenu', id: 'wz-ce-delmenu' },
-      el('div', { className: 'wz-ce-hint', textContent: 'Tick the cards to delete:' }),
+      el('div', { className: 'wz-ce-hint', textContent: recs.length ? 'Tick the cards to delete:' : 'You have no saved cards.' }),
       el('div', { className: 'wz-ce-dellist' }, ...recs.map((r, i) => el('label', {}, boxes[i], \` \${r.definition.name} \xB7 \${KIND_NAMES[kindOf(r)] || r.kind}\`))),
       el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
         el('button', { className: 'wz-ce-btn', textContent: 'All', onclick: () => boxes.forEach((b) => { b.checked = true; }) }),
@@ -43691,11 +44112,15 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (kind === 'soul') Object.assign(d, { rarity: 'LEGENDARY', initialCounter: 0, wzSoul: { color: '#ff7ad9', spells: [] } });
     if (kind === 'enchantment') Object.assign(d, { initialCounter: 0 });
     d.wzExtension = 'BASE';
+    // 0.32.0: a new card isn't stored until something on it changes (keepDraft, in save)
     const contentId = W.crypto.randomUUID();
-    await putRecords([{ contentId, importKey: \`wizascript:\${contentId}\`, kind: kind === 'quest' || kind === 'soul' ? 'artifact' : kind, definition: d, implementation: I().defaultImplementation(), workspace: null, workspaceValid: true }]);
+    S.draft = { id: contentId, sig: null, rec: { contentId, importKey: \`wizascript:\${contentId}\`, kind: kind === 'quest' || kind === 'soul' ? 'artifact' : kind, definition: d, implementation: I().defaultImplementation(), workspace: null, workspaceValid: true } };
     note('new card', kind, name);
     await load(contentId);
   }
+  // what a card says and does, to see whether a new one was touched
+  const signature = () => JSON.stringify([S.rec.kind, S.rec.definition, S.ws ? S.ws.getAllBlocks(false).filter((b) => !b.isInsertionMarker()).map((b) => [b.type, b.inputList.flatMap((i) => i.fieldRow).map((f) => (f.name ? f.getValue() : ''))]) : 0]);
+  const isDraft = () => !!(S.draft && S.rec && S.rec.contentId === S.draft.id);
 
   async function importFile(file) {
     S.ui.file.value = '';
@@ -43777,7 +44202,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     S.ui.root.style.display = 'none'; S.open = false;
   }
 
-  const guide = W.wzGuide = wzMakeGuide(W, { S, el, note, lib, newCard, selectTab, tabKey, isHat, powerMenu, testMenu, check, drawCard, allEntities,
+  const guide = W.wzGuide = wzMakeGuide(W, { S, el, note, lib, newCard, selectTab, tabKey, isHat, powerMenu, testMenu, check, drawCard, allEntities, powersPicker, editKeyword, exitKeyword,
     refreshPicker: () => refreshPicker(), openLibrary: () => openLibrary() });  // 0.31.0
   // 0.29.0: quality of life (Tools, power bar, right-click, card text, Test my Card's log)
   W.wzQol = typeof wzMakeQol === 'function' ? wzMakeQol(W, { S, I, el, note, status, lib, save, load, allEntities, putRecords, assetBlob, newCard, selectTab, refresh, compile,

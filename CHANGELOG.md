@@ -26,6 +26,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Editor:** artifacts and quests use a small sprite, like the game's (64×64). Quests use Deltacards' default meter with the quest's sprite.
 - **Deltacards Editor:** **Show Advanced Mode** (Deltacards tab) adds Advanced mode, for writing cards in Deltacards Python. **Enable AI Compatibility** adds its **Copy AI brief** button. Both are off until you turn them on.
 - **Deltacards Editor: Help me.** Four short lessons in the editor that light up where to click: what's where, make your first card, test it in a match, and build one card from parts of three others. Each step can also do itself for you.
+- **Deltacards Editor: Help me** also has two advanced lessons: make your own keyword (a rule you give to many cards), and make your own soul with a spell that belongs to it.
 - **Deltacards Editor:** **Variables** has its own category in the block menu, with buttons to make one and ready blocks for the ones on your card.
 - **Deltacards Editor:** five colour themes (🎨 at the top): Midnight, Undercards, Light, High contrast and Gray. The block menu is easier to read in all of them.
 - **Deltacards Editor:** double-click the red **Delete** button to delete the card you have open (with an Undo). One click lets you pick several.
@@ -34,6 +35,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 
 ### Changes
+- **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once, and long chains speed up. Cards also move in and fade out. **Original Match Pacing** (Deltacards tab) turns the new timing off. The same goes for matches you watch.
 - **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review → Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
@@ -42,6 +44,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when … becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Deltacards Editor:** you can delete all your cards. A new card is only saved once you change something, so a blank "My Monster" no longer turns up in your decks, crafting or matches.
+- **Custom cards without text** no longer show their own code (like "card-1234") as their text.
 - **Pictures of custom cards:** the gallery cards' pictures now come in one file that your browser keeps, instead of one download per card on every page and in every match. A picture stays even if its gallery post is deleted.
 - **Deltacards Editor:** share codes no longer leave out big pictures, and a card you load from **Find a card** asks again for a picture that didn't arrive.
 - **Boss Mode:** a download that doesn't arrive is asked for again for about 15 seconds before the match gives up.

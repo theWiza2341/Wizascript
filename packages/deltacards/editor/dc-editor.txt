@@ -1,6 +1,8 @@
-// Wizascript's Deltacards Editor 0.31.1 (the DC Editor), run in the page by packages/deltacards/index.js.
+// Wizascript's Deltacards Editor 0.32.0 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
 
+// 0.32.0: two advanced "Help me" lessons (your own keyword, your own soul and its spells). A new card is only stored once
+// you change something, so the list can be empty and a blank "My Monster" never reaches decks or matches.
 // 0.31.1: blocks for the newest gallery cards (wz_ir_ext 27): "When a turn ends", "When a Program effect is paid", "When Candy
 // heals", take N less DMG, a random Magic, and four rules (keywords for allies, paying Programs with HP, no card plays, from the hand).
 // 0.31.0: Variables category, colour themes, "Help me" lessons, red Delete (double-click), not on match pages.
@@ -2505,6 +2507,8 @@ function wzMakeGuide(W, X) {
       #wz-guide .say button.b:hover { border-color: #14161d; } #wz-guide .say button.b:disabled { opacity: .5; cursor: default; }
       #wz-guide .say .wait { color: #7a4b00; font-size: 13.5px; font-weight: 700; margin: 0; } #wz-guide .say .wait.ok { color: #116b38; } #wz-guide .say .wait.no { color: #b3202c; }
       #wz-guide .say .lesson { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; font: inherit; background: #f4f6fb; color: #14161d; border: 1px solid #c5cbd9; border-radius: 10px; padding: 10px 12px; margin: 7px 0 0; cursor: pointer; }
+      #wz-guide .say p.part { margin: 14px 0 0; font-weight: 800; }
+      #wz-guide .say.wide { max-height: calc(100vh - 24px); overflow: auto; }
       #wz-guide .say .lesson:hover { border-color: #2f56d9; background: #e6ecfd; } #wz-guide .say .lesson b { display: block; color: #14161d; } #wz-guide .say .lesson small { color: #3a4052; font-size: 13.5px; }
       #wz-guide .say .lesson i { font-style: normal; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #2f56d9; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; } #wz-guide .say .lesson i.ok { background: #116b38; }
       #wz-guide .say :focus-visible, #wz-ce-help:focus-visible { outline: 3px solid #ffb300; outline-offset: 2px; }
@@ -2521,7 +2525,7 @@ function wzMakeGuide(W, X) {
   const gold = () => (S.ws ? S.ws.getAllBlocks(false).find((b) => b.type === 'dc_action_earn_gold') || null : null);
   const goldLoose = () => loose().find((b) => b.type === 'dc_action_earn_gold') || null;
   const append = (json) => B().serialization.blocks.append(json, S.ws);
-  const typing = () => { const a = doc.activeElement; return !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName))); };
+  const typing = () => { const a = doc.activeElement; return !!(a && (a.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(file|checkbox|radio|color)$/.test(a.type || '')))); };
   const checked = () => { const r = $('#wz-ce-result'); return r && /accepted this card|This card is fine/.test(r.textContent) ? r : null; };
   const L = () => X.lib().state;
   const libOpen = () => { const p = $('#wz-lib'); return !!(p && p.style.display !== 'none' && L().cards); };
@@ -2544,6 +2548,13 @@ function wzMakeGuide(W, X) {
   // step: { at: selector(s) or function -> elements, h: heading, t: text (**bold**), done: () => true when the player
   //         did it, act: "Do it for me", before: runs when the step opens, wide }
   const HOST = '#wz-ce .wz-ce-blockly';
+  const mem = {};   // kept between the steps of a lesson
+  const type = (box, text) => { if (!box) return; box.value = text; box.dispatchEvent(new W.Event('input', { bubbles: true })); };
+  const under = (ability, kind) => { const h = hats(ability)[0]; return (h && chain(h).find((b) => b.type === kind)) || (S.ws ? S.ws.getAllBlocks(false).find((b) => b.type === kind) : null) || null; };
+  const placed = (ability, b) => !!b && !!hats(ability)[0] && chain(hats(ability)[0]).includes(b);
+  const dustHit = () => under('dust', 'dc_action_hit'); const passiveHeal = () => under('turn_start', 'dc_action_heal');
+  const kwName = () => { let n = 'Grudge'; let i = 1; let had = []; try { had = JSON.parse(W.localStorage.getItem('wzDcEditor.customKeywords') || '[]'); } catch (e) { /* none */ } while (had.some((k) => k.name.toLowerCase() === n.toLowerCase())) n = `Grudge ${++i}`; return n; };
+  const own = (d) => (d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []).filter((x) => /-/.test(x));
   const FIRST_NAME = 'My First Card'; const MIX_NAME = 'Party Chest';
   async function rename(name) {
     const all = await X.allEntities(); let n = name; let i = 1;
@@ -2622,6 +2633,50 @@ function wzMakeGuide(W, X) {
         done: (m) => S.rec.definition.name.trim() && S.rec.definition.name !== m.name && !typing() },
       checkStep,
       { h: 'That\'s the trick', t: 'It works for any card: one block, one power, or **Copy whole card**. **Load as a new card** starts from a full copy instead. If a copied block uses a variable, the variable comes along.' },
+    ] },
+    // ---- 0.32.0: advanced
+    keyword: { name: 'Make your own keyword', about: 'A rule you write once and give to many cards. About 4 minutes.', next: 'soul', advanced: true, steps: () => [
+      { h: 'One rule, many cards', t: 'A keyword is a rule with a name, like the game\'s Taunt or Candy. You build it once, then just tick it on any card. You\'ll make **Grudge (X)**: when the monster dies, it deals X DMG to the opponent.' },
+      Object.assign({}, newMonster, { h: 'A card to try it on', t: 'Press **Monster**. This is the card that will get your keyword.' }),
+      { at: '#wz-ce-powersbtn', h: 'Open the powers', t: 'Your keywords live next to the built-in ones. Press **Powers & tribes**.', done: () => !!$('#wz-ce-newkeyword'), act: () => { if (!$('#wz-ce-newkeyword')) $('#wz-ce-powersbtn').click(); } },
+      { at: '#wz-ce-newkeyword', h: 'New keyword', t: 'Press **+ New keyword**. It opens in the editor like a card, with its own blocks.', before: () => { const b = $('#wz-ce-newkeyword'); if (b) b.scrollIntoView({ block: 'center' }); }, done: () => !!S.rec && !!S.rec.wzKeyword && !!$('#wz-ce-kw-name'), act: () => X.editKeyword(null) },
+      { at: () => [($('#wz-ce-kw-name') || {}).parentElement], h: 'Name it', t: 'Type a name, then press Tab. An icon is optional: it shows on every card that has the keyword.', before: (m) => { m.name = S.rec.definition.name; },
+        done: (m) => S.rec.definition.name.trim() && S.rec.definition.name !== m.name && !typing(), act: () => { type($('#wz-ce-kw-name'), kwName()); } },
+      { at: () => [($('#wz-ce-kw-x') || {}).parentElement], h: 'Give it a number', t: 'Tick this, and each card picks its own X: Grudge (1) on a small monster, Grudge (3) on a big one.', done: () => !!S.kwDraft && !!S.kwDraft.hasX, act: () => $('#wz-ce-kw-x').click() },
+      { at: '#wz-ce-addpower, #wz-ce-powermenu [data-ability="dust"]', h: 'When does it happen?', t: 'Same as on a card: press **+ Power** and choose **Dust**.', done: () => !!hats('dust')[0], act: () => { if (!S.ui.menu) X.powerMenu(); $('#wz-ce-powermenu [data-ability="dust"]').click(); } },
+      { at: HOST, h: 'What does it do?', t: 'Under **Dust**, put **Deal 1 DMG** (Change the game → Damage & healing) with **opponent** as its target (Choose things to affect → Players & monsters).',
+        before: () => { const d = hats('dust')[0]; if (d) X.selectTab(d.id); }, done: () => { const t = placed('dust', dustHit()) && dustHit().getInputTargetBlock('TARGET'); return !!t && t.type === 'dc_selector_opponent'; }, act: () => {
+          const b = dustHit() || append({ type: 'dc_action_hit', x: 60, y: 120, inputs: { DAMAGE: { shadow: { type: 'dc_value_number', fields: { VALUE: 1 } } }, TARGET: { shadow: { type: 'dc_selector_target' } } } });
+          if (!b.getPreviousBlock()) (chain(hats('dust')[0]).pop() || hats('dust')[0]).nextConnection.connect(b.previousConnection);
+          b.getInput('TARGET').connection.connect(append({ type: 'dc_selector_opponent', x: 200, y: 200 }).outputConnection); } },
+      { at: HOST, h: 'Use the number', t: 'Drop **this keyword\'s X** onto the **1**. It\'s in the Wizascript blocks, or point at the blocks, press **/** and type **keyword**.',
+        done: () => { const t = dustHit() && dustHit().getInputTargetBlock('DAMAGE'); return !!t && t.type === 'dc_wz_value_keyword_x'; }, act: () => dustHit().getInput('DAMAGE').connection.connect(append({ type: 'dc_wz_value_keyword_x', x: 200, y: 160 }).outputConnection) },
+      { at: () => [($('#wz-ce-kw-text') || {}).parentElement], h: 'Say what it does', t: 'Players see this when they click the keyword. Write one short line, then press Tab.', before: (m) => { m.text = S.rec.definition.description; },
+        done: (m) => (S.rec.definition.description || '').trim() && S.rec.definition.description !== m.text && !typing(), act: () => type($('#wz-ce-kw-text'), 'Dust: Deal X DMG to the opponent.') },
+      { at: '#wz-ce-kw-back', h: 'Back to your card', t: 'Press **← Back to the card**. The keyword is saved on your list.', done: () => !!S.rec && !S.rec.wzKeyword && !!$('#wz-ce-powersbtn'), act: () => X.exitKeyword() },
+      { at: '#wz-ce-powers .wz-pw:has([data-keyword]), #wz-ce-powersbtn', h: 'Put it on the card', t: 'Under **Your keywords**, tick yours. The number beside it is this card\'s X.', before: () => { if (!$('#wz-ce-powers')) $('#wz-ce-powersbtn').click(); W.setTimeout(() => { const k = $('#wz-ce-powers [data-keyword]'); if (k) k.scrollIntoView({ block: 'center' }); }, 250); },
+        done: () => (S.rec.definition.wzKeywords || []).length > 0, act: async () => { if (!$('#wz-ce-powers [data-keyword]')) { $('#wz-ce-powersbtn').click(); await new Promise((ok) => W.setTimeout(ok, 400)); } const all = [...doc.querySelectorAll('#wz-ce-powers [data-keyword]')]; (all.find((b) => /^Grudge/.test(b.dataset.keyword)) || all[0]).click(); } },
+      Object.assign({}, checkStep, { before: () => { if (S.ui.pop) { S.ui.pop.remove(); S.ui.pop = null; } checkStep.before(); } }),
+      { h: 'That\'s your own rule', t: 'Tick it on as many cards as you like. Change the keyword later (**✎** next to it) and every card that has it follows. For rules that hold all the time, like "ally monsters have Taunt", see **Rule:** and **Aura** under **+ Power**.' },
+    ] },
+    soul: { name: 'Make your own soul', about: 'Its colour and passive, and spells only its decks can have. About 4 minutes.', advanced: true, steps: () => [
+      { h: 'A soul is a passive with spells', t: 'You\'ll make a soul that heals you a little every turn, then give it a spell. You can play it in Deltacards decks, against bosses.' },
+      Object.assign({}, newMonster, { at: '#wz-ce button[data-kind="soul"]', h: 'Start a soul', t: 'Press **Soul**.', done: (m) => S.rec && S.rec.contentId !== m.was && !!S.rec.definition.wzSoul && !!S.ws, act: () => X.newCard('soul') }),
+      { at: '#wz-ce .wz-ce-ucwrap, #wz-ce .uc', h: 'Name it', t: 'Click the **name**, type a new one and press Enter. Matches and decks show it in capitals, like the game\'s souls.', before: (m) => { m.name = S.rec.definition.name; },
+        done: (m) => S.rec.definition.name.trim() && S.rec.definition.name !== m.name && !typing(), act: () => rename('Hope') },
+      { at: () => [($('#wz-ce-soulcolor') || {}).parentElement], h: 'Its colour', t: 'Your spells\' names get this colour too. Without a picture, the soul is a heart in it. Your own picture works best at 16×16.' },
+      { at: '#wz-ce-addpower, #wz-ce-powermenu [data-ability="turn_start"]', h: 'Its passive', t: 'A soul\'s powers are its passive. Press **+ Power** and choose **Turn start**.', done: () => !!hats('turn_start')[0], act: () => { if (!S.ui.menu) X.powerMenu(); $('#wz-ce-powermenu [data-ability="turn_start"]').click(); } },
+      { at: HOST, h: 'What the passive does', t: 'Under **Turn start**, put **Heal 1 HP** (Change the game → Damage & healing) with **you** as its target (Choose things to affect → Players & monsters).',
+        before: () => { const d = hats('turn_start')[0]; if (d) X.selectTab(d.id); }, done: () => { const b = passiveHeal(); const t = placed('turn_start', b) && b.getInputTargetBlock('TARGET'); return !!t && t.type === 'dc_selector_you'; }, act: () => {
+          const b = passiveHeal() || append({ type: 'dc_action_heal', x: 60, y: 120, inputs: { AMOUNT: { shadow: { type: 'dc_value_number', fields: { VALUE: 1 } } }, TARGET: { shadow: { type: 'dc_selector_target' } } } });
+          if (!b.getPreviousBlock()) (chain(hats('turn_start')[0]).pop() || hats('turn_start')[0]).nextConnection.connect(b.previousConnection);
+          b.getInput('TARGET').connection.connect(append({ type: 'dc_selector_you', x: 200, y: 200 }).outputConnection); } },
+      { at: '#wz-ce-soulspells', h: 'Borrow spells', t: 'Your soul starts with no spells. Tick a soul here and its decks can use that soul\'s spells too.', before: () => { const b = $('#wz-ce-soulspells'); if (b) b.scrollIntoView({ block: 'center' }); } },
+      { at: '#wz-ce button[data-kind="spell"]', h: 'Now a spell of its own', t: 'Press **Spell**. Your soul is saved.', before: (m) => { m.was = S.rec.contentId; mem.soul = S.rec.contentId; }, done: (m) => S.rec && S.rec.contentId !== m.was && S.rec.kind === 'spell' && !!$('#wz-ce-spellsouls'), act: () => X.newCard('spell') },
+      { at: '#wz-ce-spellsouls', h: 'Give the spell to your soul', t: 'Every spell has these ticks, and your souls are at the end. Tick yours. With more than one ticked, the spell belongs to all of them.', before: () => { const b = $('#wz-ce-spellsouls'); if (b) b.scrollIntoView({ block: 'center' }); },
+        done: () => own(S.rec.definition).length > 0, act: () => { const all = [...doc.querySelectorAll('#wz-ce-spellsouls input')]; (all.find((b) => b.value === mem.soul) || all[all.length - 1]).click(); } },
+      Object.assign({}, checkStep, { t: 'Press **✓ Check card**. It checks the spell and the soul together. (The spell does nothing yet: give it a **Magic** like on any card.)' }),
+      { h: 'Play as your soul', t: 'On the **Decks** page, turn on the Deltacards deck (**DC**, next to your passive) and pick your soul in the list. Or press **▶ Test my Card** with the soul ticked to try it right away.' },
     ] },
   };
 
@@ -2724,8 +2779,8 @@ function wzMakeGuide(W, X) {
     const d = seen(); let n = 0;
     box.say.className = 'say wide';
     box.say.replaceChildren(X_(), el('h3', { textContent: 'What would you like help with?' }), el('p', { textContent: 'Lessons run right here in the editor and light up where to click. Stop whenever you like.' }),
-      ...Object.entries(LESSONS).map(([id, l]) => el('button', { className: 'lesson', id: `wz-guide-go-${id}`, onclick: () => start(id) },
-        el('i', { className: d[id] ? 'ok' : '', textContent: d[id] ? '✓' : String(++n)}), el('span', {}, el('b', { textContent: l.name }), el('small', { textContent: l.about })))));
+      ...Object.entries(LESSONS).flatMap(([id, l], i, all) => [l.advanced && !all[i - 1][1].advanced ? el('p', { className: 'part', textContent: 'Advanced' }) : null, el('button', { className: 'lesson', id: `wz-guide-go-${id}`, onclick: () => start(id) },
+        el('i', { className: d[id] ? 'ok' : '', textContent: d[id] ? '✓' : String(++n)}), el('span', {}, el('b', { textContent: l.name }), el('small', { textContent: l.about })))]).filter(Boolean));
     lastLay = ''; lay(null);
     box.root.addEventListener('click', (e) => { if (e.target.classList.contains('shade') && !run) stop(); });
     const f = box.say.querySelector('.lesson'); if (f) f.focus({ preventScroll: true });
@@ -6501,7 +6556,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   const SOUL_COLORS = { DETERMINATION: '#ff0000', BRAVERY: '#fca600', JUSTICE: '#ffff00', KINDNESS: '#00c000', PATIENCE: '#41fcff', INTEGRITY: '#0064ff', PERSEVERANCE: '#d535d9' };
   const heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64" shape-rendering="crispEdges" fill="${color}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
   const mySouls = () => S.souls || [];   // [{ id, name, color }], kept by refreshPicker
-  const soulName = (s) => (SOUL_COLORS[s] ? nice(s) : (mySouls().find((x) => x.id === s) || {}).name || 'Deleted soul');
+  const soulName = (s) => (SOUL_COLORS[s] ? s : ((mySouls().find((x) => x.id === s) || {}).name || 'Deleted soul').toUpperCase());
   const soulColor = (s) => SOUL_COLORS[s] || (mySouls().find((x) => x.id === s) || {}).color || '#ffffff';
   const soulsOf = (d) => (d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []);
   function setSouls(d, list) { d.soulId = list[0] || null; if (list.length > 1) d.wzSouls = list; else delete d.wzSouls; }
@@ -7565,7 +7620,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       ? 'A match against a normal CPU in a new tab, with your saved deck of that soul. Your cards are in its Card Spawner; their blocks light up here as they run. A ticked soul is the one you play as, with that deck.'
       : 'Needs Wizascript 1.10 or later, with Deltacards turned on.' });
     u.testMenu.replaceChildren(
-      el('div', { className: 'wz-ce-hint', textContent: 'Tick the cards to test (only ones the engine accepts):' }),
+      el('div', { className: 'wz-ce-hint', textContent: rows.length ? 'Tick the cards to test (only ones the engine accepts):' : 'You have no saved cards to test yet. Change something on this one first.' }),
       el('div', { className: 'wz-ce-dellist' }, ...rows),
       el('label', { className: 'wz-ce-hint', style: 'display:flex;gap:8px;align-items:center' }, 'Your deck', deck),
       hint,
@@ -7947,6 +8002,10 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const why = problems(); if (why) { status(why, 5000); return false; }
     const rec = S.rec;
     if (rec.wzKeyword) return saveKeyword(explicit);
+    if (isDraft()) {
+      if (S.draft.sig === null || signature() === S.draft.sig) { S.dirty = false; if (explicit) status('This card is still blank. It\'s saved once you change something.', 5000); return true; }
+      S.draft = null;
+    }
     if (S.ws) {
       rec.workspace = W.Blockly.serialization.workspaces.save(S.ws);
       try { rec.wzOwnImplementation = I().workspaceProgram(S.ws, rec.kind); rec.workspaceValid = true; } catch (e) { rec.workspaceValid = false; }
@@ -8006,13 +8065,15 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const recs = shown(await allEntities()).sort((a, b) => a.definition.name.localeCompare(b.definition.name)); readSouls(recs);
     const cur = S.rec && S.rec.contentId;
     S.ui.pick.replaceChildren(...(S.rec && S.rec.wzKeyword ? [el('option', { value: cur, selected: true, textContent: `✎ Keyword: ${S.rec.definition.name}` })] : []),
+      ...(isDraft() ? [el('option', { value: cur, selected: true, textContent: `${S.rec.definition.name} · ${KIND_NAMES[kindOf(S.rec)] || S.rec.kind} (new)` })] : []),
       ...recs.map((r) => el('option', { value: r.contentId, selected: r.contentId === cur, textContent: `${r.contentId === cur ? S.rec.definition.name : r.definition.name} · ${KIND_NAMES[kindOf(r)] || r.kind}` })));
   }
 
   async function load(contentId) {
     const recs = await allEntities();
-    const rec = recs.find((r) => r.contentId === contentId) || recs[0];
-    if (!rec) { await newCard('monster'); return; }
+    const draft = S.draft && S.draft.id === contentId ? S.draft : null; if (!draft) S.draft = null;
+    const rec = draft ? draft.rec : recs.find((r) => r.contentId === contentId) || shown(recs)[0];
+    if (!rec) { S.rec = null; S.dirty = false; await newCard('monster'); S.banner = 'You have no cards yet. Change anything on this one, or pick another kind above: it\'s saved from then on.'; await drawCard(); return; }
     S.rec = JSON.parse(JSON.stringify(rec)); S.kwEdit = null; S.sure = null;
     if (S.rec.wzDescTemplate) { S.rec.definition.description = S.rec.wzDescTemplate; delete S.rec.wzDescTemplate; }  // 0.27.0
     S.rec.definition.wzExtension = S.rec.definition.wzExtension || 'BASE'; readSouls(recs);
@@ -8028,8 +8089,9 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     injectWorkspace();
     if (!S.autoText) { try { S.autoText = W.wzQol ? W.wzQol.textMatches(S.rec.definition.description) : S.rec.definition.description === powersText(); } catch (e) { /* keep */ } }  // 0.25.0, 0.29.0
     if (S.autoText) syncText();
+    if (draft) draft.sig = signature();
     compile(); refreshPicker();
-    W.localStorage.setItem('wzDcEditor.last', S.rec.contentId);
+    if (!draft) W.localStorage.setItem('wzDcEditor.last', S.rec.contentId);
     note('opened', S.rec.definition.name, S.rec.kind);
   }
 
@@ -8065,6 +8127,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     S.deleting = true;
     try {
       try { await save(false); } catch (e) { /* the last saved version is kept for Undo */ }
+      if (isDraft()) { S.rec = null; S.dirty = false; S.draft = null; await load(null); return; }  // never stored: nothing to undo
       const id = rec.contentId; const gone = (await allEntities()).filter((r) => r.contentId === id || r.wzHelperOf === id);
       const assets = [];
       for (const r of gone) for (const img of [r.definition && r.definition.image]) if (img && img.source === 'client' && img.assetId) { const blob = await assetBlob(img.assetId); if (blob) assets.push({ assetId: img.assetId, blob, mimeType: blob.type || 'image/png' }); }
@@ -8130,7 +8193,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
         const ids = boxes.filter((b) => b.checked).map((b) => b.value);
         if (!ids.length) return;
         const wasOpen = ids.includes(cur);
-        if (wasOpen) { S.rec = null; S.dirty = false; }
+        if (wasOpen) { S.rec = null; S.dirty = false; S.draft = null; }
         const helpers = (await allEntities()).filter((r) => ids.includes(r.wzHelperOf)).map((r) => r.contentId);  // 0.28.0
         await deleteRecords([...ids, ...helpers]);
         close2();
@@ -8139,7 +8202,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
         if (wasOpen) await load(null); else refreshPicker();
       } });
     u.delMenu = el('div', { className: 'wz-ce-delmenu', id: 'wz-ce-delmenu' },
-      el('div', { className: 'wz-ce-hint', textContent: 'Tick the cards to delete:' }),
+      el('div', { className: 'wz-ce-hint', textContent: recs.length ? 'Tick the cards to delete:' : 'You have no saved cards.' }),
       el('div', { className: 'wz-ce-dellist' }, ...recs.map((r, i) => el('label', {}, boxes[i], ` ${r.definition.name} · ${KIND_NAMES[kindOf(r)] || r.kind}`))),
       el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
         el('button', { className: 'wz-ce-btn', textContent: 'All', onclick: () => boxes.forEach((b) => { b.checked = true; }) }),
@@ -8163,11 +8226,15 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (kind === 'soul') Object.assign(d, { rarity: 'LEGENDARY', initialCounter: 0, wzSoul: { color: '#ff7ad9', spells: [] } });
     if (kind === 'enchantment') Object.assign(d, { initialCounter: 0 });
     d.wzExtension = 'BASE';
+    // 0.32.0: a new card isn't stored until something on it changes (keepDraft, in save)
     const contentId = W.crypto.randomUUID();
-    await putRecords([{ contentId, importKey: `wizascript:${contentId}`, kind: kind === 'quest' || kind === 'soul' ? 'artifact' : kind, definition: d, implementation: I().defaultImplementation(), workspace: null, workspaceValid: true }]);
+    S.draft = { id: contentId, sig: null, rec: { contentId, importKey: `wizascript:${contentId}`, kind: kind === 'quest' || kind === 'soul' ? 'artifact' : kind, definition: d, implementation: I().defaultImplementation(), workspace: null, workspaceValid: true } };
     note('new card', kind, name);
     await load(contentId);
   }
+  // what a card says and does, to see whether a new one was touched
+  const signature = () => JSON.stringify([S.rec.kind, S.rec.definition, S.ws ? S.ws.getAllBlocks(false).filter((b) => !b.isInsertionMarker()).map((b) => [b.type, b.inputList.flatMap((i) => i.fieldRow).map((f) => (f.name ? f.getValue() : ''))]) : 0]);
+  const isDraft = () => !!(S.draft && S.rec && S.rec.contentId === S.draft.id);
 
   async function importFile(file) {
     S.ui.file.value = '';
@@ -8249,7 +8316,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     S.ui.root.style.display = 'none'; S.open = false;
   }
 
-  const guide = W.wzGuide = wzMakeGuide(W, { S, el, note, lib, newCard, selectTab, tabKey, isHat, powerMenu, testMenu, check, drawCard, allEntities,
+  const guide = W.wzGuide = wzMakeGuide(W, { S, el, note, lib, newCard, selectTab, tabKey, isHat, powerMenu, testMenu, check, drawCard, allEntities, powersPicker, editKeyword, exitKeyword,
     refreshPicker: () => refreshPicker(), openLibrary: () => openLibrary() });  // 0.31.0
   // 0.29.0: quality of life (Tools, power bar, right-click, card text, Test my Card's log)
   W.wzQol = typeof wzMakeQol === 'function' ? wzMakeQol(W, { S, I, el, note, status, lib, save, load, allEntities, putRecords, assetBlob, newCard, selectTab, refresh, compile,

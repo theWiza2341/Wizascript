@@ -5,6 +5,7 @@ from deltacards.app.websocket.config import ServerConfig
 from deltacards.app.websocket.games import HostedGame
 from deltacards.app.websocket.session import WebSocketSession
 from deltacards.model.enums import PlayerId
+from deltacards.engine.runner import EngineUpdate
 from deltacards.app.websocket.config import PresentationConfig, WAIT_TIMES
 import deltacards.app.websocket.adapter as wz_adapter
 
@@ -780,8 +781,41 @@ def _wz_advance_with_capture(self):
     capture = self.hosted.adapter.begin_update_capture(self.player_id)
     if WZ_WATCH['boss'] and self.player_id is PlayerId.P1:
         capture._wz_p2 = self.hosted.adapter.begin_update_capture(PlayerId.P2)
-    update = self.hosted.advance(step_listener=capture)
-    return update, capture
+    import wz_ai
+    self.hosted.game.wz_ai_pieces = WZ_THINK['pieces']
+    seen = []
+    def listen(upd):
+        seen.append(upd)
+        capture(upd)
+    try:
+        return self.hosted.advance(step_listener=listen), capture
+    except wz_ai.NeedPlan as e:
+        # The boss is about to think: what happened up to here is shown first (_wz_emit_update goes on from here).
+        capture._wz_think = e.request
+        return EngineUpdate(results=[r for u in seen for r in (u.results or ())], pending=(e.request,), game_over=False,
+                            log_records=[r for u in seen for r in (u.log_records or ())], steps=len(seen)), capture
+    finally:
+        self.hosted.game.wz_ai_pieces = False
+
+# The boss plans its turn by trying it out many times, for up to 2.5 s. Doing that in one go stood the whole page still at
+# every boss turn. Now the match goes on up to that point, its events are sent, and the planning is done one try at a time,
+# with the page free to draw in between (1.10.0). 'pieces': False = all at once, as before.
+WZ_THINK = {'pieces': True}
+async def _wz_think(self, request):
+    import wz_ai, time
+    game = self.hosted.game
+    last = time.perf_counter()
+    try:
+        for _ in wz_ai.plan_steps(self.hosted.runner, request):
+            if time.perf_counter() - last > 0.008:
+                await asyncio.sleep(0.004)   # a real timer, so the page's own timers and drawing get their turn
+                last = time.perf_counter()
+        game.wz_ai_planned = request.request_id
+    except Exception as e:      # the planner never stops a match: this request is planned the old way
+        wz_ai.STATS['fail'] += 1
+        game.wz_ai_error = repr(e)[:300]
+        game.wz_ai_plan = {'turn': game.turn, 'pid': request.player_id, 'steps': [], 'score': None}
+        game.wz_ai_planned = request.request_id
 WebSocketSession._advance_with_capture = _wz_advance_with_capture
 
 # The P2 capture sees each step too. Dialogue lines are taken by the first capture that reads them, so
@@ -810,6 +844,21 @@ def _wz_send_boss(events):
 
 _wz_prev_emit_update = WebSocketSession._emit_update
 async def _wz_emit_update(self, update, *, synchronize, capture=None, present_request=True):
+    await _wz_emit_part(self, update, synchronize=synchronize, capture=capture, present_request=present_request)
+    think = getattr(capture, '_wz_think', None)
+    while think is not None:
+        # (a command's messages are collected and sent at its end: these go now, in the same order)
+        buf = self._network_buffer
+        if buf is not None:
+            for ev in buf.events:
+                await self.websocket.send_text(json.dumps(ev, ensure_ascii=False, default=str))
+            buf.events.clear()
+        await _wz_think(self, think)
+        update, capture = self._advance_with_capture()
+        await _wz_emit_part(self, update, synchronize=True, capture=capture)
+        think = getattr(capture, '_wz_think', None)
+
+async def _wz_emit_part(self, update, *, synchronize, capture=None, present_request=True):
     await _wz_prev_emit_update(self, update, synchronize=synchronize, capture=capture, present_request=present_request)
     if not WZ_WATCH['boss'] or self.player_id is not PlayerId.P1:
         return

@@ -31,6 +31,8 @@ import WIZA_PROFILE from './assets/wiza-profile.png';
 import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
+import { createPacer } from './pace.js';
+import { startCardMotion } from './card-motion.js';
 import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, readDb, readPool, readSouls, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
@@ -67,6 +69,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   const isGallery = bossId === 'gallery' || bossId === 'gallerytest';
   // Boss Mode tab settings (read straight from storage: this runs before UnderScript/Wizascript start).
   const animationsOff = lsOn('bossMode.disableAnimations');
+  const originalPacing = lsOn('bossMode.originalPacing');
   const omegaDebug = lsOn('bossMode.omegaDebug');
   const lobotomized = lsOn('bossMode.lobotomizeCpus');   // bosses use Deltacards' own random AI
 
@@ -301,15 +304,16 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       const action = actionOf(text);
       trackWaveCounter(action, text);
       if (hideBossArtifacts && (action === 'connect' || action === 'getPlayersStats')) text = stripEnemyArtifacts(action, text);
-      const delay = botDelayBefore(action, text);
-      if (delay) this._emit('message', new MessageEvent('message', { data: delay }));
+      const paced = pacer ? pacer.feed(text) : [botDelayBefore(action, text), text].filter(Boolean);
+      for (const t of paced.slice(0, -1)) { if (pacer) stats.beats = (stats.beats || 0) + 1; this._emit('message', new MessageEvent('message', { data: t })); }
+      text = paced[paced.length - 1];
       stats.in[action] = (stats.in[action] || 0) + 1;
       seqPush(action, text);
       if (/Error/.test(action)) note('engine error message', text.slice(0, 500));
       // Match over: stop keeping the boss background, so game.js's game over screen can go black.
       if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') lookBg = null;
       this._emit('message', new MessageEvent('message', { data: text }));
-      if (action === 'connect') applyMatchLook();
+      if (action === 'connect') { applyMatchLook(); if (!animationsOff) startCardMotion(document); }
       if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') { stats.result = action; stats.endedAt = Math.round(performance.now() - t0); }
     }
     send(data) {
@@ -320,6 +324,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       if (action !== 'ping') stats.seq.push('>> ' + action);
       if (action === 'effectTarget' || action === 'cancelWaitingTarget' || action === 'surrender') releaseChoiceHold();
       holdReplies(action);
+      if (pacer && PLAYER_ACTIONS.has(action)) pacer.acted();
       if (api.debug && action !== 'ping') note('game.js →', text);
       if (started && py) pushToEngine(text); else outbox.push(text);
     }
@@ -678,10 +683,10 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     ui.ov.querySelector('#wzb-sub').textContent = deckLine();
     ui.ov.querySelector('#wzb-foot').firstChild.textContent = `Boss Mode runs on your computer; nothing is sent to Undercards. ${dcDeck && savedDeck && savedDeck.custom.length ? "Others can't watch this match, because your deck has custom cards. " : ''}`;
   }
-  const ownSoulName = (key) => (gallerySouls.find((s) => s.key === key) || {}).name || editorNames[soulId(key)] || 'your custom soul';
+  const ownSoulName = (key) => (gallerySouls.find((s) => s.key === key) || {}).name || String(editorNames[soulId(key)] || 'your custom soul').toUpperCase();
   function deckLine() {
-    const own = SOUL_KEY.test(deckSoul); const soul = own ? ownSoulName(deckSoul) : deckSoul ? deckSoul[0] + deckSoul.slice(1).toLowerCase() : '?';
-    if (!dcDeck) return `Your deck: ${soul}${testSoul ? `, played as ${editorNames[soulId(testSoul)] || 'your soul'}` : ''}`;
+    const own = SOUL_KEY.test(deckSoul); const soul = own ? ownSoulName(deckSoul) : deckSoul || '?';
+    if (!dcDeck) return `Your deck: ${soul}${testSoul ? `, played as ${String(editorNames[soulId(testSoul)] || 'your soul').toUpperCase()}` : ''}`;
     const custom = savedDeck ? savedDeck.custom.length - (own && !savedDeck.poolSoul ? 1 : 0) : 0;
     const slot = deckRef.slot ? ` ${deckRef.slot}` : '';
     return `Your Deltacards deck: ${soul}${slot}${savedDeck && savedDeck.name ? ` (${savedDeck.name})` : ''}${custom ? `, ${custom} custom` : ''}`;
@@ -915,6 +920,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     stats.botDelays = (stats.botDelays || 0) + 1;
     return JSON.stringify({ action: 'getBotDelay', waitTime: Math.round((lo + Math.random() * (hi - lo)) * 100) / 100 });
   }
+  // 1.10.0: pace.js decides when each step is shown (and the CPU's thinking). "Original Match Pacing" brings the above back.
+  const pacer = originalPacing ? null : createPacer({});
 
   // ---------- report (paste back to Claude) ----------
 
@@ -1457,6 +1464,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       // UC's translation parser (jquery.i18n) reads "$" as a placeholder ($1…), so a text like
       // "Fluffy $$$$ing Tail" throws while a card is drawn and freezes the game: show "＄" instead.
       const tr = Object.fromEntries(Object.entries(built.translations || {}).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/\$/g, '＄') : v]));
+      // (a text that's empty would show its own code, "card-1234")
+      for (const [kind, list] of [['card', customView.cards], ['artifact', customView.artifacts]]) for (const c of list || []) { const k = `${kind}-${c.fixedId ?? c.id}`; if (!tr[k]) tr[k] = '\u200b'; }
       const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
       $.i18n().load(Object.fromEntries(locales.map((l) => [l, tr])));
     }

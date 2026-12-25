@@ -11,6 +11,8 @@
 // Tested first as its own userscript (dc-custom-cards-test 0.1-0.2). It works through the page's own functions and
 // lists (deckCollections, applyFilters, addCard…). Nothing custom is sent to Undercards: guardNetwork() stops any
 // request that names a custom card, and every deck change while the Deltacards deck is on.
+// UC's texts show their own code ("card-1234") when a text is empty: a card without text gets one you can't see
+const EMPTY = '\u200b';
 import { dressSoulSelect } from '../soul-select.js';
 import { POOL_ART, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolArt, poolEnchants, poolSouls, readDb, readPool, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
 import { cardTextFormatter } from '../card-text.js';
@@ -151,7 +153,7 @@ export function startDeckPages(W, plugin) {
     // what players typed -> the game's codes (coloured G, underlined keywords…), like Patch Maker
     const names = { cards: S.cards, artifacts: S.artifacts, keywords: [...words.keywords], tribes: [...words.tribes] };
     const mineText = cardTextFormatter(W, names); const poolText = cardTextFormatter(W, { ...names, enchants: poolEnchants(pool) });
-    for (const k of Object.keys(tr)) if (/^(card|artifact)-\d|-desc$/.test(k)) tr[k] = (/-71\d{5}$|^enchant-/.test(k) ? poolText : mineText)(noDollar(tr[k]).replace(/"/g, '&quot;')); else tr[k] = noDollar(tr[k]);
+    for (const k of Object.keys(tr)) if (/^(card|artifact)-\d|-desc$/.test(k)) tr[k] = (/-71\d{5}$|^enchant-/.test(k) ? poolText : mineText)(noDollar(tr[k]).replace(/"/g, '&quot;')) || EMPTY; else tr[k] = noDollar(tr[k]);
     S.tr = tr; loadTexts();
   }
   // The gallery cards everyone can use: same lists as your own, told apart by their number (7,100,001…) and wzPool.
@@ -582,7 +584,7 @@ export function startDeckPages(W, plugin) {
   function closeWin() { const w = doc.getElementById('wzdc-win'); if (w) w.remove(); }
   const button = (text, onclick, cls = '') => el('button', { type: 'button', className: `wzdc-btn ${cls}`, textContent: text, onclick });
   function saveAs(blob, name) { const a = el('a', { href: W.URL.createObjectURL(blob), download: name }); doc.body.append(a); a.click(); a.remove(); setTimeout(() => W.URL.revokeObjectURL(a.href), 30000); }
-  function soulName(soul) { return (soulBy(soul) || {}).name || (SOUL_KEY.test(soul) ? 'Custom soul' : soul.charAt(0) + soul.slice(1).toLowerCase()); }
+  function soulName(soul) { return (soulBy(soul) || {}).name || (SOUL_KEY.test(soul) ? 'CUSTOM SOUL' : soul); }
   const fileName = () => soulName(W.soul).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'custom';
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 

@@ -192,7 +192,13 @@ export function initBossMode(plugin) {
   settings.add("picker", { name: "Bosses", type: "text", default: "" });
   settings.add("disableAnimations", {
     name: "Disable Boss Animations",
-    note: "Sans's wave blackout and Omega Flowey's file save/load animations.",
+    note: "Card movements, Sans's blackout and Omega Flowey's save/load animations.",
+    type: "boolean",
+    default: false
+  });
+  settings.add("originalPacing", {
+    name: "Original Match Pacing",
+    note: "Undercards' own timing, without Wizascript's smoother steps in between.",
     type: "boolean",
     default: false
   });

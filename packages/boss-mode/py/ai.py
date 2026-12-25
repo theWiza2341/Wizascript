@@ -345,7 +345,8 @@ def _policy_action(game, legal, rng):
 
 
 def _rollout(runner, me, ctx):
-    """Play out the rest of `me`'s turn in this copy (its first step is already in). Returns (score, steps)."""
+    """Play out the rest of `me`'s turn in this copy (its first step is already in), one decision at a time. Returns
+    (score, steps)."""
     game = runner.game
     ai = SimpleAI()
     for _ in range(200):
@@ -357,6 +358,7 @@ def _rollout(runner, me, ctx):
             ok, _ = runner.provide_input(resp)
             if not ok:
                 raise RuntimeError('rollout input rejected')
+        yield
     roll = game.wz_ai_roll
     ctx = dict(ctx, gold_end=roll.get('gold_end'), fizzles=roll.get('fizzles', 0))
     return score(game, me, ctx), roll['steps']
@@ -370,7 +372,23 @@ def _turn_ctx(game, me):
     return tc
 
 
+class NeedPlan(Exception):
+    """The boss has to plan now, and the match page wants to do that in small pieces (match.py catches this
+    between two engine steps; nothing has happened yet for this request)."""
+    def __init__(self, request):
+        super().__init__('plan')
+        self.request = request
+
+
 def plan(runner, request):
+    for _ in plan_steps(runner, request):
+        pass
+    return runner.game.wz_ai_plan
+
+
+def plan_steps(runner, request):
+    """The planning itself, a small step at a time: the caller may let the page draw in between. Only the time spent
+    in here counts for the time budget, so the boss plays the same either way."""
     me = request.player_id
     game = runner.game
     cfg = game.wz_ai.get(me, {})
@@ -382,10 +400,14 @@ def plan(runner, request):
     seed_rng = random.Random(hash((game.turn, request.request_id, len(game.player(me).hand.cards))))
     legal = runner.legal_player_actions(me)
     t0 = time.perf_counter()
+    spent = 0.0
     best = None
     done = 0
     for i in range(sims):
-        if budget is not None and i >= len(legal) and time.perf_counter() - t0 > budget:
+        spent += time.perf_counter() - t0
+        yield
+        t0 = time.perf_counter()
+        if budget is not None and i >= len(legal) and spent > budget:
             break
         try:
             r2 = _clone(runner)
@@ -399,7 +421,16 @@ def plan(runner, request):
             ok, _ = r2.provide_input(SimpleAI().choose_response(r2, request))
             if not ok:
                 continue
-            s, steps = _rollout(r2, me, ctx)
+            run = _rollout(r2, me, ctx)
+            while True:
+                try:
+                    next(run)
+                except StopIteration as end:
+                    s, steps = end.value
+                    break
+                spent += time.perf_counter() - t0
+                yield
+                t0 = time.perf_counter()
         except Exception:  # a broken copy never stops the real game
             STATS['fail'] += 1
             continue
@@ -409,9 +440,8 @@ def plan(runner, request):
     tc['used'] += done
     STATS['sims'] += done
     STATS['plans'] += 1
-    STATS['plan_s'].append(time.perf_counter() - t0)
+    STATS['plan_s'].append(spent + time.perf_counter() - t0)
     game.wz_ai_plan = {'turn': game.turn, 'pid': me, 'steps': list(best[1]) if best else [], 'score': best[0] if best else None}
-    return game.wz_ai_plan
 
 
 # ---------------------------------------------------------------- the SimpleAI patch
@@ -457,10 +487,17 @@ def install():
             STATS['followed'] += 1
             act = p['steps'].pop(0)[1]
         else:
-            if p and p['turn'] == game.turn and p.get('pid') == pid:
+            if p and p['turn'] == game.turn and p.get('pid') == pid and getattr(game, 'wz_ai_planned', None) != request.request_id:
                 STATS['replans'] += 1
+            if getattr(game, 'wz_ai_planned', None) == request.request_id:
+                pass                # planned just now, in pieces
+            elif getattr(game, 'wz_ai_pieces', False):
+                raise NeedPlan(request)
+            else:
+                p = None
             try:
-                p = plan(runner, request)
+                if p is None or getattr(game, 'wz_ai_planned', None) != request.request_id:
+                    p = plan(runner, request)
             except Exception as e:      # never let the planner stop a real match
                 STATS['fail'] += 1
                 game.wz_ai_error = repr(e)[:300]

@@ -15,7 +15,7 @@
     {
       "type": "Enchantment",
       "name": "Empowered",
-      "desc": "Empowered cards can only trigger their effects if they are on an enchanted tile. As long as they are on one, their effect can activate. Once the enchant is disabled, they can't do their effect anymore."
+      "desc": "This effect can only trigger if this monster is on an enchanted tile."
     },
     {
       "type": "Monster",

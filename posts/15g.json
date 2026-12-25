@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Bath Bombs",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/15g-0-pic.png"
+      "desc": "Armor. Turn Start, Turn End, Shock, Support and Magic: Deal 1 DMG to everything.",
+      "cost": 8,
+      "atk": 7,
+      "hp": 5,
+      "rarity": "BASE_EPIC",
+      "art": "art/15g-0.png"
     }
   ]
 }

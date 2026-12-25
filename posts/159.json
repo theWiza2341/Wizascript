@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "SWORD",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/159-0-pic.png"
+      "desc": "Magic: TRIPLE an ally monster's ATK. It attacks the highest HP enemy monster, then Silence it.",
+      "cost": 6,
+      "atk": 6,
+      "hp": 6,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/159-0.png"
     }
   ]
 }

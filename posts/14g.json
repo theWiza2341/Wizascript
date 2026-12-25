@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Takoyaki Stand",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/14g-0-pic.png"
+      "desc": "Magic: Look at 3 random 2-cost cards and choose one. Delay: It's only free.",
+      "cost": 6,
+      "atk": 4,
+      "hp": 5,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/14g-0.png"
     }
   ]
 }

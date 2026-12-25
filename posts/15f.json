@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Card Treasure",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/15f-0-pic.png"
+      "desc": "Need: You spent at least 10 G last turn. Magic: Add 3 {Breaking Love} to your deck.",
+      "cost": 8,
+      "atk": 6,
+      "hp": 7,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/15f-0.png"
     }
   ]
 }

@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Mooch",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/14e-0-pic.png"
+      "desc": "Magic: Make all enemy monsters Wanted. Add a {Quick Draw} to your hand.",
+      "cost": 5,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "UTY_EPIC",
+      "art": "art/14e-0.png"
     }
   ]
 }

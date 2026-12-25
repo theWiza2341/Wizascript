@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Cool Bone",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/14a-0-pic.png"
+      "desc": "Haste. After this attacks and kills a monster, enchant a random enemy slot with _Blue Bones_.",
+      "cost": 6,
+      "atk": 5,
+      "hp": 5,
+      "rarity": "BASE_RARE",
+      "art": "art/14a-0.png"
     }
   ]
 }

@@ -8,95 +8,120 @@
     {
       "type": "Spell",
       "name": "Heartbreak",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-0-pic.png"
+      "desc": "Halve an enemy monster's HP. Switch: Heal HP lost [[as HP to you]] or [[randomly split among all allies]].",
+      "cost": 2,
+      "rarity": "DELTARUNE_BASE",
+      "soul": "SWITCH",
+      "art": "art/14k-0.png"
     },
     {
       "type": "Spell",
       "name": "Date Night",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-1-pic.png"
+      "desc": "Switch: Give an ally monster Wanted and [[+2 ATK]] or [[+2 HP]].",
+      "cost": 1,
+      "rarity": "DELTARUNE_COMMON",
+      "soul": "SWITCH",
+      "art": "art/14k-1.png"
     },
     {
       "type": "Spell",
       "name": "Rejection",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-2-pic.png"
+      "desc": "Silence the leftmost and rightmost enemy monsters.",
+      "cost": 2,
+      "rarity": "DELTARUNE_COMMON",
+      "soul": "SWITCH",
+      "art": "art/14k-2.png"
     },
     {
       "type": "Spell",
       "name": "Cleave",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-3-pic.png"
+      "desc": "Halve an ally monsters ATK and HP. Switch: Give stats lost as buffs to a random [[other ally monster]] or [[monster in your hand]].",
+      "cost": 3,
+      "rarity": "DELTARUNE_COMMON",
+      "soul": "SWITCH",
+      "art": "art/14k-3.png"
     },
     {
       "type": "Spell",
       "name": "Maze",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-4-pic.png"
+      "desc": "Choose an ally monster. Add a copy of it to the enemy hand and a copy of the non-DT monster in front of it to your hand with -2 cost.",
+      "cost": 3,
+      "rarity": "DELTARUNE_RARE",
+      "soul": "SWITCH",
+      "art": "art/14k-4.png"
     },
     {
       "type": "Spell",
       "name": "Warped Perception",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-5-pic.png"
+      "desc": "Choose a non-DT ally monster. Delay: Switch: If it is alive, halve its stats and summon an exact copy with [[Taunt]] or [[Dodge (1)]].",
+      "cost": 3,
+      "rarity": "DELTARUNE_RARE",
+      "soul": "SWITCH",
+      "art": "art/14k-5.png"
     },
     {
       "type": "Spell",
       "name": "Transition",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-6-pic.png"
+      "desc": "Switch: Turn an ally monster into a copy of the [[leftmost]] or [[rightmost]] non-DT monster in your hand (max. 7 cost). Program (1): Give it Haste.",
+      "cost": 5,
+      "rarity": "DELTARUNE_RARE",
+      "soul": "SWITCH",
+      "art": "art/14k-6.png"
     },
     {
       "type": "Spell",
       "name": "Mean Face",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-7-pic.png"
+      "desc": "Choose an ally monster. If it costs 4+ G, give it +2 HP and Taunt. Otherwise, give it +1 HP and Armor.",
+      "cost": 3,
+      "rarity": "DELTARUNE_RARE",
+      "soul": "SWITCH",
+      "art": "art/14k-7.png"
     },
     {
       "type": "Spell",
       "name": "Elusive Exclusive",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-8-pic.png"
+      "desc": "Loop (1). Summon {Switch Doors} that catches the highest ATK enemy monster. If this has no Loop, give it +2 HP.",
+      "cost": 4,
+      "rarity": "BASE_RARE",
+      "soul": "SWITCH",
+      "art": "art/14k-8.png"
     },
     {
       "type": "Spell",
       "name": "Tearjerker",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-9-pic.png"
+      "desc": "Draw a non-TOKEN card. If it was a monster, give it +1 Dodge. Otherwise, give it +1 Loop.",
+      "cost": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "soul": "SWITCH",
+      "art": "art/14k-9.png"
     },
     {
       "type": "Spell",
       "name": "Dance Battle",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-10-pic.png"
+      "desc": "Give all ally monsters +1 Dodge. They attack the monsters in front of them.",
+      "cost": 8,
+      "rarity": "BASE_EPIC",
+      "soul": "SWITCH",
+      "art": "art/14k-10.png"
     },
     {
       "type": "Spell",
       "name": "Royal Switch",
-      "desc": "",
-      "cost": null,
-      "picture": "art/14k-11-pic.png"
+      "desc": "Choose a monster. Switch: Give all ally monsters [[+2 ATK and Haste]] or [[+3 HP and Taunt]].",
+      "cost": 5,
+      "rarity": "BASE_TOKEN",
+      "soul": "SWITCH",
+      "art": "art/14k-11.png"
     },
     {
       "type": "Monster",
       "name": "Switch Doors",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/14k-12-pic.png"
+      "desc": "Dust: Release the caught monster and halve its stats.",
+      "cost": 4,
+      "atk": 1,
+      "hp": 4,
+      "rarity": "BASE_TOKEN",
+      "art": "art/14k-12.png"
     },
     {
       "type": "Artifact",

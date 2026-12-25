@@ -1,0 +1,19 @@
+{
+  "id": "1be",
+  "kind": "single",
+  "title": "Band Sweet",
+  "author": "Legacy_03",
+  "postedAt": 1798101823574,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Band Sweet",
+      "desc": "After an ally Program is triggered, deal DMG equal to its cost randomly split among all enemy monsters and Silence this.",
+      "cost": 5,
+      "atk": 2,
+      "hp": 6,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1be-0.png"
+    }
+  ]
+}

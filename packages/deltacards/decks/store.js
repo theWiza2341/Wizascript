@@ -63,7 +63,7 @@ export async function listDecks(W) {
   const shared = all.some(isPoolSoul) ? poolSouls(await readPool(), null) : [];
   const souls = [...shared, ...readSouls((db && db.entities) || [], () => null)];
   for (const soul of [...SOULS, ...souls.map((s) => s.key)]) {
-    const s = souls.find((x) => x.key === soul); const more = s ? { custom: { name: s.name, color: s.color } } : {}; const bad = s && !s.ready ? 'soul not finished' : null;
+    const s = souls.find((x) => x.key === soul); const more = s ? { custom: { name: s.name, color: s.color, color2: s.color2 || null } } : {}; const bad = s && !s.ready ? 'soul not finished' : null;
     if (isDeck(u.working[soul])) out.push({ ref: makeRef(soul), soul, slot: null, name: '', problem: bad || problem(u.working[soul], ready), ...more });
     for (const i of Object.keys(u.slots[soul] || {}).map(Number).sort((a, b) => a - b)) {
       const d = u.slots[soul][i]; if (isDeck(d)) out.push({ ref: makeRef(soul, i + 1), soul, slot: i + 1, name: d.name || '', problem: bad || problem(d, ready), ...more });

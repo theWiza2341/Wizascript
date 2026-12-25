@@ -31,7 +31,7 @@ import WIZA_PROFILE from './assets/wiza-profile.png';
 import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
-import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, readDb, readPool, readSouls, soulCss, soulId, soulKey } from '../deltacards/content.js';
+import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, readDb, readPool, readSouls, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
@@ -1003,7 +1003,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
         .map((r) => (only ? { ...r, definition: cleanDef(r.definition) } : r));
       if (!entities.length) { py.globals.get('wz_set_editor_pack')(''); return; }
       for (const a of (got.assets || [])) if (a && a.assetId && a.blob) editorArt[a.assetId] = URL.createObjectURL(a.blob);
-      editorSouls = readSouls(entities, (id) => editorArt[id] || null);
+      { const sprites = await soulSprites(entities, (id) => ((got.assets || []).find((a) => a && a.assetId === id) || {}).blob); editorSouls = readSouls(entities, (id) => sprites.get(id) || editorArt[id] || null); }
       if (fromEditor) { const r = entities.find((x) => isSoul(x) && editorPick.includes(x.contentId)); if (r) testSoul = soulKey(r.contentId); }
       entities.sort((a, b) => a.contentId.localeCompare(b.contentId));
       for (const r of entities) {

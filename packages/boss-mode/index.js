@@ -13,6 +13,7 @@ import { getPageWindow } from "../core/page-window.js";
 import { BOSSES, BOSS_TEXT, SECRET_BOSSES } from "./bosses.js";
 import { matchUrl, playableDecks, rememberDeck } from "./decks.js";
 import { parseRef } from "../deltacards/decks/store.js";
+import { dressSoulSelect } from "../deltacards/soul-select.js";
 import { initSecretBoss, isUnlocked } from "./secret.js";
 import { initPlayButton } from "./play-button.js";
 import { initWatchHome } from "./watch-home.js";
@@ -111,7 +112,10 @@ export function buildPicker(box, opts = {}) {
   const paint = (node, soul) => { const c = (own.get(soul) || {}).color || BASE_WORD_COLORS[soul]; if (c) node.style.setProperty("color", c, "important"); else node.style.removeProperty("color"); };
   const setSoulClass = () => { const r = parseRef(select.value); select.className = `form-control ${r ? r.soul : ""}`; paint(select, r && r.soul); };
   select.addEventListener("change", () => { setSoulClass(); rememberDeck(select.value, hadDeltacards); syncButtons(); });
+  // a soul of two colours (Switch) needs its own list
+  const twoOf = (o) => { const r = parseRef(o.value); const c = r && own.get(r.soul); return c && c.color2 ? [c.color, c.color2] : null; };
   box.append(el("div", { class: "wz-boss-deck" }, el("b", {}, "Play deck"), select, note));
+  const soulList = dressSoulSelect(select, twoOf);
 
   const buttons = [];
   const syncButtons = () => buttons.forEach((b) => { b.disabled = !select.value; });
@@ -164,7 +168,7 @@ export function buildPicker(box, opts = {}) {
     for (const o of select.querySelectorAll("option")) { const p = parseRef(o.value); if (!o.disabled) paint(o, p && p.soul); }
     for (const g of select.querySelectorAll("optgroup")) g.style.setProperty("color", "#fff", "important");   // (or it takes the picked deck's)
     select.value = r.selected || "";
-    setSoulClass();
+    setSoulClass(); soulList.refresh();
     syncButtons();
   });
 }

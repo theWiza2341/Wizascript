@@ -11,7 +11,8 @@
 // Tested first as its own userscript (dc-custom-cards-test 0.1-0.2). It works through the page's own functions and
 // lists (deckCollections, applyFilters, addCard…). Nothing custom is sent to Undercards: guardNetwork() stops any
 // request that names a custom card, and every deck change while the Deltacards deck is on.
-import { POOL_ART, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolArt, poolEnchants, poolSouls, readDb, readPool, readSouls, soulCss, soulsOf } from '../content.js';
+import { dressSoulSelect } from '../soul-select.js';
+import { POOL_ART, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolArt, poolEnchants, poolSouls, readDb, readPool, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
 import { cardTextFormatter } from '../card-text.js';
 import { deckCode, readCode } from './codes.js';
 import { DECK_SIZE, mine as mineOf, readStore, writeStore } from './store.js';
@@ -110,7 +111,8 @@ export function startDeckPages(W, plugin) {
     S.cards = []; S.artifacts = []; S.byId.clear(); S.artById.clear(); S.art.clear();
     const tr = {}; const words = { keywords: new Set(), tribes: new Set() }; S.blobs = null; S.records = (got && got.entities) || []; const blobs = new Map(((got && got.assets) || []).filter((a) => a && a.blob).map((a) => [a.assetId, a.blob])); S.blobs = blobs;
     const picOf = (id) => { if (!S.pics.has(id) && blobs.has(id)) S.pics.set(id, W.URL.createObjectURL(blobs.get(id))); return S.pics.get(id) || null; };
-    S.souls = [...poolSouls(pool, packed), ...readSouls(S.records, picOf)]; const ourSouls = new Set(S.souls.map((x) => x.key));
+    const sprites = await soulSprites(S.records, (id) => blobs.get(id));
+    S.souls = [...poolSouls(pool, packed), ...readSouls(S.records, (id) => sprites.get(id) || picOf(id))]; const ourSouls = new Set(S.souls.map((x) => x.key));
     for (const x of S.souls) { tr[`soul-${x.key.toLowerCase()}`] = esc(x.name); tr[`soul-${x.key.toLowerCase()}-desc`] = x.text; }
     let look = doc.getElementById('wzdc-souls'); if (!look) { look = el('style', { id: 'wzdc-souls' }); doc.head.append(look); } look.textContent = soulCss(S.souls);
     for (const r of (got && got.entities) || []) {
@@ -450,13 +452,13 @@ export function startDeckPages(W, plugin) {
       const own = soulBy(W.soul); let r; const sel = doc.getElementById('selectSouls');
       if (own) { W.soul = S.lastSoul; try { r = update.apply(this, a); } finally { W.soul = own.key; } paintSoul(own); } else { r = update.apply(this, a); S.lastSoul = W.soul; if (sel && sel.value !== W.soul) sel.value = W.soul; }
       if (S.deck) { draw(); drawSlots(); } else if (S.filter) refreshGrid(0);
-      setTimeout(place, 0); return r;
+      if (S.soulList) S.soulList.refresh(); setTimeout(place, 0); return r;
     };
   }
   function paintSoul(s) {
     const sel = doc.getElementById('selectSouls'); if (sel) { sel.value = s.key; sel.className = `form-control ${s.key}`; }
     const box = doc.getElementById('soulInfo'); if (!box) return; box.setAttribute('data-soul', s.key);
-    const img = box.querySelector('img'); if (img) img.src = s.picture; box.querySelectorAll('span').forEach((x) => { x.className = s.key; });
+    const img = box.querySelector('img'); if (img) { img.src = s.picture; img.width = img.height = 16; } box.querySelectorAll('span').forEach((x) => { x.className = s.key; });
   }
   // what UC's own soul list does on a change (its handler sets `soul`, then redraws)
   function pickSoul(soul) { const sel = doc.getElementById('selectSouls'); if (sel) sel.value = soul; W.soul = soul; if (sel && W.jQuery) W.jQuery(sel).trigger('change'); else W.updateSoul(); }
@@ -464,8 +466,11 @@ export function startDeckPages(W, plugin) {
     const info = W.soulInfo; if (typeof info !== 'function') return;
     W.soulInfo = function (soul, ...a) {
       const s = soulBy(soul); if (!s) return info.call(this, soul, ...a);
-      return win(s.name, el('p', { style: 'text-align:center' }, el('img', { src: s.picture, alt: '', style: 'max-width:96px;max-height:96px' })), el('p', { innerHTML: textOf(`soul-${s.key.toLowerCase()}-desc`) }),
-        s.spells.length ? el('p', { className: 'dim', textContent: `Its decks can also have spells of ${s.spells.map(soulName).join(', ')}.` }) : null, el('div', { className: 'row' }, button('OK', closeWin, 'go')));
+      // the same window as UC's own soulInfo (helper.js), with our sprite
+      const name = textOf(`soul-${s.key.toLowerCase()}`); const more = s.spells.length ? `<br/><br/><span class="gray">Its decks can also have spells of ${esc(s.spells.map(soulName).join(', '))}.</span>` : '';
+      const message = `<p><img src="${s.picture}" width="16" height="16" alt=""/> <span class="${s.key}">${name}</span><br/><br/>${textOf(`soul-${s.key.toLowerCase()}-desc`)}${more}</p>`;
+      const ok = textOf('dialog-ok');
+      return W.BootstrapDialog.show({ title: name, message, buttons: [{ label: /^dialog-/.test(ok) ? 'Ok' : ok, cssClass: 'btn-primary', action: (d) => d.close() }] });
     };
   }
   // A custom soul in the soul list, with its deck: every monster you own, its own spells, and those of the souls it lists.
@@ -475,6 +480,7 @@ export function startDeckPages(W, plugin) {
       .concat(S.cards.filter((c) => playable(c) && fitsSoul(c, s.key)).map(copyOf));
     W.decks[s.key] = []; W.decksArtifacts[s.key] = []; S.real.added.push(s.key); fill(s.key, saved || {});
     const sel = doc.getElementById('selectSouls'); if (sel) sel.append(el('option', { className: s.key, value: s.key, textContent: s.name }));
+    if (sel && s.color2 && !S.soulList) S.soulList = dressSoulSelect(sel, (o) => { const x = soulBy(o.value); return x && x.color2 ? [x.color, x.color2] : null; });
   }
   function withCustomArtifacts(list) {
     const out = list.slice(); const pick = (r) => S.artifacts.filter((a) => a.rarity === r && !a.wzQuest);
@@ -710,7 +716,7 @@ export function startDeckPages(W, plugin) {
     else putAt(b, Math.max(r.right - 44, i.right + 5), (i.top + i.bottom) / 2 - 11);
     return true;
   }
-  function place() { if (S.filterBtn) placeFilter(); if (S.deckBtn) placeDeckButton(); }
+  function place() { if (S.soulList) S.soulList.refresh(); if (S.filterBtn) placeFilter(); if (S.deckBtn) placeDeckButton(); }
 
   // ------------------------------------------------------------------ Artifacts page
   function artifactRows() { return [...doc.querySelectorAll('.artifactDesc')].map((d) => d.closest('tr')).filter((r) => r && !r.dataset.wzdc); }

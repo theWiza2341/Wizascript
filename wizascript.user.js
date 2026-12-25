@@ -350,8 +350,45 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
   var isSoul = (r) => !!(r && r.kind === "artifact" && r.definition && r.definition.wzSoul);
   var soulsOf = (d) => (d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []).map(soulKey);
   var hex = (c) => /^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toLowerCase() : "#ffffff";
-  var heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64" shape-rendering="crispEdges" fill="${hex(color)}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
+  var heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" fill="${hex(color)}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
   var SOUL_COLORS = { DETERMINATION: "#ff0000", BRAVERY: "#fca600", JUSTICE: "#ffff00", KINDNESS: "#00c000", PATIENCE: "#41fcff", INTEGRITY: "#0064ff", PERSEVERANCE: "#d535d9" };
+  async function soulSprite(blob) {
+    try {
+      const bmp = await createImageBitmap(blob);
+      if (bmp.width === 16 && bmp.height === 16) return URL.createObjectURL(blob);
+      const draw = (from, w, h, smooth) => {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.imageSmoothingEnabled = smooth;
+        g.imageSmoothingQuality = "high";
+        const k = Math.min(w / from.width, h / from.height);
+        g.drawImage(from, (w - from.width * k) / 2, (h - from.height * k) / 2, from.width * k, from.height * k);
+        return c;
+      };
+      const data = (c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let small = draw(bmp, 16, 16, false);
+      const was = data(draw(bmp, bmp.width, bmp.height, false));
+      const again = data(draw(small, bmp.width, bmp.height, false));
+      if (bmp.width !== bmp.height || was.some((v, i) => v !== again[i])) small = draw(bmp, 16, 16, true);
+      return small.toDataURL("image/png");
+    } catch (e) {
+      return null;
+    }
+  }
+  async function soulSprites(records, blobOf) {
+    const out = /* @__PURE__ */ new Map();
+    for (const r of records.filter(isSoul)) {
+      const im = r.definition.image;
+      const b = im && im.source === "client" && blobOf(im.assetId);
+      if (b && !out.has(im.assetId)) {
+        const u = await soulSprite(b);
+        if (u) out.set(im.assetId, u);
+      }
+    }
+    return out;
+  }
   var rgb = (c) => [1, 3, 5].map((i) => parseInt(hex(c).slice(i, i + 2), 16));
   var nearestSoul = (color) => Object.entries(SOUL_COLORS).map(([s, c]) => [s, rgb(c).reduce((n, v, i) => n + (v - rgb(color)[i]) ** 2, 0)]).sort((a, b) => a[1] - b[1])[0][0];
   function readSouls(records, pictureOf) {
@@ -362,7 +399,8 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
   var soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `
-span.${s.key}, a.${s.key}, div.${s.key} { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; }` : ""}`).join("\n");
+span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; }
+.cardName.${s.key} > div { filter: drop-shadow(1px 1px 0 #000); }` : ""}`).join("\n");
   var half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
   function neededRecords(records, ids) {
     const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r]));
@@ -502,6 +540,10 @@ span.${s.key}, a.${s.key}, div.${s.key} { background: ${half(s.color, s.color2)}
       const urls = /* @__PURE__ */ new Map();
       const has = (k) => Object.prototype.hasOwnProperty.call(art, k);
       const bytes = (k) => has(k) ? Uint8Array.from(atob(art[k]), (c) => c.charCodeAt(0)) : null;
+      for (const s of view.souls || []) if (s && s.art && has(s.art)) {
+        const u = await soulSprite(new Blob([bytes(s.art)], { type: "image/png" }));
+        if (u) urls.set(s.art, u);
+      }
       return { bytes, url: (k) => {
         if (!has(k)) return null;
         if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes(k)], { type: "image/png" })));
@@ -11434,7 +11476,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           return;
         }
         for (const a of got.assets || []) if (a && a.assetId && a.blob) editorArt[a.assetId] = URL.createObjectURL(a.blob);
-        editorSouls = readSouls(entities, (id) => editorArt[id] || null);
+        {
+          const sprites = await soulSprites(entities, (id) => ((got.assets || []).find((a) => a && a.assetId === id) || {}).blob);
+          editorSouls = readSouls(entities, (id) => sprites.get(id) || editorArt[id] || null);
+        }
         if (fromEditor) {
           const r = entities.find((x) => isSoul(x) && editorPick.includes(x.contentId));
           if (r) testSoul = soulKey(r.contentId);
@@ -32312,7 +32357,44 @@ ${NOTES_CSS}
   var isSoul = (r) => !!(r && r.kind === "artifact" && r.definition && r.definition.wzSoul);
   var soulsOf = (d) => (d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []).map(soulKey);
   var hex = (c) => /^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toLowerCase() : "#ffffff";
-  var heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64" shape-rendering="crispEdges" fill="${hex(color)}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
+  var heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" fill="${hex(color)}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
+  async function soulSprite(blob) {
+    try {
+      const bmp = await createImageBitmap(blob);
+      if (bmp.width === 16 && bmp.height === 16) return URL.createObjectURL(blob);
+      const draw2 = (from, w, h2, smooth) => {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h2;
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.imageSmoothingEnabled = smooth;
+        g.imageSmoothingQuality = "high";
+        const k = Math.min(w / from.width, h2 / from.height);
+        g.drawImage(from, (w - from.width * k) / 2, (h2 - from.height * k) / 2, from.width * k, from.height * k);
+        return c;
+      };
+      const data2 = (c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let small = draw2(bmp, 16, 16, false);
+      const was = data2(draw2(bmp, bmp.width, bmp.height, false));
+      const again = data2(draw2(small, bmp.width, bmp.height, false));
+      if (bmp.width !== bmp.height || was.some((v, i) => v !== again[i])) small = draw2(bmp, 16, 16, true);
+      return small.toDataURL("image/png");
+    } catch (e) {
+      return null;
+    }
+  }
+  async function soulSprites(records, blobOf) {
+    const out = /* @__PURE__ */ new Map();
+    for (const r of records.filter(isSoul)) {
+      const im = r.definition.image;
+      const b = im && im.source === "client" && blobOf(im.assetId);
+      if (b && !out.has(im.assetId)) {
+        const u = await soulSprite(b);
+        if (u) out.set(im.assetId, u);
+      }
+    }
+    return out;
+  }
   function readSouls(records, pictureOf) {
     return records.filter(isSoul).map((r) => {
       const d = cleanDef(r.definition);
@@ -32321,7 +32403,8 @@ ${NOTES_CSS}
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
   var soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `
-span.${s.key}, a.${s.key}, div.${s.key} { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; }` : ""}`).join("\n");
+span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; }
+.cardName.${s.key} > div { filter: drop-shadow(1px 1px 0 #000); }` : ""}`).join("\n");
   var half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
   function neededRecords(records, ids) {
     const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r]));
@@ -32462,6 +32545,10 @@ span.${s.key}, a.${s.key}, div.${s.key} { background: ${half(s.color, s.color2)}
       const urls = /* @__PURE__ */ new Map();
       const has = (k) => Object.prototype.hasOwnProperty.call(art, k);
       const bytes2 = (k) => has(k) ? Uint8Array.from(atob(art[k]), (c) => c.charCodeAt(0)) : null;
+      for (const s of view.souls || []) if (s && s.art && has(s.art)) {
+        const u = await soulSprite(new Blob([bytes2(s.art)], { type: "image/png" }));
+        if (u) urls.set(s.art, u);
+      }
       return { bytes: bytes2, url: (k) => {
         if (!has(k)) return null;
         if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes2(k)], { type: "image/png" })));
@@ -32544,7 +32631,7 @@ span.${s.key}, a.${s.key}, div.${s.key} { background: ${half(s.color, s.color2)}
     const souls = [...shared, ...readSouls(db && db.entities || [], () => null)];
     for (const soul of [...SOULS2, ...souls.map((s) => s.key)]) {
       const s = souls.find((x) => x.key === soul);
-      const more = s ? { custom: { name: s.name, color: s.color } } : {};
+      const more = s ? { custom: { name: s.name, color: s.color, color2: s.color2 || null } } : {};
       const bad = s && !s.ready ? "soul not finished" : null;
       if (isDeck(u.working[soul])) out.push({ ref: makeRef(soul), soul, slot: null, name: "", problem: bad || problem(u.working[soul], ready3), ...more });
       for (const i of Object.keys(u.slots[soul] || {}).map(Number).sort((a, b) => a - b)) {
@@ -32597,6 +32684,177 @@ span.${s.key}, a.${s.key}, div.${s.key} { background: ${half(s.color, s.color2)}
     if (hadDeltacards) localStorage.setItem(CHOSEN, "1");
   }
   var matchUrl = (bossId, mode, ref) => `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(ref)}`;
+
+  // packages/deltacards/soul-select.js
+  var TWO2 = (c) => `background:${half(c[0], c[1])};-webkit-background-clip:text;background-clip:text;color:transparent !important;-webkit-text-fill-color:transparent;text-shadow:none`;
+  function dressSoulSelect(sel, colorsOf) {
+    const doc = sel.ownerDocument;
+    const W2 = doc.defaultView;
+    let list2 = null;
+    let rows = [];
+    let at = -1;
+    let name = null;
+    const div = (css, text) => {
+      const n = doc.createElement("div");
+      n.style.cssText = css;
+      if (text != null) n.textContent = text;
+      return n;
+    };
+    const needed = () => [...sel.options].some((o) => colorsOf(o));
+    const font = (cs) => `font-family:${cs.fontFamily};font-size:${cs.fontSize};font-weight:${cs.fontWeight};letter-spacing:${cs.letterSpacing}`;
+    function refresh() {
+      const o = sel.selectedOptions[0];
+      const two = o && colorsOf(o);
+      if (!two || !sel.offsetWidth) {
+        if (name) {
+          name.remove();
+          name = null;
+        }
+        sel.style.removeProperty("-webkit-text-fill-color");
+        return;
+      }
+      sel.style.setProperty("-webkit-text-fill-color", "transparent");
+      const cs = W2.getComputedStyle(sel);
+      const px = (v) => parseFloat(v) || 0;
+      if (!name) {
+        name = div("");
+        name.className = "wz-soul-name";
+        name.append(doc.createElement("span"));
+        sel.after(name);
+      }
+      const x = px(cs.borderLeftWidth) + px(cs.paddingLeft) + (cs.appearance === "none" ? 0 : 4);
+      name.style.cssText = `position:absolute;pointer-events:none;z-index:1;margin:0;left:0;top:0;height:${sel.offsetHeight}px;line-height:${sel.offsetHeight}px;max-width:${sel.offsetWidth - x - 24}px;overflow:hidden;white-space:nowrap;${font(cs)}`;
+      const s = name.firstChild;
+      s.textContent = o.textContent.trim();
+      s.style.cssText = TWO2(two);
+      const from = name.getBoundingClientRect();
+      const to = sel.getBoundingClientRect();
+      name.style.left = `${to.left + x - from.left}px`;
+      name.style.top = `${to.top - from.top}px`;
+    }
+    function light(i) {
+      if (!list2) return;
+      at = i;
+      rows.forEach((r, n) => {
+        const on = n === i;
+        r.style.background = on ? "#6d6d6d" : "transparent";
+        r.setAttribute("aria-selected", on);
+        if (on) r.scrollIntoView({ block: "nearest" });
+      });
+    }
+    function close() {
+      if (!list2) return;
+      list2.remove();
+      list2 = null;
+      rows = [];
+      sel.setAttribute("aria-expanded", "false");
+    }
+    function pick(i) {
+      const o = sel.options[i];
+      if (!o || o.disabled) return;
+      close();
+      if (sel.selectedIndex !== i) {
+        sel.selectedIndex = i;
+        sel.dispatchEvent(new W2.Event("input", { bubbles: true }));
+        sel.dispatchEvent(new W2.Event("change", { bubbles: true }));
+      }
+      refresh();
+    }
+    function open() {
+      const cs = W2.getComputedStyle(sel);
+      const r = sel.getBoundingClientRect();
+      const below = W2.innerHeight - r.bottom - 6;
+      const up = below < 160 && r.top > below;
+      list2 = div(`position:fixed;z-index:20000;box-sizing:border-box;left:${r.left}px;min-width:${r.width}px;${up ? `bottom:${W2.innerHeight - r.top}px` : `top:${r.bottom}px`};max-height:${Math.max(120, up ? r.top - 6 : below)}px;overflow:auto;background:#000;border:1px solid #888;text-align:left;${font(cs)}`);
+      list2.className = "wz-soul-list";
+      list2.setAttribute("role", "listbox");
+      let group = null;
+      [...sel.options].forEach((o, i) => {
+        const g = o.parentElement !== sel ? o.parentElement : null;
+        if (g && g !== group) list2.append(div("padding:5px 8px;line-height:20px;white-space:nowrap;color:#fff;font-weight:bold", g.label));
+        group = g;
+        const two = colorsOf(o);
+        const row2 = div(`padding:5px ${Math.max(8, parseFloat(cs.paddingLeft) + 4)}px;line-height:20px;white-space:nowrap;cursor:pointer;${o.disabled ? "opacity:.55;" : ""}`);
+        const s = doc.createElement("span");
+        s.textContent = o.textContent.trim();
+        s.style.cssText = two ? TWO2(two) : `color:${W2.getComputedStyle(o).color}`;
+        row2.setAttribute("role", "option");
+        row2.append(s);
+        row2.addEventListener("mousemove", () => {
+          if (at !== i) light(i);
+        });
+        row2.addEventListener("mousedown", (e) => e.preventDefault());
+        row2.addEventListener("click", () => pick(i));
+        list2.append(row2);
+        rows.push(row2);
+      });
+      doc.body.append(list2);
+      sel.setAttribute("aria-expanded", "true");
+      light(sel.selectedIndex);
+    }
+    sel.addEventListener("mousedown", (e) => {
+      if (e.button || sel.disabled || !(list2 || needed())) return;
+      e.preventDefault();
+      sel.focus();
+      if (list2) close();
+      else open();
+    });
+    sel.addEventListener("keydown", (e) => {
+      if (!list2) {
+        if ((e.key === " " || e.key === "Enter" || e.key === "F4" || e.altKey && /^Arrow(Up|Down)$/.test(e.key)) && needed()) {
+          e.preventDefault();
+          e.stopPropagation();
+          open();
+        }
+        return;
+      }
+      if (e.key === "Tab") {
+        close();
+        return;
+      }
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      const n = sel.options.length;
+      if (step) {
+        let i = at + step;
+        while (sel.options[i] && sel.options[i].disabled) i += step;
+        if (sel.options[i]) light(i);
+      } else if (e.key === "Home") light(0);
+      else if (e.key === "End") light(n - 1);
+      else if (e.key === "Enter" || e.key === " ") pick(at);
+      else if (e.key.length === 1) {
+        const k = e.key.toLowerCase();
+        for (let j = 1; j <= n; j++) {
+          const i = (at + j) % n;
+          if (sel.options[i].textContent.trim().toLowerCase().startsWith(k)) {
+            light(i);
+            break;
+          }
+        }
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    let esc5 = false;
+    for (const t2 of ["keydown", "keyup"]) W2.addEventListener(t2, (e) => {
+      if (e.key !== "Escape" || !(list2 || esc5)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      esc5 = t2 === "keydown";
+      close();
+    }, true);
+    sel.addEventListener("blur", close);
+    sel.addEventListener("change", refresh);
+    W2.addEventListener("resize", () => {
+      close();
+      refresh();
+    });
+    W2.addEventListener("scroll", (e) => {
+      if (list2 && e.target !== list2) close();
+    }, true);
+    if (W2.ResizeObserver) new W2.ResizeObserver(refresh).observe(sel);
+    refresh();
+    return { refresh };
+  }
 
   // packages/boss-mode/secret.js
   var BOSS = "gallery";
@@ -33310,7 +33568,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
       rememberDeck(select.value, hadDeltacards);
       syncButtons();
     });
+    const twoOf = (o) => {
+      const r = parseRef(o.value);
+      const c = r && own.get(r.soul);
+      return c && c.color2 ? [c.color, c.color2] : null;
+    };
     box.append(el3("div", { class: "wz-boss-deck" }, el3("b", {}, "Play deck"), select, note));
+    const soulList = dressSoulSelect(select, twoOf);
     const buttons2 = [];
     const syncButtons = () => buttons2.forEach((b) => {
       b.disabled = !select.value;
@@ -33394,6 +33658,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       for (const g of select.querySelectorAll("optgroup")) g.style.setProperty("color", "#fff", "important");
       select.value = r.selected || "";
       setSoulClass();
+      soulList.refresh();
       syncButtons();
     });
   }
@@ -33887,7 +34152,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
         if (!S.pics.has(id) && blobs.has(id)) S.pics.set(id, W2.URL.createObjectURL(blobs.get(id)));
         return S.pics.get(id) || null;
       };
-      S.souls = [...poolSouls(pool, packed), ...readSouls(S.records, picOf)];
+      const sprites = await soulSprites(S.records, (id) => blobs.get(id));
+      S.souls = [...poolSouls(pool, packed), ...readSouls(S.records, (id) => sprites.get(id) || picOf(id))];
       const ourSouls = new Set(S.souls.map((x) => x.key));
       for (const x of S.souls) {
         tr2[`soul-${x.key.toLowerCase()}`] = esc5(x.name);
@@ -34479,6 +34745,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           draw2();
           drawSlots();
         } else if (S.filter) refreshGrid(0);
+        if (S.soulList) S.soulList.refresh();
         setTimeout(place2, 0);
         return r;
       };
@@ -34493,7 +34760,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
       if (!box) return;
       box.setAttribute("data-soul", s.key);
       const img = box.querySelector("img");
-      if (img) img.src = s.picture;
+      if (img) {
+        img.src = s.picture;
+        img.width = img.height = 16;
+      }
       box.querySelectorAll("span").forEach((x) => {
         x.className = s.key;
       });
@@ -34511,13 +34781,11 @@ ${html.replace(/<[^>]+>/g, "")}`);
       W2.soulInfo = function(soul, ...a) {
         const s = soulBy(soul);
         if (!s) return info.call(this, soul, ...a);
-        return win2(
-          s.name,
-          el5("p", { style: "text-align:center" }, el5("img", { src: s.picture, alt: "", style: "max-width:96px;max-height:96px" })),
-          el5("p", { innerHTML: textOf(`soul-${s.key.toLowerCase()}-desc`) }),
-          s.spells.length ? el5("p", { className: "dim", textContent: `Its decks can also have spells of ${s.spells.map(soulName2).join(", ")}.` }) : null,
-          el5("div", { className: "row" }, button4("OK", closeWin, "go"))
-        );
+        const name = textOf(`soul-${s.key.toLowerCase()}`);
+        const more = s.spells.length ? `<br/><br/><span class="gray">Its decks can also have spells of ${esc5(s.spells.map(soulName2).join(", "))}.</span>` : "";
+        const message = `<p><img src="${s.picture}" width="16" height="16" alt=""/> <span class="${s.key}">${name}</span><br/><br/>${textOf(`soul-${s.key.toLowerCase()}-desc`)}${more}</p>`;
+        const ok = textOf("dialog-ok");
+        return W2.BootstrapDialog.show({ title: name, message, buttons: [{ label: /^dialog-/.test(ok) ? "Ok" : ok, cssClass: "btn-primary", action: (d) => d.close() }] });
       };
     }
     function addSoul(s, saved) {
@@ -34531,6 +34799,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
       fill(s.key, saved || {});
       const sel = doc.getElementById("selectSouls");
       if (sel) sel.append(el5("option", { className: s.key, value: s.key, textContent: s.name }));
+      if (sel && s.color2 && !S.soulList) S.soulList = dressSoulSelect(sel, (o) => {
+        const x = soulBy(o.value);
+        return x && x.color2 ? [x.color, x.color2] : null;
+      });
     }
     function withCustomArtifacts(list2) {
       const out = list2.slice();
@@ -35068,6 +35340,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       return true;
     }
     function place2() {
+      if (S.soulList) S.soulList.refresh();
       if (S.filterBtn) placeFilter();
       if (S.deckBtn) placeDeckButton();
     }

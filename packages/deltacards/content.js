@@ -60,8 +60,26 @@ export const isSoul = (r) => !!(r && r.kind === 'artifact' && r.definition && r.
 export const soulsOf = (d) => ((d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []).map(soulKey));
 const hex = (c) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toLowerCase() : '#ffffff');
 // The heart UC's souls have, in the soul's colour, for one without a sprite.
-export const heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64" shape-rendering="crispEdges" fill="${hex(color)}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
+export const heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" fill="${hex(color)}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
 const SOUL_COLORS = { DETERMINATION: '#ff0000', BRAVERY: '#fca600', JUSTICE: '#ffff00', KINDNESS: '#00c000', PATIENCE: '#41fcff', INTEGRITY: '#0064ff', PERSEVERANCE: '#d535d9' };
+// Soul sprites are 16x16 on Undercards, and it shows them at their own size. Makes that from a bigger picture (a sprite
+// that was only scaled up comes back exactly). Gives an address, or null when the picture can't be read.
+export async function soulSprite(blob) {
+  try {
+    const bmp = await createImageBitmap(blob); if (bmp.width === 16 && bmp.height === 16) return URL.createObjectURL(blob);
+    const draw = (from, w, h, smooth) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = smooth; g.imageSmoothingQuality = 'high'; const k = Math.min(w / from.width, h / from.height); g.drawImage(from, (w - from.width * k) / 2, (h - from.height * k) / 2, from.width * k, from.height * k); return c; };
+    const data = (c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let small = draw(bmp, 16, 16, false); const was = data(draw(bmp, bmp.width, bmp.height, false)); const again = data(draw(small, bmp.width, bmp.height, false));
+    if (bmp.width !== bmp.height || was.some((v, i) => v !== again[i])) small = draw(bmp, 16, 16, true);
+    return small.toDataURL('image/png');
+  } catch (e) { return null; }
+}
+// the same for your own souls' pictures: assetId -> address
+export async function soulSprites(records, blobOf) {
+  const out = new Map();
+  for (const r of records.filter(isSoul)) { const im = r.definition.image; const b = im && im.source === 'client' && blobOf(im.assetId); if (b && !out.has(im.assetId)) { const u = await soulSprite(b); if (u) out.set(im.assetId, u); } }
+  return out;
+}
 const rgb = (c) => [1, 3, 5].map((i) => parseInt(hex(c).slice(i, i + 2), 16));
 export const nearestSoul = (color) => Object.entries(SOUL_COLORS).map(([s, c]) => [s, rgb(c).reduce((n, v, i) => n + (v - rgb(color)[i]) ** 2, 0)]).sort((a, b) => a[1] - b[1])[0][0];
 // your souls: [{ key, id, name, color, text, picture (a blob: address), spells: [soul keys its decks may also use], ready }]
@@ -71,7 +89,9 @@ export function readSouls(records, pictureOf) {
     return { key: soulKey(r.contentId), id: r.contentId, name: d.name, color: d.wzSoul.color, text: d.description || '', picture: pic || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
-export const soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `\nspan.${s.key}, a.${s.key}, div.${s.key} { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; }` : ''}`).join('\n');
+// (Undercards draws a black outline around card names; on letters that show a background it would cover them. The colours go on the
+// text inside .cardName, so the box keeps its width and long names still shrink to fit.)
+export const soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `\nspan.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; }\n.cardName.${s.key} > div { filter: drop-shadow(1px 1px 0 #000); }` : ''}`).join('\n');
 // a soul of two colours (Switch): its name is half one, half the other
 export const half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
 
@@ -166,6 +186,7 @@ export function poolArt() {
     if (!art) { artGot = null; return null; }
     const urls = new Map(); const has = (k) => Object.prototype.hasOwnProperty.call(art, k);
     const bytes = (k) => (has(k) ? Uint8Array.from(atob(art[k]), (c) => c.charCodeAt(0)) : null);
+    for (const s of view.souls || []) if (s && s.art && has(s.art)) { const u = await soulSprite(new Blob([bytes(s.art)], { type: 'image/png' })); if (u) urls.set(s.art, u); }
     return { bytes, url: (k) => { if (!has(k)) return null; if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes(k)], { type: 'image/png' }))); return urls.get(k); } };
   })();
   return artGot;

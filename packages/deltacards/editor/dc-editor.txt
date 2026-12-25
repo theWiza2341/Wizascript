@@ -770,6 +770,7 @@ function wzMakeMacros(W, I) {
   const outCheck = (type) => { const b = probe(type); try { return b && b.outputConnection ? b.outputConnection.getCheck() : null; } finally { if (b) b.dispose(false); } };
   const lower = (opts) => opts.map(([t, v]) => [String(t).toLowerCase(), v]);
   const WHO_YOUR = [['your', 'selector.you'], ['the opponent\'s', 'selector.opponent']];
+  const WHO_TURN = [['your', 'selector.you'], ['the enemy\'s', 'selector.opponent']];
   const WHO_FOR = [['you', 'selector.you'], ['the opponent', 'selector.opponent']];
   const KIND = [['monsters', 'predicate.is_monster'], ['spells', 'predicate.is_spell']];
   const ZONES = lower(options('dc_selector_zone', 'ZONE', [['hand', 'HAND'], ['deck', 'DECK'], ['board', 'BOARD'], ['dustpile', 'DUSTPILE']]));
@@ -849,6 +850,15 @@ function wzMakeMacros(W, I) {
       slots: { WHO: ['dd', WHO_YOUR], ATTR: ['dd', ATTRS] }, ir: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: '$ATTR' } },
     { type: 'dc_wz_q_heal_who', kind: 'effect', msg: 'heal %WHO %N HP', tip: 'Heals you or the opponent.',
       slots: { WHO: ['dd', WHO_FOR], N: ['num', 1, 'dc_action_heal', 'AMOUNT'] }, ir: { node: 'action.heal', target: { node: '$WHO' }, amount: '$N' } },
+    // 1.10.0: whose turn it is. The cards write it in four ways; each reads as this one block (the last three aren't in the menu).
+    { type: 'dc_wz_q_turn', kind: 'expr', like: 'dc_value_exists', msg: 'it\'s %WHO turn', tip: 'True while it\'s that player\'s turn.',
+      slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'value.exists', selector: { node: 'selector.intersection', left: { node: 'selector.turn_player' }, right: { node: '$WHO' } } } },
+    { type: 'dc_wz_q_turn_not', hidden: true, kind: 'expr', like: 'dc_predicate_not', msg: 'it\'s %WHO turn', tip: 'True while it\'s that player\'s turn.',
+      slots: { WHO: ['dd', WHO_TURN.map(([t], i) => [t, WHO_TURN[1 - i][1]])] }, ir: { node: 'predicate.not', predicate: { node: 'value.exists', selector: { node: 'selector.intersection', left: { node: 'selector.turn_player' }, right: { node: '$WHO' } } } } },
+    { type: 'dc_wz_q_turn_id', hidden: true, kind: 'expr', like: 'dc_predicate_compare', msg: 'it\'s %WHO turn', tip: 'True while it\'s that player\'s turn.',
+      slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: 'selector.turn_player' }, attribute: 'id' }, operator: 'eq', right: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: 'id' } } },
+    { type: 'dc_wz_q_turn_id2', hidden: true, kind: 'expr', like: 'dc_predicate_compare', msg: 'it\'s %WHO turn', tip: 'True while it\'s that player\'s turn.',
+      slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: 'id' }, operator: 'eq', right: { node: 'value.attribute', selector: { node: 'selector.turn_player' }, attribute: 'id' } } },
   ];
   const BY = Object.fromEntries(MACROS.map((m) => [m.type, m]));
 
@@ -969,7 +979,7 @@ function wzMakeMacros(W, I) {
     return e;
   };
   const category = () => ({ kind: 'category', name: 'Quick blocks', colour: 290,
-    contents: [{ kind: 'label', text: 'One block for what cards do most (same as the longer forms)' }, ...MACROS.map(toolboxEntry)] });
+    contents: [{ kind: 'label', text: 'One block for what cards do most (same as the longer forms)' }, ...MACROS.filter((m) => !m.hidden).map(toolboxEntry)] });
   // blocks the player places (typed-in numbers and "you" don't count): for the "blocks before / after" report
   function countBlocks(json) {
     let n = 0;

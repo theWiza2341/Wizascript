@@ -687,6 +687,32 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  // Every download a match can't do without goes through this: GitHub and the CDNs sometimes answer 503 (or not at all)
+  // for a moment, so it's asked again over about 15 seconds before the match gives up. A 404 isn't asked again.
+  const RETRY_WAITS = [1000, 2000, 4000, 8000];
+  async function retry(fn, waits = RETRY_WAITS) {
+    for (const wait of waits) {
+      try { return await fn(); } catch (e) {
+        if (/^4(?!29|08)\d\d /.test(String(e && e.message))) throw e;
+        if (!retrying) { retrying = true; note('a download is asked for again', String(e && e.message || e)); if (ui) ui.warn.textContent = 'A download didn\'t arrive. Trying again…'; }
+        await sleep(wait);
+      }
+    }
+    return fn();
+  }
+  let retrying = false;
+  // A request that never answers counts as failed too.
+  async function ask(url, opts = {}, ms = 25000) {
+    const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), ms);
+    try {
+      const r = await fetch(url, { ...opts, signal: stop.signal });
+      if (!r.ok) throw new Error(`${r.status} for ${url}`);
+      return new Uint8Array(await r.arrayBuffer());
+    } finally { clearTimeout(timer); }
+  }
+  const askText = async (url, opts) => new TextDecoder().decode(await ask(url, opts));
+  const DOWNLOAD_ERROR = 'A file the match needs could not be downloaded, after several tries. GitHub or the download server may be down for a moment: refresh to try again.';
+
   async function loadScript(src) {
     // At document-start the page may not have an element to attach to yet.
     while (!document.head && !document.documentElement) await sleep(5);
@@ -699,15 +725,11 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   }
 
   async function fetchText(path) {
-    let last;
-    for (const src of DC_SOURCES) {
-      try {
-        const r = await fetch(src(path), { cache: 'force-cache' });
-        if (r.ok) return await r.text();
-        last = new Error(`${r.status} for ${path}`);
-      } catch (e) { last = e; }
-    }
-    throw last;
+    return retry(async () => {
+      let last;
+      for (const src of DC_SOURCES) { try { return await askText(src(path), { cache: 'force-cache' }); } catch (e) { last = e; } }
+      throw last;
+    }).catch((e) => { note('engine file failed', String(e)); throw new Error(DOWNLOAD_ERROR); });
   }
 
   async function fetchEngineFiles(onProgress) {
@@ -739,13 +761,12 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       let pyOpts = { indexURL: PYODIDE_CDNJS, stdLibURL: `${PYODIDE_URL}python_stdlib.zip`, lockFileURL: `${PYODIDE_URL}pyodide-lock.json` };
       if (typeof W.loadPyodide !== 'function') {
         try { await loadScript(PYODIDE_CDNJS + 'pyodide.js'); }
-        catch (e) { note('pyodide from cdnjs failed, trying jsDelivr', String(e)); await loadScript(PYODIDE_URL + 'pyodide.js'); pyOpts = { indexURL: PYODIDE_URL }; }
+        catch (e) { note('pyodide: cdnjs didn\'t answer, trying jsDelivr', String(e)); await retry(() => loadScript(PYODIDE_URL + 'pyodide.js')).catch(() => { throw new Error(DOWNLOAD_ERROR); }); pyOpts = { indexURL: PYODIDE_URL }; }
       }
       const pyP = W.loadPyodide(pyOpts).catch((e) => {
-        if (pyOpts.indexURL === PYODIDE_URL) throw e;
-        note('pyodide files from cdnjs failed, trying jsDelivr', String(e));
-        return W.loadPyodide({ indexURL: PYODIDE_URL });
-      });
+        note('pyodide files: trying jsDelivr', String(e));
+        return retry(() => W.loadPyodide({ indexURL: PYODIDE_URL }));
+      }).catch((e) => { note('pyodide failed', String(e)); throw new Error(/fetch|network|load/i.test(String(e)) ? DOWNLOAD_ERROR : String(e && e.message || e)); });
 
       setStage('Loading the engine…', 0.15);
       const filesP = fetchEngineFiles((f) => { if (stage.startsWith('Loading the engine')) setStage(`Loading the engine… ${Math.round(f * 100)}%`, 0.15 + f * 0.45); });
@@ -785,6 +806,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       noteEditorCards();
       if (dcDeck) { if (!savedDeck) { setStage("This match can't start.", null); return; } finishDeck(); }   // (no deck: loadMyDeck already said why)
 
+      if (retrying && ui) ui.warn.textContent = '';
       engineReady = true;
       stats.times.engineReady = Math.round(performance.now() - t0);
       setStage(`Ready (${Math.round((performance.now() - t0) / 100) / 10} s).`, 1);
@@ -1026,11 +1048,11 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   const BLANK_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
   async function prepareGallery() {
     const fresh = `?t=${Math.floor(Date.now() / 60000)}`;
-    const get = async (u) => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${r.status} for ${u}`); return r; };
+    const must = (u) => retry(() => askText(u, { cache: 'no-cache' }));
     let cardsPy, poolText;
     try {
-      [cardsPy, poolText] = await Promise.all([get(GALLERY_SRC + 'cards.py' + fresh).then((r) => r.text()), get(GALLERY_SRC + 'pool.json' + fresh).then((r) => r.text())]);
-    } catch (e) { throw new Error(`Couldn't load the gallery cards (${e && e.message || e}).`); }
+      [cardsPy, poolText] = await Promise.all([must(GALLERY_SRC + 'cards.py' + fresh), must(GALLERY_SRC + 'pool.json' + fresh)]);
+    } catch (e) { note('gallery cards failed', String(e)); throw new Error('GitHub isn\'t responding right now, so the gallery cards couldn\'t be loaded (tried several times). Refresh to try again.'); }
     py.FS.writeFile('/dc/custom_content/gallery_cards.py', cardsPy);
     py.FS.writeFile('/dc/custom_content/gallery_pool.json', poolText);
     py.FS.mkdirTree('/dc/custom_content/art');
@@ -1039,19 +1061,23 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     let noArt = 0;
     const skip = new Set();   // written as a blank picture, not fetched
     try {
-      const index = await (await get(GALLERY_ART + 'index.json' + fresh)).json();
+      const index = JSON.parse(await must(GALLERY_ART + 'index.json' + fresh));
       const hasArt = new Set();
       for (const p of index.posts || []) (p.parts || []).forEach((pt, n) => { if (pt.art || pt.picture) hasArt.add(`${p.id}-${n}`); });
       const known = new Set((index.posts || []).flatMap((p) => (p.parts || []).map((pt, n) => `${p.id}-${n}`)));
-      for (const k of keys) if (known.has(k) && !hasArt.has(k)) { skip.add(k); noArt++; }
-    } catch (e) { note('gallery index not read', String(e)); }
+      // (a post its author deleted isn't in the index at all, and its picture is gone too)
+      for (const k of keys) if (known.size && !hasArt.has(k)) { skip.add(k); noArt++; }
+    } catch (e) { note('gallery index: no answer', String(e)); }
+    // Pictures hardly ever change, so the browser keeps them for as long as this batch of cards is the current one:
+    // asking GitHub for all of them in every match is what made it refuse some.
+    const batch = (() => { try { return JSON.parse(poolText).built || 0; } catch { return 0; } })();
     const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
     let i = 0, missing = 0;
     const worker = async () => {
       while (i < keys.length) {
         const k = keys[i++];
         let bytes = blank;
-        if (!skip.has(k)) try { bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer()); galleryArtByHash.set(hashBytes(bytes), `${GALLERY_ART}art/${k}.png`); } catch { missing++; }
+        if (!skip.has(k)) try { bytes = await retry(() => ask(`${GALLERY_ART}art/${k}.png?b=${batch}`, { cache: 'force-cache' }), [1500]); galleryArtByHash.set(hashBytes(bytes), `${GALLERY_ART}art/${k}.png`); } catch { missing++; }
         py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes);
       }
     };
@@ -1383,10 +1409,13 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       // Balance's status icon (16×16 green check): UC draws images/powers/<status name>.png.
       registerArt('/images/powers/Balance.png', BALANCE_ICON);
     }
+    // Anything else of ours without a picture: a blank one, never a request UC can only answer with "not found".
+    for (const c of v.cards || []) for (const n of [c.image, c.baseImage]) if (/^deltacards_/.test(n || '') && !artSwap.has(`/images/cards/${n}.png`)) registerArt(`/images/cards/${n}.png`, MISSING_GIF);
+    for (const a of v.artifacts || []) for (const d of ['', 'overlays/']) if (/^deltacards_/.test(a.image || '') && !artSwap.has(`/images/artifacts/${d}${a.image}.png`)) registerArt(`/images/artifacts/${d}${a.image}.png`, MISSING_GIF);
     // A DC Editor card's visible counter (card memory shown on the card) has no UC icon: a small gold diamond.
     registerArt('/images/powers/WzCounter.png', WZ_COUNTER_ICON);
     // Boss souls have no icon on UC's server: bosses use UC's standard MONSTER soul icon.
-    for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, '/images/souls/MONSTER.png');
+    for (const s of BOSS_SOULS) { registerArt(`/images/souls/${s}.png`, '/images/souls/MONSTER.png'); registerArt(`/images/breakAnimations/${s}_Soul_Break.gif`, '/images/breakAnimations/DETERMINATION_Soul_Break.gif'); }
     note('custom art served', artSwap.size());
     if (artSwap.size()) hookArt();
   }

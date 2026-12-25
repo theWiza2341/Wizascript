@@ -48,6 +48,15 @@ export function createArtSwap(W, note = () => {}) {
           return origAttr.call(this, el, name, value, ...rest);
         };
       }
+      // $(…).css('background-image', …), how UC draws every card's picture: Chrome has no setter to replace for style
+      // properties, and UC measures the card right after, so the wrong address was asked for before the observer below ran.
+      if ($.cssHooks) for (const prop of ['background', 'backgroundImage']) {
+        const had = $.cssHooks[prop];
+        $.cssHooks[prop] = { ...had, set(el, value, extra) {
+          const v = typeof value === 'string' && value.includes('images/') ? swapHtml(value) : value;
+          return had && had.set ? had.set.call(this, el, v, extra) : v;
+        } };
+      }
       return true;
     };
     if (!hookJq()) { const t = setInterval(() => { if (hookJq()) clearInterval(t); }, 50); setTimeout(() => clearInterval(t), 60000); }
@@ -94,5 +103,6 @@ export function createArtSwap(W, note = () => {}) {
     }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'style'] });
     swapElement(document.body);
   }
-  return { registerArt, hookArt, swapElement, size: () => artMap.size };
+  const has = (path) => { try { return artMap.has(new URL(path, location.origin + '/').href); } catch { return false; } };
+  return { registerArt, has, hookArt, swapElement, size: () => artMap.size };
 }

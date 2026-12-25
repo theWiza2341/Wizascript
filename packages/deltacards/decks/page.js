@@ -150,7 +150,7 @@ export function startDeckPages(W, plugin) {
     for (const [k, t] of Object.entries(pool.text || {})) tr[k] = t;
     for (const p of pool.cards) {
       if (S.byId.has(p.id)) continue;
-      const image = MARK + p.id; S.art.set(image, `${POOL_ART}${p.art}.png`); const attack = p.attack; const hp = p.hp;
+      const image = MARK + p.id; S.art.set(image, p.art ? `${POOL_ART}${p.art}.png` : BLANK); const attack = p.attack; const hp = p.hp;
       const c = { id: p.id, fixedId: p.id, name: p.name, image, baseImage: image, extension: p.extension || 'BASE', rarity: p.rarity, typeCard: p.typeCard, typeSkin: 0, shiny: false, cost: p.cost, originalCost: p.cost,
         ownerId: 0, target: null, frameSkinName: 'undertale', tribes: p.tribes || [], statuses: p.statuses || [], quantity: MAX_COPIES[p.rarity] || 1, wzPool: true, wzReady: true };
       if (p.soul) c.soul = p.soul; if (attack != null) { c.attack = c.originalAttack = attack; c.hp = c.maxHp = c.originalHp = hp; }
@@ -159,7 +159,7 @@ export function startDeckPages(W, plugin) {
     }
     for (const p of pool.artifacts) {
       if (S.artById.has(p.id)) continue;
-      const mark = MARK + p.id; S.art.set(mark, `${POOL_ART}${p.art}.png`);
+      const mark = MARK + p.id; S.art.set(mark, p.art ? `${POOL_ART}${p.art}.png` : BLANK);
       const a = { id: p.id, name: p.name, image: `Health.png?${mark}`, cost: 0, legendary: p.rarity === 'LEGENDARY', unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: p.rarity, wzPool: true, wzReady: true, wzQuest: !!p.quest };
       S.artifacts.push(a); S.artById.set(p.id, a); tr[`artifact-name-${p.id}`] = esc(p.name); tr[`artifact-${p.id}`] = p.text || '';
     }

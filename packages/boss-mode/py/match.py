@@ -209,6 +209,9 @@ WZ_BOSSES = {
 # appended so the game starts with all of them.
 import deltacards.app.websocket.games as wz_games
 WZ_EXTRA_ARTS = set()
+# The boss's soul, when the extras are the boss's: your own deck may hold the same artifact (a gallery one against
+# Wiza), and there it counts as a normal artifact.
+WZ_EXTRA_SOUL = None
 _wz_orig_validate = wz_games.validate_deck_for_catalog
 # The artifact rule uses Deltacards' rarities, which can lag behind the game's (Seedlings is
 # Legendary in the pinned engine but not in the game since a later season). The deck is a saved
@@ -237,7 +240,7 @@ def _wz_validate_core(deck, content):
         return out
 def _wz_validate(deck, content):
     arts = list(deck.get('artifactIds') or [])
-    extra = [a for a in arts if a in WZ_EXTRA_ARTS]
+    extra = [a for a in arts if a in WZ_EXTRA_ARTS] if WZ_EXTRA_SOUL in (None, deck.get('soul')) else []
     if not extra:
         return _wz_validate_core(deck, content)
     base = dict(deck)
@@ -558,8 +561,9 @@ def wz_spawn_list():
     return json.dumps({'cards': cards, 'artifacts': arts})
 
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
-    global WZ_SOCK, WZ_TASK, WZ_HOSTED, WZ_BOSS_LEVEL
+    global WZ_SOCK, WZ_TASK, WZ_HOSTED, WZ_BOSS_LEVEL, WZ_EXTRA_SOUL
     WZ_BOSS_LEVEL = None
+    WZ_EXTRA_SOUL = None
     WZ_WATCH['boss'] = False
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
     boss = None
@@ -577,6 +581,7 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         _, boss_id, mode = bot_spec.split(':')
         boss = dict(WZ_BOSSES[boss_id], mode=mode)
         WZ_BOSS_LEVEL = '???' if boss.get('gallery') else 999
+        WZ_EXTRA_SOUL = boss['soul']
         arts = list(boss['artifacts'])
         if mode == 'badtime':
             arts += boss['hard']

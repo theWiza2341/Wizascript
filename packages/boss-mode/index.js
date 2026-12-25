@@ -5,6 +5,7 @@
 // and press Normal or Bad Time. The match itself runs on /Spectate?wzBoss=... (runtime.js, started early
 // by early.js). Nothing here is sent to Undercards; the engine runs in the browser.
 
+import { BASE_WORD_COLORS } from "../patch-maker/formatting.js";
 import { createFeatureSettings } from "../core/settings.js";
 import { isPluginEnabled } from "../core/plugins.js";
 import { registerSettingWidget } from "../core/setting-widgets.js";
@@ -104,7 +105,9 @@ export function buildPicker(box, opts = {}) {
   const select = el("select", { class: "form-control", id: "wz-boss-deck" });
   const note = el("span", { class: "wz-boss-note" }, "Reading your decks…");
   let hadDeltacards = false;
-  const setSoulClass = () => { const r = parseRef(select.value); select.className = `form-control ${r ? r.soul : ""}`; };
+  // Each deck in its soul's colour (Patch Maker's list). Set on the element itself: page styles colour every <option>.
+  const paint = (node, soul) => { if (BASE_WORD_COLORS[soul]) node.style.setProperty("color", BASE_WORD_COLORS[soul], "important"); else node.style.removeProperty("color"); };
+  const setSoulClass = () => { const r = parseRef(select.value); select.className = `form-control ${r ? r.soul : ""}`; paint(select, r && r.soul); };
   select.addEventListener("change", () => { setSoulClass(); rememberDeck(select.value, hadDeltacards); syncButtons(); });
   box.append(el("div", { class: "wz-boss-deck" }, el("b", {}, "Play deck"), select, note));
 
@@ -155,6 +158,8 @@ export function buildPicker(box, opts = {}) {
       select.append(el("optgroup", { label: "Deltacards decks" }, ...mine));
       if (real.length) select.append(el("optgroup", { label: "Undercards decks" }, ...real));
     }
+    for (const o of select.querySelectorAll("option")) { const p = parseRef(o.value); if (!o.disabled) paint(o, p && p.soul); }
+    for (const g of select.querySelectorAll("optgroup")) g.style.setProperty("color", "#fff", "important");   // (or it takes the picked deck's)
     select.value = r.selected || "";
     setSoulClass();
     syncButtons();

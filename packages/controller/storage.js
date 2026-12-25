@@ -130,7 +130,6 @@ export function migrateFlatBindingsToPresetOne(controllerActionKeys, hardwareSho
   controllerActionKeys.forEach((key) => migrate('keybinds.' + key));
   hardwareShortcutKeys.forEach((key) => migrate('shortcuts.' + key));
   csSet('migratedToPresetsV056', 'true');
-  console.log('[Wizascript Controller] migrated any pre-preset-system bindings into Preset 1.');
 }
 
 // "Restore Settings to Default" (settings.js's Detect-Controller-style

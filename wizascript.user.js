@@ -650,6 +650,9 @@ WZ_BOSSES = {
 # appended so the game starts with all of them.
 import deltacards.app.websocket.games as wz_games
 WZ_EXTRA_ARTS = set()
+# The boss's soul, when the extras are the boss's: your own deck may hold the same artifact (a gallery one against
+# Wiza), and there it counts as a normal artifact.
+WZ_EXTRA_SOUL = None
 _wz_orig_validate = wz_games.validate_deck_for_catalog
 # The artifact rule uses Deltacards' rarities, which can lag behind the game's (Seedlings is
 # Legendary in the pinned engine but not in the game since a later season). The deck is a saved
@@ -678,7 +681,7 @@ def _wz_validate_core(deck, content):
         return out
 def _wz_validate(deck, content):
     arts = list(deck.get('artifactIds') or [])
-    extra = [a for a in arts if a in WZ_EXTRA_ARTS]
+    extra = [a for a in arts if a in WZ_EXTRA_ARTS] if WZ_EXTRA_SOUL in (None, deck.get('soul')) else []
     if not extra:
         return _wz_validate_core(deck, content)
     base = dict(deck)
@@ -999,8 +1002,9 @@ def wz_spawn_list():
     return json.dumps({'cards': cards, 'artifacts': arts})
 
 def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom=False, art_mode='none', double_deck=True, boss_name=''):
-    global WZ_SOCK, WZ_TASK, WZ_HOSTED, WZ_BOSS_LEVEL
+    global WZ_SOCK, WZ_TASK, WZ_HOSTED, WZ_BOSS_LEVEL, WZ_EXTRA_SOUL
     WZ_BOSS_LEVEL = None
+    WZ_EXTRA_SOUL = None
     WZ_WATCH['boss'] = False
     deck, notes = _wz_custom_deck(json.loads(human_json), bool(mix_custom), str(art_mode))
     boss = None
@@ -1018,6 +1022,7 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         _, boss_id, mode = bot_spec.split(':')
         boss = dict(WZ_BOSSES[boss_id], mode=mode)
         WZ_BOSS_LEVEL = '???' if boss.get('gallery') else 999
+        WZ_EXTRA_SOUL = boss['soul']
         arts = list(boss['artifacts'])
         if mode == 'badtime':
             arts += boss['hard']
@@ -9089,6 +9094,23 @@ WZ_EXT_VERSION = 19
   var HIDDEN_ARTIFACTS = { gallery: [7100901] };
   var hiddenBossArtifacts = (bossId) => bossId === "gallerytest" ? false : HIDDEN_ARTIFACTS[bossId] || HIDE_BOSS_ARTIFACTS;
   var BOSS_SOULS = ["SANS", "ASGORE", "TORIEL", "JEVIL", "MUFFET", "OMEGA_FLOWEY", "GALLERY"];
+  var NONE_KEY = "underscript.plugin.Wizascript.bossMode.noLook";
+  var readNone = () => {
+    try {
+      return JSON.parse(localStorage.getItem(NONE_KEY)) || {};
+    } catch {
+      return {};
+    }
+  };
+  function rememberNone(url) {
+    const now = Date.now();
+    const m = Object.fromEntries(Object.entries(readNone()).filter(([, t]) => t > now));
+    m[url] = now + 864e5;
+    try {
+      localStorage.setItem(NONE_KEY, JSON.stringify(m));
+    } catch {
+    }
+  }
   async function resolveCustomLook(look, artBase, note = () => {
   }) {
     const out = { background: null, music: null };
@@ -9097,8 +9119,10 @@ WZ_EXT_VERSION = 19
     const check = async (path) => {
       if (!path) return null;
       const u = /^https?:/.test(path) ? path : base + path.replace(/^\.?\/+/, "");
+      if (readNone()[u] > Date.now()) return null;
       try {
         const r = await fetch(u, { method: "HEAD", cache: "no-cache" });
+        if (r.status === 404) rememberNone(u);
         return r.ok && !/text\/html/i.test(r.headers.get("content-type") || "") ? u : null;
       } catch {
         return null;
@@ -9583,6 +9607,13 @@ WZ_EXT_VERSION = 19
             return origAttr.call(this, el, name, value, ...rest);
           };
         }
+        if ($.cssHooks) for (const prop of ["background", "backgroundImage"]) {
+          const had = $.cssHooks[prop];
+          $.cssHooks[prop] = { ...had, set(el, value, extra) {
+            const v = typeof value === "string" && value.includes("images/") ? swapHtml(value) : value;
+            return had && had.set ? had.set.call(this, el, v, extra) : v;
+          } };
+        }
         return true;
       };
       if (!hookJq()) {
@@ -9641,7 +9672,14 @@ WZ_EXT_VERSION = 19
       }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "style"] });
       swapElement(document.body);
     }
-    return { registerArt, hookArt, swapElement, size: () => artMap.size };
+    const has = (path) => {
+      try {
+        return artMap.has(new URL(path, location.origin + "/").href);
+      } catch {
+        return false;
+      }
+    };
+    return { registerArt, has, hookArt, swapElement, size: () => artMap.size };
   }
 
   // packages/core/self-look.js
@@ -10378,6 +10416,37 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       return `Your Deltacards deck: ${soul}${slot}${savedDeck && savedDeck.name ? ` (${savedDeck.name})` : ""}${savedDeck && savedDeck.custom.length ? `, ${savedDeck.custom.length} custom` : ""}`;
     }
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const RETRY_WAITS = [1e3, 2e3, 4e3, 8e3];
+    async function retry(fn, waits = RETRY_WAITS) {
+      for (const wait of waits) {
+        try {
+          return await fn();
+        } catch (e) {
+          if (/^4(?!29|08)\d\d /.test(String(e && e.message))) throw e;
+          if (!retrying) {
+            retrying = true;
+            note("a download is asked for again", String(e && e.message || e));
+            if (ui) ui.warn.textContent = "A download didn't arrive. Trying again\u2026";
+          }
+          await sleep(wait);
+        }
+      }
+      return fn();
+    }
+    let retrying = false;
+    async function ask(url, opts = {}, ms = 25e3) {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), ms);
+      try {
+        const r = await fetch(url, { ...opts, signal: stop.signal });
+        if (!r.ok) throw new Error(`${r.status} for ${url}`);
+        return new Uint8Array(await r.arrayBuffer());
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const askText = async (url, opts) => new TextDecoder().decode(await ask(url, opts));
+    const DOWNLOAD_ERROR = "A file the match needs could not be downloaded, after several tries. GitHub or the download server may be down for a moment: refresh to try again.";
     async function loadScript(src) {
       while (!document.head && !document.documentElement) await sleep(5);
       return new Promise((resolve, reject) => {
@@ -10390,17 +10459,20 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       });
     }
     async function fetchText(path) {
-      let last;
-      for (const src of DC_SOURCES) {
-        try {
-          const r = await fetch(src(path), { cache: "force-cache" });
-          if (r.ok) return await r.text();
-          last = new Error(`${r.status} for ${path}`);
-        } catch (e) {
-          last = e;
+      return retry(async () => {
+        let last;
+        for (const src of DC_SOURCES) {
+          try {
+            return await askText(src(path), { cache: "force-cache" });
+          } catch (e) {
+            last = e;
+          }
         }
-      }
-      throw last;
+        throw last;
+      }).catch((e) => {
+        note("engine file failed", String(e));
+        throw new Error(DOWNLOAD_ERROR);
+      });
     }
     async function fetchEngineFiles(onProgress) {
       const out = /* @__PURE__ */ new Map();
@@ -10430,15 +10502,19 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           try {
             await loadScript(PYODIDE_CDNJS + "pyodide.js");
           } catch (e) {
-            note("pyodide from cdnjs failed, trying jsDelivr", String(e));
-            await loadScript(PYODIDE_URL + "pyodide.js");
+            note("pyodide: cdnjs didn't answer, trying jsDelivr", String(e));
+            await retry(() => loadScript(PYODIDE_URL + "pyodide.js")).catch(() => {
+              throw new Error(DOWNLOAD_ERROR);
+            });
             pyOpts = { indexURL: PYODIDE_URL };
           }
         }
         const pyP = W.loadPyodide(pyOpts).catch((e) => {
-          if (pyOpts.indexURL === PYODIDE_URL) throw e;
-          note("pyodide files from cdnjs failed, trying jsDelivr", String(e));
-          return W.loadPyodide({ indexURL: PYODIDE_URL });
+          note("pyodide files: trying jsDelivr", String(e));
+          return retry(() => W.loadPyodide({ indexURL: PYODIDE_URL }));
+        }).catch((e) => {
+          note("pyodide failed", String(e));
+          throw new Error(/fetch|network|load/i.test(String(e)) ? DOWNLOAD_ERROR : String(e && e.message || e));
         });
         setStage("Loading the engine\u2026", 0.15);
         const filesP = fetchEngineFiles((f) => {
@@ -10489,6 +10565,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           }
           finishDeck();
         }
+        if (retrying && ui) ui.warn.textContent = "";
         engineReady = true;
         stats.times.engineReady = Math.round(performance.now() - t0);
         setStage(`Ready (${Math.round((performance.now() - t0) / 100) / 10} s).`, 1);
@@ -10763,16 +10840,13 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     const BLANK_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
     async function prepareGallery() {
       const fresh = `?t=${Math.floor(Date.now() / 6e4)}`;
-      const get = async (u) => {
-        const r = await fetch(u, { cache: "no-cache" });
-        if (!r.ok) throw new Error(`${r.status} for ${u}`);
-        return r;
-      };
+      const must = (u) => retry(() => askText(u, { cache: "no-cache" }));
       let cardsPy, poolText;
       try {
-        [cardsPy, poolText] = await Promise.all([get(GALLERY_SRC + "cards.py" + fresh).then((r) => r.text()), get(GALLERY_SRC + "pool.json" + fresh).then((r) => r.text())]);
+        [cardsPy, poolText] = await Promise.all([must(GALLERY_SRC + "cards.py" + fresh), must(GALLERY_SRC + "pool.json" + fresh)]);
       } catch (e) {
-        throw new Error(`Couldn't load the gallery cards (${e && e.message || e}).`);
+        note("gallery cards failed", String(e));
+        throw new Error("GitHub isn't responding right now, so the gallery cards couldn't be loaded (tried several times). Refresh to try again.");
       }
       py.FS.writeFile("/dc/custom_content/gallery_cards.py", cardsPy);
       py.FS.writeFile("/dc/custom_content/gallery_pool.json", poolText);
@@ -10781,19 +10855,26 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       let noArt = 0;
       const skip = /* @__PURE__ */ new Set();
       try {
-        const index = await (await get(GALLERY_ART + "index.json" + fresh)).json();
+        const index = JSON.parse(await must(GALLERY_ART + "index.json" + fresh));
         const hasArt = /* @__PURE__ */ new Set();
         for (const p of index.posts || []) (p.parts || []).forEach((pt, n) => {
           if (pt.art || pt.picture) hasArt.add(`${p.id}-${n}`);
         });
         const known = new Set((index.posts || []).flatMap((p) => (p.parts || []).map((pt, n) => `${p.id}-${n}`)));
-        for (const k of keys) if (known.has(k) && !hasArt.has(k)) {
+        for (const k of keys) if (known.size && !hasArt.has(k)) {
           skip.add(k);
           noArt++;
         }
       } catch (e) {
-        note("gallery index not read", String(e));
+        note("gallery index: no answer", String(e));
       }
+      const batch = (() => {
+        try {
+          return JSON.parse(poolText).built || 0;
+        } catch {
+          return 0;
+        }
+      })();
       const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
       let i = 0, missing = 0;
       const worker2 = async () => {
@@ -10801,7 +10882,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           const k = keys[i++];
           let bytes = blank;
           if (!skip.has(k)) try {
-            bytes = new Uint8Array(await (await get(`${GALLERY_ART}art/${k}.png`)).arrayBuffer());
+            bytes = await retry(() => ask(`${GALLERY_ART}art/${k}.png?b=${batch}`, { cache: "force-cache" }), [1500]);
             galleryArtByHash.set(hashBytes(bytes), `${GALLERY_ART}art/${k}.png`);
           } catch {
             missing++;
@@ -11203,8 +11284,13 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         registerArt("/images/profiles/Wz_Wiza.png", wiza_profile_default);
         registerArt("/images/powers/Balance.png", balance_icon_default);
       }
+      for (const c of v.cards || []) for (const n of [c.image, c.baseImage]) if (/^deltacards_/.test(n || "") && !artSwap.has(`/images/cards/${n}.png`)) registerArt(`/images/cards/${n}.png`, MISSING_GIF);
+      for (const a of v.artifacts || []) for (const d of ["", "overlays/"]) if (/^deltacards_/.test(a.image || "") && !artSwap.has(`/images/artifacts/${d}${a.image}.png`)) registerArt(`/images/artifacts/${d}${a.image}.png`, MISSING_GIF);
       registerArt("/images/powers/WzCounter.png", wz_counter_icon_default);
-      for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
+      for (const s of BOSS_SOULS) {
+        registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
+        registerArt(`/images/breakAnimations/${s}_Soul_Break.gif`, "/images/breakAnimations/DETERMINATION_Soul_Break.gif");
+      }
       note("custom art served", artSwap.size());
       if (artSwap.size()) hookArt();
     }
@@ -12622,12 +12708,14 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### New
 - **Deltacards (Custom UC Content):** a new switch on the General tab, **Enable Deltacards**. It adds a **Deltacards** tab with everything built on the Deltacards engine: **Legacy Boss Mode** (Boss Mode's new name), the **Deltacards Editor** and **Deltacards Decks**.
+- **Deltacards Editor:** a new Quick block, "it's [your / the enemy's] turn". The game's cards that check this show it too.
 - **Deltacards Decks:** your custom cards on the game's own pages. On **Decks** and **Crafting**, the card icon next to the filters shows only your custom cards. On **Artifacts**, the **Deltacards** button adds your custom artifacts and quests to the list.
 - **Deltacards Decks:** **DC**, next to your passive on the Decks page, switches to a **Deltacards deck** with its own save slots. Add custom cards and artifacts next to your own cards, with the usual limits. Your real decks are never changed.
 - **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
 - **Deltacards Decks:** the Card Gallery cards and artifacts made for boss fights are in the same lists, for everyone, even if you never made a card. Hover one to see who made it.
 - **Deltacards Decks:** hover a custom card in your deck, or its name in a card's text, to see the full card, as with the game's own cards.
 - **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, \`{Card name}\` for a card, \`_text_\` to underline, \`[[text]]\` for Switch, and \`\\word\` to leave a word alone. It works in decks, in matches and in the editor's preview.
+- **Legacy Boss Mode:** the deck list shows each deck in its soul's colour.
 - **Legacy Boss Mode:** fight bosses with your Deltacards decks. They come first in the deck list. If a custom card can't be loaded, the match says which one instead of starting.
 - **Deltacards Editor:** make your own cards, artifacts, quests and enchantments with blocks, one power per tab, checked by the engine. Open it with the **DC Editor** button (bottom left) or F8. **Find a card** shows any game card as blocks to copy, and **Test my Card** plays your cards against a CPU.
 - **Deltacards Editor:** artifacts and quests use a small sprite, like the game's (64\xD764). Quests use Deltacards' default meter with the quest's sprite.
@@ -12646,6 +12734,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when \u2026 becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Boss Mode:** a download that doesn't arrive is asked for again for about 15 seconds before the match gives up.
+- **Boss Mode:** pictures of custom cards show right away, and the console stays quiet about files that don't exist.
+- **Gallery cards:** The SOUL works in decks against Wiza, and its upgraded SOULs are in: with only odd or only even costs in your deck, your SOUL is swapped for the artifact Frisk would give.
 - **Boss Mode:** a card you made can have the same name as another card (the game's, a gallery card or another of yours). It used to be left out of the match.
 - **Deltacards Editor:** share codes from other players are cleaned before they're added, so a card's name or text can't slip anything into the page.
 - **Text boxes everywhere:** text you type in Wizascript's windows no longer turns invisible (light text on a white box). Every box is dark with light text unless a feature styles it itself.
@@ -13981,7 +14072,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     // 1.9.2 Boss Mode: your avatar and banner as last seen on this device (re-read from the site).
     "wizascript.self"
   ]);
-  var SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey", "deltacards.decks.me", "deltacards.decks.pool"];
+  var SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey", "deltacards.decks.me", "deltacards.decks.pool", "bossMode.noLook"];
   function isBackedUpLsKey(key3) {
     if (!key3.startsWith(LS_PREFIX2)) return false;
     const rest = key3.slice(LS_PREFIX2.length);
@@ -14556,7 +14647,6 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     controllerActionKeys.forEach((key3) => migrate("keybinds." + key3));
     hardwareShortcutKeys.forEach((key3) => migrate("shortcuts." + key3));
     csSet("migratedToPresetsV056", "true");
-    console.log("[Wizascript Controller] migrated any pre-preset-system bindings into Preset 1.");
   }
   function resetPresetBindings(presetN, controllerActionKeys, hardwareShortcutKeys, tierListKeys = []) {
     const prefix = "preset" + presetN + ".";
@@ -32109,9 +32199,14 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const select = el3("select", { class: "form-control", id: "wz-boss-deck" });
     const note = el3("span", { class: "wz-boss-note" }, "Reading your decks\u2026");
     let hadDeltacards = false;
+    const paint = (node, soul) => {
+      if (BASE_WORD_COLORS[soul]) node.style.setProperty("color", BASE_WORD_COLORS[soul], "important");
+      else node.style.removeProperty("color");
+    };
     const setSoulClass = () => {
       const r = parseRef(select.value);
       select.className = `form-control ${r ? r.soul : ""}`;
+      paint(select, r && r.soul);
     };
     select.addEventListener("change", () => {
       setSoulClass();
@@ -32194,6 +32289,11 @@ ${html.replace(/<[^>]+>/g, "")}`);
         select.append(el3("optgroup", { label: "Deltacards decks" }, ...mine3));
         if (real.length) select.append(el3("optgroup", { label: "Undercards decks" }, ...real));
       }
+      for (const o of select.querySelectorAll("option")) {
+        const p = parseRef(o.value);
+        if (!o.disabled) paint(o, p && p.soul);
+      }
+      for (const g of select.querySelectorAll("optgroup")) g.style.setProperty("color", "#fff", "important");
       select.value = r.selected || "";
       setSoulClass();
       syncButtons();
@@ -32763,7 +32863,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       for (const p of pool.cards) {
         if (S.byId.has(p.id)) continue;
         const image = MARK + p.id;
-        S.art.set(image, `${POOL_ART}${p.art}.png`);
+        S.art.set(image, p.art ? `${POOL_ART}${p.art}.png` : BLANK);
         const attack = p.attack;
         const hp = p.hp;
         const c = {
@@ -32802,7 +32902,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       for (const p of pool.artifacts) {
         if (S.artById.has(p.id)) continue;
         const mark = MARK + p.id;
-        S.art.set(mark, `${POOL_ART}${p.art}.png`);
+        S.art.set(mark, p.art ? `${POOL_ART}${p.art}.png` : BLANK);
         const a = { id: p.id, name: p.name, image: `Health.png?${mark}`, cost: 0, legendary: p.rarity === "LEGENDARY", unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: p.rarity, wzPool: true, wzReady: true, wzQuest: !!p.quest };
         S.artifacts.push(a);
         S.artById.set(p.id, a);
@@ -34684,6 +34784,7 @@ function wzMakeMacros(W, I) {
   const outCheck = (type) => { const b = probe(type); try { return b && b.outputConnection ? b.outputConnection.getCheck() : null; } finally { if (b) b.dispose(false); } };
   const lower = (opts) => opts.map(([t, v]) => [String(t).toLowerCase(), v]);
   const WHO_YOUR = [['your', 'selector.you'], ['the opponent\\'s', 'selector.opponent']];
+  const WHO_TURN = [['your', 'selector.you'], ['the enemy\\'s', 'selector.opponent']];
   const WHO_FOR = [['you', 'selector.you'], ['the opponent', 'selector.opponent']];
   const KIND = [['monsters', 'predicate.is_monster'], ['spells', 'predicate.is_spell']];
   const ZONES = lower(options('dc_selector_zone', 'ZONE', [['hand', 'HAND'], ['deck', 'DECK'], ['board', 'BOARD'], ['dustpile', 'DUSTPILE']]));
@@ -34763,6 +34864,15 @@ function wzMakeMacros(W, I) {
       slots: { WHO: ['dd', WHO_YOUR], ATTR: ['dd', ATTRS] }, ir: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: '$ATTR' } },
     { type: 'dc_wz_q_heal_who', kind: 'effect', msg: 'heal %WHO %N HP', tip: 'Heals you or the opponent.',
       slots: { WHO: ['dd', WHO_FOR], N: ['num', 1, 'dc_action_heal', 'AMOUNT'] }, ir: { node: 'action.heal', target: { node: '$WHO' }, amount: '$N' } },
+    // 1.10.0: whose turn it is. The cards write it in four ways; each reads as this one block (the last three aren't in the menu).
+    { type: 'dc_wz_q_turn', kind: 'expr', like: 'dc_value_exists', msg: 'it\\'s %WHO turn', tip: 'True while it\\'s that player\\'s turn.',
+      slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'value.exists', selector: { node: 'selector.intersection', left: { node: 'selector.turn_player' }, right: { node: '$WHO' } } } },
+    { type: 'dc_wz_q_turn_not', hidden: true, kind: 'expr', like: 'dc_predicate_not', msg: 'it\\'s %WHO turn', tip: 'True while it\\'s that player\\'s turn.',
+      slots: { WHO: ['dd', WHO_TURN.map(([t], i) => [t, WHO_TURN[1 - i][1]])] }, ir: { node: 'predicate.not', predicate: { node: 'value.exists', selector: { node: 'selector.intersection', left: { node: 'selector.turn_player' }, right: { node: '$WHO' } } } } },
+    { type: 'dc_wz_q_turn_id', hidden: true, kind: 'expr', like: 'dc_predicate_compare', msg: 'it\\'s %WHO turn', tip: 'True while it\\'s that player\\'s turn.',
+      slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: 'selector.turn_player' }, attribute: 'id' }, operator: 'eq', right: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: 'id' } } },
+    { type: 'dc_wz_q_turn_id2', hidden: true, kind: 'expr', like: 'dc_predicate_compare', msg: 'it\\'s %WHO turn', tip: 'True while it\\'s that player\\'s turn.',
+      slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: 'id' }, operator: 'eq', right: { node: 'value.attribute', selector: { node: 'selector.turn_player' }, attribute: 'id' } } },
   ];
   const BY = Object.fromEntries(MACROS.map((m) => [m.type, m]));
 
@@ -34883,7 +34993,7 @@ function wzMakeMacros(W, I) {
     return e;
   };
   const category = () => ({ kind: 'category', name: 'Quick blocks', colour: 290,
-    contents: [{ kind: 'label', text: 'One block for what cards do most (same as the longer forms)' }, ...MACROS.map(toolboxEntry)] });
+    contents: [{ kind: 'label', text: 'One block for what cards do most (same as the longer forms)' }, ...MACROS.filter((m) => !m.hidden).map(toolboxEntry)] });
   // blocks the player places (typed-in numbers and "you" don't count): for the "blocks before / after" report
   function countBlocks(json) {
     let n = 0;

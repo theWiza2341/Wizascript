@@ -67,6 +67,14 @@ export const bossLevel = (bossId) => (bossId === 'gallery' ? '???' : 999);
 // UC's audio player routes music through Web Audio: a file from another site (GitHub) plays as silence
 // ("MediaElementAudioSource outputs zeroes due to CORS"). A blob: URL of a downloaded copy counts as
 // this page's own, so the music is fetched once here and played from that.
+// Most bosses have no picture or music of their own: a "not there" is remembered for a day, so each match doesn't put
+// the same two 404s in the console.
+const NONE_KEY = 'underscript.plugin.Wizascript.bossMode.noLook';
+const readNone = () => { try { return JSON.parse(localStorage.getItem(NONE_KEY)) || {}; } catch { return {}; } };
+function rememberNone(url) {
+  const now = Date.now(); const m = Object.fromEntries(Object.entries(readNone()).filter(([, t]) => t > now)); m[url] = now + 86400000;
+  try { localStorage.setItem(NONE_KEY, JSON.stringify(m)); } catch { /* no space */ }
+}
 export async function resolveCustomLook(look, artBase, note = () => {}) {
   const out = { background: null, music: null };
   if (!look) return out;
@@ -74,7 +82,8 @@ export async function resolveCustomLook(look, artBase, note = () => {}) {
   const check = async (path) => {
     if (!path) return null;
     const u = /^https?:/.test(path) ? path : base + path.replace(/^\.?\/+/, '');
-    try { const r = await fetch(u, { method: 'HEAD', cache: 'no-cache' }); return r.ok && !/text\/html/i.test(r.headers.get('content-type') || '') ? u : null; } catch { return null; }
+    if (readNone()[u] > Date.now()) return null;
+    try { const r = await fetch(u, { method: 'HEAD', cache: 'no-cache' }); if (r.status === 404) rememberNone(u); return r.ok && !/text\/html/i.test(r.headers.get('content-type') || '') ? u : null; } catch { return null; }
   };
   [out.background, out.music] = await Promise.all([check(look.customBackground), check(look.customMusic)]);
   if (out.music) {

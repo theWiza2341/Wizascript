@@ -36,12 +36,12 @@
     {
       "type": "Enchantment",
       "name": "ATK Conduit",
-      "desc": "Monsters here have +1 ATK. After a monster is summoned here, gain a counter. At 4 counters, disable this."
+      "desc": "Monsters here have +1 ATK. After a monster is summoned here, gain a counter. At 4 counters, this effect expires."
     },
     {
       "type": "Enchantment",
       "name": "HP Conduit",
-      "desc": "Monsters here have +1 HP. After a monster is summoned here, gain a counter. At 4 counters, disable this."
+      "desc": "Monsters here have +1 HP. After a monster is summoned here, gain a counter. At 4 counters, this effect expires."
     },
     {
       "type": "Monster",

@@ -658,30 +658,6 @@
    "note": "Draws the top non-Friendling card of your deck."
   },
   {
-   "key": "17v:0",
-   "id": 7100077,
-   "name": "Ferroll",
-   "type": "Monster",
-   "rarity": "DELTARUNE_EPIC",
-   "copies": 2,
-   "deck": true,
-   "author": "Legacy_03",
-   "sig": "5c3ca05f78b6",
-   "note": "Works while it's in your hand, for every monster you summon (played or by an effect)."
-  },
-  {
-   "key": "17w:0",
-   "id": 7100078,
-   "name": "Yelloriel",
-   "type": "Monster",
-   "rarity": "UTY_EPIC",
-   "copies": 2,
-   "deck": true,
-   "author": "Legacy_03",
-   "sig": "04dab555ce29",
-   "note": "\"Gains HP\" is a +HP buff, equal to the excess DMG that killed the ally."
-  },
-  {
    "key": "17z:0",
    "id": 7100079,
    "name": "Agile Water",

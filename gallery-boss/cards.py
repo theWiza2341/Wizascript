@@ -80,8 +80,7 @@ IDS = {
     "16l:2": (G + 67, "Mantle Holder"),
     "16l:3": (G + 68, "Friendling"),
     # batch 3 (2026-12-14)
-    "17v:0": (G + 77, "Ferroll"),
-    "17w:0": (G + 78, "Yelloriel"),
+    # (77 and 78 were Ferroll and Yelloriel: their author deleted both posts, so they left the pool 2026-12-24)
     "17z:0": (G + 79, "Agile Water"),
     "185:0": (G + 80, "Aqua's Pattern"),
     "185:1": (G + 81, "Seth's Pattern"),
@@ -136,8 +135,6 @@ NOTES = {
     "12k:0": "The upgraded SOUL is the artifact Frisk gives for that soul (Worn Dagger, Tough Glove, Empty Gun, Burnt Pan, Toy Knife, Ballet Shoes, Torn Notebook). While The SOUL is active, your SOUL itself does nothing. A cost of 0 is even.",
     "16l:1": "Counters are lost after the draw; with an empty deck nothing is buffed.",
     "16l:3": "Draws the top non-Friendling card of your deck.",
-    "17v:0": "Works while it's in your hand, for every monster you summon (played or by an effect).",
-    "17w:0": "\"Gains HP\" is a +HP buff, equal to the excess DMG that killed the ally.",
     "17z:0": "Hands all its Dodge to a random other ally (it loses it); with no other ally it keeps it.",
     "185:0": "The cheapest such spell (random if tied); the copy picks a random target if it needs one.",
     "185:1": "Program (1): if you have 1 G, spend it to do the effect once more.",
@@ -966,38 +963,6 @@ class RainbowPetal(Artifact):
 
 # ---------------------------------------------------------------- batch 3 (2026-12-14)
 
-@gcard("17v:0", cost=5, attack=4, hp=3, rarity="DELTARUNE_EPIC", keywords=TAUNT,
-       text="Taunt. In your hand, after you summon a monster, deal 1 DMG to it to give it +1 ATK. If it died, give this +1/+2 instead.")
-class Ferroll(Monster):
-    @on_event(MonsterSummonedResult)
-    def on_monster_summoned(self, res, game, **kwargs):
-        if self.zone is not CardZone.HAND or res.player_id != self.controller_id:
-            return None
-        mid = res.monster_id
-
-        def run(ctx):
-            yield RESOLVE_ENTITY(mid).hit(1)
-            m = ctx.game.entity(mid)
-            if m is not None and m.zone is CardZone.BOARD:
-                yield RESOLVE_ENTITY(mid).buff(attack=+1)
-            else:
-                yield SELF.buff(attack=+1, hp=+2)
-        return _script(run)
-
-
-@gcard("17w:0", cost=8, attack=5, hp=6, rarity="UTY_EPIC", keywords=TRANSPARENCY | TAUNT,
-       text="Transparency. Taunt. After an ally monster dies, this gains HP equal to excess DMG it took.")
-class Yelloriel(Monster):
-    @on_event(EntityDamagedResult)
-    def on_damaged(self, res, game, **kwargs):
-        if self.zone is not CardZone.BOARD or getattr(self, 'silenced', False) or not res.killed:
-            return None
-        if res.target_id == self.id or not isinstance(res.target, MonsterSnapshot) or res.target.controller_id != self.controller_id:
-            return None
-        n = max(0, res.excess_damage or 0)
-        return SELF.buff(hp=n) if n > 0 else None
-
-
 @gcard("17z:0", cost=5, attack=3, hp=3, rarity="BASE_EPIC", keywords=HASTE, statuses={DODGE: 2},
        text="Haste. Dodge (2). Turn start: Give this cards Dodge to a random ally monster.")
 class AgileWater(Monster):
@@ -1474,9 +1439,9 @@ if not getattr(_tw.run_player_start_turn_window, '_wz_giant_hand', False):
     _wz_start_turn_window._wz_giant_hand = True
     _tw.run_player_start_turn_window = _wz_start_turn_window
 
-# "In your hand" effects (batch 3: Ferroll). The engine only sends events to cards on the board (and
+# "In your hand" effects (none in the pool right now). The engine only sends events to cards on the board (and
 # enchantments, souls, artifacts), so cards listed here also hear them from their owner's hand.
-_HAND_LISTENERS = {_id("17v:0")}
+_HAND_LISTENERS = set()
 from deltacards.engine.game import Game as _Game
 if not getattr(_Game._iter_event_sources_of_player, '_wz_hand', False):
     _wz_orig_sources = _Game._iter_event_sources_of_player

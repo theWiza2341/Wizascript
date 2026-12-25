@@ -21,8 +21,8 @@ def check(name, ok, extra=''):
     results.append(bool(ok))
     out.append(f"{'PASS' if ok else 'FAIL'}  {name}{'' if ok else '  ' + str(extra)}")
 
-def new_game(p1_deck=None, p2_deck=None, gold=30, p1_arts=(), p2_arts=()):
-    p1 = Player(PlayerId.P1, deck=tuple(p1_deck or [FROGGIT] * 25), soul_id='KINDNESS', artifact_ids=tuple(p1_arts))
+def new_game(p1_deck=None, p2_deck=None, gold=30, p1_arts=(), p2_arts=(), soul='KINDNESS'):
+    p1 = Player(PlayerId.P1, deck=tuple(p1_deck or [FROGGIT] * 25), soul_id=soul, artifact_ids=tuple(p1_arts))
     p2 = Player(PlayerId.P2, deck=tuple(p2_deck or [FROGGIT] * 25), soul_id='KINDNESS', artifact_ids=tuple(p2_arts))
     p1.gold = p2.gold = gold
     game = Game((p1, p2), content=CAT, seed=11)
@@ -832,6 +832,37 @@ def _():
     acts = [c for c in hand(r, PlayerId.P1) if c.template_name == 'ACT Button']
     check("The SOUL: an ACT Button with 0 Loop at game start", len(acts) == 1 and (acts[0].get_status(CardStatusId.LOOP) or 0) == 0, [(c.template_name, c.get_status(CardStatusId.LOOP)) for c in acts])
 
+@T("The SOUL: upgraded")
+def _():
+    cost = lambda i: CAT.cards.get(i).cost
+    odd = [i for i in range(1, 60) if CAT.cards.get(i) is not None and cost(i) % 2 == 1 and hasattr(CAT.cards.get(i), 'attack')][:3]
+    even = [i for i in range(1, 80) if CAT.cards.get(i) is not None and cost(i) % 2 == 0 and hasattr(CAT.cards.get(i), 'attack')][:3]
+    WANT = {'DETERMINATION': "Worn Dagger", 'BRAVERY': "Tough Glove", 'JUSTICE': "Empty Gun", 'KINDNESS': "Burnt Pan", 'PATIENCE': "Toy Knife", 'INTEGRITY': "Ballet Shoes", 'PERSEVERANCE': "Torn Notebook"}
+    for soul, name in WANT.items():
+        for label, deck in (('odd', odd), ('even', even)):
+            r = new_game(p1_deck=(deck * 9)[:25], p1_arts=[AID["12k:0"]], soul=soul); a = arts(r, PlayerId.P1); me = r.game.player(PlayerId.P1)
+            check(f"{soul}, all {label}: {name}", name in a and a[name].active and me.soul not in list(r.game._iter_event_sources_of_player(me)), list(a))
+            check(f"{soul}, all {label}: still the ACT Button", any(c.template_name == 'ACT Button' for c in hand(r, PlayerId.P1)))
+    r = new_game(p1_deck=(odd[:1] * 24 + even[:1]), p1_arts=[AID["12k:0"]], soul='KINDNESS'); a = arts(r, PlayerId.P1); me = r.game.player(PlayerId.P1)
+    check("mixed costs: nothing changes", "Burnt Pan" not in a and me.soul in list(r.game._iter_event_sources_of_player(me)), list(a))
+    # the soul's own effect really stops, and comes back if The SOUL is switched off (like an Aura)
+    def justice(on, after=None):
+        r = new_game(p1_deck=(odd * 9)[:25], p2_deck=(odd * 9)[:25], p1_arts=[AID["12k:0"]] if on else [2], soul='JUSTICE'); g = r.game
+        for n in ("Empty Gun",):
+            if n in arts(r, PlayerId.P1): arts(r, PlayerId.P1)[n].toggle(False)
+        if after: after(r)
+        m = put(r, PlayerId.P2, DUMMY, 0)
+        ms = board(r, PlayerId.P2); h0 = ms[0].hp if ms else None
+        if g.turn_player.id is PlayerId.P1: r.p1.end_turn()
+        r.p2.end_turn()
+        ms2 = board(r, PlayerId.P2); return h0, (ms2[0].hp if ms2 else 0)
+    n = justice(False); check("JUSTICE by itself hits at turn start", n[0] and n[1] == n[0] - 1, n)
+    y = justice(True); check("upgraded: JUSTICE itself no longer hits", y[0] and y[1] == y[0], y)
+    z = justice(True, lambda r: arts(r, PlayerId.P1)["The SOUL"].toggle(False)); check("The SOUL switched off: JUSTICE hits again", z[0] and z[1] == z[0] - 1, z)
+    r = new_game(p1_deck=(odd * 9)[:25], p1_arts=[AID["12k:0"]], soul='DETERMINATION'); a = arts(r, PlayerId.P1); check("DETERMINATION: Save goes quiet", 'Save' in a and not a['Save'].active, list(a))
+    me = r.game.player(PlayerId.P1); act(r, Hit(target=me, damage=500), PlayerId.P2); check("and no extra life", me.hp <= 0 or me.dead if hasattr(me, 'dead') else me.hp <= 0, me.hp)
+    r = new_game(p1_deck=(odd * 9)[:25], soul='DETERMINATION'); me = r.game.player(PlayerId.P1); act(r, Hit(target=me, damage=500), PlayerId.P2); check("(DETERMINATION by itself has it)", me.hp == 5, me.hp)
+
 @T("Mantle Holder + Become a HERO + The Shadow Mantle + Friendling")
 def _():
     r = new_game(p1_deck=deck_with(ID["16l:2"]))
@@ -908,40 +939,6 @@ def untargeted(t):
 def tpl(pred):
     return next(t for t in sorted(CAT.cards.templates, key=lambda t: t.id) if pred(t))
 
-@T("Ferroll")
-def _():
-    r = new_game()
-    f = give(r, PlayerId.P1, ID["17v:0"])
-    fr = give(r, PlayerId.P1, FROGGIT)
-    a0, h0 = fr.attack, fr.hp
-    r.p1.play_monster(fr, slot=0)
-    check("Ferroll (in hand): a summoned monster takes 1 DMG and gets +1 ATK", fr.zone is CardZone.BOARD and fr.attack == a0 + 1 and fr.hp == h0 - 1, (fr.attack, fr.hp, a0, h0))
-    one = tpl(lambda t: isinstance(t, MonsterTemplate) and t.hp == 1 and t.cost <= 3 and t.id < 7_000_000 and not t.keywords and not t.statuses)
-    w = give(r, PlayerId.P1, one.id)
-    fa, fh = f.attack, f.hp
-    r.p1.play_monster(w, slot=1)
-    check("Ferroll: if the 1 DMG kills it, Ferroll gets +1/+2 in hand", w.zone is not CardZone.BOARD and f.zone is CardZone.HAND and (f.attack, f.hp) == (fa + 1, fh + 2), (one.name, w.zone, f.attack, f.hp))
-    r.p1.play_monster(f, slot=2)
-    fr2 = give(r, PlayerId.P1, FROGGIT); h2 = fr2.hp
-    r.p1.play_monster(fr2, slot=3)
-    check("Ferroll on the board does nothing", fr2.hp == h2, fr2.hp)
-
-@T("Yelloriel")
-def _():
-    r = new_game()
-    y = give(r, PlayerId.P1, ID["17w:0"]); r.p1.play_monster(y, slot=0)
-    fr = give(r, PlayerId.P1, FROGGIT); r.p1.play_monster(fr, slot=1)
-    m0 = y.max_hp
-    act(r, Hit(target=fr, damage=fr.hp + 4))
-    check("Yelloriel: an ally dies to 4 excess DMG -> +4 HP (buff)", y.max_hp == m0 + 4 and y.hp == y.max_hp, (m0, y.max_hp, y.hp))
-    e = give(r, PlayerId.P2, FROGGIT); r.game.move_card(e, r.game.player(PlayerId.P2).id, CardZone.BOARD, pos=0)
-    m1 = y.max_hp
-    act(r, Hit(target=e, damage=e.hp + 3))
-    check("Yelloriel: an enemy dying does nothing", y.max_hp == m1, y.max_hp)
-    fr2 = give(r, PlayerId.P1, FROGGIT); r.p1.play_monster(fr2, slot=1)
-    act(r, Hit(target=fr2, damage=fr2.hp))
-    check("Yelloriel: no excess, no buff", y.max_hp == m1, y.max_hp)
-
 @T("Agile Water")
 def _():
     r = new_game()
@@ -984,7 +981,7 @@ def _():
 def _():
     r = new_game()
     s = give(r, PlayerId.P1, ID["185:1"]); r.p1.play_monster(s, slot=0)
-    e = give(r, PlayerId.P2, ID["17w:0"]); r.game.move_card(e, r.game.player(PlayerId.P2).id, CardZone.BOARD, pos=0)
+    e = give(r, PlayerId.P2, tpl(lambda t: isinstance(t, MonsterTemplate) and t.id < 7_000_000 and t.hp >= 9 and t.attack >= 3 and not t.keywords and not t.statuses).id); r.game.move_card(e, r.game.player(PlayerId.P2).id, CardZone.BOARD, pos=0)
     a0, h0 = e.attack, e.hp
     r.game.player(PlayerId.P1).gold = 1
     from_entity(r, M.SethsPattern.shock, s)

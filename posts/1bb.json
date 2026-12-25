@@ -1,0 +1,19 @@
+{
+  "id": "1bb",
+  "kind": "single",
+  "title": "Funny Egg",
+  "author": "Legacy_03",
+  "postedAt": 1798100347320,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Funny Egg",
+      "desc": "Ally Program effects costing 5 or less deal DMG to this instead of spending G.",
+      "cost": 7,
+      "atk": 4,
+      "hp": 8,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1bb-0.png"
+    }
+  ]
+}

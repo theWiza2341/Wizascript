@@ -8,20 +8,22 @@
     {
       "type": "Monster",
       "name": "Vendy",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13v-0-pic.png"
+      "desc": "After an ally monster dies while killing an enemy monster, summon a {Gravity Granola} in the ally monster's place.",
+      "cost": 9,
+      "atk": 2,
+      "hp": 8,
+      "rarity": "UTY_EPIC",
+      "art": "art/13v-0.png"
     },
     {
       "type": "Monster",
       "name": "Gravity Granola",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13v-1-pic.png"
+      "desc": "Charge. Invulnerable. Turn end: Die.",
+      "cost": 3,
+      "atk": 2,
+      "hp": 1,
+      "rarity": "UTY_TOKEN",
+      "art": "art/13v-1.png"
     }
   ]
 }

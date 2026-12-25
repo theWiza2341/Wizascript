@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Jitterbuggerer",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13h-0-pic.png"
+      "desc": "Taunt. Turbo: Give the most expensive monster in the enemy hand +1 cost.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 4,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/13h-0.png"
     }
   ]
 }

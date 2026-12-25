@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Pedla",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/144-0-pic.png"
+      "desc": "Transparency. Magic: Add a {Green Clover} to your hand. Give it +1/+1 for each other card in your hand.",
+      "cost": 8,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "UTY_RARE",
+      "art": "art/144-0.png"
     }
   ]
 }

@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Flier",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13w-0-pic.png"
+      "desc": "Transparency.",
+      "cost": 2,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "UTY_BASE",
+      "art": "art/13w-0.png"
     }
   ]
 }

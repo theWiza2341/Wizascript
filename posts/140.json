@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Jandroid",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/140-0-pic.png"
+      "desc": "Magic: Send your hand to your deck. Draw cards equal to the amount of cards sent.",
+      "cost": 5,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "UTY_COMMON",
+      "art": "art/140-0.png"
     }
   ]
 }

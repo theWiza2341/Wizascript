@@ -8,17 +8,17 @@
     {
       "type": "Monster",
       "name": "Boba Drinker",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13u-0-pic.png"
+      "desc": "Magic: Enchant all enemy slots with _Coolant_ and draw 2 cards.",
+      "cost": 6,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "UTY_COMMON",
+      "art": "art/13u-0.png"
     },
     {
       "type": "Enchantment",
       "name": "Coolant",
-      "desc": "",
-      "picture": "art/13u-1-pic.png"
+      "desc": "After a monster on this slot is killed by a spell or effect, give a random enemy monster +2 ATK and this effect expires."
     }
   ]
 }

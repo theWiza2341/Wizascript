@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Shambling Miner",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13y-0-pic.png"
+      "desc": "Haste. Dust: Heal 5 HP randomly split among all living ally monsters.",
+      "cost": 3,
+      "atk": 2,
+      "hp": 3,
+      "rarity": "UTY_COMMON",
+      "art": "art/13y-0.png"
     }
   ]
 }

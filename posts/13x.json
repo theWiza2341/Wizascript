@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Manta",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/13x-0-pic.png"
+      "desc": "Loop (1). Magic: Give all damaged ally monsters +1 ATK.",
+      "cost": 3,
+      "atk": 2,
+      "hp": 3,
+      "rarity": "UTY_COMMON",
+      "art": "art/13x-0.png"
     }
   ]
 }

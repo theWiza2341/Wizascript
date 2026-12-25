@@ -1,0 +1,19 @@
+{
+  "id": "1b9",
+  "kind": "single",
+  "title": "Dancing Santa",
+  "author": "Legacy_03",
+  "postedAt": 1798100086924,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Dancing Santa",
+      "desc": "Dodge (1). Delay: If this has no Dodge, add a 2/2/2 {Ice Crystal} to your hand.",
+      "cost": 6,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1b9-0.png"
+    }
+  ]
+}

@@ -2417,7 +2417,7 @@ class DanceBattle(Spell):
     )
 
 
-@gcard("14k:11", cost=5, rarity="BASE_TOKEN", soul_id=SWITCH_SOUL,
+@gcard("14k:11", cost=5, rarity="BASE_TOKEN", soul_id=SWITCH_SOUL, tribes=[Tribe.ROYAL_INVENTION],   # Alphys adds it to a Switch player's hand
        text="Choose a monster. Switch: Give all ally monsters [[+2 ATK and Haste]] or [[+3 HP and Taunt]].")
 class RoyalSwitch(Spell):
     targets = ALL_MONSTERS

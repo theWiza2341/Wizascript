@@ -174,6 +174,7 @@ def _():
     w = W(); a = w.mon(1, 0, 3, 5); b_ = w.mon(1, 3, 3, 5); f = w.mon(2, 0, 2, 9); w.play('14k:10'); eq('Dance Battle', (a.get_status(CS.DODGE), b_.get_status(CS.DODGE), f.hp, a.hp), (0, 1, 6, 5))
     w = W(); a = w.mon(1, 0); f = w.mon(2, 0); g = w.mon(2, 3); w.play('14k:11', target=f); w.play('14k:11', target=g); eq('Royal Switch', (st(a), CK.HASTE in a.keywords, CK.TAUNT in a.keywords, st(f)), ((4, 8), True, True, (2, 5)))
     w = W(soul=M.SWITCH_SOUL); w.play(F, 0); w.play(F, 1); eq('SWITCH soul: the first one this turn', [m.attack - m.base.attack for m in w.a.board.cards], [1, 0]); w.round(); w.a.gold = 9; w.play(F, 2); eq('…not on your next turn', st(w.a.board[2]), st(w.a.board[1])); w.round(); w.a.gold = 9; w.play(F, 3); m = w.a.board[3]; eq('…again the turn after: right +1 HP', (m.attack - m.base.attack, m.hp - m.base.hp), (0, 1))
+    w = W(soul=M.SWITCH_SOUL); w.play('Alphys', 0); eq('Alphys gives a Switch player Royal Switch', w.h(), ['Royal Switch']); w = W(soul='JUSTICE'); w.play('Alphys', 0); eq('…and Justice still Royal Justice', w.h(), ['Royal Justice'])
 
 @T('Takoyaki / SWORD / Documents / Bath Bombs / Treasure / Sweets')
 def _():

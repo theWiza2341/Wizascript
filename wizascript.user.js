@@ -382,6 +382,7 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
     if (d.image && d.image.source === "existing" && !/^[\w .,'!&()-]+$/.test(String(d.image.name || ""))) o.image = null;
     return o;
   }
+  var isPoolId = (id) => Number.isInteger(id) && id > 71e5 && id < 7100900;
 
   // packages/deltacards/decks/store.js
   var PREFIX = "underscript.plugin.Wizascript.deltacards.decks.";
@@ -431,7 +432,7 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
     if (d.cards.length !== DECK_SIZE || !d.artifacts.length || d.full === false) throw new Error(`Your Deltacards deck isn't complete (${d.cards.length}/${DECK_SIZE} cards, ${d.artifacts.length} artifact${d.artifacts.length === 1 ? "" : "s"}).`);
     const cards = d.cards.map((c) => c.id);
     const artifacts = d.artifacts.slice();
-    return { soul: r.soul, slot: r.slot, name: d.name || "", cards, artifacts, custom: [...new Set([...cards, ...artifacts].filter((id) => UUID.test(id)))] };
+    return { soul: r.soul, slot: r.slot, name: d.name || "", cards, artifacts, custom: [...new Set([...cards, ...artifacts].filter((id) => UUID.test(id)))], pool: [...new Set([...cards, ...artifacts].filter(isPoolId))] };
   }
 
   // packages/boss-mode/py/setup.py
@@ -782,11 +783,20 @@ def _wz_add_editor_cards(base):
     pack = dict(WZ_EDITOR['pack'])
     ents = [e for e in pack.get('entities') or [] if isinstance(e, dict)]
     names = {e.get('contentId'): (e.get('definition') or {}).get('name', '?') for e in ents}
-    skipped = []
+    skipped, marks = [], {}
     while ents:
         v = validate_scripted_pack(dict(pack, entities=ents), base=base)
         if v.valid:
             break
+        # A card may be named like one that's already there (the game's, a gallery card, another of yours): the engine wants
+        # different names, so it gets an invisible mark (wz_display_name takes it off again on the page).
+        twins = {d.entity_id for d in v.diagnostics if d.entity_id and _wz_re.search(r'conflicts with existing (card|artifact) content|is used more than once', d.message)}
+        twins = {c for c in twins if marks.get(c, 0) < 6}
+        if twins:
+            for c in twins:
+                marks[c] = marks.get(c, 0) + 1
+            ents = [dict(e, definition=dict(e['definition'], name=e['definition']['name'] + '\\u200b')) if e.get('contentId') in twins else e for e in ents]
+            continue
         bad = {d.entity_id for d in v.diagnostics}
         if not bad or None in bad:
             skipped += [{'id': e.get('contentId'), 'name': names.get(e.get('contentId')), 'why': v.diagnostics[0].message} for e in ents]
@@ -828,7 +838,7 @@ def wz_build(with_custom):
         CATALOG = _wz_add_editor_cards(CATALOG)
     view = CATALOG.frontend.custom_content_view()
     tr = CATALOG.presentation.localization_entries('en')
-    tr = {k: (wz_display_name(v) if k.startswith('card-name-') else v) for k, v in tr.items()}
+    tr = {k: (wz_display_name(v) if k.startswith(('card-name-', 'artifact-name-')) else v) for k, v in tr.items()}
     # A card with no text (e.g. Sans's Apoca Duck) would show its key ("card-6000007") on the page:
     # $.i18n treats an empty message as missing. A zero-width space shows nothing.
     tr = {k: (v if v or not k.startswith('card-') else '\\u200b') for k, v in tr.items()}
@@ -836,6 +846,8 @@ def wz_build(with_custom):
     tr.update(wz_text.ENTRIES)
     for c in view.get('cards', []):
         c['name'] = wz_display_name(c.get('name'))
+    for a in view.get('artifacts', []):
+        a['name'] = wz_display_name(a.get('name'))
     # Custom (CustomImage) art: Deltacards publishes it at /content-assets/<hash>; hand the bytes
     # to the page, which serves them under the names the game asks for.
     import base64
@@ -8827,6 +8839,187 @@ WZ_EXT_VERSION = 19
     return BOSSES.find((b) => b.id === id) || SECRET_BOSSES.find((b) => b.id === id) || null;
   }
 
+  // packages/deltacards/card-text.js
+  var KEYWORDS = [
+    "Magic",
+    "Dust",
+    "Charge",
+    "Haste",
+    "Armor",
+    "Disarmed",
+    "Candy",
+    "Support",
+    "Transparency",
+    "Invulnerable",
+    "Taunt",
+    "Dodge",
+    "Shock",
+    "Loop",
+    "Bullseye",
+    "Wanted",
+    "Darkspawn",
+    "Turn start",
+    "Turn end",
+    "Fatigue",
+    "Turbo",
+    "Paralyze",
+    "Silence",
+    "Synergy",
+    "Delay",
+    "Generated",
+    "Need",
+    "Program",
+    "Erase",
+    "Switch",
+    "Catch",
+    "Mold Spore",
+    "Flowery Power"
+  ];
+  var TRIBES = {
+    Temmie: "TEMMIE",
+    Tem: "TEMMIE",
+    Dog: "DOG",
+    Amalgamate: "AMALGAMATE",
+    "G Follower": "G_FOLLOWER",
+    "Lost Soul": "LOST_SOUL",
+    Froggit: "FROGGIT",
+    Frog: "FROGGIT",
+    Mold: "MOLD",
+    Snail: "SNAIL",
+    Bomb: "BOMB",
+    Plant: "PLANT",
+    "Royal Guard": "ROYAL_GUARD",
+    "Chaos Weapon": "CHAOS_WEAPON",
+    Piece: "PIECE",
+    Arachnid: "ARACHNID",
+    "Royal Invention": "ROYAL_INVENTION",
+    Plug: "PLUG",
+    "Thrashing Part": "THRASHING_PART",
+    Bargain: "BARGAIN",
+    Dance: "DANCE",
+    "Giga Attack": "GIGA_ATTACK",
+    Round: "ROUND",
+    Pack: "PACK"
+  };
+  var SOULS2 = ["PATIENCE", "BRAVERY", "INTEGRITY", "PERSEVERANCE", "KINDNESS", "JUSTICE"];
+  var RARITIES = ["BASE", "COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"];
+  var escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  var code = (s) => s.toUpperCase().replace(/[ -]/g, "_");
+  var plainName = (s) => String(s || "").replace(/[\u200b-\u200d\u2060\ufeff]/g, "").trim();
+  var keyOf = (s) => plainName(s).toLowerCase();
+  var style = (cls, text) => /^[\p{L}\p{N} .,'!?&+-]+$/u.test(text) ? `{{STYLE:${cls}|${text}}}` : text;
+  var keywordCode = (name) => "WZ_" + code(String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+  function hasKey(W, key) {
+    try {
+      const t = W.jQuery.i18n(key, 1);
+      return !!t && t !== key;
+    } catch (e) {
+      return true;
+    }
+  }
+  function cardTextFormatter(W, names = {}) {
+    const cards = /* @__PURE__ */ new Map();
+    const arts = /* @__PURE__ */ new Map();
+    const words = /* @__PURE__ */ new Map();
+    const seen = /* @__PURE__ */ new Map();
+    const loaded = hasKey(W, "kw-magic");
+    const known = (key) => {
+      if (!seen.has(key)) seen.set(key, !loaded || hasKey(W, key));
+      return seen.get(key);
+    };
+    for (const c of names.cards || []) if (!cards.has(keyOf(c.name))) cards.set(keyOf(c.name), c.id);
+    for (const c of Array.isArray(W.allCards) ? W.allCards : []) if (c && c.name && !cards.has(keyOf(c.name))) cards.set(keyOf(c.name), c.fixedId || c.id);
+    for (const a of [...names.artifacts || [], ...Array.isArray(W.allArtifacts) ? W.allArtifacts : []]) if (a && a.name && !arts.has(keyOf(a.name))) arts.set(keyOf(a.name), a.id);
+    const add = (word, to) => {
+      const k = word.toLowerCase();
+      if (word && !words.has(k)) words.set(k, { word, to });
+    };
+    for (const n of names.keywords || []) if (n) add(plainName(n), `{{KW:${keywordCode(n)}}}`);
+    for (const n of names.tribes || []) if (n) {
+      add(plainName(n), (w) => style("underlined", w));
+      add(plainName(n) + "s", (w) => style("underlined", w));
+    }
+    for (const [n, c] of Object.entries(names.enchants || {})) add(plainName(n), `{{ENCHANT:${c}|1}}`);
+    for (const k of KEYWORDS) add(k, known("kw-" + k.toLowerCase().replace(/ /g, "-")) ? `{{KW:${code(k)}}}` : (w) => style("underlined", w));
+    for (const [n, c] of Object.entries(TRIBES)) {
+      const ok = known("tribe-" + c.toLowerCase().replace(/_/g, "-"));
+      add(n, ok ? `{{TRIBE:${c}|1}}` : (w) => style("underlined", w));
+      add(n + "s", ok ? `{{TRIBE:${c}|2}}` : (w) => style("underlined", w));
+    }
+    for (const [n, c] of [["Silenced", "SILENCE"], ["Paralyzed", "PARALYZE"]]) add(n, known("kw-" + c.toLowerCase()) ? `{{KW:${c}}}d` : (w) => style("underlined", w));
+    const anyCase = (w) => [...w].map((ch, i) => {
+      const lo = ch.toLowerCase();
+      const up = ch.toUpperCase();
+      return i && lo !== up ? `[${escRe(lo)}${escRe(up)}]` : escRe(ch);
+    }).join("");
+    const wordRe = new RegExp(`(^|[^\\p{L}\\p{N}_])(${[...words.values()].map((x) => x.word).sort((a, b) => b.length - a.length).map(anyCase).join("|")})(?![\\p{L}\\p{N}_])`, "gu");
+    function cardRef(raw) {
+      const name = plainName(raw);
+      const k = keyOf(name);
+      if (cards.has(k)) return `{{CARD:${cards.get(k)}|1}}`;
+      if (arts.has(k)) return `{{ARTIFACT:${arts.get(k)}}}`;
+      if (/s$/.test(k) && cards.has(k.slice(0, -1))) return `{{CARD:${cards.get(k.slice(0, -1))}|2}}`;
+      return style("PATIENCE", name);
+    }
+    function format(text, inside) {
+      const held = [];
+      const hold = (s) => `${held.push(s) - 1}`;
+      const back = (s) => {
+        let x = s;
+        while (/\u0001\d+\u0002/.test(x)) x = x.replace(/\u0001(\d+)\u0002/g, (m, i) => held[Number(i)]);
+        return x;
+      };
+      let t = holdCodes(String(text), (c) => hold(checkCode(c)));
+      if (/\{\{|\}\}/.test(t)) return String(text);
+      t = t.replace(/\\([A-Za-z0-9-]+)/g, (m, w) => hold(w));
+      if (!inside) {
+        let n = 0;
+        t = t.replace(/\[\[([^[\]]+)\]\]/g, (m, x) => hold(`{{SWITCH_${n++ % 2 ? "RIGHT" : "LEFT"}:1|${format(back(x), true)}}}`));
+      }
+      t = t.replace(/\{([^{}\u0001\u0002]+)\}/g, (m, x) => hold(cardRef(x)));
+      t = t.replace(/(^|[^\p{L}\p{N}_])_([^_\u0001\u0002]+)_(?![\p{L}\p{N}_])/gu, (m, pre, x) => pre + hold(arts.has(keyOf(x)) ? `{{ARTIFACT:${arts.get(keyOf(x))}}}` : style("underlined", x.trim())));
+      t = t.replace(/(^|[^\d/])([+-]?\d+)\/([+-]?\d+)(?:\/([+-]?\d+))?(?![\d/])/g, (m, pre, a, b, c) => pre + hold(`{{STATS:${a}|${b}${c !== void 0 ? "|" + c : ""}}}`));
+      t = t.replace(wordRe, (m, pre, w) => {
+        const { to } = words.get(w.toLowerCase());
+        return pre + hold(typeof to === "function" ? to(w) : to);
+      });
+      t = t.replace(/(^|[^\p{L}_])(ATK|HP|DMG|KR|G)(?![\p{L}\p{N}_'])(?!\.? ?Blaster)/gu, (m, pre, w) => pre + hold(`{{${w === "G" ? "GOLD" : w}}}`));
+      t = t.replace(/(^|[^\p{L}\p{N}_])(cost|Cost|COST)(?![\p{L}\p{N}_])(?! \d)/gu, (m, pre, w) => pre + hold(w === "cost" ? "{{COST}}" : style("cost-color", w)));
+      t = t.replace(new RegExp(`(^|[^\\p{L}\\p{N}_])(${[...RARITIES, ...SOULS2, "DT"].join("|")})(?![\\p{L}\\p{N}_])`, "gu"), (m, pre, w) => pre + hold(w === "DT" ? "{{RARITY:DETERMINATION|override=DT}}" : RARITIES.includes(w) ? `{{RARITY:${w}}}` : `{{SOUL:${w}}}`));
+      t = t.replace(/(^|[^\p{L}\p{N}_])(Determination|Patience|Bravery|Integrity|Perseverance|Kindness|Justice)(?![\p{L}\p{N}_])/gu, (m, pre, w) => pre + hold(style(w.toUpperCase(), w)));
+      return back(t);
+    }
+    function checkCode(c) {
+      const kw = /^\{\{KW:([A-Z0-9_]+)\}\}$/.exec(c);
+      if (kw && !/^WZ_/.test(kw[1]) && !known("kw-" + kw[1].toLowerCase().replace(/_/g, "-"))) return style("underlined", kw[1].charAt(0) + kw[1].slice(1).toLowerCase().replace(/_/g, " "));
+      const sw = /^(\{\{SWITCH_(?:LEFT|RIGHT):\d+\|)([\s\S]*)\}\}$/.exec(c);
+      return sw ? `${sw[1]}${format(sw[2], true)}}}` : c;
+    }
+    return (text) => text ? format(text, false) : text;
+  }
+  function holdCodes(text, fn) {
+    let out = "";
+    let from = 0;
+    let i;
+    while ((i = text.indexOf("{{", from)) >= 0) {
+      let depth = 1;
+      let j = i + 2;
+      while (j < text.length && depth) {
+        if (text.startsWith("{{", j)) {
+          depth++;
+          j += 2;
+        } else if (text.startsWith("}}", j)) {
+          depth--;
+          j += 2;
+        } else j++;
+      }
+      if (depth) break;
+      out += text.slice(from, i) + fn(text.slice(i, j));
+      from = j;
+    }
+    return out + text.slice(from);
+  }
+
   // packages/boss-mode/look.js
   var BOSS_LOOK = {
     sans: {
@@ -9036,10 +9229,10 @@ WZ_EXT_VERSION = 19
   var call = (method, path, opts) => server().then((base) => request(method, base + path, opts));
   var AUTH_KEY = "wizascript.cardMaker.galleryAuth";
   var ApiError = class extends Error {
-    constructor(status, code, message, extra) {
+    constructor(status, code2, message, extra) {
       super(message);
       this.status = status;
-      this.code = code;
+      this.code = code2;
       this.extra = extra || {};
     }
   };
@@ -9519,7 +9712,7 @@ WZ_EXT_VERSION = 19
       debug: false,
       status: () => ({ stage, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
       // Console/dev only: run Python in this match's engine (e.g. to try a boss dialogue line).
-      python: (code) => py ? py.runPython(String(code)) : void 0
+      python: (code2) => py ? py.runPython(String(code2)) : void 0
     };
     W.wzBoss = api;
     let stage = "starting";
@@ -9944,8 +10137,8 @@ WZ_EXT_VERSION = 19
       const jitter = latencyMs * (0.8 + Math.random() * 0.4);
       holdUntil = Math.max(holdUntil, performance.now() + jitter);
     }
-    W.wzBossClosed_ = (code) => {
-      note("engine closed the match socket", code);
+    W.wzBossClosed_ = (code2) => {
+      note("engine closed the match socket", code2);
     };
     let watch = null;
     const snapWaiters = { player: [], boss: [] };
@@ -10164,8 +10357,11 @@ WZ_EXT_VERSION = 19
 ${lines.join("\n")}
 Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProblem: true });
       }
+      const have = /* @__PURE__ */ new Set([...(customView.cards || []).map((c) => c.fixedId), ...(customView.artifacts || []).map((a) => a.id)]);
+      const gone = savedDeck.pool.filter((id) => !have.has(id));
+      if (gone.length) throw Object.assign(new Error(`Your deck can't be played: ${gone.length === 1 ? "one of its gallery cards isn't" : `${gone.length} of its gallery cards aren't`} available any more. Open the deck on the Decks page to see what's left out.`), { deckProblem: true });
       const num = (id) => typeof id === "string" ? st.ids[id] : id;
-      customIds = new Set(savedDeck.custom.map(num));
+      customIds = /* @__PURE__ */ new Set([...savedDeck.custom.map(num), ...savedDeck.pool]);
       myDeck = { soul: savedDeck.soul, cardIds: savedDeck.cards.map(num), artifactIds: savedDeck.artifacts.map(num) };
       note("deltacards deck", { soul: myDeck.soul, custom: customIds.size });
     }
@@ -10278,8 +10474,13 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         setStage("Loading the boss\u2026", 0.9);
         await prepareBoss();
         if (bossId === "gallerytest") await prepareEditorCards();
-        else if (dcDeck && savedDeck && savedDeck.custom.length) await prepareEditorCards(savedDeck.custom);
-        showCustomOnPage(JSON.parse(py.globals.get("wz_build")(true)));
+        else if (dcDeck && savedDeck) {
+          if (savedDeck.pool.length && !isGallery) await prepareGallery();
+          if (savedDeck.custom.length) await prepareEditorCards(savedDeck.custom);
+        }
+        const built = JSON.parse(py.globals.get("wz_build")(true));
+        formatTexts(built);
+        showCustomOnPage(built);
         noteEditorCards();
         if (dcDeck) {
           if (!savedDeck) {
@@ -10476,6 +10677,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     const fromEditor = new URLSearchParams(location.search).get("wzEditor") === "1";
     let editorPick = [];
     let pickedIds = /* @__PURE__ */ new Set();
+    const editorWords = { keywords: [], tribes: [] };
     let editorKeywords = {};
     async function prepareEditorCards(only) {
       try {
@@ -10497,8 +10699,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         for (const a of got.assets || []) if (a && a.assetId && a.blob) editorArt[a.assetId] = URL.createObjectURL(a.blob);
         entities.sort((a, b) => a.contentId.localeCompare(b.contentId));
         for (const r of entities) {
+          for (const t of r.definition.wzCustomTribes || []) if (t && t.name) editorWords.tribes.push(String(t.name));
           for (const k of r.definition.wzKeywords || []) {
             if (!k || !k.name) continue;
+            editorWords.keywords.push(String(k.name));
             const slug = String(k.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
             editorKeywords[`kw-wz-${slug}`] = String(k.name);
             editorKeywords[`kw-wz-${slug}-desc`] = String(k.text || "");
@@ -11003,6 +11207,25 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       for (const s of BOSS_SOULS) registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
       note("custom art served", artSwap.size());
       if (artSwap.size()) hookArt();
+    }
+    function formatTexts(built) {
+      try {
+        const v = built.view || {};
+        const tr = built.translations || {};
+        const own = (id) => isPoolId(id) || id >= 1e9;
+        const names = { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes };
+        const enchants = Object.fromEntries(Object.entries(tr).filter(([k]) => /^enchant-gallery-/.test(k) && !k.endsWith("-desc")).map(([k, n]) => [n, k.slice(8).toUpperCase().replace(/-/g, "_")]));
+        const mineText = cardTextFormatter(W, names);
+        const poolText = cardTextFormatter(W, { ...names, enchants });
+        for (const k of Object.keys(tr)) {
+          const id = Number((/^(?:card|artifact)-(\d+)$/.exec(k) || [])[1]);
+          if (id && own(id)) tr[k] = (isPoolId(id) ? poolText : mineText)(tr[k]);
+          else if (/^enchant-gallery-.*-desc$/.test(k)) tr[k] = poolText(tr[k]);
+        }
+        for (const k of Object.keys(editorKeywords)) if (k.endsWith("-desc")) editorKeywords[k] = mineText(editorKeywords[k]);
+      } catch (e) {
+        note("card texts not formatted", String(e));
+      }
     }
     function showCustomOnPage(built) {
       lastBuilt = built;
@@ -11856,10 +12079,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   }
   function injectSubSettingStyle() {
     if (document.getElementById("wizascript-subsetting-style")) return;
-    const style = document.createElement("style");
-    style.id = "wizascript-subsetting-style";
-    style.textContent = ".underscript-dialog .wizascript-subsetting { margin-left: 22px; } .underscript-dialog .wizascript-subsetting-2 { margin-left: 44px; }";
-    (document.head || document.documentElement).appendChild(style);
+    const style2 = document.createElement("style");
+    style2.id = "wizascript-subsetting-style";
+    style2.textContent = ".underscript-dialog .wizascript-subsetting { margin-left: 22px; } .underscript-dialog .wizascript-subsetting-2 { margin-left: 44px; }";
+    (document.head || document.documentElement).appendChild(style2);
   }
   function apiFor(settingsApi, p) {
     return p.tab ? settingsApi.page(p.tab) : settingsApi;
@@ -12002,8 +12225,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   function getBoundKeybindCode(bindingKey, defaultCode) {
     return readCode(bindingKey, defaultCode);
   }
-  function writeCode(bindingKey, code) {
-    GM_setValue(storageKey(bindingKey), code);
+  function writeCode(bindingKey, code2) {
+    GM_setValue(storageKey(bindingKey), code2);
   }
   var DISPLAY_OVERRIDES = {
     Control: "Ctrl",
@@ -12028,12 +12251,12 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     Period: ".",
     unbound: "Unbound"
   };
-  function codeToDisplay(code) {
-    if (!code) return "Unbound";
-    if (DISPLAY_OVERRIDES[code]) return DISPLAY_OVERRIDES[code];
-    if (/^Key[A-Z]$/.test(code)) return code.slice(3);
-    if (/^Digit[0-9]$/.test(code)) return code.slice(5);
-    return code;
+  function codeToDisplay(code2) {
+    if (!code2) return "Unbound";
+    if (DISPLAY_OVERRIDES[code2]) return DISPLAY_OVERRIDES[code2];
+    if (/^Key[A-Z]$/.test(code2)) return code2.slice(3);
+    if (/^Digit[0-9]$/.test(code2)) return code2.slice(5);
+    return code2;
   }
   var settings = null;
   var registry = [];
@@ -12071,8 +12294,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       el5.value = "...?";
       function capture(e) {
         e.preventDefault();
-        const code = e.key === "Escape" ? "unbound" : e.code;
-        writeCode(bindingKey, code);
+        const code2 = e.key === "Escape" ? "unbound" : e.code;
+        writeCode(bindingKey, code2);
         document.removeEventListener("keydown", capture, true);
         el5.blur();
       }
@@ -12111,18 +12334,18 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     });
     observer2.observe(document.body, { childList: true, subtree: true });
   }
-  function matchesCode(e, code, defaultCode) {
-    if (code === defaultCode && NATIVE_MODIFIERS.has(defaultCode)) {
+  function matchesCode(e, code2, defaultCode) {
+    if (code2 === defaultCode && NATIVE_MODIFIERS.has(defaultCode)) {
       return e.key === defaultCode;
     }
-    return e.code === code;
+    return e.code === code2;
   }
   function getPrimaryCode() {
     return readCode(PRIMARY_KEY, DEFAULT_PRIMARY_CODE);
   }
   function matchesSetting(e, binding) {
-    const code = readCode(binding.key, binding.defaultCode);
-    return matchesCode(e, code, binding.defaultCode);
+    const code2 = readCode(binding.key, binding.defaultCode);
+    return matchesCode(e, code2, binding.defaultCode);
   }
   var primaryHeld = false;
   var holdTimer = null;
@@ -12300,8 +12523,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     scheduleConflictRefresh();
   }
   var WARNING_CLASS = "wizascript-keybind-warning";
-  function underscriptClash(code, isPrimary) {
-    if (code !== "Space") return null;
+  function underscriptClash(code2, isPrimary) {
+    if (code2 !== "Space") return null;
     const v = (k) => {
       const x = localStorage.getItem(k);
       return x === "1" || x === "true";
@@ -12329,16 +12552,16 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       out.get(key3).push(msg);
     };
     const primary2 = getPrimaryCode();
-    const combos = registry.filter((b) => b.onMatch && isBindingActive(b)).map((b) => ({ b, code: readCode(b.key, b.defaultCode) })).filter(({ code }) => code && code !== "unbound");
+    const combos = registry.filter((b) => b.onMatch && isBindingActive(b)).map((b) => ({ b, code: readCode(b.key, b.defaultCode) })).filter(({ code: code2 }) => code2 && code2 !== "unbound");
     const primaryClash = underscriptClash(primary2, true);
     if (primaryClash && anyKeybindPluginEnabled()) add(PRIMARY_KEY, primaryClash);
-    combos.forEach(({ b, code }, i) => {
-      if (sameKey(code, primary2)) add(b.key, `Same key as your Primary key (${codeToDisplay(primary2)}), so this shortcut can't be used.`);
+    combos.forEach(({ b, code: code2 }, i) => {
+      if (sameKey(code2, primary2)) add(b.key, `Same key as your Primary key (${codeToDisplay(primary2)}), so this shortcut can't be used.`);
       combos.forEach(({ b: other, code: otherCode }, j) => {
-        if (i === j || !sameKey(code, otherCode) || !canOverlap(b, other)) return;
+        if (i === j || !sameKey(code2, otherCode) || !canOverlap(b, other)) return;
         add(b.key, j < i ? `Same key as ${describe(other)}, which takes priority - this one won't fire.` : `Same key as ${describe(other)} - this one takes priority, so that one won't fire.`);
       });
-      const clash = underscriptClash(code, false);
+      const clash = underscriptClash(code2, false);
       if (clash) add(b.key, clash);
     });
     return out;
@@ -12385,9 +12608,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     return registry.some((b) => b.onMatch && isBindingActive(b) && matchesSetting(e, b));
   }
   function describeKeybind(bindingKey, defaultCode) {
-    const code = readCode(bindingKey, bindingDefaults.get(bindingKey) || defaultCode);
-    if (!code || code === "unbound") return null;
-    return `${getPrimaryKeyDisplay()} + ${codeToDisplay(code)}`;
+    const code2 = readCode(bindingKey, bindingDefaults.get(bindingKey) || defaultCode);
+    if (!code2 || code2 === "unbound") return null;
+    return `${getPrimaryKeyDisplay()} + ${codeToDisplay(code2)}`;
   }
 
   // CHANGELOG.md
@@ -12402,6 +12625,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Decks:** your custom cards on the game's own pages. On **Decks** and **Crafting**, the card icon next to the filters shows only your custom cards. On **Artifacts**, the **Deltacards** button adds your custom artifacts and quests to the list.
 - **Deltacards Decks:** **DC**, next to your passive on the Decks page, switches to a **Deltacards deck** with its own save slots. Add custom cards and artifacts next to your own cards, with the usual limits. Your real decks are never changed.
 - **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
+- **Deltacards Decks:** the Card Gallery cards and artifacts made for boss fights are in the same lists, for everyone, even if you never made a card. Hover one to see who made it.
+- **Deltacards Decks:** hover a custom card in your deck, or its name in a card's text, to see the full card, as with the game's own cards.
+- **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, \`{Card name}\` for a card, \`_text_\` to underline, \`[[text]]\` for Switch, and \`\\word\` to leave a word alone. It works in decks, in matches and in the editor's preview.
 - **Legacy Boss Mode:** fight bosses with your Deltacards decks. They come first in the deck list. If a custom card can't be loaded, the match says which one instead of starting.
 - **Deltacards Editor:** make your own cards, artifacts, quests and enchantments with blocks, one power per tab, checked by the engine. Open it with the **DC Editor** button (bottom left) or F8. **Find a card** shows any game card as blocks to copy, and **Test my Card** plays your cards against a CPU.
 - **Deltacards Editor:** artifacts and quests use a small sprite, like the game's (64\xD764). Quests use Deltacards' default meter with the quest's sprite.
@@ -12420,6 +12646,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when \u2026 becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Boss Mode:** a card you made can have the same name as another card (the game's, a gallery card or another of yours). It used to be left out of the match.
 - **Deltacards Editor:** share codes from other players are cleaned before they're added, so a card's name or text can't slip anything into the page.
 - **Text boxes everywhere:** text you type in Wizascript's windows no longer turns invisible (light text on a white box). Every box is dark with light text unless a feature styles it itself.
 
@@ -12813,10 +13040,10 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       throw new Error("The code is damaged or incomplete (make sure you copied all of it).");
     }
   }
-  function el(tag, props = {}, style = {}) {
+  function el(tag, props = {}, style2 = {}) {
     const node = document.createElement(tag);
     Object.assign(node, props);
-    Object.assign(node.style, style);
+    Object.assign(node.style, style2);
     return node;
   }
   var TEXTAREA_STYLE = {
@@ -12864,15 +13091,15 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1e3);
   }
-  function showExportDialog({ title, intro, code, fileName }) {
+  function showExportDialog({ title, intro, code: code2, fileName }) {
     const BootstrapDialog2 = getDialog();
     if (!BootstrapDialog2) return;
     const wrapper = el("div");
     wrapper.appendChild(el("p", { textContent: intro }));
-    const box = el("textarea", { readOnly: true, value: code, spellcheck: false }, TEXTAREA_STYLE);
+    const box = el("textarea", { readOnly: true, value: code2, spellcheck: false }, TEXTAREA_STYLE);
     box.addEventListener("focus", () => box.select());
     wrapper.appendChild(box);
-    const status = el("div", { textContent: `${code.length.toLocaleString()} characters` }, { marginTop: "4px", opacity: "0.7", fontSize: "0.9em" });
+    const status = el("div", { textContent: `${code2.length.toLocaleString()} characters` }, { marginTop: "4px", opacity: "0.7", fontSize: "0.9em" });
     wrapper.appendChild(status);
     BootstrapDialog2.show({
       title,
@@ -12882,12 +13109,12 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           label: "Copy",
           cssClass: "btn-primary",
           action: async () => {
-            const ok = await copyText(code, box);
+            const ok = await copyText(code2, box);
             status.textContent = ok ? "Copied to your clipboard." : "Couldn't copy automatically - select the text and copy it yourself.";
           }
         },
         { label: "Save as file", action: () => {
-          saveFile(code, fileName);
+          saveFile(code2, fileName);
           status.textContent = `Saved as ${fileName}.`;
         } },
         { label: "Close", action: (d) => d.close() }
@@ -13189,10 +13416,10 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   var AUTH_KEY = "wizascript.cardMaker.galleryAuth";
   var CATEGORY2 = "Wizascript";
   var ApiError = class extends Error {
-    constructor(status, code, message, extra) {
+    constructor(status, code2, message, extra) {
       super(message);
       this.status = status;
-      this.code = code;
+      this.code = code2;
       this.extra = extra || {};
     }
   };
@@ -13429,7 +13656,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         box.replaceChildren(el5("p", { textContent: e.code === "rate_limited" ? e.message || "Too many codes. Try again later." : e.message || "Couldn't reach the Wizascript server.", style: "color:#f77" }));
         return;
       }
-      const code = el5("code", { textContent: r.code, style: "user-select:all;font-size:20px;letter-spacing:2px;padding:2px 10px;background:#000;border:1px solid #666" });
+      const code2 = el5("code", { textContent: r.code, style: "user-select:all;font-size:20px;letter-spacing:2px;padding:2px 10px;background:#000;border:1px solid #666" });
       const left = el5("span", {});
       const again = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "New code" });
       again.addEventListener("click", make);
@@ -13439,7 +13666,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         if (ms <= 0) {
           stop();
           left.textContent = "Expired.";
-          code.style.opacity = ".35";
+          code2.style.opacity = ".35";
           return;
         }
         left.textContent = `Expires in ${fmtLeft(ms)}. Works once.`;
@@ -13447,7 +13674,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       timer2 = setInterval(tick, 1e3);
       tick();
       box.replaceChildren(
-        el5("p", {}, code),
+        el5("p", {}, code2),
         r.carries ? el5("p", { textContent: `It also brings your gallery key (${r.carries.name}, ${r.carries.role}) to that device.` }) : null,
         r.keyDropped ? el5("p", { textContent: "Your gallery key isn't valid anymore, so the code doesn't bring it.", style: "color:#f77" }) : null,
         el5("p", {}, left, " ", again),
@@ -13508,14 +13735,14 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       status.textContent = text;
       status.style.color = ok ? "#7f7" : "#f77";
     };
-    let code = null;
+    let code2 = null;
     let sharing = false;
     let stopShare = () => {
     };
     const startLink = async () => {
       show2("Getting a link code\u2026", true);
       try {
-        code = await linkStart();
+        code2 = await linkStart();
         show2("", true);
       } catch (e) {
         show2(e.message || "Couldn't reach the Wizascript server.", false);
@@ -13524,7 +13751,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     };
     function draw2() {
       wrap.replaceChildren();
-      if (state.name && !code) {
+      if (state.name && !code2) {
         const sw = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Switch account" });
         sw.addEventListener("click", startLink);
         const dev = el5("button", { type: "button", className: "btn btn-sm btn-primary", textContent: sharing ? "Hide code" : "Link another device" });
@@ -13545,7 +13772,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         );
         return;
       }
-      if (!code) {
+      if (!code2) {
         const go = el5("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Link my account" });
         go.addEventListener("click", startLink);
         wrap.append(
@@ -13566,7 +13793,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         );
         return;
       }
-      const line = el5("code", { textContent: code.line, style: "user-select:all;padding:1px 6px;background:#000;border:1px solid #666" });
+      const line = el5("code", { textContent: code2.line, style: "user-select:all;padding:1px 6px;background:#000;border:1px solid #666" });
       const open = el5("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Open void with it typed in" });
       open.disabled = !canOpenVoid();
       open.addEventListener("click", () => {
@@ -13576,7 +13803,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           else if (r.error === "code_expired") toast(plugin2, "Wizascript", "That link code expired. Press Link my account again.");
           else toast(plugin2, "Wizascript", "Your account isn't linked yet: the line wasn't seen in void. Open Undercards Account on the Wizascript tab to check again.");
         });
-        openVoid(code.line);
+        openVoid(code2.line);
       });
       const check = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Check now" });
       check.addEventListener("click", async () => {
@@ -13585,7 +13812,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           const r = await linkCheck();
           if (r.linked) {
             accountChanged(r.account, r.cooldownUntil, true);
-            code = null;
+            code2 = null;
             draw2();
             show2(`Linked as ${r.account}.`, true);
           } else show2(r.message || "Not seen yet. Send the line in void, then check again.", false);
@@ -13754,7 +13981,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     // 1.9.2 Boss Mode: your avatar and banner as last seen on this device (re-read from the site).
     "wizascript.self"
   ]);
-  var SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey", "deltacards.decks.me"];
+  var SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey", "deltacards.decks.me", "deltacards.decks.pool"];
   function isBackedUpLsKey(key3) {
     if (!key3.startsWith(LS_PREFIX2)) return false;
     const rest = key3.slice(LS_PREFIX2.length);
@@ -13822,12 +14049,12 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   }
   async function exportBackup() {
     const backup = collectBackup();
-    const code = await encodeCode(KIND, backup);
+    const code2 = await encodeCode(KIND, backup);
     const day2 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     showExportDialog({
       title: "Back Up Wizascript Settings",
       intro: `This code holds all your Wizascript settings and saved data (${describe2(backup)}). Keep it somewhere safe, then use "Restore" on another browser or after reinstalling.`,
-      code,
+      code: code2,
       fileName: `wizascript-backup-${day2}.txt`
     });
   }
@@ -13994,10 +14221,10 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     if (idx === null || idx === void 0) return "Unbound";
     return btnLabel(idx);
   }
-  function prettifyKeyCode(code) {
-    if (code.startsWith("Key") && code.length === 4) return code.slice(3);
-    if (code.startsWith("Digit") && code.length === 6) return code.slice(5);
-    return code;
+  function prettifyKeyCode(code2) {
+    if (code2.startsWith("Key") && code2.length === 4) return code2.slice(3);
+    if (code2.startsWith("Digit") && code2.length === 6) return code2.slice(5);
+    return code2;
   }
   function bindingToDisplay(value) {
     if (value === null || value === void 0) return "Unbound";
@@ -14891,11 +15118,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         add(scRow, `Also the Tier List's ${a.name} - while the tier list is open, that wins.`);
       });
     });
-    combos.forEach(({ a, input, code }, i) => {
+    combos.forEach(({ a, input, code: code2 }, i) => {
       if (sameInput(input, primary2)) add(a.key, "Same button as Controller Primary, so this combo can't be pressed.");
       if (sameInput(input, guide)) add(a.key, "Same button as Channel Guide - both will happen.");
       combos.forEach(({ a: other, input: otherInput, code: otherCode }, j) => {
-        if (i === j || !sameInput(input, otherInput) || code === otherCode) return;
+        if (i === j || !sameInput(input, otherInput) || code2 === otherCode) return;
         if (!contextsOverlap(a.context, other.context)) return;
         add(a.key, `Same button as ${other.name} - both will happen.`);
       });
@@ -15257,7 +15484,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       points: () => [
         "<b>Legacy Boss Mode</b>: fight UC's old monthly bosses again, with your own decks.",
         "<b>Deltacards Editor</b>: make your own cards with blocks, then try them in a test match.",
-        "<b>Deltacards Decks</b>: see those cards on the Decks, Crafting and Artifacts pages, and build decks with them.",
+        "<b>Deltacards Decks</b>: see those cards, and ones from the Card Gallery, on the Decks, Crafting and Artifacts pages, and build decks with them.",
         "Nothing here is sent to Undercards, and nothing counts for quests, Elo or rewards.",
         `It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time loads about 30 MB, then it's cached.`
       ]
@@ -15432,9 +15659,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   var applying = false;
   function injectStyle() {
     if (document.getElementById("wizascript-tab-bar-style")) return;
-    const style = document.createElement("style");
-    style.id = "wizascript-tab-bar-style";
-    style.textContent = `
+    const style2 = document.createElement("style");
+    style2.id = "wizascript-tab-bar-style";
+    style2.textContent = `
 .tabbedView.${VIEW_CLASS} > .tabLabel { overflow: visible; text-overflow: clip; max-width: none; }
 .tabbedView.${VIEW_CLASS} > .tabLabel.${HIDDEN_CLASS} { display: none; }
 .tabbedView.${VIEW_CLASS} > .tabLabel.${ARROW_CLASS} { grid-row: 1; cursor: pointer; user-select: none; text-align: center; min-width: 26px; }
@@ -15442,7 +15669,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
 .tabbedView.${VIEW_CLASS} > .tabLabel.${ARROW_CLASS}[data-dir="1"] { grid-column: -2 / -1; }
 .tabbedView.${VIEW_CLASS} > .tabLabel.${ARROW_CLASS}.disabled { opacity: 0.35; cursor: default; }
 `;
-    (document.head || document.documentElement).appendChild(style);
+    (document.head || document.documentElement).appendChild(style2);
   }
   function findView() {
     const marker = document.getElementById(MAIN_TAB_MARKER_ID);
@@ -16264,10 +16491,10 @@ html, body { overflow-x: hidden !important; }
 `;
   function injectPatchMakerStyle() {
     if (document.getElementById("uc-patch-maker-style")) return;
-    const style = document.createElement("style");
-    style.id = "uc-patch-maker-style";
-    style.textContent = PATCH_MAKER_CSS;
-    document.head.appendChild(style);
+    const style2 = document.createElement("style");
+    style2.id = "uc-patch-maker-style";
+    style2.textContent = PATCH_MAKER_CSS;
+    document.head.appendChild(style2);
   }
 
   // packages/core/card-data.js
@@ -18108,13 +18335,13 @@ Version: v${version}`;
         previewButton.onclick = (e) => {
           e.preventDefault();
           e.stopPropagation();
-          const code = deck.deckCode;
+          const code2 = deck.deckCode;
           const published = deck.publishedAt || (/* @__PURE__ */ new Date()).toISOString();
           const script = document.createElement("script");
           script.textContent = `
           try {
             if (typeof showDeckLoadHub === "function") {
-              showDeckLoadHub(${JSON.stringify(code)}, ${JSON.stringify(published)});
+              showDeckLoadHub(${JSON.stringify(code2)}, ${JSON.stringify(published)});
             } else {
               console.error("[TrueHub] showDeckLoadHub unavailable.");
             }
@@ -18534,13 +18761,13 @@ Version: v${version}`;
           logger4.error("init", "Could not find nav elements.");
           return;
         }
-        const style = document.createElement("style");
-        style.textContent = `
+        const style2 = document.createElement("style");
+        style2.textContent = `
         #truehub-list .hubDeck { margin-right: 10px; margin-bottom: 10px; }
         #th-card-dropdown::-webkit-scrollbar { width: 6px; }
         #th-card-dropdown::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
       `;
-        document.head.appendChild(style);
+        document.head.appendChild(style2);
         trueHubWrapper = document.createElement("div");
         trueHubWrapper.id = "truehub-wrapper";
         trueHubWrapper.style.display = "none";
@@ -20979,10 +21206,10 @@ Version: v${version}`;
   var Z_FLOATING = 2147483100;
   function injectTierListStyle() {
     if (document.getElementById(STYLE_ID2)) return;
-    const style = document.createElement("style");
-    style.id = STYLE_ID2;
-    style.textContent = CSS2;
-    (document.head || document.documentElement).appendChild(style);
+    const style2 = document.createElement("style");
+    style2.id = STYLE_ID2;
+    style2.textContent = CSS2;
+    (document.head || document.documentElement).appendChild(style2);
   }
   var CSS2 = `
 .wz-tl {
@@ -23756,12 +23983,12 @@ Version: v${version}`;
     }, { signal, capture: true });
     async function shareList() {
       const data2 = exportActiveList();
-      const code = await encodeCode("TIER", data2);
+      const code2 = await encodeCode("TIER", data2);
       const safe = (data2.title || "tier-list").replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim().slice(0, 60) || "tier-list";
       showExportDialog({
         title: "Share Tier List",
         intro: `Send this code to share "${data2.title}". They can add it with Lists \u25BE \u2192 Import\u2026`,
-        code,
+        code: code2,
         fileName: `${safe}.txt`
       });
     }
@@ -24037,10 +24264,10 @@ Version: v${version}`;
 `;
   function injectCardMakerStyle() {
     if (document.getElementById(STYLE_ID3)) return;
-    const style = document.createElement("style");
-    style.id = STYLE_ID3;
-    style.textContent = CSS3;
-    (document.head || document.documentElement).appendChild(style);
+    const style2 = document.createElement("style");
+    style2.id = STYLE_ID3;
+    style2.textContent = CSS3;
+    (document.head || document.documentElement).appendChild(style2);
   }
 
   // packages/card-maker/storage.js
@@ -26725,12 +26952,12 @@ Version: v${version}`;
       });
       return { res, list: out };
     }
-    function entryItem(e, { place: place2, cls, below, style } = {}) {
+    function entryItem(e, { place: place2, cls, below, style: style2 } = {}) {
       const isSet = e.kind === "set";
       const info = { author: e.author, days: daysAgo(e.approvedAt || e.postedAt), status: e.status || "approved", reason: e.reason };
       return h(
         "div",
-        { class: `wz-gl-item${isSet ? " set" : ""}${cls ? " " + cls : ""}`, "data-key": e.id, style },
+        { class: `wz-gl-item${isSet ? " set" : ""}${cls ? " " + cls : ""}`, "data-key": e.id, style: style2 },
         isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" })) : null,
         h("div", { class: "wz-gl-row" }, e.parts.map((p) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, info))),
         place2 || below ? h("div", { class: "wz-gl-votes" }, place2 || null, below || null) : null
@@ -27343,7 +27570,7 @@ Version: v${version}`;
         return;
       }
       if (!wrap.isConnected) return;
-      const code = h("div", { class: "wz-dev-code", text: r.code, title: "Select to copy" });
+      const code2 = h("div", { class: "wz-dev-code", text: r.code, title: "Select to copy" });
       const left = h("span", { class: "dim" });
       const tick = () => {
         if (!wrap.isConnected) return stop();
@@ -27351,7 +27578,7 @@ Version: v${version}`;
         if (ms <= 0) {
           stop();
           left.textContent = "Expired. Make a new one.";
-          code.style.opacity = ".35";
+          code2.style.opacity = ".35";
           return;
         }
         left.textContent = `Expires in ${fmtLeft2(ms)}. Works once.`;
@@ -27360,7 +27587,7 @@ Version: v${version}`;
       tick();
       wrap.replaceChildren(
         h("p", { text: `A code for ${linkedAccount() || r.account}:` }),
-        code,
+        code2,
         h("p", {}, left),
         r.carries ? h("p", { text: `It also brings your gallery key (${r.carries.name}, ${ROLE_NAMES[r.carries.role] || r.carries.role}). Keep the code to yourself.` }) : null,
         r.keyDropped ? h("p", { class: "wz-key-status", style: "color:#f77", text: "Your gallery key isn't valid anymore, so the code doesn't bring it." }) : null,
@@ -27565,14 +27792,14 @@ Version: v${version}`;
           const state4 = !was ? "new" : !(k in st.sigs) ? "new" : was === st.sigs[k] ? "built" : "changed";
           if (st.show === "todo" && !(on && state4 !== "built")) return;
           const hay = `${p.name} ${post.author} ${p.desc || ""}`.toLowerCase();
-          const usable = USABLE(p);
+          const usable2 = USABLE(p);
           const stats = p.type === "Monster" ? `${(_a = p.cost) != null ? _a : "?"}G ${(_b = p.atk) != null ? _b : "?"}/${(_c = p.hp) != null ? _c : "?"}` : p.type === "Spell" ? `${(_d = p.cost) != null ? _d : "?"}G spell` : p.type.toLowerCase();
           const rar = String(p.rarity || "").replace(/^[A-Z]+_/, "");
           rows.push(h(
             "label",
-            { class: `wz-gl-boss-row${on ? " on" : ""}${usable ? "" : " off"}`, "data-hay": hay, style: q && !hay.includes(q) ? { display: "none" } : null, title: usable ? "" : "Picture-only upload: it has no card data to build from." },
-            h("input", { type: "checkbox", checked: on, disabled: !usable || !!st.busy[key2(post.id, n)], onchange: (e) => toggle(post, n, e.target.checked) }),
-            usable && p.art ? h("img", { src: p.art, alt: "", loading: "lazy" }) : h("span", { style: { width: "36px", flex: "none" } }),
+            { class: `wz-gl-boss-row${on ? " on" : ""}${usable2 ? "" : " off"}`, "data-hay": hay, style: q && !hay.includes(q) ? { display: "none" } : null, title: usable2 ? "" : "Picture-only upload: it has no card data to build from." },
+            h("input", { type: "checkbox", checked: on, disabled: !usable2 || !!st.busy[key2(post.id, n)], onchange: (e) => toggle(post, n, e.target.checked) }),
+            usable2 && p.art ? h("img", { src: p.art, alt: "", loading: "lazy" }) : h("span", { style: { width: "36px", flex: "none" } }),
             h(
               "div",
               { class: "t" },
@@ -27941,13 +28168,13 @@ ${NOTES_CSS}
       fr.onerror = rej;
       fr.readAsDataURL(file);
     });
-    const RARITIES5 = ["COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"];
+    const RARITIES6 = ["COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"];
     const rarityList = (c) => {
-      if (c.type === "Artifact") return RARITIES5.filter((r) => r !== "TOKEN" && r !== "DETERMINATION");
+      if (c.type === "Artifact") return RARITIES6.filter((r) => r !== "TOKEN" && r !== "DETERMINATION");
       const set2 = /^([A-Z0-9]+)_/.exec(c.rarity || "");
-      return RARITIES5.map((r) => `${set2 ? set2[1] : "BASE"}_${r}`);
+      return RARITIES6.map((r) => `${set2 ? set2[1] : "BASE"}_${r}`);
     };
-    const SOULS7 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+    const SOULS8 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
     function editBox(p, post) {
       const ed = rev.edit[p.id];
       const cur = (i) => editedPart(post.parts[i], ed.parts[i]);
@@ -28001,7 +28228,7 @@ ${NOTES_CSS}
             stats ? field("Cost", num(i, "cost")) : null,
             c.type === "Monster" ? [field("ATK", num(i, "atk")), field("HP", num(i, "hp"))] : null,
             field("Rarity", pick(i, "rarity", rarityList(c))),
-            field("Soul", pick(i, "soul", SOULS7))
+            field("Soul", pick(i, "soul", SOULS8))
           ),
           field("Text", h("textarea", { rows: 2, maxLength: 600, text: cur(i).desc || "", onchange: (ev) => {
             set2(i, "desc", ev.target.value.trim());
@@ -28554,7 +28781,7 @@ ${NOTES_CSS}
       who: () => rev.who ? { ...rev.who, role: role() } : null,
       wheelPages: () => !wheelPages || wheelPages(),
       hideHover: () => hideHover(),
-      keyRejected: (code) => onKeyRejected(code),
+      keyRejected: (code2) => onKeyRejected(code2),
       refreshMe: (f) => refreshMe(f),
       deleteMine: (e) => deleteMine(e),
       startEntry(id) {
@@ -29578,10 +29805,10 @@ ${NOTES_CSS}
       let layer = null;
       let top = box;
       for (let el5 = box; el5 && el5 !== document.body; el5 = el5.parentElement) {
-        const style = getComputedStyle(el5);
-        if (style.display === "none") return;
-        const z = parseInt(style.zIndex, 10);
-        if (style.position !== "static" && Number.isFinite(z)) layer = z;
+        const style2 = getComputedStyle(el5);
+        if (style2.display === "none") return;
+        const z = parseInt(style2.zIndex, 10);
+        if (style2.position !== "static" && Number.isFinite(z)) layer = z;
         top = el5;
       }
       if (top.parentElement !== document.body || top.classList.contains("wz-cm") || layer === null) return;
@@ -29641,7 +29868,7 @@ ${NOTES_CSS}
         editorLabel: (key3) => EDITORS[key3 || currentEditor()].label,
         wheelPages: () => !wheelSetting || !!wheelSetting.value(),
         reviewerKey,
-        onKeyRejected: (code) => forgetKey2(code === "key_expired" ? "Your gallery key has expired, so it was removed." : "Your gallery key was revoked, so it was removed.")
+        onKeyRejected: (code2) => forgetKey2(code2 === "key_expired" ? "Your gallery key has expired, so it was removed." : "Your gallery key was revoked, so it was removed.")
       });
       win2.body.appendChild(gallery.el);
       const kb = keyButton(() => openKeyOverlay(win2.body, { reviewWhere: "in the title bar" }));
@@ -31040,6 +31267,41 @@ ${NOTES_CSS}
     if (d.image && d.image.source === "existing" && !/^[\w .,'!&()-]+$/.test(String(d.image.name || ""))) o.image = null;
     return o;
   }
+  var POOL_ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/";
+  var POOL_VIEW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/view.json";
+  var POOL_COPY = "underscript.plugin.Wizascript.deltacards.decks.pool";
+  var poolGot = null;
+  var usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
+  function readPool() {
+    if (!poolGot) poolGot = (async () => {
+      try {
+        const stop = new AbortController();
+        setTimeout(() => stop.abort(), 6e3);
+        const r = await fetch(`${POOL_VIEW}?t=${Math.floor(Date.now() / 6e4)}`, { signal: stop.signal });
+        if (!r.ok) throw new Error(String(r.status));
+        const t2 = await r.text();
+        const v = JSON.parse(t2);
+        if (!usable(v)) throw new Error("unknown format");
+        try {
+          localStorage.setItem(POOL_COPY, t2);
+        } catch (e) {
+        }
+        return v;
+      } catch (e) {
+        console.warn("[Wizascript] The gallery cards for Deltacards decks were not read.", e);
+        poolGot = null;
+        try {
+          const v = JSON.parse(localStorage.getItem(POOL_COPY));
+          return usable(v) ? v : null;
+        } catch (x) {
+          return null;
+        }
+      }
+    })();
+    return poolGot;
+  }
+  var poolEnchants = (v) => Object.fromEntries(Object.entries(v && v.text || {}).filter(([k]) => !k.endsWith("-desc")).map(([k, n]) => [noDollar(n), k.replace(/^enchant-/, "").toUpperCase().replace(/-/g, "_")]));
+  var noDollar = (t2) => String(t2 != null ? t2 : "").replace(/\$/g, "\uFF04");
 
   // packages/deltacards/decks/store.js
   var PREFIX = "underscript.plugin.Wizascript.deltacards.decks.";
@@ -32000,6 +32262,187 @@ ${html.replace(/<[^>]+>/g, "")}`);
     });
   }
 
+  // packages/deltacards/card-text.js
+  var KEYWORDS2 = [
+    "Magic",
+    "Dust",
+    "Charge",
+    "Haste",
+    "Armor",
+    "Disarmed",
+    "Candy",
+    "Support",
+    "Transparency",
+    "Invulnerable",
+    "Taunt",
+    "Dodge",
+    "Shock",
+    "Loop",
+    "Bullseye",
+    "Wanted",
+    "Darkspawn",
+    "Turn start",
+    "Turn end",
+    "Fatigue",
+    "Turbo",
+    "Paralyze",
+    "Silence",
+    "Synergy",
+    "Delay",
+    "Generated",
+    "Need",
+    "Program",
+    "Erase",
+    "Switch",
+    "Catch",
+    "Mold Spore",
+    "Flowery Power"
+  ];
+  var TRIBES2 = {
+    Temmie: "TEMMIE",
+    Tem: "TEMMIE",
+    Dog: "DOG",
+    Amalgamate: "AMALGAMATE",
+    "G Follower": "G_FOLLOWER",
+    "Lost Soul": "LOST_SOUL",
+    Froggit: "FROGGIT",
+    Frog: "FROGGIT",
+    Mold: "MOLD",
+    Snail: "SNAIL",
+    Bomb: "BOMB",
+    Plant: "PLANT",
+    "Royal Guard": "ROYAL_GUARD",
+    "Chaos Weapon": "CHAOS_WEAPON",
+    Piece: "PIECE",
+    Arachnid: "ARACHNID",
+    "Royal Invention": "ROYAL_INVENTION",
+    Plug: "PLUG",
+    "Thrashing Part": "THRASHING_PART",
+    Bargain: "BARGAIN",
+    Dance: "DANCE",
+    "Giga Attack": "GIGA_ATTACK",
+    Round: "ROUND",
+    Pack: "PACK"
+  };
+  var SOULS5 = ["PATIENCE", "BRAVERY", "INTEGRITY", "PERSEVERANCE", "KINDNESS", "JUSTICE"];
+  var RARITIES4 = ["BASE", "COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"];
+  var escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  var code = (s) => s.toUpperCase().replace(/[ -]/g, "_");
+  var plainName = (s) => String(s || "").replace(/[\u200b-\u200d\u2060\ufeff]/g, "").trim();
+  var keyOf = (s) => plainName(s).toLowerCase();
+  var style = (cls, text) => /^[\p{L}\p{N} .,'!?&+-]+$/u.test(text) ? `{{STYLE:${cls}|${text}}}` : text;
+  var keywordCode = (name) => "WZ_" + code(String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+  function hasKey(W2, key3) {
+    try {
+      const t2 = W2.jQuery.i18n(key3, 1);
+      return !!t2 && t2 !== key3;
+    } catch (e) {
+      return true;
+    }
+  }
+  function cardTextFormatter(W2, names = {}) {
+    const cards2 = /* @__PURE__ */ new Map();
+    const arts = /* @__PURE__ */ new Map();
+    const words = /* @__PURE__ */ new Map();
+    const seen2 = /* @__PURE__ */ new Map();
+    const loaded = hasKey(W2, "kw-magic");
+    const known = (key3) => {
+      if (!seen2.has(key3)) seen2.set(key3, !loaded || hasKey(W2, key3));
+      return seen2.get(key3);
+    };
+    for (const c of names.cards || []) if (!cards2.has(keyOf(c.name))) cards2.set(keyOf(c.name), c.id);
+    for (const c of Array.isArray(W2.allCards) ? W2.allCards : []) if (c && c.name && !cards2.has(keyOf(c.name))) cards2.set(keyOf(c.name), c.fixedId || c.id);
+    for (const a of [...names.artifacts || [], ...Array.isArray(W2.allArtifacts) ? W2.allArtifacts : []]) if (a && a.name && !arts.has(keyOf(a.name))) arts.set(keyOf(a.name), a.id);
+    const add = (word, to) => {
+      const k = word.toLowerCase();
+      if (word && !words.has(k)) words.set(k, { word, to });
+    };
+    for (const n of names.keywords || []) if (n) add(plainName(n), `{{KW:${keywordCode(n)}}}`);
+    for (const n of names.tribes || []) if (n) {
+      add(plainName(n), (w) => style("underlined", w));
+      add(plainName(n) + "s", (w) => style("underlined", w));
+    }
+    for (const [n, c] of Object.entries(names.enchants || {})) add(plainName(n), `{{ENCHANT:${c}|1}}`);
+    for (const k of KEYWORDS2) add(k, known("kw-" + k.toLowerCase().replace(/ /g, "-")) ? `{{KW:${code(k)}}}` : (w) => style("underlined", w));
+    for (const [n, c] of Object.entries(TRIBES2)) {
+      const ok = known("tribe-" + c.toLowerCase().replace(/_/g, "-"));
+      add(n, ok ? `{{TRIBE:${c}|1}}` : (w) => style("underlined", w));
+      add(n + "s", ok ? `{{TRIBE:${c}|2}}` : (w) => style("underlined", w));
+    }
+    for (const [n, c] of [["Silenced", "SILENCE"], ["Paralyzed", "PARALYZE"]]) add(n, known("kw-" + c.toLowerCase()) ? `{{KW:${c}}}d` : (w) => style("underlined", w));
+    const anyCase = (w) => [...w].map((ch, i) => {
+      const lo = ch.toLowerCase();
+      const up = ch.toUpperCase();
+      return i && lo !== up ? `[${escRe(lo)}${escRe(up)}]` : escRe(ch);
+    }).join("");
+    const wordRe = new RegExp(`(^|[^\\p{L}\\p{N}_])(${[...words.values()].map((x) => x.word).sort((a, b) => b.length - a.length).map(anyCase).join("|")})(?![\\p{L}\\p{N}_])`, "gu");
+    function cardRef(raw) {
+      const name = plainName(raw);
+      const k = keyOf(name);
+      if (cards2.has(k)) return `{{CARD:${cards2.get(k)}|1}}`;
+      if (arts.has(k)) return `{{ARTIFACT:${arts.get(k)}}}`;
+      if (/s$/.test(k) && cards2.has(k.slice(0, -1))) return `{{CARD:${cards2.get(k.slice(0, -1))}|2}}`;
+      return style("PATIENCE", name);
+    }
+    function format(text, inside) {
+      const held = [];
+      const hold = (s) => `${held.push(s) - 1}`;
+      const back = (s) => {
+        let x = s;
+        while (/\u0001\d+\u0002/.test(x)) x = x.replace(/\u0001(\d+)\u0002/g, (m, i) => held[Number(i)]);
+        return x;
+      };
+      let t2 = holdCodes(String(text), (c) => hold(checkCode(c)));
+      if (/\{\{|\}\}/.test(t2)) return String(text);
+      t2 = t2.replace(/\\([A-Za-z0-9-]+)/g, (m, w) => hold(w));
+      if (!inside) {
+        let n = 0;
+        t2 = t2.replace(/\[\[([^[\]]+)\]\]/g, (m, x) => hold(`{{SWITCH_${n++ % 2 ? "RIGHT" : "LEFT"}:1|${format(back(x), true)}}}`));
+      }
+      t2 = t2.replace(/\{([^{}\u0001\u0002]+)\}/g, (m, x) => hold(cardRef(x)));
+      t2 = t2.replace(/(^|[^\p{L}\p{N}_])_([^_\u0001\u0002]+)_(?![\p{L}\p{N}_])/gu, (m, pre, x) => pre + hold(arts.has(keyOf(x)) ? `{{ARTIFACT:${arts.get(keyOf(x))}}}` : style("underlined", x.trim())));
+      t2 = t2.replace(/(^|[^\d/])([+-]?\d+)\/([+-]?\d+)(?:\/([+-]?\d+))?(?![\d/])/g, (m, pre, a, b, c) => pre + hold(`{{STATS:${a}|${b}${c !== void 0 ? "|" + c : ""}}}`));
+      t2 = t2.replace(wordRe, (m, pre, w) => {
+        const { to } = words.get(w.toLowerCase());
+        return pre + hold(typeof to === "function" ? to(w) : to);
+      });
+      t2 = t2.replace(/(^|[^\p{L}_])(ATK|HP|DMG|KR|G)(?![\p{L}\p{N}_'])(?!\.? ?Blaster)/gu, (m, pre, w) => pre + hold(`{{${w === "G" ? "GOLD" : w}}}`));
+      t2 = t2.replace(/(^|[^\p{L}\p{N}_])(cost|Cost|COST)(?![\p{L}\p{N}_])(?! \d)/gu, (m, pre, w) => pre + hold(w === "cost" ? "{{COST}}" : style("cost-color", w)));
+      t2 = t2.replace(new RegExp(`(^|[^\\p{L}\\p{N}_])(${[...RARITIES4, ...SOULS5, "DT"].join("|")})(?![\\p{L}\\p{N}_])`, "gu"), (m, pre, w) => pre + hold(w === "DT" ? "{{RARITY:DETERMINATION|override=DT}}" : RARITIES4.includes(w) ? `{{RARITY:${w}}}` : `{{SOUL:${w}}}`));
+      t2 = t2.replace(/(^|[^\p{L}\p{N}_])(Determination|Patience|Bravery|Integrity|Perseverance|Kindness|Justice)(?![\p{L}\p{N}_])/gu, (m, pre, w) => pre + hold(style(w.toUpperCase(), w)));
+      return back(t2);
+    }
+    function checkCode(c) {
+      const kw = /^\{\{KW:([A-Z0-9_]+)\}\}$/.exec(c);
+      if (kw && !/^WZ_/.test(kw[1]) && !known("kw-" + kw[1].toLowerCase().replace(/_/g, "-"))) return style("underlined", kw[1].charAt(0) + kw[1].slice(1).toLowerCase().replace(/_/g, " "));
+      const sw = /^(\{\{SWITCH_(?:LEFT|RIGHT):\d+\|)([\s\S]*)\}\}$/.exec(c);
+      return sw ? `${sw[1]}${format(sw[2], true)}}}` : c;
+    }
+    return (text) => text ? format(text, false) : text;
+  }
+  function holdCodes(text, fn) {
+    let out = "";
+    let from = 0;
+    let i;
+    while ((i = text.indexOf("{{", from)) >= 0) {
+      let depth = 1;
+      let j = i + 2;
+      while (j < text.length && depth) {
+        if (text.startsWith("{{", j)) {
+          depth++;
+          j += 2;
+        } else if (text.startsWith("}}", j)) {
+          depth--;
+          j += 2;
+        } else j++;
+      }
+      if (depth) break;
+      out += text.slice(from, i) + fn(text.slice(i, j));
+      from = j;
+    }
+    return out + text.slice(from);
+  }
+
   // packages/deltacards/decks/codes.js
   var b64 = (buf) => {
     let t2 = "";
@@ -32053,7 +32496,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
   async function deckCode(W2, d) {
     const { soul, deck, artifacts: arts } = d;
     const custom = [...deck, ...arts].filter((x) => x.wzCustom);
-    if (!custom.length) return { code: btoa(JSON.stringify({ soul, cardIds: deck.map((c) => c.id), artifactIds: arts.map((a) => a.id) })), custom: 0 };
+    const pool = [...deck, ...arts].some((x) => x.wzPool);
+    if (!custom.length && !pool) return { code: btoa(JSON.stringify({ soul, cardIds: deck.map((c) => c.id), artifactIds: arts.map((a) => a.id) })), custom: 0 };
     const recs = neededRecords(d.records, [...new Set(custom.map((c) => c.wzCustom))]);
     const pics = {};
     const entities = [];
@@ -32069,7 +32513,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const p = d.saved;
     const json = JSON.stringify({ v: 1, t: "deck", soul, cards: p.cards.map((c) => c.shiny ? [c.id, 1] : c.id), artifacts: p.artifacts, entities, pics });
     const packed = await new W2.Response(new W2.Blob([json]).stream().pipeThrough(new W2.CompressionStream("deflate-raw"))).arrayBuffer();
-    return { code: "WZD1." + b64(packed), custom: new Set(custom.map((c) => c.wzCustom)).size };
+    return { code: "WZD1." + b64(packed), custom: new Set(custom.map((c) => c.wzCustom)).size, pool };
   }
   var NOT_A_CODE = "That isn't a deck code.";
   async function readCode2(W2, text, mine3) {
@@ -32220,7 +32664,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
     async function loadContent() {
       var _a, _b;
-      const got = await readDb(W2);
+      const [got, pool] = await Promise.all([readDb(W2), readPool()]);
       for (const url of S.art.values()) if (url.startsWith("blob:")) W2.URL.revokeObjectURL(url);
       S.cards = [];
       S.artifacts = [];
@@ -32228,6 +32672,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       S.artById.clear();
       S.art.clear();
       const tr2 = {};
+      const words = { keywords: /* @__PURE__ */ new Set(), tribes: /* @__PURE__ */ new Set() };
       S.blobs = null;
       S.records = got && got.entities || [];
       const blobs = new Map((got && got.assets || []).filter((a) => a && a.blob).map((a) => [a.assetId, a.blob]));
@@ -32248,18 +32693,19 @@ ${html.replace(/<[^>]+>/g, "")}`);
         if (d.image && d.image.source === "existing" && d.image.name) image = d.image.name;
         else if (d.image && d.image.source === "client" && blobs.has(d.image.assetId)) S.art.set(mark, W2.URL.createObjectURL(blobs.get(d.image.assetId)));
         const name = d.name;
-        const text = (d.description || "").replace(/"/g, "&quot;");
         for (const k of d.wzKeywords || []) {
           tr2[`kw-wz-${slug2(k.name)}`] = esc5(k.name);
-          tr2[`kw-wz-${slug2(k.name)}-desc`] = esc5(k.text);
+          tr2[`kw-wz-${slug2(k.name)}-desc`] = k.text;
+          words.keywords.add(k.name);
         }
+        for (const t2 of d.wzCustomTribes || []) if (t2.name) words.tribes.add(t2.name);
         if (isArt) {
           if (S.artById.has(id)) continue;
           const a = { id, name, image, cost: 0, legendary: d.rarity === "LEGENDARY", unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: d.rarity || "COMMON", wzCustom: r.contentId, wzReady: isReady(r), wzQuest: !!d.questGoal };
           S.artifacts.push(a);
           S.artById.set(id, a);
           tr2[`artifact-name-${id}`] = esc5(name);
-          tr2[`artifact-${id}`] = text;
+          tr2[`artifact-${id}`] = d.description || "";
           continue;
         }
         if (S.byId.has(id)) continue;
@@ -32297,13 +32743,72 @@ ${html.replace(/<[^>]+>/g, "")}`);
         S.cards.push(c);
         S.byId.set(id, c);
         tr2[`card-name-${id}`] = esc5(name);
-        tr2[`card-${id}`] = text;
+        tr2[`card-${id}`] = d.description || "";
       }
+      addPool(pool, tr2);
       const order = (a, b) => a.cost - b.cost || a.name.localeCompare(b.name);
       S.cards.sort(order);
       S.artifacts.sort((a, b) => a.name.localeCompare(b.name));
+      const names = { cards: S.cards, artifacts: S.artifacts, keywords: [...words.keywords], tribes: [...words.tribes] };
+      const mineText = cardTextFormatter(W2, names);
+      const poolText = cardTextFormatter(W2, { ...names, enchants: poolEnchants(pool) });
+      for (const k of Object.keys(tr2)) if (/^(card|artifact)-\d|-desc$/.test(k)) tr2[k] = (/-71\d{5}$|^enchant-/.test(k) ? poolText : mineText)(noDollar(tr2[k]).replace(/"/g, "&quot;"));
+      else tr2[k] = noDollar(tr2[k]);
       S.tr = tr2;
       loadTexts();
+    }
+    function addPool(pool, tr2) {
+      if (!pool) return;
+      for (const [k, t2] of Object.entries(pool.text || {})) tr2[k] = t2;
+      for (const p of pool.cards) {
+        if (S.byId.has(p.id)) continue;
+        const image = MARK + p.id;
+        S.art.set(image, `${POOL_ART}${p.art}.png`);
+        const attack = p.attack;
+        const hp = p.hp;
+        const c = {
+          id: p.id,
+          fixedId: p.id,
+          name: p.name,
+          image,
+          baseImage: image,
+          extension: p.extension || "BASE",
+          rarity: p.rarity,
+          typeCard: p.typeCard,
+          typeSkin: 0,
+          shiny: false,
+          cost: p.cost,
+          originalCost: p.cost,
+          ownerId: 0,
+          target: null,
+          frameSkinName: "undertale",
+          tribes: p.tribes || [],
+          statuses: p.statuses || [],
+          quantity: MAX_COPIES[p.rarity] || 1,
+          wzPool: true,
+          wzReady: true
+        };
+        if (p.soul) c.soul = p.soul;
+        if (attack != null) {
+          c.attack = c.originalAttack = attack;
+          c.hp = c.maxHp = c.originalHp = hp;
+        }
+        Object.defineProperty(c, "wzDef", { value: { wzAuthor: p.author }, enumerable: false });
+        S.cards.push(c);
+        S.byId.set(p.id, c);
+        tr2[`card-name-${p.id}`] = esc5(p.name);
+        tr2[`card-${p.id}`] = p.text || "";
+      }
+      for (const p of pool.artifacts) {
+        if (S.artById.has(p.id)) continue;
+        const mark = MARK + p.id;
+        S.art.set(mark, `${POOL_ART}${p.art}.png`);
+        const a = { id: p.id, name: p.name, image: `Health.png?${mark}`, cost: 0, legendary: p.rarity === "LEGENDARY", unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: p.rarity, wzPool: true, wzReady: true, wzQuest: !!p.quest };
+        S.artifacts.push(a);
+        S.artById.set(p.id, a);
+        tr2[`artifact-name-${p.id}`] = esc5(p.name);
+        tr2[`artifact-${p.id}`] = p.text || "";
+      }
     }
     function loadTexts() {
       const $2 = W2.jQuery;
@@ -32359,6 +32864,14 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const card = S.byId.get(Number(c.id));
       const d = card.wzDef;
       if (CRAFT) c.classList.add("wzdc-craft");
+      if (d.wzAuthor) c.title = `Card Gallery, by ${d.wzAuthor}`;
+      const pic = c.querySelector(".cardImage");
+      const url = S.art.get(MARK + card.id);
+      if (pic && url) {
+        pic.style.backgroundImage = `url("${url}")`;
+        pic.style.backgroundRepeat = "no-repeat";
+        pic.style.backgroundSize = "cover";
+      } else if (pic && markOf(card.image)) pic.style.backgroundImage = "none";
       const tribes = c.querySelector(".cardTribes");
       (d.wzCustomTribes || []).forEach((t2, i) => {
         if (!swapMarked(c, `WZCT${i}_`, t2.icon, t2.name) && tribes) tribes.append(el5("img", { src: t2.icon || BLANK, alt: t2.name, title: t2.name, className: "wzdc-tribe" }));
@@ -32392,7 +32905,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }
       if (!/\/(DecksConfig|CraftConfig|Artifacts)$/i.test(path)) return false;
       if (S.deck && /\/DecksConfig$/i.test(path)) return true;
-      return (body.match(/\d{10}/g) || []).some((n) => isCustom(n) || isCustomArt(n));
+      return (body.match(/\d{7,10}/g) || []).some((n) => isCustom(n) || isCustomArt(n));
     }
     function guardNetwork() {
       const P = W2.XMLHttpRequest.prototype;
@@ -32425,6 +32938,25 @@ ${html.replace(/<[^>]+>/g, "")}`);
           return Promise.reject(new TypeError("Blocked: Deltacards content"));
         }
         return fetch0.call(W2, input, init);
+      };
+    }
+    function wrapCards() {
+      const get2 = W2.getCard;
+      if (typeof get2 === "function") W2.getCard = function(id, ...a) {
+        return isCustom(id) ? JSON.parse(JSON.stringify(S.byId.get(Number(id)))) : get2.call(this, id, ...a);
+      };
+      const append = W2.appendCard;
+      if (typeof append === "function") W2.appendCard = function(card, ...a) {
+        if (!card || !isCustom(card.id)) return append.call(this, card, ...a);
+        const real = (W2.allCards || []).find((c) => c && c.image);
+        const out = append.call(this, markOf(card.image) && real ? Object.assign({}, card, { image: real.image, baseImage: real.image }) : card, ...a);
+        const node = out && (out.jquery ? out[0] : out.nodeType ? out : null);
+        if (node && node.id === String(card.id) && !node.dataset.wzdc) dressCard(node);
+        return out;
+      };
+      const art = W2.getArtifact;
+      if (typeof art === "function") W2.getArtifact = function(id, ...a) {
+        return isCustomArt(id) ? S.artById.get(Number(id)) : art.call(this, id, ...a);
       };
     }
     const fitsSoul = (c, soul) => c.typeCard === 0 || !c.soul || c.soul.name === soul;
@@ -32614,6 +33146,14 @@ ${html.replace(/<[^>]+>/g, "")}`);
       toast3(why);
       answer(action, false);
     }
+    function hideHover() {
+      if (typeof W2.removeCardHover === "function") {
+        try {
+          W2.removeCardHover();
+        } catch (e) {
+        }
+      }
+    }
     const ours = {
       addCard(id, shiny) {
         const c = W2.deckCollections[W2.soul].find((x) => x.id === Number(id) && !!x.shiny === !!shiny);
@@ -32630,13 +33170,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
         deck.splice(i, 1);
         const c = W2.deckCollections[W2.soul].find((x) => x.id === Number(id) && !!x.shiny === !!shiny);
         if (c) c.quantity++;
-        if (typeof W2.removeCardHover === "function") {
-          try {
-            W2.removeCardHover();
-          } catch (e) {
-          }
-        }
         changed4("removeCard");
+        hideHover();
       },
       removeAllCards() {
         fill(W2.soul, {});
@@ -32753,7 +33288,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }
       deckLook(false);
       hideTip();
-      for (const f of ["updateArtifactSlots", "checkCompletion"]) if (typeof W2[f] === "function") {
+      for (const f of ["refreshDeckList", "updateArtifactSlots", "checkCompletion"]) if (typeof W2[f] === "function") {
         try {
           W2[f]();
         } catch (e) {
@@ -32761,6 +33296,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         }
       }
       refreshGrid(Number(W2.currentPage) || 0);
+      hideHover();
       if (S.events) S.events.emit("Deck:Change", { action: "wzdc", data: {} });
       place2();
       toast3("Back to your real deck.");
@@ -32792,7 +33328,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
         else if (canvas) canvas.before(S.slots);
       } else S.slots.remove();
     }
+    const THEIRS = ["copyDeck", "saveDeckDialog", "importDeckDialog"];
     function deckButtons() {
+      const named = THEIRS.map((f) => doc.querySelector(`[onclick*="${f}("]`));
+      if (named.every(Boolean)) return named;
       const trash = doc.querySelector('button[onclick*="removeAllCards"]');
       if (!trash) return [];
       const all = [...trash.parentElement.querySelectorAll(":scope > button")].filter((b) => !b.id.startsWith("wzdc") && !/artifact/i.test(b.getAttribute("onclick") || ""));
@@ -32801,13 +33340,18 @@ ${html.replace(/<[^>]+>/g, "")}`);
     function takeButtons() {
       W2.addEventListener("click", (e) => {
         if (!S.deck || !e.target.closest) return;
-        const b = e.target.closest("button");
-        const i = b ? deckButtons().indexOf(b) : -1;
+        const i = deckButtons().findIndex((b) => b && b.contains(e.target));
         if (i < 0) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         [pictureWindow, shareWindow, loadWindow][i]();
       }, true);
+      THEIRS.forEach((name, i) => {
+        const f = W2[name];
+        if (typeof f === "function") W2[name] = function(...a) {
+          return S.deck ? [pictureWindow, shareWindow, loadWindow][i]() : f.apply(this, a);
+        };
+      });
     }
     function win2(title, ...kids) {
       closeWin();
@@ -32952,7 +33496,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }, long ? "" : "go");
       win2(
         "Share this deck",
-        el5("p", { textContent: got.custom ? `${plural2(got.custom, "custom card")} travel${got.custom === 1 ? "s" : ""} inside this code. Players need the Deltacards deck on to load it.` : "No custom cards, so this is a normal Undercards code." }),
+        el5("p", { textContent: got.custom ? `${plural2(got.custom, "custom card")} travel${got.custom === 1 ? "s" : ""} inside this code. Players need the Deltacards deck on to load it.` : got.pool ? "Players need the Deltacards deck on to load this code." : "No custom cards, so this is a normal Undercards code." }),
         area,
         long ? el5("p", { className: "dim", textContent: `Too long for one Discord message (${Math.ceil(got.code.length / 1e3)} KB). Send the file instead.` }) : null,
         el5("div", { className: "row" }, copy3, button4("Save as file", () => saveAs(new W2.Blob([got.code], { type: "text/plain" }), `deltacards-${W2.soul.toLowerCase()}-deck.txt`), long ? "go" : ""), button4("Close", closeWin))
@@ -32963,6 +33507,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const i = new W2.Image();
       i.onload = () => ok(i);
       i.onerror = () => ok(null);
+      if (/^https:/.test(src)) i.crossOrigin = "anonymous";
       i.src = src;
     });
     async function drawPicture() {
@@ -33313,6 +33858,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       await loadContent();
       watchPictures();
       guardNetwork();
+      wrapCards();
       doc.addEventListener("translationReady", loadTexts);
       S.events = plugin2 && plugin2.events;
       if (ARTS) {
@@ -39048,7 +39594,8 @@ function wzMakeNewContent(W, { note }) {
           const ds = c.find('.cardDesc div')[0];
           if (nm) nm.textContent = def.name || 'Unnamed';
           if (ds) {
-            if (def.description.includes('{{') && W.jQuery.i18n) ds.innerHTML = W.jQuery.i18n(def.description.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+            const shown = W.wzCardText ? W.wzCardText(def.description, def) : def.description;
+            if (shown.includes('{{') && W.jQuery.i18n) ds.innerHTML = W.jQuery.i18n(shown.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
             else ds.textContent = def.description;
           }
           const im = c.find('.cardImage')[0];
@@ -40145,6 +40692,8 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   }
   function setDesc(c, text) {
     const box = c && c.querySelector('.cardDesc div'); if (!box) return;
+    // inside Wizascript: "Gain 1 G" shows with the game's colours and underlines, as in decks and matches (card-text.js)
+    if (W.wzCardText) { try { text = W.wzCardText(text, def()); } catch (e) { note('text not formatted', String(e)); } }
     if (text.includes('{{') && W.jQuery && W.jQuery.i18n) box.innerHTML = W.jQuery.i18n(text.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
     else box.textContent = text;
     const name = c.querySelector('.cardName div');
@@ -41544,6 +42093,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (window.top !== window.self) return;
     const W2 = getPageWindow();
     if (W2.wzDcEditor) return;
+    W2.wzCardText = (text, d) => cardTextFormatter(W2, { keywords: (d && d.wzKeywords || []).map((k) => k.name), tribes: (d && d.wzCustomTribes || []).map((t2) => t2.name) })(String(text || ""));
     const script = document.createElement("script");
     script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${"1.10.0"}`)};
 ${dc_editor_default}
@@ -41554,7 +42104,7 @@ ${dc_editor_default}
 
   // packages/usage-stats/common.js
   var PLUGIN_ID = "usageStats";
-  var SOULS5 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS6 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var LADDER = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   var TRUE_HUB_ELO = 1820;
   var DIV_NAMES = { TOTAL: "Total", LEGEND: "LEGEND", ULTIMATE_MASTER: "Ultimate Master", HIGH_MASTER: "High Master", MASTER: "Master", UNRANKED: "Unranked", TRUEHUB: "True Hub" };
@@ -41787,7 +42337,7 @@ ${dc_editor_default}
   }
 
   // packages/usage-stats/preview.js
-  var SOULS6 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS7 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var DIVS = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   function rng(seed) {
     let s = seed >>> 0;
@@ -41802,7 +42352,7 @@ ${dc_editor_default}
     const pickA = arts.slice(0, 40);
     const sel = (players, games, spread) => {
       const pg = players;
-      const souls = SOULS6.map((s, i) => {
+      const souls = SOULS7.map((s, i) => {
         const g = Math.round(games * [0.24, 0.18, 0.15, 0.14, 0.11, 0.1, 0.08][i]);
         const p = Math.max(1, Math.round(pg * g / games));
         const w = Math.round(g * (0.44 + r() * 0.12));
@@ -41877,7 +42427,7 @@ ${dc_editor_default}
       elo += win2 ? 12 + Math.round(r() * 6) : -(10 + Math.round(r() * 6));
       const div = (e) => e >= 2e3 ? "LEGEND" : e >= 1800 ? "ULTIMATE_MASTER" : e >= 1650 ? "HIGH_MASTER" : "MASTER";
       at += (i % 6 === 0 ? 20 * 36e5 : 0) + 9 * 6e4 + Math.round(r() * 8 * 6e4);
-      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS6[Math.floor(r() * 7)], deck: d, arts: ar });
+      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS7[Math.floor(r() * 7)], deck: d, arts: ar });
     }
     return games;
   }
@@ -42318,7 +42868,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
       if (state4.season === current && state4.div === "TOTAL" && isSelf()) restoreRows();
       else {
-        const per = Object.fromEntries(SOULS5.map((s) => [s, { w: 0, l: 0 }]));
+        const per = Object.fromEntries(SOULS6.map((s) => [s, { w: 0, l: 0 }]));
         for (const g of games) if ((state4.div === "TOTAL" || bucketsOf(g).includes(state4.div)) && per[g.soul]) per[g.soul][g.win ? "w" : "l"]++;
         const all = Object.values(per).reduce((a, x) => ({ w: a.w + x.w, l: a.l + x.l }), { w: 0, l: 0 });
         setRow(0, all.w, all.l);
@@ -43046,10 +43596,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const m = s.match(/^[A-Z_]+:([^|}]+)/);
     return m ? m[1].toLowerCase().replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : s;
   }
-  function render(code, fallback) {
+  function render(code2, fallback) {
     try {
-      const v = page$().i18n(code);
-      if (!v || v === code || /^\s*[a-z]+(?:-[a-z0-9]+)+\s*$/.test(v)) return escHtml(prettyCode(fallback));
+      const v = page$().i18n(code2);
+      if (!v || v === code2 || /^\s*[a-z]+(?:-[a-z0-9]+)+\s*$/.test(v)) return escHtml(prettyCode(fallback));
       return unkey(v);
     } catch (e) {
       return escHtml(prettyCode(fallback));
@@ -43202,7 +43752,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     esc: esc3,
     soulHtml,
     divHtml,
-    SOULS: SOULS5,
+    SOULS: SOULS6,
     LADDER,
     NAMES: NAMES2,
     seasonLabel,
@@ -43490,8 +44040,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const sbar = win.querySelector(".uw-sbar");
     sbar.style.display = state3.view === "SPELLS" ? "" : "none";
     if (state3.view === "SPELLS") {
-      if (!["ALL", ...SOULS5].includes(state3.spellSoul)) state3.spellSoul = "ALL";
-      buttons(sbar, [["ALL", "All spells"], ...SOULS5.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
+      if (!["ALL", ...SOULS6].includes(state3.spellSoul)) state3.spellSoul = "ALL";
+      buttons(sbar, [["ALL", "All spells"], ...SOULS6.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
       sbar.querySelectorAll(".uw-btn").forEach((b, i) => {
         b.title = i === 0 ? "Every spell" : "This soul's own spells, as a share of its decks";
       });
@@ -43560,7 +44110,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const advHead = state3.adv ? "<th>Games</th><th>Players</th>" : "";
     if (state3.view === "SOULS") {
       const by = new Map(s.souls.map((r) => [r[0], r]));
-      const all = SOULS5.map((soul) => {
+      const all = SOULS6.map((soul) => {
         const r = by.get(soul) || [soul, 0, 0, 0, 0, 0];
         const use = (pp ? r[4] : r[1]) / total;
         return { soul, use, w: pp ? r[5] : r[2], n: pp ? r[4] : r[1], g: r[1], p: r[3], tr: trendOf(s, "souls", soul, use, pp) };
@@ -43594,7 +44144,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }
     const isCards = state3.view === "MONSTERS" || state3.view === "SPELLS";
     const spells = state3.view === "SPELLS";
-    const soulF = spells && SOULS5.includes(state3.spellSoul) ? state3.spellSoul : null;
+    const soulF = spells && SOULS6.includes(state3.spellSoul) ? state3.spellSoul : null;
     const fits = (c) => !spells ? !isSpell(c) : isSpell(c) && (!soulF || spellSoul(c) === soulF);
     const soulRow = soulF && (s.souls || []).find((x) => x[0] === soulF);
     const base = soulF ? soulRow ? pp ? soulRow[4] : soulRow[1] : 0 : total;
@@ -44926,10 +45476,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   }
   function injectStyle5() {
     if (document.getElementById("wizascript-notepad-style")) return;
-    const style = document.createElement("style");
-    style.id = "wizascript-notepad-style";
-    style.textContent = STYLE_CSS;
-    document.head.appendChild(style);
+    const style2 = document.createElement("style");
+    style2.id = "wizascript-notepad-style";
+    style2.textContent = STYLE_CSS;
+    document.head.appendChild(style2);
   }
   var STYLE_CSS = `
 .wizascript-notepad {
@@ -45381,13 +45931,13 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
               return;
             }
             const payload = exportTags(ids);
-            const code = await encodeCode(KIND2, payload);
+            const code2 = await encodeCode(KIND2, payload);
             d.close();
             const names = payload.tags.map((t2) => t2.name).join(", ");
             showExportDialog({
               title: "Share Tags",
               intro: `Send this code to anyone with Wizascript. They can add these tags (${names}) with "Import\u2026" in their own Manage Tags.`,
-              code,
+              code: code2,
               fileName: "wizascript-card-tags.txt"
             });
           }
@@ -45901,10 +46451,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
 `;
   function injectWishlistStyle() {
     if (document.getElementById(STYLE_ID9)) return;
-    const style = document.createElement("style");
-    style.id = STYLE_ID9;
-    style.textContent = CSS10;
-    (document.head || document.documentElement).appendChild(style);
+    const style2 = document.createElement("style");
+    style2.id = STYLE_ID9;
+    style2.textContent = CSS10;
+    (document.head || document.documentElement).appendChild(style2);
   }
 
   // packages/misc/wishlist/storage.js
@@ -46499,7 +47049,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   };
   var COLOUR_WORDS = [[/(^|\s)(cost)(?=\s|$|\.(?:\s|$))/g, "cost-color"]];
   var uniq = (a) => [...new Set(a)];
-  var escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  var escRe2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   var fmt = null;
   async function formatter() {
     if (fmt) return fmt;
@@ -46510,12 +47060,12 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const cs = /* @__PURE__ */ new Map();
     const links = /* @__PURE__ */ new Set();
     const cap = /* @__PURE__ */ new Map();
-    const add = (name, code) => {
-      if (name && name.length >= 2 && !cap.has(name.toLowerCase())) cap.set(name.toLowerCase(), code);
+    const add = (name, code2) => {
+      if (name && name.length >= 2 && !cap.has(name.toLowerCase())) cap.set(name.toLowerCase(), code2);
     };
-    const addExact = (name, code) => {
+    const addExact = (name, code2) => {
       if (!name || name.length < 2 || cs.has(name) || cap.has(name.toLowerCase()) || notLinks.has(name)) return;
-      cs.set(name, code);
+      cs.set(name, code2);
       links.add(name);
     };
     const colonCodes = /* @__PURE__ */ new Map();
@@ -46527,24 +47077,24 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       (R.legacyKeywords || []).forEach(([word, modern]) => {
         const own = word.toLowerCase().replace(/'/g, "").replace(/ /g, "-");
         if (cap.has(word.toLowerCase())) return;
-        const code = tr(`kw-${own}`) ? kwCode(own, word) : modern && tr(`kw-${modern}`) ? kwCode(modern, word) : `<span class="underlined">${escHtml(word)}</span>`;
-        add(word, code);
+        const code2 = tr(`kw-${own}`) ? kwCode(own, word) : modern && tr(`kw-${modern}`) ? kwCode(modern, word) : `<span class="underlined">${escHtml(word)}</span>`;
+        add(word, code2);
       });
       uniq([...R.enchantments || [], ...knownKeys("enchant-")]).forEach((id) => {
-        const code = id.toUpperCase().replace(/-/g, "_");
+        const code2 = id.toUpperCase().replace(/-/g, "_");
         const one = tr(`enchant-${id}`, 1);
-        add(tr(`enchant-${id}`, 2), `{{ENCHANT:${code}|2}}`);
-        add(one, `{{ENCHANT:${code}|1}}`);
+        add(tr(`enchant-${id}`, 2), `{{ENCHANT:${code2}|2}}`);
+        add(one, `{{ENCHANT:${code2}|1}}`);
         if (!one) {
           const words = id.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-          add(words, `{{ENCHANT:${code}|1|override=${words}}}`);
-          add(`${words}s`, `{{ENCHANT:${code}|2|override=${words}s}}`);
+          add(words, `{{ENCHANT:${code2}|1|override=${words}}}`);
+          add(`${words}s`, `{{ENCHANT:${code2}|2|override=${words}s}}`);
         }
       });
       (R.tribes || []).forEach((id) => {
-        const code = id.toUpperCase().replace(/-/g, "_");
-        add(tr(`tribe-${id}`, 2), `{{TRIBE:${code}|2}}`);
-        add(tr(`tribe-${id}`, 1), `{{TRIBE:${code}|1}}`);
+        const code2 = id.toUpperCase().replace(/-/g, "_");
+        add(tr(`tribe-${id}`, 2), `{{TRIBE:${code2}|2}}`);
+        add(tr(`tribe-${id}`, 1), `{{TRIBE:${code2}|1}}`);
       });
       (R.souls || []).forEach((id) => add(tr(`soul-${id}`), `{{SOUL:${id.toUpperCase()}}}`));
       (R.legacyWithColon || []).forEach(([word, modern]) => colonCodes.set(word, tr(`kw-${modern}`) ? kwCode(modern, word) : `<span class="underlined">${escHtml(word)}</span>`));
@@ -46570,16 +47120,16 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const capPattern = (w) => [...w].map((ch, i) => {
       const lo = ch.toLowerCase();
       const up = ch.toUpperCase();
-      if (i === 0) return escRe(up);
-      return lo !== up ? `[${escRe(lo)}${escRe(up)}]` : escRe(ch);
+      if (i === 0) return escRe2(up);
+      return lo !== up ? `[${escRe2(lo)}${escRe2(up)}]` : escRe2(ch);
     }).join("");
     const capNames = [...cap.keys()].sort((a, b) => b.length - a.length).map(capPattern);
     const capRe = capNames.length ? new RegExp(`(^|[^\\p{L}\\p{N}_'])(${capNames.join("|")})(?![\\p{L}\\p{N}_])`, "gu") : null;
     RARITY_WORDS.forEach((w) => {
       if (!cs.has(w)) cs.set(w, `{{RARITY:${w}}}`);
     });
-    Object.entries(STAT_WORDS).forEach(([w, code]) => cs.set(w, code));
-    const csNames = [...cs.keys()].sort((a, b) => b.length - a.length).map(escRe);
+    Object.entries(STAT_WORDS).forEach(([w, code2]) => cs.set(w, code2));
+    const csNames = [...cs.keys()].sort((a, b) => b.length - a.length).map(escRe2);
     const csRe = new RegExp(`(^|[^\\p{L}\\p{N}_'])(${csNames.join("|")})(?![\\p{L}\\p{N}_])`, "gu");
     const statRe = /(^|[^\d/])([+-]?\d+)\/([+-]?\d+)(?:\/([+-]?\d+))?(?![\d/])/g;
     const plain3 = (R.plainPhrases || []).map((p) => {
@@ -46621,13 +47171,13 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       push(byCode, `a:${id}`, { name: e.name, ...era(e) });
       if (!f.notLinks.has(e.name)) push(byName, e.name, { ident: `a:${id}`, code: `{{ARTIFACT:${id}}}`, ...era(e) });
     });
-    const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(escRe);
+    const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(escRe2);
     const re = names.length ? new RegExp(`(^|[^\\p{L}\\p{N}_'])(${names.join("|")})(?![\\p{L}\\p{N}_])`, "gu") : null;
     f.former = { byName, byCode, re };
   }
-  function eraName(code, f, verKey) {
+  function eraName(code2, f, verKey) {
     if (!f.former || !Array.isArray(verKey)) return void 0;
-    const c = code.match(/^\{\{(CARD|ARTIFACT):(\d+)(?:\|(\d+))?/);
+    const c = code2.match(/^\{\{(CARD|ARTIFACT):(\d+)(?:\|(\d+))?/);
     if (!c) return void 0;
     const key3 = `${c[1] === "CARD" ? "c" : "a"}:${c[2]}`;
     const e = (f.former.byCode.get(key3) || []).find(inEra(verKey));
@@ -46684,11 +47234,11 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   function formatText2(text, f, verKey, nested = false) {
     if (!hasI18n()) return escHtml(text);
     const tokens = [];
-    const hold = (code, raw, shown) => `${tokens.push({ code, raw, shown }) - 1}`;
+    const hold = (code2, raw, shown) => `${tokens.push({ code: code2, raw, shown }) - 1}`;
     let work = nested ? String(text) : String(text).replace(/^[\s.,;:!?\-–—]+/, "");
-    work = holdSwitches(work, (code, n, inner) => {
+    work = holdSwitches(work, (code2, n, inner) => {
       const body = formatText2(inner, f, verKey, true);
-      const box = render(`{{${code}:${n}|${SWITCH_BODY}}}`, inner);
+      const box = render(`{{${code2}:${n}|${SWITCH_BODY}}}`, inner);
       return hold(box.includes(SWITCH_BODY) ? box.replace(SWITCH_BODY, () => body) : body, inner);
     });
     f.plain.forEach((re) => {
@@ -46697,8 +47247,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     work = work.replace(/\{\{[^{}]+\}\}/g, (m) => hold(m, m.replace(/^\{\{|\}\}$/g, ""), eraName(m, f, verKey)));
     work = work.replace(f.statRe, (m, pre, a, b, c) => pre + hold(c !== void 0 ? `{{STATS:${a}|${b}|${c}}}` : `{{STATS:${a}|${b}}}`, m.slice(pre.length)));
     const listTail = "(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)\\p{Lu}[\\p{L}' ]*?)*";
-    f.colonCodes.forEach((code, word) => {
-      work = work.replace(new RegExp(`(^|[^\\p{L}])(${escRe(word)})(?=${listTail}\\s*:)`, "gu"), (m, pre, w) => pre + hold(code, w));
+    f.colonCodes.forEach((code2, word) => {
+      work = work.replace(new RegExp(`(^|[^\\p{L}])(${escRe2(word)})(?=${listTail}\\s*:)`, "gu"), (m, pre, w) => pre + hold(code2, w));
     });
     if (f.former && f.former.re) {
       work = work.replace(f.former.re, (m, pre, word, offset, whole2) => {
@@ -47007,11 +47557,11 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       encoded.forEach(({ line, reports }) => {
         const keys = new Set(reports.map((r) => r.key));
         const row2 = el4("div", "wz-ch-codeline");
-        const code = el4("input", "wz-ch-code");
-        code.readOnly = true;
-        code.value = line;
-        code.addEventListener("focus", () => code.select());
-        row2.appendChild(code);
+        const code2 = el4("input", "wz-ch-code");
+        code2.readOnly = true;
+        code2.value = line;
+        code2.addEventListener("focus", () => code2.select());
+        row2.appendChild(code2);
         if (chat) {
           row2.appendChild(button3("Send", "btn-primary btn-sm", () => {
             markSent(keys);
@@ -47019,7 +47569,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
           }));
         }
         row2.appendChild(button3("Copy", "btn-default btn-sm", async () => {
-          const ok = await copy2(line, code);
+          const ok = await copy2(line, code2);
           markSent(keys);
           status.textContent = ok ? "Copied." : "Select the line and copy it.";
         }));
@@ -47227,7 +47777,7 @@ ${note}` : "");
   }
 
   // packages/misc/card-history/artifacts-view.js
-  var RARITIES4 = ["COMMON", "LEGENDARY", "TOKEN"];
+  var RARITIES5 = ["COMMON", "LEGENDARY", "TOKEN"];
   var asRarity = (x) => {
     const s = String(x || "").toUpperCase();
     if (/LEGEND/.test(s)) return "LEGENDARY";
@@ -47258,7 +47808,7 @@ ${note}` : "");
 ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     const r = document.createElement("td");
     r.className = "wz-ch-art-rar";
-    r.innerHTML = RARITIES4.includes(rarity) ? render(`{{RARITY:${rarity}}}`, rarity) : "?";
+    r.innerHTML = RARITIES5.includes(rarity) ? render(`{{RARITY:${rarity}}}`, rarity) : "?";
     const t2 = document.createElement("td");
     t2.className = "wz-ch-art-txt";
     const oldName = ver.name && norm2(ver.name) !== norm2(todayName) ? `<span class="wz-ch-art-oldname">(${escHtml(ver.name)})</span>` : "";
@@ -48883,15 +49433,15 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     const hoverStyleMap = /* @__PURE__ */ new Map();
     function resolveHoverStyle(el5) {
       const finalProps = /* @__PURE__ */ new Map();
-      for (const { selector, style } of hoverRules) {
+      for (const { selector, style: style2 } of hoverRules) {
         try {
           if (!el5.matches(selector)) continue;
         } catch (e) {
           continue;
         }
-        for (let i = 0; i < style.length; i++) {
-          const prop = style[i];
-          finalProps.set(prop, [style.getPropertyValue(prop), style.getPropertyPriority(prop)]);
+        for (let i = 0; i < style2.length; i++) {
+          const prop = style2[i];
+          finalProps.set(prop, [style2.getPropertyValue(prop), style2.getPropertyPriority(prop)]);
         }
       }
       if (!finalProps.size) return;
@@ -49138,8 +49688,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
             keybindRelayHeld.controlDown = false;
           }
           if (l1Down) {
-            const relaySecondary = (code, key3) => {
-              const opts = { key: key3, code, bubbles: true };
+            const relaySecondary = (code2, key3) => {
+              const opts = { key: key3, code: code2, bubbles: true };
               document.dispatchEvent(new KeyboardEvent("keydown", opts));
               document.dispatchEvent(new KeyboardEvent("keyup", opts));
             };

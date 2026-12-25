@@ -31,7 +31,8 @@ import WIZA_PROFILE from './assets/wiza-profile.png';
 import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
-import { cleanDef, isReady, neededRecords, readDb } from '../deltacards/content.js';
+import { isPoolId, cleanDef, isReady, neededRecords, readDb } from '../deltacards/content.js';
+import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
 import { createWatchHost } from './watch-host.js';
@@ -658,13 +659,17 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       const lines = lost.map((id) => { const x = why.get(id); return x ? `• ${x.name}: ${x.why}` : `• ${editorNames[id] || 'A card'}: ${editorNames[id] ? 'not finished in the Deltacards Editor' : 'no longer in your Deltacards Editor cards'}`; });
       throw Object.assign(new Error(`Your deck can't be played, because these custom cards didn't load:\n${lines.join('\n')}\nFix them in the Deltacards Editor, or take them out of the deck.`), { deckProblem: true });
     }
+    const have = new Set([...(customView.cards || []).map((c) => c.fixedId), ...(customView.artifacts || []).map((a) => a.id)]);
+    const gone = savedDeck.pool.filter((id) => !have.has(id));
+    if (gone.length) throw Object.assign(new Error(`Your deck can't be played: ${gone.length === 1 ? 'one of its gallery cards isn\'t' : `${gone.length} of its gallery cards aren't`} available any more. Open the deck on the Decks page to see what's left out.`), { deckProblem: true });
     const num = (id) => (typeof id === 'string' ? st.ids[id] : id);
-    customIds = new Set(savedDeck.custom.map(num));
+    customIds = new Set([...savedDeck.custom.map(num), ...savedDeck.pool]);
     myDeck = { soul: savedDeck.soul, cardIds: savedDeck.cards.map(num), artifactIds: savedDeck.artifacts.map(num) };
     note('deltacards deck', { soul: myDeck.soul, custom: customIds.size });
   }
   // Other players' pages would show these cards' names, text and pictures, and nobody has reviewed them: a match with
-  // any custom card in the deck can't be watched. (Later: approved batches of cards; they'd be let through here.)
+  // any custom card in the deck can't be watched. The shared gallery cards (savedDeck.pool) can: they're the reviewed ones,
+  // the same as in the Wiza fight, and viewers get their pictures from the gallery.
   const hasCustomCards = () => dcDeck && (!savedDeck || savedDeck.custom.length > 0);
   function showDeckLine() {
     if (!ui) return;
@@ -770,8 +775,13 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       setStage('Loading the boss…', 0.9);
       await prepareBoss();
       if (bossId === 'gallerytest') await prepareEditorCards();
-      else if (dcDeck && savedDeck && savedDeck.custom.length) await prepareEditorCards(savedDeck.custom);
-      showCustomOnPage(JSON.parse(py.globals.get('wz_build')(true)));
+      else if (dcDeck && savedDeck) {
+        if (savedDeck.pool.length && !isGallery) await prepareGallery();   // the shared gallery cards (the Wiza fight's)
+        if (savedDeck.custom.length) await prepareEditorCards(savedDeck.custom);
+      }
+      const built = JSON.parse(py.globals.get('wz_build')(true));
+      formatTexts(built);
+      showCustomOnPage(built);
       noteEditorCards();
       if (dcDeck) { if (!savedDeck) { setStage("This match can't start.", null); return; } finishDeck(); }   // (no deck: loadMyDeck already said why)
 
@@ -948,6 +958,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   const fromEditor = new URLSearchParams(location.search).get('wzEditor') === '1';
   let editorPick = [];    // content ids ticked in the editor
   let pickedIds = new Set();   // their engine ids, once loaded
+  const editorWords = { keywords: [], tribes: [] };   // names, for formatTexts
   let editorKeywords = {};   // translations for the editor's custom keywords (kw-wz-…), shown in card text
   // only: the content ids a deck needs (plus the cards those mention); without it, every card you have (card test).
   async function prepareEditorCards(only) {
@@ -964,8 +975,10 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       for (const a of (got.assets || [])) if (a && a.assetId && a.blob) editorArt[a.assetId] = URL.createObjectURL(a.blob);
       entities.sort((a, b) => a.contentId.localeCompare(b.contentId));
       for (const r of entities) {
+        for (const t of (r.definition.wzCustomTribes || [])) if (t && t.name) editorWords.tribes.push(String(t.name));
         for (const k of (r.definition.wzKeywords || [])) {
           if (!k || !k.name) continue;
+          editorWords.keywords.push(String(k.name));
           const slug = String(k.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
           editorKeywords[`kw-wz-${slug}`] = String(k.name);
           editorKeywords[`kw-wz-${slug}-desc`] = String(k.text || '');
@@ -1378,6 +1391,21 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     if (artSwap.size()) hookArt();
   }
 
+  // Your cards' and the gallery cards' texts, with the words the game colours or underlines as its own codes
+  // (deltacards/card-text.js). The bosses' own texts are written with codes already.
+  function formatTexts(built) {
+    try {
+      const v = built.view || {}; const tr = built.translations || {}; const own = (id) => isPoolId(id) || id >= 1e9;
+      const names = { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes };
+      const enchants = Object.fromEntries(Object.entries(tr).filter(([k]) => /^enchant-gallery-/.test(k) && !k.endsWith('-desc')).map(([k, n]) => [n, k.slice(8).toUpperCase().replace(/-/g, '_')]));
+      const mineText = cardTextFormatter(W, names); const poolText = cardTextFormatter(W, { ...names, enchants });
+      for (const k of Object.keys(tr)) {
+        const id = Number((/^(?:card|artifact)-(\d+)$/.exec(k) || [])[1]);
+        if (id && own(id)) tr[k] = (isPoolId(id) ? poolText : mineText)(tr[k]); else if (/^enchant-gallery-.*-desc$/.test(k)) tr[k] = poolText(tr[k]);
+      }
+      for (const k of Object.keys(editorKeywords)) if (k.endsWith('-desc')) editorKeywords[k] = mineText(editorKeywords[k]);
+    } catch (e) { note('card texts not formatted', String(e)); }
+  }
   function showCustomOnPage(built) {
     lastBuilt = built;
     customView = built.view;

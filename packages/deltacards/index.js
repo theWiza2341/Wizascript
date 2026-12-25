@@ -16,6 +16,7 @@ import { isPluginEnabled } from "../core/plugins.js";
 import { isBossPage, isWatchPage } from "../core/boss-page.js";
 import { matchesPage } from "../core/page-match.js";
 import { getPageWindow } from "../core/page-window.js";
+import { cardTextFormatter } from "./card-text.js";
 import { startDeckPages } from "./decks/page.js";
 import EDITOR_SOURCE from "./editor/dc-editor.txt";
 
@@ -34,6 +35,8 @@ export function initDeltacards() {
   if (window.top !== window.self) return;
   const W = getPageWindow();
   if (W.wzDcEditor) return; // the dev test script is installed and already running: leave it be
+  // The editor's card preview formats plain words ("1 G", "Magic") the way decks and matches do.
+  W.wzCardText = (text, d) => cardTextFormatter(W, { keywords: ((d && d.wzKeywords) || []).map((k) => k.name), tribes: ((d && d.wzCustomTribes) || []).map((t) => t.name) })(String(text || ""));
   const script = document.createElement("script");
   // __wzDcEditorHost tells the editor it runs inside Wizascript (so it follows the settings above).
   script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${__WIZASCRIPT_VERSION__}`)};\n`

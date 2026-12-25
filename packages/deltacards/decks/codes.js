@@ -27,7 +27,9 @@ async function lighter(W, blob) {
 // d: { soul, deck, artifacts, saved, records, blobs } (page.js)
 export async function deckCode(W, d) {
   const { soul, deck, artifacts: arts } = d; const custom = [...deck, ...arts].filter((x) => x.wzCustom);
-  if (!custom.length) return { code: btoa(JSON.stringify({ soul, cardIds: deck.map((c) => c.id), artifactIds: arts.map((a) => a.id) })), custom: 0 };
+  // (the shared gallery cards are only a number, but one Undercards' own code window doesn't know)
+  const pool = [...deck, ...arts].some((x) => x.wzPool);
+  if (!custom.length && !pool) return { code: btoa(JSON.stringify({ soul, cardIds: deck.map((c) => c.id), artifactIds: arts.map((a) => a.id) })), custom: 0 };
   const recs = neededRecords(d.records, [...new Set(custom.map((c) => c.wzCustom))]); const pics = {}; const entities = [];
   for (const r of recs) {
     const img = r.definition.image;
@@ -38,7 +40,7 @@ export async function deckCode(W, d) {
   }
   const p = d.saved; const json = JSON.stringify({ v: 1, t: 'deck', soul, cards: p.cards.map((c) => (c.shiny ? [c.id, 1] : c.id)), artifacts: p.artifacts, entities, pics });
   const packed = await new W.Response(new W.Blob([json]).stream().pipeThrough(new W.CompressionStream('deflate-raw'))).arrayBuffer();
-  return { code: 'WZD1.' + b64(packed), custom: new Set(custom.map((c) => c.wzCustom)).size };
+  return { code: 'WZD1.' + b64(packed), custom: new Set(custom.map((c) => c.wzCustom)).size, pool };
 }
 const NOT_A_CODE = 'That isn\'t a deck code.';
 // What a code holds; its cards that aren't in `mine` (your records) yet come back ready to add.

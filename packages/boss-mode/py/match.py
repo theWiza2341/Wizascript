@@ -342,11 +342,20 @@ def _wz_add_editor_cards(base):
     pack = dict(WZ_EDITOR['pack'])
     ents = [e for e in pack.get('entities') or [] if isinstance(e, dict)]
     names = {e.get('contentId'): (e.get('definition') or {}).get('name', '?') for e in ents}
-    skipped = []
+    skipped, marks = [], {}
     while ents:
         v = validate_scripted_pack(dict(pack, entities=ents), base=base)
         if v.valid:
             break
+        # A card may be named like one that's already there (the game's, a gallery card, another of yours): the engine wants
+        # different names, so it gets an invisible mark (wz_display_name takes it off again on the page).
+        twins = {d.entity_id for d in v.diagnostics if d.entity_id and _wz_re.search(r'conflicts with existing (card|artifact) content|is used more than once', d.message)}
+        twins = {c for c in twins if marks.get(c, 0) < 6}
+        if twins:
+            for c in twins:
+                marks[c] = marks.get(c, 0) + 1
+            ents = [dict(e, definition=dict(e['definition'], name=e['definition']['name'] + '\u200b')) if e.get('contentId') in twins else e for e in ents]
+            continue
         bad = {d.entity_id for d in v.diagnostics}
         if not bad or None in bad:
             skipped += [{'id': e.get('contentId'), 'name': names.get(e.get('contentId')), 'why': v.diagnostics[0].message} for e in ents]
@@ -388,7 +397,7 @@ def wz_build(with_custom):
         CATALOG = _wz_add_editor_cards(CATALOG)
     view = CATALOG.frontend.custom_content_view()
     tr = CATALOG.presentation.localization_entries('en')
-    tr = {k: (wz_display_name(v) if k.startswith('card-name-') else v) for k, v in tr.items()}
+    tr = {k: (wz_display_name(v) if k.startswith(('card-name-', 'artifact-name-')) else v) for k, v in tr.items()}
     # A card with no text (e.g. Sans's Apoca Duck) would show its key ("card-6000007") on the page:
     # $.i18n treats an empty message as missing. A zero-width space shows nothing.
     tr = {k: (v if v or not k.startswith('card-') else '\u200b') for k, v in tr.items()}
@@ -396,6 +405,8 @@ def wz_build(with_custom):
     tr.update(wz_text.ENTRIES)
     for c in view.get('cards', []):
         c['name'] = wz_display_name(c.get('name'))
+    for a in view.get('artifacts', []):
+        a['name'] = wz_display_name(a.get('name'))
     # Custom (CustomImage) art: Deltacards publishes it at /content-assets/<hash>; hand the bytes
     # to the page, which serves them under the names the game asks for.
     import base64

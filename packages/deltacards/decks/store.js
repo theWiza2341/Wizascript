@@ -5,11 +5,11 @@
 //
 // localStorage, under Wizascript's settings prefix so Back up carries them:
 //   { <player id>: { working: { SOUL: deck }, slots: { SOUL: { 0..n: deck } } } }
-//   deck = { cards: [{ id, shiny? }], artifacts: [id], full, name? }   id: a UC number, or a custom card's contentId
+//   deck = { cards: [{ id, shiny? }], artifacts: [id], full, name? }   id: a number (UC's, or 7,100,001… for the shared gallery cards), or a custom card's contentId
 //
 // A deck is named by a ref, which is what the match page's address carries, so a match never guesses:
 //   "PATIENCE" = the real UC deck · "dc:PATIENCE" = the current Deltacards deck · "dc:PATIENCE:3" = its save slot 3
-import { UUID, isReady, readDb } from '../content.js';
+import { UUID, isPoolId, isReady, readDb } from '../content.js';
 
 const PREFIX = 'underscript.plugin.Wizascript.deltacards.decks.';
 const KEY = PREFIX + 'saved';
@@ -65,12 +65,12 @@ export async function listDecks(W) {
   return out;
 }
 
-// The deck a ref names, for a match: { soul, name, cards: [id], artifacts: [id], custom: [contentId] }. Throws in plain words.
+// The deck a ref names, for a match: { soul, name, cards: [id], artifacts: [id], custom: [contentId], pool: [id] (the shared gallery cards) }. Throws in plain words.
 export function openDeck(W, ref) {
   const r = typeof ref === 'string' ? parseRef(ref) : ref; const u = mine(W, readStore());
   const d = r && r.dc && (r.slot ? (u.slots[r.soul] || {})[r.slot - 1] : u.working[r.soul]);
   if (!isDeck(d)) throw new Error("That Deltacards deck isn't there any more. Pick another one.");
   if (d.cards.length !== DECK_SIZE || !d.artifacts.length || d.full === false) throw new Error(`Your Deltacards deck isn't complete (${d.cards.length}/${DECK_SIZE} cards, ${d.artifacts.length} artifact${d.artifacts.length === 1 ? '' : 's'}).`);
   const cards = d.cards.map((c) => c.id); const artifacts = d.artifacts.slice();
-  return { soul: r.soul, slot: r.slot, name: d.name || '', cards, artifacts, custom: [...new Set([...cards, ...artifacts].filter((id) => UUID.test(id)))] };
+  return { soul: r.soul, slot: r.slot, name: d.name || '', cards, artifacts, custom: [...new Set([...cards, ...artifacts].filter((id) => UUID.test(id)))], pool: [...new Set([...cards, ...artifacts].filter(isPoolId))] };
 }

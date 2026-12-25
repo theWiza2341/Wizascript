@@ -37,6 +37,7 @@ Ask me about anything on this page, or to see, correct or delete your data.
 
 - **Cloudflare** hosts the Wizascript server and its database (in the US and Europe). Cloudflare is certified under the EU-U.S. Data Privacy Framework.
 - **GitHub** hosts the Card Gallery's public files: approved posts, with their author's Undercards name. GitHub keeps the history of those files: **a deleted post leaves the gallery, but an older copy can remain in the branch's history.** Ask me if you need it gone from the history too.
+  Boss Mode and Deltacards Decks also download public files from GitHub (the boss fights' cards, and the gallery cards you can use in decks, with their pictures). Like any website, GitHub sees your IP address when that happens; nothing about you or your decks is sent with it.
 - **Discord**: linking reads Undercards' public void (chat room 0) log, as relayed to Discord, to find the one-time line you send. Nothing else from it is kept.
 
 Nothing is sold, and nothing is used for ads.

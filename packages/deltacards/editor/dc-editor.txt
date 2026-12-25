@@ -5680,7 +5680,8 @@ function wzMakeNewContent(W, { note }) {
           const ds = c.find('.cardDesc div')[0];
           if (nm) nm.textContent = def.name || 'Unnamed';
           if (ds) {
-            if (def.description.includes('{{') && W.jQuery.i18n) ds.innerHTML = W.jQuery.i18n(def.description.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+            const shown = W.wzCardText ? W.wzCardText(def.description, def) : def.description;
+            if (shown.includes('{{') && W.jQuery.i18n) ds.innerHTML = W.jQuery.i18n(shown.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
             else ds.textContent = def.description;
           }
           const im = c.find('.cardImage')[0];
@@ -6777,6 +6778,8 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   }
   function setDesc(c, text) {
     const box = c && c.querySelector('.cardDesc div'); if (!box) return;
+    // inside Wizascript: "Gain 1 G" shows with the game's colours and underlines, as in decks and matches (card-text.js)
+    if (W.wzCardText) { try { text = W.wzCardText(text, def()); } catch (e) { note('text not formatted', String(e)); } }
     if (text.includes('{{') && W.jQuery && W.jQuery.i18n) box.innerHTML = W.jQuery.i18n(text.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
     else box.textContent = text;
     const name = c.querySelector('.cardName div');

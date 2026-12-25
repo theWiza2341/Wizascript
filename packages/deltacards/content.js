@@ -83,3 +83,34 @@ export function cleanDef(d) {
   if (d.image && d.image.source === 'existing' && !/^[\w .,'!&()-]+$/.test(String(d.image.name || ''))) o.image = null;
   return o;
 }
+
+// ------------------------------------------------------------------ gallery cards made for the Wiza fight
+// The boss branch's gallery-boss/ folder: pool.json + cards.py are what matches load (boss-mode/runtime.js), view.json
+// is what those cards look like, made by its view.py from the same files. Whatever is in that pool can be used in
+// Deltacards decks by everyone; a card that isn't in it (never tagged, or taken out again) shows up nowhere.
+export const isPoolId = (id) => Number.isInteger(id) && id > 7100000 && id < 7100900;   // 7,100,900+ are the boss's own
+export const POOL_ART = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/';
+const POOL_VIEW = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/view.json';
+const POOL_COPY = 'underscript.plugin.Wizascript.deltacards.decks.pool';   // the last one read, for when GitHub can't be reached (not in Back up)
+let poolGot = null;
+const usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
+// { cards, artifacts, text } or null. Read once per page.
+export function readPool() {
+  if (!poolGot) poolGot = (async () => {
+    try {
+      const stop = new AbortController(); setTimeout(() => stop.abort(), 6000);   // the page's buttons wait for this
+      const r = await fetch(`${POOL_VIEW}?t=${Math.floor(Date.now() / 60000)}`, { signal: stop.signal }); if (!r.ok) throw new Error(String(r.status));
+      const t = await r.text(); const v = JSON.parse(t); if (!usable(v)) throw new Error('unknown format');
+      try { localStorage.setItem(POOL_COPY, t); } catch (e) { /* no space: no copy */ }
+      return v;
+    } catch (e) {
+      console.warn('[Wizascript] The gallery cards for Deltacards decks were not read.', e); poolGot = null;
+      try { const v = JSON.parse(localStorage.getItem(POOL_COPY)); return usable(v) ? v : null; } catch (x) { return null; }
+    }
+  })();
+  return poolGot;
+}
+// name -> code for the enchantments these cards come with
+export const poolEnchants = (v) => Object.fromEntries(Object.entries((v && v.text) || {}).filter(([k]) => !k.endsWith('-desc')).map(([k, n]) => [noDollar(n), k.replace(/^enchant-/, '').toUpperCase().replace(/-/g, '_')]));
+// UC's text parser reads "$" as a placeholder and throws on others
+export const noDollar = (t) => String(t ?? '').replace(/\$/g, '\uff04');

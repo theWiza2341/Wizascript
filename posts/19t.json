@@ -13,7 +13,7 @@
       "atk": 3,
       "hp": 6,
       "rarity": "UTY_EPIC",
-      "art": "art/19t-0.png"
+      "art": "art/19t-0-df785b1ed248.png"
     },
     {
       "type": "Spell",
@@ -21,7 +21,7 @@
       "desc": "Turbo: Erase this and draw a card. Give a random ally monster +1/+1.",
       "cost": 0,
       "rarity": "UTY_TOKEN",
-      "art": "art/19t-1.png"
+      "art": "art/19t-1-6fcdfe3c035d.png"
     }
   ]
 }

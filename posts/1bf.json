@@ -1,0 +1,19 @@
+{
+  "id": "1bf",
+  "kind": "single",
+  "title": "Band K_K",
+  "author": "Legacy_03",
+  "postedAt": 1798101823574,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Band K_K",
+      "desc": "Taunt. After an ally Program is triggered, heal HP equal to its cost. If this has full HP, gain base HP instead.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1bf-0.png"
+    }
+  ]
+}

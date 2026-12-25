@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Pixel Monster",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/176-0-pic.png"
+      "desc": "Candy. Dust: Give a random ally monster Candy.",
+      "cost": 4,
+      "atk": 4,
+      "hp": 3,
+      "rarity": "DELTARUNE_COMMON",
+      "art": "art/176-0.png"
     }
   ]
 }

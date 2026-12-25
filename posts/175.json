@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Recycling Bin",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/175-0-pic.png"
+      "desc": "Delay: Add a copy of every BASE monster that died this turn to your deck with -1/-1/-1 (min. 1 HP).",
+      "cost": 4,
+      "atk": 5,
+      "hp": 4,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/175-0.png"
     }
   ]
 }

@@ -8,9 +8,11 @@
     {
       "type": "Spell",
       "name": "Recruiter",
-      "desc": "",
-      "cost": null,
-      "picture": "art/188-0-pic.png"
+      "desc": "Enchant an empty enemy slot with _Purple Tile_.",
+      "cost": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "soul": "DETERMINATION",
+      "art": "art/188-0.png"
     }
   ]
 }

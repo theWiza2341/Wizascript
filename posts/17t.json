@@ -1,18 +1,19 @@
 {
   "id": "17t",
   "kind": "single",
-  "title": "Mail whale card",
+  "title": "Mail Whale",
   "author": "ElPapaFrita19",
   "postedAt": 1796496143554,
   "parts": [
     {
       "type": "Monster",
-      "name": "Mail whale card",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/17t-0-pic.png"
+      "name": "Mail Whale",
+      "desc": "Transparency. Magic: Equip _Preservation_ and set it to 3 counters. Turn start: Draw a card and give it -2 cost.",
+      "cost": 7,
+      "atk": 4,
+      "hp": 5,
+      "rarity": "UTY_EPIC",
+      "art": "art/17t-0.png"
     }
   ]
 }

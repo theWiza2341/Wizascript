@@ -8,9 +8,11 @@
     {
       "type": "Spell",
       "name": "Spook",
-      "desc": "",
-      "cost": null,
-      "picture": "art/187-0-pic.png"
+      "desc": "Look at the enemy hand and choose a monster (max. EPIC) to Silence. Give it +1/+2.",
+      "cost": 2,
+      "rarity": "DELTARUNE_EPIC",
+      "soul": "KINDNESS",
+      "art": "art/187-0.png"
     }
   ]
 }

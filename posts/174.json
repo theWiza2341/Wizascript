@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Diner Menu",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/174-0-pic.png"
+      "desc": "Turn Start: Add a 0 cost {Pie} to your hand and deck and Silence this.",
+      "cost": 6,
+      "atk": 3,
+      "hp": 5,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/174-0.png"
     }
   ]
 }

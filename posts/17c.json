@@ -9,11 +9,12 @@
     {
       "type": "Monster",
       "name": "Lanino & Elnina",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/17c-0-pic.png"
+      "desc": "Magic: Switch: Clear all enchantments on the board. For each enchantment cleared, give all ally monsters in your [[board]] or [[hand]] +1/+1.",
+      "cost": 7,
+      "atk": 5,
+      "hp": 5,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/17c-0.png"
     }
   ]
 }

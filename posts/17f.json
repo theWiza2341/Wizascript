@@ -9,9 +9,11 @@
     {
       "type": "Spell",
       "name": "Pacify",
-      "desc": "",
-      "cost": null,
-      "picture": "art/17f-0-pic.png"
+      "desc": "Kill a monster with half or less its max HP. If it is non-DT, Program (2): add a copy of it to your hand.",
+      "cost": 4,
+      "rarity": "DELTARUNE_RARE",
+      "soul": "PERSEVERANCE",
+      "art": "art/17f-0.png"
     }
   ]
 }

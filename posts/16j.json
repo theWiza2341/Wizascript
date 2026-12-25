@@ -1,19 +1,20 @@
 {
   "id": "16j",
   "kind": "single",
-  "title": "Hex_Flame_1",
+  "title": "Hex Flame",
   "author": "TheLudicrousLuv",
   "postedAt": 1795726211454,
   "contest": "c6",
   "parts": [
     {
       "type": "Monster",
-      "name": "Hex_Flame_1",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/16j-0-pic.png"
+      "name": "Hex Flame",
+      "desc": "Magic: Deal DMG to a monster for each non-TOKEN monster that died this turn.",
+      "cost": 4,
+      "atk": 5,
+      "hp": 4,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/16j-0.png"
     }
   ]
 }

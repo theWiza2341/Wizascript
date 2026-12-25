@@ -35,7 +35,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 
 ### Changes
-- **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once, and long chains speed up. Cards also move in and fade out. **Original Match Pacing** (Deltacards tab) turns the new timing off. The same goes for matches you watch.
+- **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once. Buffs, debuffs, cost changes and poison now show Undercards' own arrows and numbers, Dusts show their card first, and spells glow as long as in the game. Long chains gradually speed up, like in Undercards. **Original Match Pacing** (Deltacards tab) turns the extra moments off. The same goes for matches you watch.
 - **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review → Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.

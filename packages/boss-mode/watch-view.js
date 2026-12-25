@@ -16,7 +16,6 @@ import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCu
 import { createArtSwap, MISSING_GIF } from "./art-swap.js";
 import { VIEWER_DROP } from "./watch-host.js";
 import { createPacer } from "./pace.js";
-import { startCardMotion } from "./card-motion.js";
 import { nearestSoul, poolArt, poolSouls, readPool, soulCss } from "../deltacards/content.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
@@ -123,7 +122,7 @@ export function startWatchView(W, { room, side }) {
     text = paced[paced.length - 1];
     if (action === "getVictory" || action === "getDefeat" || action === "getResult") { ended = true; lookBg = null; }
     fake._message(text);
-    if (action === "connect") { applyMatchLook(); if (!animationsOff) startCardMotion(document); }
+    if (action === "connect") applyMatchLook();
     if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
     if (!animationsOff && (action === "getSpellPlayed" || action === "getShowCard" || action === "getMonsterPlayed")) {
       let anim;

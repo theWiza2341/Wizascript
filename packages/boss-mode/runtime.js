@@ -32,7 +32,6 @@ import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
 import { createPacer } from './pace.js';
-import { startCardMotion } from './card-motion.js';
 import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, readDb, readPool, readSouls, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
@@ -313,7 +312,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       // Match over: stop keeping the boss background, so game.js's game over screen can go black.
       if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') lookBg = null;
       this._emit('message', new MessageEvent('message', { data: text }));
-      if (action === 'connect') { applyMatchLook(); if (!animationsOff) startCardMotion(document); }
+      if (action === 'connect') { applyMatchLook(); }
       if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') { stats.result = action; stats.endedAt = Math.round(performance.now() - t0); }
     }
     send(data) {
@@ -878,18 +877,19 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
 
   // ---------- animation pacing ----------
   // 'uc' = measured on a real UC match (probe #4, 2026-11-29): spells and shown cards 1.5 s,
-  // effects (card/soul/artifact) 0.5 s, fights 0.5 s, monster plays and stat animations 0.
+  // effects (card/soul/artifact) 0.5 s, fights 0.5 s, monster plays and stat animations 0. Then frame by frame in a
+  // recorded match (2026-12-25): a spell's own glow 1.5 s, a Dust 1 s shown + 1 s glowing.
   // 'dc' = Deltacards' own config.py WAIT_TIMES. Exact overrides from the console:
   // localStorage['wzBossDev.waits'] = '{"COMBAT_WAIT":1}'.
   const DC_WAITS = {
     MONSTER_PLAY_WAIT: 0.3, SPELL_PLAY_WAIT: 0.8, SHOW_CARD_WAIT: 1.0, OVERDRAW_WAIT: 1.0, EFFECT_WAIT: 0.3, COMBAT_WAIT: 0.5,
     BIG_DAMAGE: 0.3, BLACK_OUT: 0.7, BARRIER_BREAK: 3.0, SILENCE: 0.5, ATTACK_BUFF: 0.1, HP_BUFF: 0.1, ATTACK_DEBUFF: 0.1,
-    HP_DEBUFF: 0.1, FREEZE: 0.25, POISON: 0.25, HEAL: 0.25,
+    HP_DEBUFF: 0.1, FREEZE: 0.25, POISON: 0.25, HEAL: 0.25, SPELL_EFFECT_WAIT: 0.3, DUST_WAIT: 0.5,
   };
   const UC_WAITS = {
     ...DC_WAITS,
     MONSTER_PLAY_WAIT: 0, SPELL_PLAY_WAIT: 1.5, SHOW_CARD_WAIT: 1.5, OVERDRAW_WAIT: 1.5, EFFECT_WAIT: 0.5, COMBAT_WAIT: 0.5,
-    BIG_DAMAGE: 0, SILENCE: 0, ATTACK_BUFF: 0, HP_BUFF: 0, ATTACK_DEBUFF: 0, HP_DEBUFF: 0, FREEZE: 0, POISON: 0, HEAL: 0,
+    BIG_DAMAGE: 0, SILENCE: 0, ATTACK_BUFF: 0, HP_BUFF: 0, ATTACK_DEBUFF: 0, HP_DEBUFF: 0, FREEZE: 0, POISON: 0, HEAL: 0, SPELL_EFFECT_WAIT: 1.5, DUST_WAIT: 1,
   };
   function matchWaits(preset) {
     const base = preset === 'dc' ? DC_WAITS : UC_WAITS;

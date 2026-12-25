@@ -192,7 +192,7 @@ export function initBossMode(plugin) {
   settings.add("picker", { name: "Bosses", type: "text", default: "" });
   settings.add("disableAnimations", {
     name: "Disable Boss Animations",
-    note: "Card movements, Sans's blackout and Omega Flowey's save/load animations.",
+    note: "Sans's blackout and Omega Flowey's save/load animations.",
     type: "boolean",
     default: false
   });

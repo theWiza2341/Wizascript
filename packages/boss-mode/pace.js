@@ -11,13 +11,17 @@
 // or moved, and nothing about the match itself changes. So each player of a match can have their own pace.
 
 // seconds each kind of change stays before the next thing starts
-const BEAT = { hit: 0.4, heal: 0.35, death: 0.45, summon: 0.45, play: 0.35, draw: 0.3, change: 0.3, slot: 0.3, status: 0.35, turn: 0.55 };
+// (from a recorded Undercards match, frame by frame: a hit's number is up about 0.3 s before the card shatters, the shatter
+// takes 0.4 s, the next card is shown as it ends)
+const BEAT = { hit: 0.3, heal: 0.35, death: 0.4, summon: 0.4, play: 0.35, draw: 0.3, change: 0.4, slot: 0.3, status: 0.4, turn: 0.55 };
 const SAME_AGAIN = 0.22;   // the same card or player again (three hits on one monster)
-const BEFORE_WAIT = 0.6;   // an effect that has a wait of its own follows sooner: it's a new thing to look at, not a cover-up
+const BEFORE_WAIT = 0.9;   // before an effect that has a wait of its own
 const FIXED = new Set(['BLACK_OUT', 'BARRIER_BREAK', 'SAVE', 'LOAD']);   // shows with their own length
 const CPU = new Set(['getMonsterPlayed', 'getSpellPlayed', 'getFight', 'getFightPlayer', 'getTurnEnd']);
-// a chain keeps its full pace for this long, then speeds up, never past MIN of the normal wait
-const CALM = 4; const HALF = 5; const MIN = 0.35;
+// A chain keeps the game's full pace for this long, then speeds up bit by bit, as Undercards does: about 1.5x after 12 s,
+// 2x after 14 s, and never past 3x. (A 19 s Hyper Goner in the recording: 1.5 s a step for 9 s, about 0.6 s at 17 s.)
+const CALM = 9; const RAMP = 1.7; const MIN = 1 / 3;
+const STATS = new Set(['ATTACK_BUFF', 'HP_BUFF', 'ATTACK_DEBUFF', 'HP_DEBUFF', 'ATTACK_STAT', 'COST_STAT']);
 
 const parse = (x) => { if (typeof x !== 'string') return x; try { return JSON.parse(x); } catch { return null; } };
 const look = (c) => [c.attack, c.hp, c.maxHp, c.cost, (c.statuses || []).map((s) => `${s.name}${s.counter}`).join()].join('|');
@@ -28,9 +32,10 @@ export function createPacer({ now = () => performance.now() / 1000, think = [0.7
   let free = 0;              // when the page will be done with everything handed over so far (seconds, estimated)
   let group = null;          // what's showing: { kind, ids, at, need }
   let chain = 0;             // seconds since a player last did something
+  let buff = null;           // the last buff's number
   let turnOf = null;   // whose turn it is
 
-  const speed = () => (chain <= CALM ? 1 : Math.max(MIN, HALF / (HALF + chain - CALM)));
+  const speed = () => (chain <= CALM ? 1 : Math.max(MIN, CALM / (CALM + RAMP * (chain - CALM))));
   const spend = (s) => { free = Math.max(free, now()) + s; chain += s; };
   const pause = (s) => (s > 0.02 ? [JSON.stringify({ action: 'getBotDelay', waitTime: Math.round(s * 100) / 100 })] : []);
 
@@ -39,6 +44,8 @@ export function createPacer({ now = () => performance.now() / 1000, think = [0.7
     const a = m.action;
     if (a === 'getAnimation') {
       if (m.animation === 'HP_STAT') return { kind: Number(m.value) > 0 ? 'heal' : 'hit', ids: [`${m.target}${m.idTarget}`] };
+      // one buff is several messages (arrows, numbers): they share a number (match.py) and belong together
+      if (STATS.has(m.animation)) { const same = m.wzBuff != null && m.wzBuff === buff; buff = m.wzBuff; return { kind: 'change', ids: [`MONSTER${m.idTarget}`], with: same }; }
       if (m.animation === 'HEAL') return { kind: 'heal', ids: [], with: true };
       if (['SILENCE', 'FREEZE', 'POISON'].includes(m.animation)) return { kind: 'status', ids: [`MONSTER${m.idTarget}`] };
       return null;
@@ -99,7 +106,7 @@ export function createPacer({ now = () => performance.now() / 1000, think = [0.7
       const again = group && what.ids.some((id) => group.ids.has(id));
       // together: the same kind on another card, or what belongs to it (a card's new HP after its number)
       const joins = group && ((what.kind === group.kind && (!again || what.with)) || (what.with && (what.kind !== 'change' || again || group.kind === 'summon' || group.kind === 'draw')) || (group.kind === 'turn' && what.kind === 'draw'));
-      if (joins) { what.ids.forEach((id) => group.ids.add(id)); group.need = Math.max(group.need, BEAT[what.kind]); } else {
+      if (joins) { what.ids.forEach((id) => group.ids.add(id)); if (!what.with) group.need = Math.max(group.need, BEAT[what.kind]); } else {
         if (group && again && what.kind === group.kind) group.need = Math.min(group.need, SAME_AGAIN);
         const s = owed(1); out.push(...pause(s)); if (s > 0.02) spend(s);
         group = { kind: what.kind, ids: new Set(what.ids), at: Math.max(free, now()), need: BEAT[what.kind] };

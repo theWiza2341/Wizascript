@@ -642,6 +642,7 @@ wz_adapter.DEFAULT_GAME_TYPE = 'STORY'
 # when nothing under it changed anything, e.g. Butler Ralsei's Support with Program (1) and no
 # gold: the only step under it is a SpendGold with no result. Deltacards only checks that some
 # step exists; we check that some step (at any depth) had a result or affected something.
+from deltacards.model.enums import Ability as _WzAbility
 _wz_orig_effect = wz_adapter.FrontendAdapter._effect_source_event
 def _wz_effect_source_event(self, *, result, record, records, viewer_id, visible_card_ids=None):
     ids = {record.id}
@@ -654,7 +655,18 @@ def _wz_effect_source_event(self, *, result, record, records, viewer_id, visible
                 break
     if not did_something:
         return None, None
-    return _wz_orig_effect(self, result=result, record=record, records=records, viewer_id=viewer_id, visible_card_ids=visible_card_ids)
+    event, log = _wz_orig_effect(self, result=result, record=record, records=records, viewer_id=viewer_id, visible_card_ids=visible_card_ids)
+    if event is not None and event.get('action') == 'getDoingEffect':
+        # Undercards' own lengths (measured in recorded matches): a spell glows for 1.5 s; a Dust shows the dead monster
+        # in the middle for 1 s, then glows for 1 s (the card before the glow is added in _wz_uc_effects).
+        waits = self.config.presentation
+        if isinstance(result.entity, wz_adapter.MonsterSnapshot):
+            if getattr(result, 'ability', None) is _WzAbility.DUST:
+                event['waitTime'] = waits.wait_time('DUST_WAIT')
+                event['wzDust'] = True
+        else:
+            event['waitTime'] = waits.wait_time('SPELL_EFFECT_WAIT')
+    return event, log
 wz_adapter.FrontendAdapter._effect_source_event = _wz_effect_source_event
 
 # Names ending in invisible zero-width characters ("Bomb\u200B"): the catalog refuses two cards with
@@ -778,17 +790,62 @@ def _wz_capture_call(self, update):
         js.console.warn('[wzBoss] enemy playable: ' + repr(e))
 wz_adapter.FrontendUpdateCapture.__call__ = _wz_capture_call
 
+# Undercards' own effects that Deltacards never asks for (1.10.0): the rising arrows for buffs and debuffs, the ATK and cost
+# numbers, and the poison. Without them those changes just snap. Worked out from what the cards looked like before and after
+# the step, so every way of changing stats has them. As in the game, HP buffs have arrows but no number.
+_WZ_STAT_ACTIONS = {'Buff', 'SetStats', 'SetBaseStats', 'SwapStats', 'HalveStats'}
+def _wz_uc_effects(adapter, step, events):
+    out = []
+    for ev in events:
+        if ev.pop('wzDust', None):
+            card = json.loads(ev['card'])
+            out.append({'action': 'getShowCard', 'idPlayer': card.get('ownerId'), 'card': ev['card'], 'waitTime': ev['waitTime']})
+        out.append(ev)
+    if step is None or not adapter.config.presentation.emit_animation_events:
+        return out
+    try:
+        stats, poison = {}, {}   # card id -> the engine step that changed it (pace.js keeps one step's messages together)
+        for r in step.update.log_records or ():
+            kind = stats if r.action_name in _WZ_STAT_ACTIONS else poison if r.action_name == 'AddKeyword' else None
+            if kind is not None:
+                for i in r.affected_ids:
+                    if type(i) is int:
+                        kind.setdefault(i, r.id)
+        if not stats and not poison:
+            return out
+        old = {c['id']: c for c in step.before.board + step.before.hand}
+        new = {c['id']: c for c in step.after.board + step.after.hand}
+        has_kr = lambda c: any(x.get('name') == 'KR' for x in c.get('statuses') or ())
+        for i in stats:
+            a, b = old.get(i), new.get(i)
+            if a is None or b is None:
+                continue
+            atk, hp, cost = (b.get(k, 0) - a.get(k, 0) for k in ('attack', 'maxHp', 'cost'))
+            def add(name, **kw):
+                out.extend(adapter._animation(name, target='MONSTER', idTarget=i, wzBuff=stats[i], **kw))
+            if atk: add('ATTACK_BUFF' if atk > 0 else 'ATTACK_DEBUFF')
+            if hp: add('HP_BUFF' if hp > 0 else 'HP_DEBUFF')
+            if atk: add('ATTACK_STAT', value=atk)
+            if cost: add('COST_STAT', value=cost)
+        for i in poison:
+            a, b = old.get(i), new.get(i)
+            if a is not None and b is not None and has_kr(b) and not has_kr(a):
+                out.extend(adapter._animation('POISON', idTarget=i))
+    except Exception as e:      # only looks: never stops a match
+        js.console.warn('[wzBoss] effects: ' + repr(e))
+    return out
+
 _wz_orig_render = wz_adapter.FrontendUpdateCapture.render
 def _wz_render(self, final_update, *, synchronize):
     marks = getattr(self, '_wz_ready', None) or {}
     pts = getattr(self, '_wz_pts', None) or {}
     dlg = getattr(self, '_wz_dlg', None) or {}
-    if not marks and not pts and not dlg:
-        return _wz_orig_render(self, final_update, synchronize=synchronize)
+    steps = {id(s.update): s for s in self.steps}
     adapter = self.adapter
     orig_tu = adapter.translate_update
     def tu(update, **kw):
         ev, logs = orig_tu(update, **kw)
+        ev = _wz_uc_effects(adapter, steps.get(id(update)), ev)
         lines = dlg.get(id(update))
         if lines:
             import wz_text
@@ -9631,14 +9688,15 @@ WZ_EXT_VERSION = 21
   }
 
   // packages/boss-mode/pace.js
-  var BEAT = { hit: 0.4, heal: 0.35, death: 0.45, summon: 0.45, play: 0.35, draw: 0.3, change: 0.3, slot: 0.3, status: 0.35, turn: 0.55 };
+  var BEAT = { hit: 0.3, heal: 0.35, death: 0.4, summon: 0.4, play: 0.35, draw: 0.3, change: 0.4, slot: 0.3, status: 0.4, turn: 0.55 };
   var SAME_AGAIN = 0.22;
-  var BEFORE_WAIT = 0.6;
+  var BEFORE_WAIT = 0.9;
   var FIXED = /* @__PURE__ */ new Set(["BLACK_OUT", "BARRIER_BREAK", "SAVE", "LOAD"]);
   var CPU = /* @__PURE__ */ new Set(["getMonsterPlayed", "getSpellPlayed", "getFight", "getFightPlayer", "getTurnEnd"]);
-  var CALM = 4;
-  var HALF = 5;
-  var MIN = 0.35;
+  var CALM = 9;
+  var RAMP = 1.7;
+  var MIN = 1 / 3;
+  var STATS = /* @__PURE__ */ new Set(["ATTACK_BUFF", "HP_BUFF", "ATTACK_DEBUFF", "HP_DEBUFF", "ATTACK_STAT", "COST_STAT"]);
   var parse = (x) => {
     if (typeof x !== "string") return x;
     try {
@@ -9655,8 +9713,9 @@ WZ_EXT_VERSION = 21
     let free = 0;
     let group = null;
     let chain = 0;
+    let buff = null;
     let turnOf = null;
-    const speed = () => chain <= CALM ? 1 : Math.max(MIN, HALF / (HALF + chain - CALM));
+    const speed = () => chain <= CALM ? 1 : Math.max(MIN, CALM / (CALM + RAMP * (chain - CALM)));
     const spend = (s) => {
       free = Math.max(free, now()) + s;
       chain += s;
@@ -9667,6 +9726,11 @@ WZ_EXT_VERSION = 21
       const a = m.action;
       if (a === "getAnimation") {
         if (m.animation === "HP_STAT") return { kind: Number(m.value) > 0 ? "heal" : "hit", ids: [`${m.target}${m.idTarget}`] };
+        if (STATS.has(m.animation)) {
+          const same = m.wzBuff != null && m.wzBuff === buff;
+          buff = m.wzBuff;
+          return { kind: "change", ids: [`MONSTER${m.idTarget}`], with: same };
+        }
         if (m.animation === "HEAL") return { kind: "heal", ids: [], with: true };
         if (["SILENCE", "FREEZE", "POISON"].includes(m.animation)) return { kind: "status", ids: [`MONSTER${m.idTarget}`] };
         return null;
@@ -9778,7 +9842,7 @@ WZ_EXT_VERSION = 21
         const joins = group && (what.kind === group.kind && (!again || what.with) || what.with && (what.kind !== "change" || again || group.kind === "summon" || group.kind === "draw") || group.kind === "turn" && what.kind === "draw");
         if (joins) {
           what.ids.forEach((id) => group.ids.add(id));
-          group.need = Math.max(group.need, BEAT[what.kind]);
+          if (!what.with) group.need = Math.max(group.need, BEAT[what.kind]);
         } else {
           if (group && again && what.kind === group.kind) group.need = Math.min(group.need, SAME_AGAIN);
           const s = owed(1);
@@ -9793,68 +9857,6 @@ WZ_EXT_VERSION = 21
     return { feed, acted() {
       chain = 0;
     } };
-  }
-
-  // packages/boss-mode/card-motion.js
-  var CSS = `
-@keyframes wz-card-in { from { scale: .82; opacity: .15; } to { scale: 1; opacity: 1; } }
-@keyframes wz-card-out { to { scale: .86; opacity: 0; } }
-.wz-card-in { animation: wz-card-in .22s ease-out; }
-.wz-card-ghost { position: fixed !important; margin: 0 !important; pointer-events: none !important; z-index: 40; animation: wz-card-out .36s ease-in forwards; }`;
-  function startCardMotion(doc = document) {
-    const W = doc.defaultView;
-    if (!W || !W.MutationObserver || W.matchMedia && W.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-    const areas = [doc.getElementById("board"), doc.getElementById("handCards")].filter(Boolean);
-    if (!areas.length) return false;
-    const st = doc.createElement("style");
-    st.textContent = CSS;
-    (doc.head || doc.documentElement).append(st);
-    const known = /* @__PURE__ */ new Map();
-    const cardsIn = (root) => [...root.querySelectorAll(".card")].filter((c) => /^\d+$/.test(c.id) && !c.classList.contains("wz-card-ghost"));
-    let first = true;
-    function look2(list) {
-      const now = /* @__PURE__ */ new Map();
-      for (const area of areas) for (const c of cardsIn(area)) now.set(c.id, { c, board: area.id === "board" });
-      if (!first) {
-        for (const [id, x] of now) if (!known.has(id)) {
-          x.c.classList.add("wz-card-in");
-          x.c.addEventListener("animationend", () => x.c.classList.remove("wz-card-in"), { once: true });
-        }
-        const gone = /* @__PURE__ */ new Map();
-        for (const m of list) for (const n of m.removedNodes) if (n.nodeType === 1 && n.classList.contains("card")) gone.set(n.id, n);
-        else if (n.nodeType === 1) for (const c of n.querySelectorAll(".card")) gone.set(c.id, c);
-        for (const [id, was] of known) {
-          if (now.has(id) || !was.board || !was.rect || !was.rect.width || !gone.has(id) || doc.getElementById(id)) continue;
-          const g = gone.get(id).cloneNode(true);
-          g.removeAttribute("id");
-          g.removeAttribute("onclick");
-          g.classList.remove("wz-card-in", "fight", "doingEffect", "affected");
-          g.classList.add("wz-card-ghost");
-          g.style.left = `${was.rect.left}px`;
-          g.style.top = `${was.rect.top}px`;
-          g.style.opacity = "";
-          g.style.display = "";
-          doc.body.append(g);
-          setTimeout(() => g.remove(), 400);
-        }
-      }
-      first = false;
-      known.clear();
-      for (const [id, x] of now) {
-        const r = x.board ? x.c.getBoundingClientRect() : null;
-        known.set(id, { board: x.board, rect: r && { left: r.left, top: r.top, width: r.width } });
-      }
-    }
-    const ob = new W.MutationObserver((list) => {
-      try {
-        look2(list);
-      } catch (e) {
-        ob.disconnect();
-      }
-    });
-    for (const a of areas) ob.observe(a, { childList: true, subtree: true });
-    look2([]);
-    return true;
   }
 
   // packages/deltacards/card-text.js
@@ -11000,7 +11002,6 @@ WZ_EXT_VERSION = 21
         this._emit("message", new MessageEvent("message", { data: text }));
         if (action === "connect") {
           applyMatchLook();
-          if (!animationsOff) startCardMotion(document);
         }
         if (action === "getVictory" || action === "getDefeat" || action === "getResult") {
           stats.result = action;
@@ -11666,7 +11667,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       HP_DEBUFF: 0.1,
       FREEZE: 0.25,
       POISON: 0.25,
-      HEAL: 0.25
+      HEAL: 0.25,
+      SPELL_EFFECT_WAIT: 0.3,
+      DUST_WAIT: 0.5
     };
     const UC_WAITS = {
       ...DC_WAITS,
@@ -11684,7 +11687,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       HP_DEBUFF: 0,
       FREEZE: 0,
       POISON: 0,
-      HEAL: 0
+      HEAL: 0,
+      SPELL_EFFECT_WAIT: 1.5,
+      DUST_WAIT: 1
     };
     function matchWaits(preset) {
       const base = preset === "dc" ? DC_WAITS : UC_WAITS;
@@ -12570,10 +12575,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         lookBg = null;
       }
       fake._message(text);
-      if (action === "connect") {
-        applyMatchLook();
-        if (!animationsOff) startCardMotion(document);
-      }
+      if (action === "connect") applyMatchLook();
       if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
       if (!animationsOff && (action === "getSpellPlayed" || action === "getShowCard" || action === "getMonsterPlayed")) {
         let anim;
@@ -13812,7 +13814,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 
 ### Changes
-- **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once, and long chains speed up. Cards also move in and fade out. **Original Match Pacing** (Deltacards tab) turns the new timing off. The same goes for matches you watch.
+- **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once. Buffs, debuffs, cost changes and poison now show Undercards' own arrows and numbers, Dusts show their card first, and spells glow as long as in the game. Long chains gradually speed up, like in Undercards. **Original Match Pacing** (Deltacards tab) turns the extra moments off. The same goes for matches you watch.
 - **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review \u2192 Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
@@ -34033,7 +34035,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     settings6.add("picker", { name: "Bosses", type: "text", default: "" });
     settings6.add("disableAnimations", {
       name: "Disable Boss Animations",
-      note: "Card movements, Sans's blackout and Omega Flowey's save/load animations.",
+      note: "Sans's blackout and Omega Flowey's save/load animations.",
       type: "boolean",
       default: false
     });

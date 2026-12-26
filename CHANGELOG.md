@@ -34,6 +34,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Test my Card:** the Deltacards Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 - **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes or nothing.
+- **Card themes:** a Legendary or DETERMINATION monster you make in the Deltacards Editor can have its own theme, played when the card is, like the game's. Pick a sound or video under the card and drag a window over the part you want (up to 10 seconds). It plays in your own matches and follows the game's jingle setting. Share codes and deck codes don't carry it.
 - **The Switch soul:** Alphys now gives its Royal Invention, Royal Switch.
 
 ### Changes

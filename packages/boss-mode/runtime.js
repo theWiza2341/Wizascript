@@ -33,6 +33,7 @@ import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor
 import { bossById } from './bosses.js';
 import { createPacer } from './pace.js';
 import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, readDb, readPool, readSouls, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
+import { canHaveTheme, isTheme, playInMatch, themeBlob } from '../deltacards/theme.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
@@ -98,6 +99,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   let implemented = null; // Set of card ids with an implementation
   let customView = null;  // Deltacards' frontend view of the boss content in this match
   const customJingles = new Set(); // jingle names of Wizascript's own Legendary/DT cards (no file on UC's server)
+  const customThemes = new Map(); // jingle name -> the theme of one of the player's own Legendary/DT cards (blob: address)
+  const editorThemes = new Map(); // the same by card name, before the engine has named its cards
   const jingleKey = (n) => String(n).replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim().replace(/\s+/g, '_').toLowerCase();
   let myDeck = null;      // { soul, cardIds, artifactIds }
   let savedDeck = null;   // a Deltacards deck as saved (deltacards/decks/store.js openDeck), before the engine numbers its custom cards
@@ -184,6 +187,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     const orig = W.playJingle;
     if (typeof orig !== 'function' || orig.__wz) return;
     const wrapped = function (name) {
+      const theme = customThemes.get(jingleKey(name));
+      if (theme) { note('custom theme', String(name)); return playInMatch(W, orig, this, arguments, theme); }
       if (customJingles.has(jingleKey(name))) { note('jingle skipped (no file)', String(name)); return; }
       return orig.apply(this, arguments);
     };
@@ -1015,6 +1020,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       if (fromEditor) { const r = entities.find((x) => isSoul(x) && editorPick.includes(x.contentId)); if (r) testSoul = soulKey(r.contentId); }
       entities.sort((a, b) => a.contentId.localeCompare(b.contentId));
       for (const r of entities) {
+        if (canHaveTheme(r.kind, r.definition.rarity) && isTheme(r.wzTheme)) editorThemes.set(jingleKey(r.definition.name), URL.createObjectURL(themeBlob(r.wzTheme)));
         for (const t of (r.definition.wzCustomTribes || [])) if (t && t.name) editorWords.tribes.push(String(t.name));
         for (const k of (r.definition.wzKeywords || [])) {
           if (!k || !k.name) continue;
@@ -1471,9 +1477,12 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       const locales = [...new Set(['en', $.i18n().locale].filter(Boolean))];
       $.i18n().load(Object.fromEntries(locales.map((l) => [l, tr])));
     }
-    // game.js plays a Legendary/DT card's own theme as /musics/cards/<Name>.ogg; Wizascript's cards have none.
+    // game.js plays a Legendary/DT card's own theme as /musics/cards/<Name>.ogg; Wizascript's cards have none there: the
+    // player's own can have a theme (deltacards/theme.js), the others stay quiet.
     for (const c of customView.cards || []) {
       for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n) customJingles.add(jingleKey(n));
+      const theme = c.fixedId >= 1e9 && [c.name, (built.translations || {})[`card-name-${c.fixedId}`]].map((n) => n && editorThemes.get(jingleKey(n))).find(Boolean);
+      if (theme) for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n) customThemes.set(jingleKey(n), theme);
     }
     const cards = (customView.cards || []).map((c) => ({ ...c, quantity: 0, selectCards: [], ownerId: 0, playedTurn: -1, drawnTurn: -1 }));
     if (Array.isArray(W.allCards)) {

@@ -9859,6 +9859,34 @@ WZ_EXT_VERSION = 21
     } };
   }
 
+  // packages/deltacards/theme.js
+  var MAX_FILE = 80 * 1024 * 1024;
+  var MAX_SOURCE_SECONDS = 20 * 60;
+  var canHaveTheme = (kind, rarity) => kind === "monster" && (rarity === "LEGENDARY" || rarity === "DETERMINATION");
+  var isTheme = (t) => !!(t && typeof t.data === "string" && t.data.length < 24e5 && /^data:audio\/(ogg|wav);base64,[A-Za-z0-9+/]+=*$/.test(t.data));
+  function themeBlob(theme) {
+    const [head, body] = theme.data.split(",");
+    return new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(";")) });
+  }
+  var CRC = Array.from({ length: 256 }, (_, i) => {
+    let r = i << 24;
+    for (let k = 0; k < 8; k++) r = r & 2147483648 ? r << 1 ^ 79764919 : r << 1;
+    return r >>> 0;
+  });
+  function playInMatch(W, orig, self, args, url) {
+    const A = W.UCAudio;
+    if (!A || typeof A.playTrack !== "function") return;
+    const real = A.playTrack;
+    A.playTrack = function(track, src, ...rest) {
+      return real.call(this, track, /^\/?musics\/cards\//.test(String(src)) ? url : src, ...rest);
+    };
+    try {
+      return orig.apply(self, args);
+    } finally {
+      A.playTrack = real;
+    }
+  }
+
   // packages/deltacards/card-text.js
   var KEYWORDS = [
     "Magic",
@@ -10810,6 +10838,8 @@ WZ_EXT_VERSION = 21
     let implemented = null;
     let customView = null;
     const customJingles = /* @__PURE__ */ new Set();
+    const customThemes = /* @__PURE__ */ new Map();
+    const editorThemes = /* @__PURE__ */ new Map();
     const jingleKey = (n) => String(n).replace(/[\u200b-\u200d\u2060\ufeff]/g, "").trim().replace(/\s+/g, "_").toLowerCase();
     let myDeck = null;
     let savedDeck = null;
@@ -10895,6 +10925,11 @@ WZ_EXT_VERSION = 21
       const orig = W.playJingle;
       if (typeof orig !== "function" || orig.__wz) return;
       const wrapped = function(name) {
+        const theme = customThemes.get(jingleKey(name));
+        if (theme) {
+          note("custom theme", String(name));
+          return playInMatch(W, orig, this, arguments, theme);
+        }
         if (customJingles.has(jingleKey(name))) {
           note("jingle skipped (no file)", String(name));
           return;
@@ -11854,6 +11889,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         }
         entities.sort((a, b) => a.contentId.localeCompare(b.contentId));
         for (const r of entities) {
+          if (canHaveTheme(r.kind, r.definition.rarity) && isTheme(r.wzTheme)) editorThemes.set(jingleKey(r.definition.name), URL.createObjectURL(themeBlob(r.wzTheme)));
           for (const t of r.definition.wzCustomTribes || []) if (t && t.name) editorWords.tribes.push(String(t.name));
           for (const k of r.definition.wzKeywords || []) {
             if (!k || !k.name) continue;
@@ -12416,6 +12452,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       for (const c of customView.cards || []) {
         for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n) customJingles.add(jingleKey(n));
+        const theme = c.fixedId >= 1e9 && [c.name, (built.translations || {})[`card-name-${c.fixedId}`]].map((n) => n && editorThemes.get(jingleKey(n))).find(Boolean);
+        if (theme) {
+          for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n) customThemes.set(jingleKey(n), theme);
+        }
       }
       const cards = (customView.cards || []).map((c) => ({ ...c, quantity: 0, selectCards: [], ownerId: 0, playedTurn: -1, drawnTurn: -1 }));
       if (Array.isArray(W.allCards)) {
@@ -13019,10 +13059,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   var observer = null;
   function scan() {
     enhancers.forEach((enhance, key3) => {
-      const el5 = document.getElementById(ID_PREFIX + key3);
-      if (!el5 || el5.hasAttribute(ENHANCED_ATTR)) return;
-      el5.setAttribute(ENHANCED_ATTR, "true");
-      enhance(el5);
+      const el6 = document.getElementById(ID_PREFIX + key3);
+      if (!el6 || el6.hasAttribute(ENHANCED_ATTR)) return;
+      el6.setAttribute(ENHANCED_ATTR, "true");
+      enhance(el6);
     });
   }
   function ensureObserver() {
@@ -13036,10 +13076,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     else document.addEventListener("DOMContentLoaded", ensureObserver, { once: true });
   }
   function asButton(label2, onClick) {
-    return (el5) => {
-      el5.readOnly = true;
-      el5.value = typeof label2 === "function" ? label2() : label2;
-      Object.assign(el5.style, {
+    return (el6) => {
+      el6.readOnly = true;
+      el6.value = typeof label2 === "function" ? label2() : label2;
+      Object.assign(el6.style, {
         cursor: "pointer",
         backgroundColor: "black",
         color: "white",
@@ -13047,24 +13087,24 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         borderRadius: "3px",
         textAlign: "center"
       });
-      el5.addEventListener("click", (e) => {
+      el6.addEventListener("click", (e) => {
         e.preventDefault();
-        onClick(el5);
+        onClick(el6);
       });
-      el5.addEventListener("keydown", (e) => {
+      el6.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onClick(el5);
+          onClick(el6);
         }
       });
     };
   }
   function asInfo(text) {
-    return (el5) => {
-      el5.readOnly = true;
-      el5.tabIndex = -1;
-      el5.value = typeof text === "function" ? text() : text;
-      Object.assign(el5.style, {
+    return (el6) => {
+      el6.readOnly = true;
+      el6.tabIndex = -1;
+      el6.value = typeof text === "function" ? text() : text;
+      Object.assign(el6.style, {
         backgroundColor: "transparent",
         border: "none",
         color: "#ccc",
@@ -13294,8 +13334,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   function applySubSettingVisibility(pluginId, forceEnabled) {
     const enabled = forceEnabled !== void 0 ? forceEnabled : isPluginEnabled(pluginId);
     (SUB_SETTINGS[pluginId] || []).forEach((sub) => {
-      const el5 = document.getElementById(LS_PREFIX + sub.key);
-      const row2 = el5 && el5.closest(".flex-start");
+      const el6 = document.getElementById(LS_PREFIX + sub.key);
+      const row2 = el6 && el6.closest(".flex-start");
       if (row2) row2.style.display = enabled && (!sub.requires || subOn(sub.requires)) ? "" : "none";
     });
   }
@@ -13366,26 +13406,26 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       default: ENCHANT_LOOKS[0],
       hidden: () => !isPluginEnabled("deltacards")
     });
-    registerSettingWidget(ENCHANT_LOOK_KEY, (el5) => {
+    registerSettingWidget(ENCHANT_LOOK_KEY, (el6) => {
       const sample = document.createElement("span");
       sample.className = "wz-enchant-sample";
       sample.style.cssText = "display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle;";
       const draw2 = () => {
         sample.replaceChildren(...["Honey", "Coolant"].map((n) => {
           const box = document.createElement("span");
-          const pic2 = enchantPicture(n, el5.value);
+          const pic2 = enchantPicture(n, el6.value);
           box.style.cssText = "width:44px;height:50px;border:1px solid #555;background:rgba(0,0,0,.6) center/100% 100% no-repeat;";
           if (pic2) box.style.backgroundImage = `url("${pic2.replace(/"/g, "%22")}")`;
           return box;
         }));
       };
-      el5.addEventListener("change", draw2);
-      el5.insertAdjacentElement("afterend", sample);
+      el6.addEventListener("change", draw2);
+      el6.insertAdjacentElement("afterend", sample);
       draw2();
     });
     Object.entries(SUB_SETTINGS).forEach(([pluginId, list2]) => {
-      list2.forEach((sub) => registerSettingWidget(sub.key, (el5) => {
-        const row2 = el5.closest(".flex-start");
+      list2.forEach((sub) => registerSettingWidget(sub.key, (el6) => {
+        const row2 = el6.closest(".flex-start");
         if (row2) row2.classList.add(sub.indent === 2 ? "wizascript-subsetting-2" : "wizascript-subsetting");
         applySubSettingVisibility(pluginId);
       }));
@@ -13522,15 +13562,15 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     return !b.pluginId || isPluginEnabled(b.pluginId);
   }
   function isTypingContext() {
-    const el5 = document.activeElement;
-    if (!el5) return false;
-    const tag = el5.tagName;
-    return tag === "INPUT" || tag === "TEXTAREA" || el5.isContentEditable;
+    const el6 = document.activeElement;
+    if (!el6) return false;
+    const tag = el6.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || el6.isContentEditable;
   }
-  function enhanceInput(el5, bindingKey, defaultCode) {
-    el5.setAttribute("data-wizascript-keybind-enhanced", "true");
-    el5.readOnly = true;
-    Object.assign(el5.style, {
+  function enhanceInput(el6, bindingKey, defaultCode) {
+    el6.setAttribute("data-wizascript-keybind-enhanced", "true");
+    el6.readOnly = true;
+    Object.assign(el6.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -13539,50 +13579,50 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       textAlign: "center"
     });
     function refreshDisplay() {
-      el5.value = codeToDisplay(readCode(bindingKey, defaultCode));
+      el6.value = codeToDisplay(readCode(bindingKey, defaultCode));
     }
     refreshDisplay();
-    el5.addEventListener("focus", () => {
-      el5.style.border = "1px solid #40E0D0";
-      el5.style.boxShadow = "0 0 4px #40E0D0";
-      el5.value = "...?";
+    el6.addEventListener("focus", () => {
+      el6.style.border = "1px solid #40E0D0";
+      el6.style.boxShadow = "0 0 4px #40E0D0";
+      el6.value = "...?";
       function capture(e) {
         e.preventDefault();
         const code2 = e.key === "Escape" ? "unbound" : e.code;
         writeCode(bindingKey, code2);
         document.removeEventListener("keydown", capture, true);
-        el5.blur();
+        el6.blur();
       }
       document.addEventListener("keydown", capture, true);
-      el5.addEventListener("blur", function onBlur() {
-        el5.style.border = "1px solid #b4b4b4";
-        el5.style.boxShadow = "none";
+      el6.addEventListener("blur", function onBlur() {
+        el6.style.border = "1px solid #b4b4b4";
+        el6.style.boxShadow = "none";
         document.removeEventListener("keydown", capture, true);
         refreshDisplay();
         scheduleConflictRefresh();
-        el5.removeEventListener("blur", onBlur);
+        el6.removeEventListener("blur", onBlur);
       });
     });
   }
-  function enhanceInfoRow(el5) {
-    el5.setAttribute("data-wizascript-keybind-enhanced", "true");
-    el5.readOnly = true;
-    el5.tabIndex = -1;
-    el5.style.display = "none";
+  function enhanceInfoRow(el6) {
+    el6.setAttribute("data-wizascript-keybind-enhanced", "true");
+    el6.readOnly = true;
+    el6.tabIndex = -1;
+    el6.style.display = "none";
   }
   function startObserver() {
     if (observerStarted) return;
     observerStarted = true;
     const observer2 = new MutationObserver(() => {
       if (!bindingDefaults.size && !infoKeys.size) return;
-      document.querySelectorAll(`input[id^="${ID_PREFIX2}"]:not([data-wizascript-keybind-enhanced])`).forEach((el5) => {
-        const bindingKey = el5.id.slice(ID_PREFIX2.length);
+      document.querySelectorAll(`input[id^="${ID_PREFIX2}"]:not([data-wizascript-keybind-enhanced])`).forEach((el6) => {
+        const bindingKey = el6.id.slice(ID_PREFIX2.length);
         if (infoKeys.has(bindingKey)) {
-          enhanceInfoRow(el5);
+          enhanceInfoRow(el6);
           return;
         }
         if (!bindingDefaults.has(bindingKey)) return;
-        enhanceInput(el5, bindingKey, bindingDefaults.get(bindingKey));
+        enhanceInput(el6, bindingKey, bindingDefaults.get(bindingKey));
         scheduleConflictRefresh();
       });
     });
@@ -13904,6 +13944,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Test my Card:** the Deltacards Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 - **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes or nothing.
+- **Card themes:** a Legendary or DETERMINATION monster you make in the Deltacards Editor can have its own theme, played when the card is, like the game's. Pick a sound or video under the card and drag a window over the part you want (up to 10 seconds). It plays in your own matches and follows the game's jingle setting. Share codes and deck codes don't carry it.
 - **The Switch soul:** Alphys now gives its Royal Invention, Royal Switch.
 
 ### Changes
@@ -14545,9 +14586,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       category: CATEGORY
     });
     const asVersionInfo = asInfo(SUITE_VERSION);
-    registerSettingWidget("about.version", (el5) => {
-      asVersionInfo(el5);
-      addLogo(el5);
+    registerSettingWidget("about.version", (el6) => {
+      asVersionInfo(el6);
+      addLogo(el6);
     });
     settingsApi.add({
       key: "about.changelog",
@@ -14923,9 +14964,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     const s = Math.max(0, Math.ceil(ms / 1e3));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   };
-  function deviceCodeBox(el5, { onClose } = {}) {
-    const box = el5("div", { className: "wz-acct-device" });
-    const status = el5("p", { className: "wz-acct-status" });
+  function deviceCodeBox(el6, { onClose } = {}) {
+    const box = el6("div", { className: "wz-acct-device" });
+    const status = el6("p", { className: "wz-acct-status" });
     let timer2 = null;
     const stop = () => {
       clearInterval(timer2);
@@ -14933,17 +14974,17 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     };
     const make = async () => {
       stop();
-      box.replaceChildren(el5("p", { textContent: "Making a code\u2026" }));
+      box.replaceChildren(el6("p", { textContent: "Making a code\u2026" }));
       let r;
       try {
         r = await linkShare();
       } catch (e) {
-        box.replaceChildren(el5("p", { textContent: e.code === "rate_limited" ? e.message || "Too many codes. Try again later." : e.message || "Couldn't reach the Wizascript server.", style: "color:#f77" }));
+        box.replaceChildren(el6("p", { textContent: e.code === "rate_limited" ? e.message || "Too many codes. Try again later." : e.message || "Couldn't reach the Wizascript server.", style: "color:#f77" }));
         return;
       }
-      const code2 = el5("code", { textContent: r.code, style: "user-select:all;font-size:20px;letter-spacing:2px;padding:2px 10px;background:#000;border:1px solid #666" });
-      const left = el5("span", {});
-      const again = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "New code" });
+      const code2 = el6("code", { textContent: r.code, style: "user-select:all;font-size:20px;letter-spacing:2px;padding:2px 10px;background:#000;border:1px solid #666" });
+      const left = el6("span", {});
+      const again = el6("button", { type: "button", className: "btn btn-sm btn-default", textContent: "New code" });
       again.addEventListener("click", make);
       const tick = () => {
         const ms = r.expiresAt - Date.now();
@@ -14959,11 +15000,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       timer2 = setInterval(tick, 1e3);
       tick();
       box.replaceChildren(
-        el5("p", {}, code2),
-        r.carries ? el5("p", { textContent: `It also brings your gallery key (${r.carries.name}, ${r.carries.role}) to that device.` }) : null,
-        r.keyDropped ? el5("p", { textContent: "Your gallery key isn't valid anymore, so the code doesn't bring it.", style: "color:#f77" }) : null,
-        el5("p", {}, left, " ", again),
-        el5("p", { textContent: "On the other device, while logged in as this account: Wizascript tab \u2192 Undercards Account, or the \u{1F4F1} button at the bottom left of the Card Gallery (Card Maker, or the gallery website) \u2192 Redeem a code." }),
+        el6("p", {}, code2),
+        r.carries ? el6("p", { textContent: `It also brings your gallery key (${r.carries.name}, ${r.carries.role}) to that device.` }) : null,
+        r.keyDropped ? el6("p", { textContent: "Your gallery key isn't valid anymore, so the code doesn't bring it.", style: "color:#f77" }) : null,
+        el6("p", {}, left, " ", again),
+        el6("p", { textContent: "On the other device, while logged in as this account: Wizascript tab \u2192 Undercards Account, or the \u{1F4F1} button at the bottom left of the Card Gallery (Card Maker, or the gallery website) \u2192 Redeem a code." }),
         status
       );
     };
@@ -14971,10 +15012,10 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     if (onClose) onClose(stop);
     return box;
   }
-  function codeEntry(el5, onLinked) {
-    const input = el5("input", { type: "text", className: "form-control", placeholder: "WZL-XXXX-XXXX", autocomplete: "off", spellcheck: false, style: "display:inline-block;width:170px;text-transform:uppercase" });
-    const go = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Link with code" });
-    const status = el5("small", { style: "display:block;margin-top:4px" });
+  function codeEntry(el6, onLinked) {
+    const input = el6("input", { type: "text", className: "form-control", placeholder: "WZL-XXXX-XXXX", autocomplete: "off", spellcheck: false, style: "display:inline-block;width:170px;text-transform:uppercase" });
+    const go = el6("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Link with code" });
+    const status = el6("small", { style: "display:block;margin-top:4px" });
     let busy2 = false;
     const submit = async () => {
       if (busy2) return;
@@ -15004,18 +15045,18 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         submit();
       }
     });
-    return el5("div", {}, el5("p", { textContent: "Linked on another device? Make a code there (Link another device) and enter it here:" }), el5("p", {}, input, " ", go, status));
+    return el6("div", {}, el6("p", { textContent: "Linked on another device? Make a code there (Link another device) and enter it here:" }), el6("p", {}, input, " ", go, status));
   }
   function openAccountDialog(plugin2) {
     const BD = getPageWindow().BootstrapDialog;
     if (!BD || typeof BD.show !== "function") return;
-    const el5 = (tag, props = {}, ...kids) => {
+    const el6 = (tag, props = {}, ...kids) => {
       const n = Object.assign(document.createElement(tag), props);
       kids.forEach((k) => k && n.append(k));
       return n;
     };
-    const wrap = el5("div", { className: "wz-acct-dialog" });
-    const status = el5("p", { className: "wz-acct-status" });
+    const wrap = el6("div", { className: "wz-acct-dialog" });
+    const status = el6("p", { className: "wz-acct-status" });
     const show2 = (text, ok) => {
       status.textContent = text;
       status.style.color = ok ? "#7f7" : "#f77";
@@ -15037,20 +15078,20 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     function draw2() {
       wrap.replaceChildren();
       if (state.name && !code2) {
-        const sw = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Switch account" });
+        const sw = el6("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Switch account" });
         sw.addEventListener("click", startLink);
-        const dev = el5("button", { type: "button", className: "btn btn-sm btn-primary", textContent: sharing ? "Hide code" : "Link another device" });
+        const dev = el6("button", { type: "button", className: "btn btn-sm btn-primary", textContent: sharing ? "Hide code" : "Link another device" });
         dev.addEventListener("click", () => {
           sharing = !sharing;
           stopShare();
           draw2();
         });
         wrap.append(
-          el5("p", {}, "Linked as ", el5("b", { textContent: state.name }), "."),
-          el5("p", { textContent: "Features that need your account (like posting to the Card Gallery) use this one." }),
-          el5("p", {}, sw, " ", el5("small", { textContent: "An install can switch accounts once a day." })),
-          el5("p", {}, dev, " ", el5("small", { textContent: "A one-time code for a phone or another browser." })),
-          ...sharing ? [deviceCodeBox(el5, { onClose: (stop) => {
+          el6("p", {}, "Linked as ", el6("b", { textContent: state.name }), "."),
+          el6("p", { textContent: "Features that need your account (like posting to the Card Gallery) use this one." }),
+          el6("p", {}, sw, " ", el6("small", { textContent: "An install can switch accounts once a day." })),
+          el6("p", {}, dev, " ", el6("small", { textContent: "A one-time code for a phone or another browser." })),
+          ...sharing ? [deviceCodeBox(el6, { onClose: (stop) => {
             stopShare = stop;
           } })] : [],
           status
@@ -15058,19 +15099,19 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         return;
       }
       if (!code2) {
-        const go = el5("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Link my account" });
+        const go = el6("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Link my account" });
         go.addEventListener("click", startLink);
         wrap.append(
-          el5("p", { textContent: "Some features need to know which Undercards account you're on, like posting and voting in the Card Gallery." }),
-          el5("p", { textContent: "You link once: Wizascript types a one-time line into void (chat room 0), and you press Enter to send it." }),
-          el5(
+          el6("p", { textContent: "Some features need to know which Undercards account you're on, like posting and voting in the Card Gallery." }),
+          el6("p", { textContent: "You link once: Wizascript types a one-time line into void (chat room 0), and you press Enter to send it." }),
+          el6(
             "p",
             {},
-            el5("small", { textContent: "Linking keeps your account name, its Undercards id and this device on the Wizascript server. " }),
-            el5("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener", textContent: "Privacy" })
+            el6("small", { textContent: "Linking keeps your account name, its Undercards id and this device on the Wizascript server. " }),
+            el6("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener", textContent: "Privacy" })
           ),
-          el5("p", {}, go),
-          codeEntry(el5, (name, key3) => {
+          el6("p", {}, go),
+          codeEntry(el6, (name, key3) => {
             draw2();
             show2(`Linked as ${name}.${key3 ? ` Your gallery key came too (${key3.name}, ${key3.role}).` : ""}`, true);
           }),
@@ -15078,8 +15119,8 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         );
         return;
       }
-      const line = el5("code", { textContent: code2.line, style: "user-select:all;padding:1px 6px;background:#000;border:1px solid #666" });
-      const open = el5("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Open void with it typed in" });
+      const line = el6("code", { textContent: code2.line, style: "user-select:all;padding:1px 6px;background:#000;border:1px solid #666" });
+      const open = el6("button", { type: "button", className: "btn btn-sm btn-success", textContent: "Open void with it typed in" });
       open.disabled = !canOpenVoid();
       open.addEventListener("click", () => {
         watchForLink((r) => {
@@ -15090,7 +15131,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         });
         openVoid(code2.line);
       });
-      const check = el5("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Check now" });
+      const check = el6("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Check now" });
       check.addEventListener("click", async () => {
         show2("Looking for your line in void\u2026", true);
         try {
@@ -15106,10 +15147,10 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         }
       });
       wrap.append(
-        el5("p", {}, "1. Send this line in void (chat room 0) from the account to link: ", line),
-        el5("p", {}, open, canOpenVoid() ? null : el5("small", { textContent: " (no chat on this page: open the settings on a page with chat, like Home)" })),
-        el5("p", { textContent: "2. Press Enter in the chat. Wizascript spots it by itself and tells you when you're linked (or press Check now)." }),
-        el5("p", {}, check),
+        el6("p", {}, "1. Send this line in void (chat room 0) from the account to link: ", line),
+        el6("p", {}, open, canOpenVoid() ? null : el6("small", { textContent: " (no chat on this page: open the settings on a page with chat, like Home)" })),
+        el6("p", { textContent: "2. Press Enter in the chat. Wizascript spots it by itself and tells you when you're linked (or press Check now)." }),
+        el6("p", {}, check),
         status
       );
     }
@@ -15127,9 +15168,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       default: "Link my account",
       category: CATEGORY2
     });
-    registerSettingWidget("about.account", (el5) => {
-      button = el5;
-      asButton(label, () => openAccountDialog(plugin2))(el5);
+    registerSettingWidget("about.account", (el6) => {
+      button = el6;
+      asButton(label, () => openAccountDialog(plugin2))(el6);
       if (!state.known) refreshAccount().catch(() => null);
     });
     onAccountChange(() => {
@@ -16011,11 +16052,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   }
   var debugTextEnabledSetting = null;
   var debugTextCheckedLive = null;
-  function observeDebugTextCheckbox(el5) {
-    el5.setAttribute("data-wc-enhanced", "true");
-    debugTextCheckedLive = !!el5.checked;
-    el5.addEventListener("change", () => {
-      debugTextCheckedLive = !!el5.checked;
+  function observeDebugTextCheckbox(el6) {
+    el6.setAttribute("data-wc-enhanced", "true");
+    debugTextCheckedLive = !!el6.checked;
+    el6.addEventListener("change", () => {
+      debugTextCheckedLive = !!el6.checked;
     });
   }
   function isDebugTextEnabled() {
@@ -16047,11 +16088,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   var DEFAULT_HIGHLIGHT_COLOR = HIGHLIGHT_COLOR_PRESETS[0][1];
   var highlightColorSetting = null;
   var highlightColorLive = null;
-  function observeHighlightColorSelect(el5) {
-    el5.setAttribute("data-wc-enhanced", "true");
-    highlightColorLive = el5.value || null;
-    el5.addEventListener("change", () => {
-      highlightColorLive = el5.value || null;
+  function observeHighlightColorSelect(el6) {
+    el6.setAttribute("data-wc-enhanced", "true");
+    highlightColorLive = el6.value || null;
+    el6.addEventListener("change", () => {
+      highlightColorLive = el6.value || null;
     });
   }
   function getHighlightColor() {
@@ -16068,16 +16109,16 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     return controllerCaptureActive;
   }
   var boundInputRefreshers = [];
-  function enhanceControllerInfoRow(el5) {
-    el5.setAttribute("data-wc-enhanced", "true");
-    el5.readOnly = true;
-    el5.tabIndex = -1;
-    el5.style.display = "none";
+  function enhanceControllerInfoRow(el6) {
+    el6.setAttribute("data-wc-enhanced", "true");
+    el6.readOnly = true;
+    el6.tabIndex = -1;
+    el6.style.display = "none";
   }
-  function enhanceControllerCaptureInput(el5, readBound, writeBound) {
-    el5.setAttribute("data-wc-enhanced", "true");
-    el5.readOnly = true;
-    Object.assign(el5.style, {
+  function enhanceControllerCaptureInput(el6, readBound, writeBound) {
+    el6.setAttribute("data-wc-enhanced", "true");
+    el6.readOnly = true;
+    Object.assign(el6.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -16086,14 +16127,14 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      el5.value = bindingToDisplay(readBound());
+      el6.value = bindingToDisplay(readBound());
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
-    el5.addEventListener("focus", () => {
-      el5.style.border = "1px solid #40E0D0";
-      el5.style.boxShadow = "0 0 4px #40E0D0";
-      el5.value = "Press a button or key...";
+    el6.addEventListener("focus", () => {
+      el6.style.border = "1px solid #40E0D0";
+      el6.style.boxShadow = "0 0 4px #40E0D0";
+      el6.value = "Press a button or key...";
       controllerCaptureActive = true;
       let cancelled = false;
       let ignoreUntilReleased = /* @__PURE__ */ new Set();
@@ -16122,7 +16163,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         cancelled = true;
         writeBound(value);
         cleanup();
-        el5.blur();
+        el6.blur();
       }
       function onKeydown(e) {
         if (cancelled) return;
@@ -16131,7 +16172,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           cancelled = true;
           writeBound(null);
           cleanup();
-          el5.blur();
+          el6.blur();
           return;
         }
         if (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta") return;
@@ -16145,15 +16186,15 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       }
       document.addEventListener("keydown", onKeydown, true);
       requestAnimationFrame(captureFrame);
-      el5.addEventListener("blur", function onBlur() {
+      el6.addEventListener("blur", function onBlur() {
         cancelled = true;
         controllerCaptureActive = false;
-        el5.style.border = "1px solid #b4b4b4";
-        el5.style.boxShadow = "none";
+        el6.style.border = "1px solid #b4b4b4";
+        el6.style.boxShadow = "none";
         cleanup();
         refreshDisplay();
         scheduleControllerConflictRefresh();
-        el5.removeEventListener("blur", onBlur);
+        el6.removeEventListener("blur", onBlur);
       });
     });
   }
@@ -16161,11 +16202,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   function getPresetMenuState() {
     return presetMenuState;
   }
-  function enhancePresetSelector(el5) {
-    el5.setAttribute("data-wc-enhanced", "true");
-    el5.readOnly = true;
-    el5.tabIndex = 0;
-    Object.assign(el5.style, {
+  function enhancePresetSelector(el6) {
+    el6.setAttribute("data-wc-enhanced", "true");
+    el6.readOnly = true;
+    el6.tabIndex = 0;
+    Object.assign(el6.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -16174,13 +16215,13 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      el5.value = getPresetName(getActivePreset());
+      el6.value = getPresetName(getActivePreset());
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
     let menuEl = null;
     function onOutsideClick(e) {
-      if (menuEl && !menuEl.contains(e.target) && e.target !== el5) closeMenu2();
+      if (menuEl && !menuEl.contains(e.target) && e.target !== el6) closeMenu2();
     }
     function onEscape(e) {
       if (e.key === "Escape") closeMenu2();
@@ -16198,7 +16239,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         closeMenu2();
         return;
       }
-      const rect2 = el5.getBoundingClientRect();
+      const rect2 = el6.getBoundingClientRect();
       menuEl = document.createElement("div");
       Object.assign(menuEl.style, {
         position: "fixed",
@@ -16245,12 +16286,12 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       document.addEventListener("keydown", onEscape, true);
       presetMenuState = { rows: rowEls, activeIndex: Math.max(0, getActivePreset() - 1), close: closeMenu2 };
     }
-    el5.addEventListener("click", openMenu4);
+    el6.addEventListener("click", openMenu4);
   }
-  function enhancePresetNameInput(el5) {
-    el5.setAttribute("data-wc-enhanced", "true");
-    el5.readOnly = false;
-    Object.assign(el5.style, {
+  function enhancePresetNameInput(el6) {
+    el6.setAttribute("data-wc-enhanced", "true");
+    el6.readOnly = false;
+    Object.assign(el6.style, {
       backgroundColor: "black",
       color: "white",
       border: "1px solid #b4b4b4",
@@ -16258,24 +16299,24 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      if (document.activeElement !== el5) el5.value = getPresetName(getActivePreset());
+      if (document.activeElement !== el6) el6.value = getPresetName(getActivePreset());
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
     function commit() {
-      setPresetName(getActivePreset(), el5.value);
+      setPresetName(getActivePreset(), el6.value);
       boundInputRefreshers.forEach((fn) => fn());
     }
-    el5.addEventListener("blur", commit);
-    el5.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") el5.blur();
+    el6.addEventListener("blur", commit);
+    el6.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") el6.blur();
     });
   }
-  function enhanceResetButton(el5) {
-    el5.setAttribute("data-wc-enhanced", "true");
-    el5.readOnly = true;
-    el5.tabIndex = 0;
-    Object.assign(el5.style, {
+  function enhanceResetButton(el6) {
+    el6.setAttribute("data-wc-enhanced", "true");
+    el6.readOnly = true;
+    el6.tabIndex = 0;
+    Object.assign(el6.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -16284,22 +16325,22 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      el5.value = "Double Click to Reset";
+      el6.value = "Double Click to Reset";
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
-    el5.addEventListener("dblclick", () => {
+    el6.addEventListener("dblclick", () => {
       resetPresetBindings(getActivePreset(), CONTROLLER_ACTIONS.map((a) => a.key), HARDWARE_SHORTCUT_ACTIONS.map((a) => a.key), TIER_LIST_PAD_ACTIONS.map((a) => a.key));
       boundInputRefreshers.forEach((fn) => fn());
-      el5.value = "\u2705 Reset to Defaults";
+      el6.value = "\u2705 Reset to Defaults";
       setTimeout(refreshDisplay, 1500);
     });
   }
-  function enhanceDetectControllerButton(el5) {
-    el5.setAttribute("data-wc-enhanced", "true");
-    el5.readOnly = true;
-    el5.tabIndex = 0;
-    Object.assign(el5.style, {
+  function enhanceDetectControllerButton(el6) {
+    el6.setAttribute("data-wc-enhanced", "true");
+    el6.readOnly = true;
+    el6.tabIndex = 0;
+    Object.assign(el6.style, {
       cursor: "pointer",
       backgroundColor: "black",
       color: "white",
@@ -16308,13 +16349,13 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       textAlign: "center"
     });
     function refreshDisplay() {
-      el5.value = isHidConnected() ? "\u2705 Controller Detected (WebHID)" : "\u{1F3AE} Click to Detect Controller (WebHID)";
+      el6.value = isHidConnected() ? "\u2705 Controller Detected (WebHID)" : "\u{1F3AE} Click to Detect Controller (WebHID)";
     }
     refreshDisplay();
     boundInputRefreshers.push(refreshDisplay);
-    el5.addEventListener("click", async () => {
+    el6.addEventListener("click", async () => {
       if (isHidConnected()) return;
-      el5.value = "Check your browser's device picker\u2026";
+      el6.value = "Check your browser's device picker\u2026";
       try {
         await connectWebHidController();
       } finally {
@@ -16456,64 +16497,64 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     const observer2 = new MutationObserver(() => {
       const matches = document.querySelectorAll(`input[id^="${idPrefix}"]:not([data-wc-enhanced]), select[id^="${idPrefix}"]:not([data-wc-enhanced])`);
       if (matches.length) scheduleControllerConflictRefresh();
-      matches.forEach((el5) => {
+      matches.forEach((el6) => {
         everFoundOne = true;
-        const bindingKey = el5.id.slice(idPrefix.length);
+        const bindingKey = el6.id.slice(idPrefix.length);
         if (bindingKey.startsWith("__info_")) {
-          enhanceControllerInfoRow(el5);
+          enhanceControllerInfoRow(el6);
           return;
         }
         if (bindingKey === "detectController") {
-          enhanceDetectControllerButton(el5);
+          enhanceDetectControllerButton(el6);
           return;
         }
         if (bindingKey === "presetSelector") {
-          enhancePresetSelector(el5);
+          enhancePresetSelector(el6);
           return;
         }
         if (bindingKey === "presetName") {
-          enhancePresetNameInput(el5);
+          enhancePresetNameInput(el6);
           return;
         }
         if (bindingKey === "resetPreset") {
-          enhanceResetButton(el5);
+          enhanceResetButton(el6);
           return;
         }
         if (bindingKey === "controllerPrimary") {
-          enhanceControllerCaptureInput(el5, () => getControllerPrimaryButton(), (v) => setControllerPrimaryButton(v));
+          enhanceControllerCaptureInput(el6, () => getControllerPrimaryButton(), (v) => setControllerPrimaryButton(v));
           return;
         }
         if (bindingKey === "channelGuide") {
-          enhanceControllerCaptureInput(el5, () => getChannelGuideButton(), (v) => setChannelGuideButton(v));
+          enhanceControllerCaptureInput(el6, () => getChannelGuideButton(), (v) => setChannelGuideButton(v));
           return;
         }
         if (CONTROLLER_ACTIONS_BY_KEY[bindingKey]) {
-          enhanceControllerCaptureInput(el5, () => getBoundButton(bindingKey), (v) => setBoundButton(bindingKey, v));
+          enhanceControllerCaptureInput(el6, () => getBoundButton(bindingKey), (v) => setBoundButton(bindingKey, v));
           return;
         }
         if (bindingKey.startsWith("tierlistPad_")) {
           const padKey = bindingKey.slice("tierlistPad_".length);
           if (TIER_LIST_PAD_ACTIONS_BY_KEY[padKey]) {
-            enhanceControllerCaptureInput(el5, () => getBoundTierListButton(padKey), (v) => setBoundTierListButton(padKey, v));
+            enhanceControllerCaptureInput(el6, () => getBoundTierListButton(padKey), (v) => setBoundTierListButton(padKey, v));
             return;
           }
         }
         if (bindingKey.startsWith("shortcut_")) {
           const shortcutKey = bindingKey.slice("shortcut_".length);
           if (HARDWARE_SHORTCUT_ACTIONS_BY_KEY[shortcutKey]) {
-            enhanceControllerCaptureInput(el5, () => getBoundShortcutButton(shortcutKey), (v) => setBoundShortcutButton(shortcutKey, v));
+            enhanceControllerCaptureInput(el6, () => getBoundShortcutButton(shortcutKey), (v) => setBoundShortcutButton(shortcutKey, v));
             return;
           }
         }
         if (bindingKey === "debugTextEnabled") {
-          observeDebugTextCheckbox(el5);
+          observeDebugTextCheckbox(el6);
           return;
         }
         if (bindingKey === "highlightColor") {
-          observeHighlightColorSelect(el5);
+          observeHighlightColorSelect(el6);
           return;
         }
-        el5.setAttribute("data-wc-enhanced", "true");
+        el6.setAttribute("data-wc-enhanced", "true");
       });
     });
     observer2.observe(document.body, { childList: true, subtree: true });
@@ -16780,6 +16821,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       points: () => [
         "New to it? <b>? Help me</b> at the top has short lessons: make a card, test it, build one from other cards.",
         "<b>New:</b> starts a card. Click its name, numbers, text, picture or rarity to change them. Artifacts and quests use a small sprite (64\xD764, like the game's).",
+        "<b>\u266A Theme</b> (Legendary and DT monsters): a sound for when the card is played, up to 10 seconds.",
         "Each power is a tab of blocks: drag them in from the menu, or type <b>/</b> to add one by name. <b>Find a card \u25B8</b> shows any game card as blocks to copy.",
         "<b>\u2713 Check card</b> asks the engine. <b>\u25B6 Test my Card</b> plays your cards against a CPU in a new tab, and the blocks light up as they run.",
         "Your cards are kept in this browser. <b>\u2630</b> has share codes, templates and earlier versions, <b>\u{1F3A8}</b> changes the colours. Double-click <b>Delete</b> to delete the open card."
@@ -16891,11 +16933,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           default: "",
           category: "About"
         });
-        registerSettingWidget(`guide.${id}`, (el5) => {
-          el5.readOnly = true;
-          el5.tabIndex = -1;
-          el5.style.display = "none";
-          const row2 = el5.closest(".flex-start");
+        registerSettingWidget(`guide.${id}`, (el6) => {
+          el6.readOnly = true;
+          el6.tabIndex = -1;
+          el6.style.display = "none";
+          const row2 = el6.closest(".flex-start");
           if (!row2) return;
           const label2 = row2.querySelector("label");
           if (label2) label2.style.fontWeight = "bold";
@@ -16908,8 +16950,8 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       }
       const toggle = PLUGINS.find((p2) => p2.id === id);
       if (!toggle) return;
-      registerSettingWidget(toggle.key, (el5) => {
-        const row2 = el5.closest(".flex-start");
+      registerSettingWidget(toggle.key, (el6) => {
+        const row2 = el6.closest(".flex-start");
         const label2 = row2 && row2.querySelector("label");
         if (!label2 || row2.querySelector(".wizascript-guide-link")) return;
         const link = document.createElement("a");
@@ -16972,18 +17014,18 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     }
   }
   function makeArrow(view, text, dir) {
-    const el5 = document.createElement("div");
-    el5.className = `tabLabel ${ARROW_CLASS}`;
-    el5.dataset.dir = String(dir);
-    el5.textContent = text;
-    el5.title = dir < 0 ? "Previous tabs" : "More tabs";
-    el5.addEventListener("click", (e) => {
+    const el6 = document.createElement("div");
+    el6.className = `tabLabel ${ARROW_CLASS}`;
+    el6.dataset.dir = String(dir);
+    el6.textContent = text;
+    el6.title = dir < 0 ? "Previous tabs" : "More tabs";
+    el6.addEventListener("click", (e) => {
       e.preventDefault();
-      if (el5.classList.contains("disabled")) return;
+      if (el6.classList.contains("disabled")) return;
       currentPage += dir;
       layout(view);
     });
-    return el5;
+    return el6;
   }
   function ensureArrows(view) {
     let left = view.querySelector(`:scope > .${ARROW_CLASS}[data-dir="-1"]`);
@@ -18124,19 +18166,19 @@ html, body { overflow-x: hidden !important; }
     if (!cardNameMap) return null;
     return cardNameMap.get(String(name).toLowerCase()) || null;
   }
-  function attachCardHover(el5, cardId) {
+  function attachCardHover(el6, cardId) {
     const pageWindow2 = getPageWindow();
     const displayCardHelp = pageWindow2.displayCardHelp;
     const removeCardHover = pageWindow2.removeCardHover;
     if (typeof displayCardHelp !== "function" || typeof removeCardHover !== "function") {
       return false;
     }
-    el5.dataset.ucHoverBound = "true";
-    el5.style.cursor = "pointer";
-    el5.addEventListener("mouseover", function() {
+    el6.dataset.ucHoverBound = "true";
+    el6.style.cursor = "pointer";
+    el6.addEventListener("mouseover", function() {
       displayCardHelp(this, cardId);
     });
-    el5.addEventListener("mouseleave", function() {
+    el6.addEventListener("mouseleave", function() {
       removeCardHover();
     });
     return true;
@@ -18288,33 +18330,33 @@ Version: v${version}`;
     function resetState() {
       GM_deleteValue(STATE_KEY);
     }
-    function makeEditable(el5, placeholder) {
-      el5.setAttribute("contenteditable", "true");
-      el5.spellcheck = false;
-      el5.addEventListener("focus", () => {
-        el5.dataset.prevText = el5.textContent.trim();
+    function makeEditable(el6, placeholder) {
+      el6.setAttribute("contenteditable", "true");
+      el6.spellcheck = false;
+      el6.addEventListener("focus", () => {
+        el6.dataset.prevText = el6.textContent.trim();
         enableInputBlocker();
       });
-      el5.addEventListener("blur", () => {
-        let t2 = sanitizeText(el5.textContent);
+      el6.addEventListener("blur", () => {
+        let t2 = sanitizeText(el6.textContent);
         if (!t2) t2 = placeholder;
-        el5.textContent = t2;
+        el6.textContent = t2;
         saveState();
         disableInputBlocker();
       });
-      el5.addEventListener("keydown", (e) => {
+      el6.addEventListener("keydown", (e) => {
         if (overlay.classList.contains("viewer-mode")) return;
         if (e.key === "Enter") {
           e.preventDefault();
-          el5.blur();
+          el6.blur();
         }
         if (e.key === "Escape") {
           e.preventDefault();
-          el5.textContent = el5.dataset.prevText;
-          el5.blur();
+          el6.textContent = el6.dataset.prevText;
+          el6.blur();
         }
       });
-      el5.addEventListener("paste", (e) => {
+      el6.addEventListener("paste", (e) => {
         if (overlay.classList.contains("viewer-mode")) {
           e.preventDefault();
           return;
@@ -18649,15 +18691,15 @@ Version: v${version}`;
     function bindCardHovers() {
       if (!getCardHoversEnabled()) return;
       const cardNameMap = getCardNameMap();
-      container.querySelectorAll(".uc-card-ref").forEach((el5) => {
-        if (el5.dataset.ucHoverBound === "true") return;
-        const name = el5.textContent.trim();
+      container.querySelectorAll(".uc-card-ref").forEach((el6) => {
+        if (el6.dataset.ucHoverBound === "true") return;
+        const name = el6.textContent.trim();
         const cardId = getCardIdByExactGameLookup(name) || resolveCardId(name, cardNameMap);
         if (!cardId) {
           logger4.warn("hover", "Card not found for hover", name);
           return;
         }
-        attachCardHover(el5, cardId);
+        attachCardHover(el6, cardId);
       });
     }
     function applyFormattingOverlay() {
@@ -18753,21 +18795,21 @@ Version: v${version}`;
         ptr = ptr.nextElementSibling;
       }
       let h3 = null, hr1 = null, h2 = null, hr2 = null;
-      for (const el5 of originalPatchNotesNodes) {
-        if (!h3 && el5.tagName === "H3") {
-          h3 = el5.cloneNode(true);
+      for (const el6 of originalPatchNotesNodes) {
+        if (!h3 && el6.tagName === "H3") {
+          h3 = el6.cloneNode(true);
           continue;
         }
-        if (!hr1 && el5.tagName === "HR") {
-          hr1 = el5.cloneNode(true);
+        if (!hr1 && el6.tagName === "HR") {
+          hr1 = el6.cloneNode(true);
           continue;
         }
-        if (!h2 && el5.tagName === "H2") {
-          h2 = el5.cloneNode(true);
+        if (!h2 && el6.tagName === "H2") {
+          h2 = el6.cloneNode(true);
           continue;
         }
-        if (!hr2 && el5.tagName === "HR") {
-          hr2 = el5.cloneNode(true);
+        if (!hr2 && el6.tagName === "HR") {
+          hr2 = el6.cloneNode(true);
           continue;
         }
       }
@@ -20379,9 +20421,9 @@ Version: v${version}`;
       h: document.documentElement.clientHeight || window.innerHeight
     };
   }
-  function keepOnScreen(el5, margin = 0) {
-    if (!el5 || !el5.isConnected) return false;
-    const r = el5.getBoundingClientRect();
+  function keepOnScreen(el6, margin = 0) {
+    if (!el6 || !el6.isConnected) return false;
+    const r = el6.getBoundingClientRect();
     if (!r.width && !r.height) return false;
     const vp = viewport();
     const maxLeft = Math.max(margin, vp.w - r.width - margin);
@@ -20389,16 +20431,16 @@ Version: v${version}`;
     const left = Math.min(Math.max(r.left, margin), maxLeft);
     const top = Math.min(Math.max(r.top, margin), maxTop);
     if (Math.abs(left - r.left) < 0.5 && Math.abs(top - r.top) < 0.5) return false;
-    el5.style.left = left + "px";
-    el5.style.top = top + "px";
-    el5.style.right = "auto";
-    el5.style.bottom = "auto";
+    el6.style.left = left + "px";
+    el6.style.top = top + "px";
+    el6.style.right = "auto";
+    el6.style.bottom = "auto";
     return true;
   }
-  function watchOnScreen(el5, margin = 0) {
-    if (!el5) return;
-    watched2.set(el5, margin);
-    keepOnScreen(el5, margin);
+  function watchOnScreen(el6, margin = 0) {
+    if (!el6) return;
+    watched2.set(el6, margin);
+    keepOnScreen(el6, margin);
     if (listening) return;
     listening = true;
     window.addEventListener("resize", () => {
@@ -23362,9 +23404,9 @@ Version: v${version}`;
     return byId.get(String(id)) || null;
   }
   function stripHtml(text) {
-    const el5 = document.createElement("div");
-    el5.innerHTML = String(text);
-    return el5.textContent.trim();
+    const el6 = document.createElement("div");
+    el6.innerHTML = String(text);
+    return el6.textContent.trim();
   }
   function cardName(card) {
     const cached2 = nameCache.get(card.id);
@@ -23604,7 +23646,7 @@ Version: v${version}`;
     return { results: matches.slice(0, limit), total: matches.length, tagHits };
   }
   var IMAGE_NAME = /\/([^/?#"')]+)\.(?:png|gif|jpe?g|webp)(?:[?#][^"')]*)?/gi;
-  function imageNamesIn(el5) {
+  function imageNamesIn(el6) {
     const names = /* @__PURE__ */ new Set();
     const take = (text) => {
       if (!text) return;
@@ -23618,7 +23660,7 @@ Version: v${version}`;
         if (k) names.add(String(k.id));
       }
     };
-    const nodes = [el5, ...el5.querySelectorAll("img, [style*='url('], .cardImage")];
+    const nodes = [el6, ...el6.querySelectorAll("img, [style*='url('], .cardImage")];
     if (nodes.length > 400) return null;
     for (const n of nodes) {
       if (n.tagName === "IMG") take(n.currentSrc || n.getAttribute("src"));
@@ -23634,9 +23676,9 @@ Version: v${version}`;
   }
   function skinKeyAt(target) {
     if (!skins.length || !target || !target.closest) return null;
-    let el5 = target;
-    for (let depth = 0; el5 && el5 !== document.body && depth < 8; depth++, el5 = el5.parentElement) {
-      const ids = imageNamesIn(el5);
+    let el6 = target;
+    for (let depth = 0; el6 && el6 !== document.body && depth < 8; depth++, el6 = el6.parentElement) {
+      const ids = imageNamesIn(el6);
       if (!ids) return null;
       if (ids.size === 1) return `skin:${[...ids][0]}`;
       if (ids.size > 1) return null;
@@ -23849,9 +23891,9 @@ Version: v${version}`;
       const index = list2.tiers.findIndex((t2) => t2.id === tierId);
       const tier = list2.tiers[index];
       if (!tier) return;
-      const el5 = document.createElement("div");
-      el5.className = "wz-tl-editor";
-      el5.dataset.tierId = tierId;
+      const el6 = document.createElement("div");
+      el6.className = "wz-tl-editor";
+      el6.dataset.tierId = tierId;
       const name = document.createElement("input");
       name.type = "text";
       name.maxLength = 40;
@@ -23917,15 +23959,15 @@ Version: v${version}`;
       del.classList.add("wz-tl-danger");
       btn("Done", () => {
       }, { close: true }).style.gridColumn = "1 / -1";
-      el5.append(name, swatches, grid);
-      body.appendChild(el5);
+      el6.append(name, swatches, grid);
+      body.appendChild(el6);
       const bodyRect = body.getBoundingClientRect();
       const aRect = anchor.getBoundingClientRect();
       let top = aRect.bottom - bodyRect.top + 2;
-      if (top + el5.offsetHeight > body.clientHeight) top = Math.max(2, aRect.top - bodyRect.top - el5.offsetHeight - 2);
-      el5.style.top = Math.max(2, top) + "px";
-      el5.style.left = "6px";
-      editor = { el: el5, tierId };
+      if (top + el6.offsetHeight > body.clientHeight) top = Math.max(2, aRect.top - bodyRect.top - el6.offsetHeight - 2);
+      el6.style.top = Math.max(2, top) + "px";
+      el6.style.left = "6px";
+      editor = { el: el6, tierId };
       name.focus();
       name.select();
     }
@@ -24305,11 +24347,11 @@ Version: v${version}`;
     let active = null;
     let suppressClick = false;
     function targetAt(x, y) {
-      const el5 = document.elementFromPoint(x, y);
-      if (!el5 || !root.contains(el5)) return { type: "outside" };
-      const row2 = el5.closest(".wz-tl-row");
+      const el6 = document.elementFromPoint(x, y);
+      if (!el6 || !root.contains(el6)) return { type: "outside" };
+      const row2 = el6.closest(".wz-tl-row");
       if (row2) return { type: "tier", tierId: row2.dataset.tierId, rowItems: row2.querySelector(".wz-tl-row-items") };
-      if (el5.closest(".wz-tl-picker")) return { type: "picker" };
+      if (el6.closest(".wz-tl-picker")) return { type: "picker" };
       return { type: "none" };
     }
     function clearHighlights() {
@@ -24487,8 +24529,8 @@ Version: v${version}`;
       box.style.top = top + "px";
     }
     function render3(item2) {
-      const el5 = document.createElement("div");
-      el5.className = "wz-tl-preview";
+      const el6 = document.createElement("div");
+      el6.className = "wz-tl-preview";
       const pageWindow2 = getPageWindow();
       const $2 = pageWindow2.$;
       if (item2.card && typeof pageWindow2.appendCard === "function" && $2) {
@@ -24496,8 +24538,8 @@ Version: v${version}`;
           const holder = $2("<div>");
           pageWindow2.appendCard(JSON.parse(JSON.stringify(item2.card)), holder);
           if (holder.children().length) {
-            el5.appendChild(holder[0]);
-            return el5;
+            el6.appendChild(holder[0]);
+            return el6;
           }
         } catch (e) {
         }
@@ -24508,8 +24550,8 @@ Version: v${version}`;
       if (item2.image) pic2.style.backgroundImage = `url("${item2.image}")`;
       else pic2.style.display = "none";
       fallback.append(pic2, item2.label);
-      el5.appendChild(fallback);
-      return el5;
+      el6.appendChild(fallback);
+      return el6;
     }
     let overTile = null;
     let pressed = false;
@@ -24576,9 +24618,9 @@ Version: v${version}`;
   // packages/misc/tier-list/pad.js
   var TIER_AREA = /^(l:|t:|e:|add$)/;
   var PANEL_AREA = /^(p:|tab:|search$|clear$|f:)/;
-  function visible(el5) {
-    if (!el5 || !el5.isConnected || !el5.getClientRects().length) return false;
-    return getComputedStyle(el5).visibility !== "hidden";
+  function visible(el6) {
+    if (!el6 || !el6.isConnected || !el6.getClientRects().length) return false;
+    return getComputedStyle(el6).visibility !== "hidden";
   }
   function center(r) {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -24605,17 +24647,17 @@ Version: v${version}`;
     }
     function items() {
       const out = [];
-      const push = (el5, id) => {
-        if (visible(el5)) out.push({ el: el5, id });
+      const push = (el6, id) => {
+        if (visible(el6)) out.push({ el: el6, id });
       };
       const trap = trapRoot();
       if (trap) {
-        [...trap.el.querySelectorAll("button, input, .wz-tl-swatch")].forEach((el5, i) => push(el5, `${trap.prefix}:${i}`));
+        [...trap.el.querySelectorAll("button, input, .wz-tl-swatch")].forEach((el6, i) => push(el6, `${trap.prefix}:${i}`));
         return out;
       }
       const title = root.querySelector(".wz-tl-title");
       push(title, "title");
-      root.querySelectorAll(".wz-tl-header button").forEach((el5, i) => push(el5, `hb:${i}`));
+      root.querySelectorAll(".wz-tl-header button").forEach((el6, i) => push(el6, `hb:${i}`));
       root.querySelectorAll(".wz-tl-row").forEach((row2) => {
         const tierId = row2.dataset.tierId;
         push(row2.querySelector(".wz-tl-row-label"), `l:${tierId}`);
@@ -24625,10 +24667,10 @@ Version: v${version}`;
       push(root.querySelector(".wz-tl-add-row"), "add");
       const panel = root.querySelector(".wz-tl-picker");
       if (panel && visible(panel)) {
-        panel.querySelectorAll(".wz-tl-type-tab").forEach((el5) => push(el5, `tab:${el5.dataset.type}`));
+        panel.querySelectorAll(".wz-tl-type-tab").forEach((el6) => push(el6, `tab:${el6.dataset.type}`));
         push(panel.querySelector(".wz-tl-search-row input"), "search");
         push(panel.querySelector(".wz-tl-search-row button"), "clear");
-        panel.querySelectorAll(".wz-tl-toggle").forEach((el5, i) => push(el5, `f:${i}`));
+        panel.querySelectorAll(".wz-tl-toggle").forEach((el6, i) => push(el6, `f:${i}`));
         panel.querySelectorAll(".wz-tl-results .wz-tl-tile").forEach((t2) => push(t2, `p:${t2.dataset.key}`));
       }
       return out;
@@ -24699,17 +24741,17 @@ Version: v${version}`;
       }
       dirty = false;
       const it = shown ? current() : null;
-      const el5 = it ? it.el : null;
-      if (el5 !== highlighted || el5 && el5.dataset.padId !== (it && it.id)) {
+      const el6 = it ? it.el : null;
+      if (el6 !== highlighted || el6 && el6.dataset.padId !== (it && it.id)) {
         if (highlighted) highlighted.classList.remove("wz-tl-pad-focus");
-        if (el5) {
-          el5.classList.add("wz-tl-pad-focus");
-          el5.dataset.padId = it.id;
+        if (el6) {
+          el6.classList.add("wz-tl-pad-focus");
+          el6.dataset.padId = it.id;
         }
-        highlighted = el5;
+        highlighted = el6;
       }
       placeMarker(it);
-      const wantPreview = el5 && el5.classList.contains("wz-tl-tile") && !held && !sendMenu ? el5 : null;
+      const wantPreview = el6 && el6.classList.contains("wz-tl-tile") && !held && !sendMenu ? el6 : null;
       if (wantPreview !== previewFor) {
         previewFor = wantPreview;
         if (wantPreview) preview2.showNear(wantPreview);
@@ -24799,15 +24841,15 @@ Version: v${version}`;
         drop(it);
         return null;
       }
-      const el5 = it.el;
-      if (el5.classList.contains("wz-tl-tile")) {
-        held = { key: el5.dataset.key, from: it.id.startsWith("t:") ? "tier" : "panel" };
+      const el6 = it.el;
+      if (el6.classList.contains("wz-tl-tile")) {
+        held = { key: el6.dataset.key, from: it.id.startsWith("t:") ? "tier" : "panel" };
         dirty = true;
         return null;
       }
-      if (el5.tagName === "INPUT" && el5.type === "text") return { osk: el5 };
-      if (el5.tagName === "INPUT" && el5.type === "color") return null;
-      el5.click();
+      if (el6.tagName === "INPUT" && el6.type === "text") return { osk: el6 };
+      if (el6.tagName === "INPUT" && el6.type === "color") return null;
+      el6.click();
       dirty = true;
       return null;
     }
@@ -25106,9 +25148,9 @@ Version: v${version}`;
     if (!setting2("pageDrag", true)) return null;
     if (matchesPage(SKIN_PAGES)) return skinKeyAt(target);
     if (!matchesPage(CARD_PAGES)) return null;
-    const el5 = target.closest && target.closest(".card[id]");
-    if (!el5 || !getCard(el5.id)) return null;
-    return `card:${el5.id}`;
+    const el6 = target.closest && target.closest(".card[id]");
+    if (!el6 || !getCard(el6.id)) return null;
+    return `card:${el6.id}`;
   }
   var CARD_SIZES = { Small: 64, Medium: 88, Large: 120 };
   var PREVIEW_DELAYS = ["1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5", "5"];
@@ -25809,21 +25851,21 @@ Version: v${version}`;
 
   // packages/card-maker/gallery/dom.js
   function h(tag, props = {}, ...kids) {
-    const el5 = document.createElement(tag);
+    const el6 = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
       if (v === null || v === void 0 || v === false) continue;
-      if (k === "class") el5.className = v;
-      else if (k === "text") el5.textContent = v;
-      else if (k === "html") el5.innerHTML = v;
-      else if (k === "style" && typeof v === "object") Object.assign(el5.style, v);
-      else if (k.startsWith("on") && typeof v === "function") el5.addEventListener(k.slice(2), v);
-      else if (k in el5 && typeof v !== "string") el5[k] = v;
-      else el5.setAttribute(k, v === true ? "" : String(v));
+      if (k === "class") el6.className = v;
+      else if (k === "text") el6.textContent = v;
+      else if (k === "html") el6.innerHTML = v;
+      else if (k === "style" && typeof v === "object") Object.assign(el6.style, v);
+      else if (k.startsWith("on") && typeof v === "function") el6.addEventListener(k.slice(2), v);
+      else if (k in el6 && typeof v !== "string") el6[k] = v;
+      else el6.setAttribute(k, v === true ? "" : String(v));
     }
     kids.flat(Infinity).forEach((c) => {
-      if (c !== null && c !== void 0 && c !== false) el5.append(c);
+      if (c !== null && c !== void 0 && c !== false) el6.append(c);
     });
-    return el5;
+    return el6;
   }
   var esc2 = (s) => String(s != null ? s : "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   function button2(label2, onclick, { title, primary: primary2, cls } = {}) {
@@ -25947,9 +25989,9 @@ Version: v${version}`;
     if (!s) return [];
     if (/^can[’']?t attack$/i.test(s)) return [{ ...BY_WORD.get("disarmed") }];
     const out = [];
-    for (const piece of s.split(/\s*(?:,|\band\b)\s*/)) {
-      if (!piece) continue;
-      const m = /^([A-Z][A-Za-z]*)(?:\s*\((\d+)\))?$/.exec(piece.trim());
+    for (const piece2 of s.split(/\s*(?:,|\band\b)\s*/)) {
+      if (!piece2) continue;
+      const m = /^([A-Z][A-Za-z]*)(?:\s*\((\d+)\))?$/.exec(piece2.trim());
       const p2 = m && BY_WORD.get(m[1].toLowerCase());
       if (!p2 || m[1][0] !== p2.word[0]) return null;
       out.push({ ...p2, count: p2.counter && m[2] ? Number(m[2]) : null });
@@ -26507,12 +26549,12 @@ Version: v${version}`;
       if (art && r.art) art.style.fontSize = r.art + "px";
     }
   }
-  function shrinkBox(el5, start, min) {
+  function shrinkBox(el6, start, min) {
     let size = start;
-    el5.style.fontSize = size + "px";
-    while (size > min && el5.scrollHeight > el5.clientHeight + 1) {
+    el6.style.fontSize = size + "px";
+    while (size > min && el6.scrollHeight > el6.clientHeight + 1) {
       size -= 0.5;
-      el5.style.fontSize = size + "px";
+      el6.style.fontSize = size + "px";
     }
     return size;
   }
@@ -26601,23 +26643,23 @@ Version: v${version}`;
       imageType: "standard"
     };
   }
-  async function feildGroups({ el: el5, groupIds, allIds }, ctx, looseName = "Not in a group") {
+  async function feildGroups({ el: el6, groupIds, allIds }, ctx, looseName = "Not in a group") {
     const groups = [];
     const seen2 = /* @__PURE__ */ new Set();
     for (const gid of groupIds) {
-      const g = el5(gid);
+      const g = el6(gid);
       if (!g) continue;
       const parts = [];
       for (const cid of g.content || []) {
         seen2.add(cid);
-        const p2 = await feildPart(el5(cid), ctx);
+        const p2 = await feildPart(el6(cid), ctx);
         if (p2) parts.push(p2);
       }
       groups.push({ name: g.name || "Group", parts });
     }
     const loose = [];
     for (const id of allIds) {
-      const e = el5(id);
+      const e = el6(id);
       if (seen2.has(id) || groupIds.includes(id) || !e || e.type === "group") continue;
       const p2 = await feildPart(e, ctx);
       if (p2) loose.push(p2);
@@ -27688,16 +27730,16 @@ Version: v${version}`;
     addEventListener("blur", closeMenu);
     addEventListener("scroll", closeMenu, true);
   }
-  function attachShare(el5, e, n) {
-    if (!e || e.status !== "approved" || e.sample || !ID_RE.test(e.id || "")) return el5;
-    el5.addEventListener("contextmenu", (ev) => {
+  function attachShare(el6, e, n) {
+    if (!e || e.status !== "approved" || e.sample || !ID_RE.test(e.id || "")) return el6;
+    el6.addEventListener("contextmenu", (ev) => {
       ev.preventDefault();
       const multi = (e.parts || []).length > 1;
       const items = [{ label: "Share card", spec: shareSpec(e, n) }];
       if (multi) items.push({ label: e.kind === "set" ? "Share set" : "Share post", spec: shareSpec(e) });
       showMenu(ev.clientX, ev.clientY, items);
     });
-    return el5;
+    return el6;
   }
 
   // packages/card-maker/gallery/browse.js
@@ -27835,7 +27877,7 @@ Version: v${version}`;
       ctx.onRefresh ? h("button", { type: "button", class: "wz-gl-refresh", title: "Load the latest posts and votes", text: "\u21BB", onclick: () => ctx.onRefresh() }) : null,
       pagerEl
     );
-    const el5 = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), area, foot);
+    const el6 = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), area, foot);
     const items = list2.map((e, i) => item(ctx, e, i + 1, state4.list));
     let pages = [[]];
     let animate = dir;
@@ -27919,7 +27961,7 @@ Version: v${version}`;
       if (now < wheelLock || Math.abs(e.deltaY) < 4) return;
       if (turn(e.deltaY > 0 ? 1 : -1)) wheelLock = now + 280;
     }, { passive: false });
-    return { el: el5, layout: layout2 };
+    return { el: el6, layout: layout2 };
   }
   function filterButtons(ctx) {
     const { state: state4 } = ctx;
@@ -30346,7 +30388,7 @@ ${NOTES_CSS}
         if (open && (tab === "contest" || tab === "review" || tab === "submit")) render3();
       },
       errText,
-      hoverable: (el5, p2, e) => hoverable(el5, p2, e),
+      hoverable: (el6, p2, e) => hoverable(el6, p2, e),
       acct,
       draft: draft2,
       reviewerKey: reviewerKey2,
@@ -30583,8 +30625,8 @@ ${NOTES_CSS}
       );
     }
     function refit() {
-      content.querySelectorAll(".wz-gl-name, .wz-gl-text > div, .wz-gl-arttext").forEach((el5) => {
-        el5.style.fontSize = "";
+      content.querySelectorAll(".wz-gl-name, .wz-gl-text > div, .wz-gl-arttext").forEach((el6) => {
+        el6.style.fontSize = "";
       });
       fitText(content);
     }
@@ -30620,12 +30662,12 @@ ${NOTES_CSS}
       hoverFor = null;
       hover.classList.remove("on");
     }
-    const hoverable = (el5, p2, e) => {
-      el5.addEventListener("mouseenter", () => showHover(el5, p2, e));
-      el5.addEventListener("mouseleave", () => {
-        if (hoverFor === el5) hideHover();
+    const hoverable = (el6, p2, e) => {
+      el6.addEventListener("mouseenter", () => showHover(el6, p2, e));
+      el6.addEventListener("mouseleave", () => {
+        if (hoverFor === el6) hideHover();
       });
-      return el5;
+      return el6;
     };
     panel.addEventListener("scroll", hideHover, { passive: true });
     function setViewAs(v) {
@@ -31337,14 +31379,14 @@ ${NOTES_CSS}
     if (mounted2) hideCardMaker();
     else showCardMaker();
   }
-  function unloadFrame(el5, then) {
+  function unloadFrame(el6, then) {
     setTimeout(() => {
       try {
-        el5.src = "about:blank";
+        el6.src = "about:blank";
       } catch (e) {
       }
       setTimeout(() => {
-        el5.remove();
+        el6.remove();
         if (then) then();
       }, UNLOAD_MS);
     }, SAVE_GRACE_MS);
@@ -31362,7 +31404,7 @@ ${NOTES_CSS}
       closing.win.root.remove();
     };
     if (!frames.length) finish();
-    else frames.forEach((el5, i) => unloadFrame(el5, i === frames.length - 1 ? finish : null));
+    else frames.forEach((el6, i) => unloadFrame(el6, i === frames.length - 1 ? finish : null));
     updateFooterButton();
   }
   function showCardMaker() {
@@ -31376,12 +31418,12 @@ ${NOTES_CSS}
     document.querySelectorAll(".chat-box").forEach((box) => {
       let layer = null;
       let top = box;
-      for (let el5 = box; el5 && el5 !== document.body; el5 = el5.parentElement) {
-        const style2 = getComputedStyle(el5);
+      for (let el6 = box; el6 && el6 !== document.body; el6 = el6.parentElement) {
+        const style2 = getComputedStyle(el6);
         if (style2.display === "none") return;
         const z = parseInt(style2.zIndex, 10);
         if (style2.position !== "static" && Number.isFinite(z)) layer = z;
-        top = el5;
+        top = el6;
       }
       if (top.parentElement !== document.body || top.classList.contains("wz-cm") || layer === null) return;
       if (!best || layer < best.z || layer === best.z && best.el.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_PRECEDING) best = { el: top, z: layer };
@@ -31499,11 +31541,11 @@ ${NOTES_CSS}
       delete frames[k];
     });
     if (!frames[key3]) {
-      const el5 = document.createElement("iframe");
-      el5.title = EDITORS[key3].label;
-      el5.allow = "clipboard-read; clipboard-write";
-      frames[key3] = { el: el5, status: "loading", noReport: null };
-      win2.body.insertBefore(el5, win2.loading);
+      const el6 = document.createElement("iframe");
+      el6.title = EDITORS[key3].label;
+      el6.allow = "clipboard-read; clipboard-write";
+      frames[key3] = { el: el6, status: "loading", noReport: null };
+      win2.body.insertBefore(el6, win2.loading);
       loadEditor(key3);
     }
     updateNote();
@@ -31724,32 +31766,32 @@ ${NOTES_CSS}
     const type = hit[1];
     return { key: `${type}:${file}`, type, file, name: nameFromFile(file) };
   }
-  function srcOf(el5) {
-    if (!(el5 instanceof Element)) return "";
-    if (el5.tagName === "IMG") return el5.getAttribute("src") || "";
-    const bg = getComputedStyle(el5).backgroundImage || "";
+  function srcOf(el6) {
+    if (!(el6 instanceof Element)) return "";
+    if (el6.tagName === "IMG") return el6.getAttribute("src") || "";
+    const bg = getComputedStyle(el6).backgroundImage || "";
     const m = bg.match(/url\(["']?([^"')]+)/);
     return m ? m[1] : "";
   }
-  function detectElement(el5) {
-    return fromSrc(srcOf(el5));
+  function detectElement(el6) {
+    return fromSrc(srcOf(el6));
   }
   function findCosmetic(target) {
     if (!(target instanceof Element)) return null;
     let found = null;
-    let el5 = null;
+    let el6 = null;
     const profile = target.closest("table.profile");
     if (profile) {
       found = detectElement(profile);
-      el5 = profile;
+      el6 = profile;
     }
     for (let n = target, i = 0; !found && n && i < 5; n = n.parentElement, i++) {
       found = detectElement(n);
-      el5 = n;
+      el6 = n;
     }
     if (!found) return null;
-    found.rarity = rarityOf(el5);
-    found.own = isOwnEquipped(found, el5);
+    found.rarity = rarityOf(el6);
+    found.own = isOwnEquipped(found, el6);
     const box = target.closest(".col-sm-1, tr");
     const form = box && box.querySelector("form.cosmetic-purchase[data-name]");
     const boxImg = box && box.querySelector("img");
@@ -31760,17 +31802,17 @@ ${NOTES_CSS}
     return found;
   }
   var RARITIES = ["COMMON", "BASE", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "MYTHIC", "TOKEN"];
-  function rarityOf(el5) {
-    if (!(el5 instanceof Element) || el5.tagName !== "IMG") return null;
-    return RARITIES.find((r) => el5.classList.contains(r)) || null;
+  function rarityOf(el6) {
+    if (!(el6 instanceof Element) || el6.tagName !== "IMG") return null;
+    return RARITIES.find((r) => el6.classList.contains(r)) || null;
   }
-  function isOwnEquipped(item2, el5) {
-    if (!(el5 instanceof Element) || location.pathname.startsWith("/Spectate")) return false;
-    if (item2.type === "avatar") return el5.id === "yourAvatar";
+  function isOwnEquipped(item2, el6) {
+    if (!(el6 instanceof Element) || location.pathname.startsWith("/Spectate")) return false;
+    if (item2.type === "avatar") return el6.id === "yourAvatar";
     if (item2.type === "profile-skin") {
       try {
         const selfId2 = getPageWindow().selfId;
-        return selfId2 != null && el5.id === `user${selfId2}`;
+        return selfId2 != null && el6.id === `user${selfId2}`;
       } catch (e) {
         return false;
       }
@@ -31793,8 +31835,8 @@ ${NOTES_CSS}
 
   // packages/misc/wishlist/shop.js
   var SECTIONS = { "cosmetics-daily": "Daily", "cosmetics-new": "New", "cosmetics-sales": "Sale" };
-  function i18nKey(el5) {
-    return (el5.getAttribute("data-i18n") || "").replace(/^\[[a-z]+\]/i, "");
+  function i18nKey(el6) {
+    return (el6.getAttribute("data-i18n") || "").replace(/^\[[a-z]+\]/i, "");
   }
   function parseTimer(text) {
     const t2 = String(text == null ? "" : text).trim();
@@ -32378,8 +32420,8 @@ ${NOTES_CSS}
   function showAdvancedRows(on) {
     const keys = advancedRows.map((r) => "floweryMode.odds." + r.key).concat(["floweryMode.oddsReset"]);
     keys.forEach((k) => {
-      const el5 = document.getElementById(LS_PREFIX4 + k);
-      const row2 = el5 && el5.closest(".flex-start");
+      const el6 = document.getElementById(LS_PREFIX4 + k);
+      const row2 = el6 && el6.closest(".flex-start");
       if (row2) row2.style.display = on ? "" : "none";
     });
   }
@@ -32400,8 +32442,8 @@ ${NOTES_CSS}
       default: false,
       onChange: (v) => showAdvancedRows(!!v)
     });
-    const hideUnlessOn = (el5) => {
-      const row2 = el5.closest(".flex-start");
+    const hideUnlessOn = (el6) => {
+      const row2 = el6.closest(".flex-start");
       if (row2) row2.style.display = advancedSetting.value() ? "" : "none";
     };
     const compiledNow = cachedRules();
@@ -32415,13 +32457,13 @@ ${NOTES_CSS}
     const resetButton = asButton("Restore Defaults", () => {
       advancedRows.forEach((r) => {
         r.setting.set("default");
-        const el5 = document.getElementById(LS_PREFIX4 + "floweryMode.odds." + r.key);
-        if (el5) el5.value = "default";
+        const el6 = document.getElementById(LS_PREFIX4 + "floweryMode.odds." + r.key);
+        if (el6) el6.value = "default";
       });
     });
-    registerSettingWidget("floweryMode.oddsReset", (el5) => {
-      resetButton(el5);
-      hideUnlessOn(el5);
+    registerSettingWidget("floweryMode.oddsReset", (el6) => {
+      resetButton(el6);
+      hideUnlessOn(el6);
     });
     defaults.forEach((d) => {
       const esc5 = (t2) => String(t2).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -33396,9 +33438,9 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   }
   function onChatClick(e) {
     if (e.button !== 0 || !isPluginEnabled("bossMode")) return;
-    const el5 = e.target && e.target.closest && e.target.closest("[data-underscript-user]");
-    if (!el5 || idTag(el5.getAttribute("data-underscript-user")) !== TAG2) return;
-    remember((el5.textContent || "").trim());
+    const el6 = e.target && e.target.closest && e.target.closest("[data-underscript-user]");
+    if (!el6 || idTag(el6.getAttribute("data-underscript-user")) !== TAG2) return;
+    remember((el6.textContent || "").trim());
     if (!localStorage.getItem(MET) && !isBusy()) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -34515,7 +34557,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const isCustom = (id) => S.byId.has(Number(id));
     const soulBy = (key3) => S.souls.find((x) => x.key === key3) || null;
     const isCustomArt = (id) => S.artById.has(Number(id));
-    function el5(tag, props = {}, ...kids) {
+    function el6(tag, props = {}, ...kids) {
       const e = doc.createElement(tag);
       for (const [k, v] of Object.entries(props)) {
         if (k === "style") e.style.cssText = v;
@@ -34530,7 +34572,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     function toast3(text) {
       let t2 = doc.getElementById("wzdc-toast");
       if (!t2) {
-        t2 = el5("div", { id: "wzdc-toast", aria: { live: "polite" } });
+        t2 = el6("div", { id: "wzdc-toast", aria: { live: "polite" } });
         doc.body.append(t2);
       }
       t2.textContent = text;
@@ -34539,7 +34581,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       toastTimer = setTimeout(() => t2.classList.remove("on"), 4e3);
     }
     function css() {
-      doc.head.append(el5("style", { id: "wzdc-css", textContent: `
+      doc.head.append(el6("style", { id: "wzdc-css", textContent: `
       #wzdc-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 460px; padding: 10px 16px; background: #000; color: #fff; border: 2px solid #35d0e0; z-index: 2000; text-align: center; opacity: 0; visibility: hidden; transition: opacity .15s; }
       #wzdc-toast.on { opacity: 1; visibility: visible; }
       .wzdc-btn { background: #000; color: #9aa4ad; border: 2px solid #59636c; border-radius: 4px; cursor: pointer; font: inherit; line-height: 1; padding: 0; user-select: none; }
@@ -34627,7 +34669,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }
       let look = doc.getElementById("wzdc-souls");
       if (!look) {
-        look = el5("style", { id: "wzdc-souls" });
+        look = el6("style", { id: "wzdc-souls" });
         doc.head.append(look);
       }
       look.textContent = soulCss(S.souls);
@@ -34857,10 +34899,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }
       const tribes = c.querySelector(".cardTribes");
       (d.wzCustomTribes || []).forEach((t2, i) => {
-        if (!swapMarked(c, `WZCT${i}_`, t2.icon, t2.name) && tribes) tribes.append(el5("img", { src: t2.icon || BLANK, alt: t2.name, title: t2.name, className: "wzdc-tribe" }));
+        if (!swapMarked(c, `WZCT${i}_`, t2.icon, t2.name) && tribes) tribes.append(el6("img", { src: t2.icon || BLANK, alt: t2.name, title: t2.name, className: "wzdc-tribe" }));
       });
       const powers = c.querySelector(".cardStatus");
-      for (const k of d.wzKeywords || []) if (!swapMarked(c, "WZKW_" + slug2(k.name), k.icon, k.name) && powers) powers.append(el5("span", { className: "wzdc-kw", title: k.name }, el5("img", { src: k.icon || BLANK, alt: k.name }), k.x != null ? el5("b", { textContent: k.x }) : null));
+      for (const k of d.wzKeywords || []) if (!swapMarked(c, "WZKW_" + slug2(k.name), k.icon, k.name) && powers) powers.append(el6("span", { className: "wzdc-kw", title: k.name }, el6("img", { src: k.icon || BLANK, alt: k.name }), k.x != null ? el6("b", { textContent: k.x }) : null));
     }
     const PICS = `img[src*="${MARK}"], [style*="${MARK}"], .card`;
     const fixAll = (root) => root.querySelectorAll(PICS).forEach(fixNode);
@@ -35008,7 +35050,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       if (S.filter && !S.cards.length) toast3("No custom cards yet. Make one in the Deltacards Editor.");
     }
     function filterIcon() {
-      const t2 = el5("template");
+      const t2 = el6("template");
       t2.innerHTML = '<svg viewBox="0 0 26 30" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 2h20v26H3z"/><path d="M3 16h20"/><path d="M13 4.5l1.4 2.9 3.1.4-2.3 2.1.6 3.1L13 11.500l-2.800 1.500.6-3.100-2.300-2.100 3.100-.4z" fill="currentColor" stroke="none"/><path d="M7 20h12M7 24h8"/></svg>';
       return t2.content.firstChild;
     }
@@ -35264,7 +35306,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       S.real.added.push(s.key);
       fill(s.key, saved || {});
       const sel = doc.getElementById("selectSouls");
-      if (sel) sel.append(el5("option", { className: s.key, value: s.key, textContent: s.name }));
+      if (sel) sel.append(el6("option", { className: s.key, value: s.key, textContent: s.name }));
       if (sel && s.color2 && !S.soulList) S.soulList = dressSoulSelect(sel, (o) => {
         const x = soulBy(o.value);
         return x && x.color2 ? [x.color, x.color2] : null;
@@ -35423,8 +35465,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
     function win2(title, ...kids) {
       closeWin();
-      const box = el5("div", { role: "dialog" }, el5("h4", { textContent: title }), ...kids);
-      const w = el5("div", { id: "wzdc-win", onmousedown: (e) => {
+      const box = el6("div", { role: "dialog" }, el6("h4", { textContent: title }), ...kids);
+      const w = el6("div", { id: "wzdc-win", onmousedown: (e) => {
         if (e.target === w) closeWin();
       } }, box);
       doc.body.append(w);
@@ -35448,9 +35490,9 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const w = doc.getElementById("wzdc-win");
       if (w) w.remove();
     }
-    const button4 = (text, onclick, cls = "") => el5("button", { type: "button", className: `wzdc-btn ${cls}`, textContent: text, onclick });
+    const button4 = (text, onclick, cls = "") => el6("button", { type: "button", className: `wzdc-btn ${cls}`, textContent: text, onclick });
     function saveAs(blob, name) {
-      const a = el5("a", { href: W2.URL.createObjectURL(blob), download: name });
+      const a = el6("a", { href: W2.URL.createObjectURL(blob), download: name });
       doc.body.append(a);
       a.click();
       a.remove();
@@ -35471,7 +35513,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const r = S.records.find((x) => x.contentId === id);
       if (r) return cleanName(r.definition.name);
       const key3 = `${art ? "artifact" : "card"}-name-${id}`;
-      const t2 = el5("div", { innerHTML: textOf(key3) }).textContent;
+      const t2 = el6("div", { innerHTML: textOf(key3) }).textContent;
       return t2 && t2 !== key3 ? t2 : "Unknown card";
     }
     async function useCode(got) {
@@ -35497,12 +35539,12 @@ ${html.replace(/<[^>]+>/g, "")}`);
         const n = nameOf3(id, got.artifacts.includes(id) && !got.cards.some((c) => c.id === id));
         count.set(n, (count.get(n) || 0) + 1);
       }
-      win2("Deck loaded, with some left out", el5("p", { textContent: "You don't own enough copies of these, or they don't fit the deck limits:" }), el5("ul", {}, ...[...count].map(([n, k]) => el5("li", { textContent: k > 1 ? `${n} x${k}` : n }))), el5("div", { className: "row" }, button4("OK", closeWin, "go")));
+      win2("Deck loaded, with some left out", el6("p", { textContent: "You don't own enough copies of these, or they don't fit the deck limits:" }), el6("ul", {}, ...[...count].map(([n, k]) => el6("li", { textContent: k > 1 ? `${n} x${k}` : n }))), el6("div", { className: "row" }, button4("OK", closeWin, "go")));
     }
     function loadWindow() {
-      const area = el5("textarea", { placeholder: "Paste a deck code" });
-      const say = el5("p", { className: "err" });
-      const file = el5("input", { type: "file", accept: ".txt,text/plain", style: "display:none", onchange: async () => {
+      const area = el6("textarea", { placeholder: "Paste a deck code" });
+      const say = el6("p", { className: "err" });
+      const file = el6("input", { type: "file", accept: ".txt,text/plain", style: "display:none", onchange: async () => {
         if (file.files[0]) {
           area.value = await file.files[0].text();
           go();
@@ -35517,13 +35559,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
             await useCode(got);
             return;
           }
-          const err = el5("p", { className: "err" });
+          const err = el6("p", { className: "err" });
           win2(
             "This deck comes with custom cards",
-            el5("p", { textContent: `${plural3(shown.length, "card")} you don't have yet. They'll be added to your Deltacards Editor cards.` }),
-            el5("ul", {}, ...shown.map((r) => el5("li", { textContent: `${r.definition.name} (${isSoul(r) ? "soul" : `${r.definition.rarity.toLowerCase()} ${r.definition.questGoal ? "quest" : r.kind}`})` }))),
+            el6("p", { textContent: `${plural3(shown.length, "card")} you don't have yet. They'll be added to your Deltacards Editor cards.` }),
+            el6("ul", {}, ...shown.map((r) => el6("li", { textContent: `${r.definition.name} (${isSoul(r) ? "soul" : `${r.definition.rarity.toLowerCase()} ${r.definition.questGoal ? "quest" : r.kind}`})` }))),
             err,
-            el5("div", { className: "row" }, button4("Add them and load", async () => {
+            el6("div", { className: "row" }, button4("Add them and load", async () => {
               try {
                 await useCode(got);
               } catch (e) {
@@ -35536,7 +35578,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           say.textContent = String(e && e.message || e);
         }
       }
-      win2("Load a deck code", el5("p", { className: "dim", textContent: "Undercards codes work too. It replaces the Deltacards deck you're on." }), area, file, say, el5("div", { className: "row" }, button4("Load", go, "go"), button4("Open a file\u2026", () => file.click()), button4("Cancel", closeWin)));
+      win2("Load a deck code", el6("p", { className: "dim", textContent: "Undercards codes work too. It replaces the Deltacards deck you're on." }), area, file, say, el6("div", { className: "row" }, button4("Load", go, "go"), button4("Open a file\u2026", () => file.click()), button4("Cancel", closeWin)));
     }
     async function shareWindow() {
       if (!W2.decks[W2.soul].length) {
@@ -35551,7 +35593,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         toast3("The code couldn't be made.");
         return;
       }
-      const area = el5("textarea", { value: got.code, readOnly: true, onfocus: () => area.select() });
+      const area = el6("textarea", { value: got.code, readOnly: true, onfocus: () => area.select() });
       const long = got.code.length > 2e3;
       const copy3 = button4("Copy code", async () => {
         try {
@@ -35567,10 +35609,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }, long ? "" : "go");
       win2(
         "Share this deck",
-        el5("p", { textContent: got.custom ? `${plural3(got.custom, "custom card")} travel${got.custom === 1 ? "s" : ""} inside this code. Players need the Deltacards deck on to load it.` : got.pool ? "Players need the Deltacards deck on to load this code." : "No custom cards, so this is a normal Undercards code." }),
+        el6("p", { textContent: got.custom ? `${plural3(got.custom, "custom card")} travel${got.custom === 1 ? "s" : ""} inside this code. Players need the Deltacards deck on to load it.` : got.pool ? "Players need the Deltacards deck on to load this code." : "No custom cards, so this is a normal Undercards code." }),
         area,
-        long ? el5("p", { className: "dim", textContent: `Too long for one Discord message (${Math.ceil(got.code.length / 1e3)} KB). Send the file instead.` }) : null,
-        el5("div", { className: "row" }, copy3, button4("Save as file", () => saveAs(new W2.Blob([got.code], { type: "text/plain" }), `deltacards-${fileName()}-deck.txt`), long ? "go" : ""), button4("Close", closeWin))
+        long ? el6("p", { className: "dim", textContent: `Too long for one Discord message (${Math.ceil(got.code.length / 1e3)} KB). Send the file instead.` }) : null,
+        el6("div", { className: "row" }, copy3, button4("Save as file", () => saveAs(new W2.Blob([got.code], { type: "text/plain" }), `deltacards-${fileName()}-deck.txt`), long ? "go" : ""), button4("Close", closeWin))
       );
     }
     const COLORS4 = { DETERMINATION: "#ff3b3b", BRAVERY: "#fca600", JUSTICE: "#ffff00", KINDNESS: "#00c000", PATIENCE: "#41fcff", INTEGRITY: "#3b6bff", PERSEVERANCE: "#d535d9" };
@@ -35597,7 +35639,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const rh = 34;
       const top = 58 + arts.length * 34 + 8;
       const k = 2;
-      const cv = el5("canvas", { width: w * k, height: (top + rows.length * rh + 12) * k });
+      const cv = el6("canvas", { width: w * k, height: (top + rows.length * rh + 12) * k });
       const g = cv.getContext("2d");
       g.scale(k, k);
       g.imageSmoothingEnabled = false;
@@ -35683,7 +35725,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           copy3.textContent = "Copy picture";
         }, 1500);
       });
-      win2("Deck picture", el5("img", { className: "pic", alt: "Your deck", src: W2.URL.createObjectURL(blob) }), el5("div", { className: "row" }, button4("Save picture", () => saveAs(blob, `deltacards-${fileName()}-deck.png`), "go"), copy3, button4("Close", closeWin)));
+      win2("Deck picture", el6("img", { className: "pic", alt: "Your deck", src: W2.URL.createObjectURL(blob) }), el6("div", { className: "row" }, button4("Save picture", () => saveAs(blob, `deltacards-${fileName()}-deck.png`), "go"), copy3, button4("Close", closeWin)));
     }
     let tip = null;
     function hideTip() {
@@ -35693,7 +35735,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
     function showTip(b, ...kids) {
       hideTip();
-      tip = el5("div", { id: "wzdc-tip" }, ...kids);
+      tip = el6("div", { id: "wzdc-tip" }, ...kids);
       doc.body.append(tip);
       const r = b.getBoundingClientRect();
       const h2 = tip.offsetHeight;
@@ -35704,7 +35746,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     function slotTip(b, i) {
       const d = slotOf(store(), i);
       const base = `${soulName2(W2.soul)} ${i + 1}`;
-      if (!d) return showTip(b, el5("div", { className: "n", textContent: base }), el5("div", { textContent: "Empty. Click to save this deck here." }));
+      if (!d) return showTip(b, el6("div", { className: "n", textContent: base }), el6("div", { textContent: "Empty. Click to save this deck here." }));
       const count = /* @__PURE__ */ new Map();
       for (const c of d.cards) {
         const f = W2.deckCollections[W2.soul].find((x) => sameId(x, c.id));
@@ -35714,18 +35756,18 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const arts = d.artifacts.map((id) => W2.userArtifacts.find((x) => sameId(x, id))).map((a) => a ? a.name : "(gone)");
       showTip(
         b,
-        el5("div", { className: "n", textContent: d.name || base }),
-        el5("div", { textContent: `${d.cards.length} cards${arts.length ? ` \xB7 ${arts.join(", ")}` : ""}` }),
-        el5("div", { style: "color:#ccc", textContent: [...count].map(([n, k]) => k > 1 ? `${n} x${k}` : n).join(", ") }),
-        el5("div", { className: "h", textContent: "Click: load. Shift: save over. Ctrl: delete. Right-click: rename." })
+        el6("div", { className: "n", textContent: d.name || base }),
+        el6("div", { textContent: `${d.cards.length} cards${arts.length ? ` \xB7 ${arts.join(", ")}` : ""}` }),
+        el6("div", { style: "color:#ccc", textContent: [...count].map(([n, k]) => k > 1 ? `${n} x${k}` : n).join(", ") }),
+        el6("div", { className: "h", textContent: "Click: load. Shift: save over. Ctrl: delete. Right-click: rename." })
       );
     }
     function drawSlots() {
       const n = doc.querySelectorAll(".btn-storage").length || 10;
       const s = store();
-      S.slots.replaceChildren(el5("div", { className: "wzdc-label", textContent: "Deltacards decks" }));
+      S.slots.replaceChildren(el6("div", { className: "wzdc-label", textContent: "Deltacards decks" }));
       for (let i = 0; i < n; i++) {
-        const b = el5("button", { className: "btn btn-sm wzdc-slot" + (slotOf(s, i) ? " full" : ""), textContent: i + 1, type: "button" });
+        const b = el6("button", { className: "btn btn-sm wzdc-slot" + (slotOf(s, i) ? " full" : ""), textContent: i + 1, type: "button" });
         const save2 = (name) => {
           const t2 = store();
           const m = mine3(t2);
@@ -35759,7 +35801,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           e.preventDefault();
           const d = slotOf(store(), i);
           if (!d) return;
-          const input = el5("input", { value: d.name || "", maxLength: 28, placeholder: "Deck name" });
+          const input = el6("input", { value: d.name || "", maxLength: 28, placeholder: "Deck name" });
           let over = false;
           const done = (keep) => {
             if (over) return;
@@ -35917,7 +35959,7 @@ ${s.textContent}`);
       if (main) parts.push(`
 ===== page
 ${main.outerHTML.slice(0, 6e4)}`);
-      const a = el5("a", { href: W2.URL.createObjectURL(new Blob([parts.join("\n")], { type: "text/plain" })), download: `wzdc-report-${page}.txt` });
+      const a = el6("a", { href: W2.URL.createObjectURL(new Blob([parts.join("\n")], { type: "text/plain" })), download: `wzdc-report-${page}.txt` });
       doc.body.append(a);
       a.click();
       a.remove();
@@ -35940,12 +35982,12 @@ ${main.outerHTML.slice(0, 6e4)}`);
       doc.addEventListener("translationReady", loadTexts);
       S.events = plugin2 && plugin2.events;
       if (ARTS) {
-        S.artBtn = el5("button", { id: "wzdc-arts", className: "wzdc-btn", type: "button", textContent: "Deltacards", title: "Show your custom artifacts and quests", aria: { pressed: "false" }, onclick: toggleArtifacts });
+        S.artBtn = el6("button", { id: "wzdc-arts", className: "wzdc-btn", type: "button", textContent: "Deltacards", title: "Show your custom artifacts and quests", aria: { pressed: "false" }, onclick: toggleArtifacts });
         if (!placeArtifactButton()) warn2("no place for the button");
         return;
       }
       wrapFilters();
-      S.filterBtn = el5("button", { id: "wzdc-filter", className: "wzdc-btn", type: "button", title: "Only show custom cards", aria: { pressed: "false", label: "Only show custom cards" }, onclick: toggleFilter }, filterIcon());
+      S.filterBtn = el6("button", { id: "wzdc-filter", className: "wzdc-btn", type: "button", title: "Only show custom cards", aria: { pressed: "false", label: "Only show custom cards" }, onclick: toggleFilter }, filterIcon());
       if (CRAFT) for (const name of ["action", "craft", "disenchant"]) {
         const f = W2[name];
         if (typeof f !== "function") continue;
@@ -35968,8 +36010,8 @@ ${main.outerHTML.slice(0, 6e4)}`);
           wrapDeck();
           wrapSoulInfo();
           takeButtons();
-          S.slots = el5("div", { id: "wzdc-slots" });
-          S.deckBtn = el5("button", { id: "wzdc-deck", className: "wzdc-btn", type: "button", textContent: "DC", title: "Deltacards deck: add custom cards. Your real deck stays as it is.", aria: { pressed: "false", label: "Deltacards deck" }, onclick: toggleDeck });
+          S.slots = el6("div", { id: "wzdc-slots" });
+          S.deckBtn = el6("button", { id: "wzdc-deck", className: "wzdc-btn", type: "button", textContent: "DC", title: "Deltacards deck: add custom cards. Your real deck stays as it is.", aria: { pressed: "false", label: "Deltacards deck" }, onclick: toggleDeck });
         }
       }
       place2();
@@ -35991,10 +36033,451 @@ ${main.outerHTML.slice(0, 6e4)}`);
     }, 125);
   }
 
+  // packages/deltacards/theme.js
+  var THEME_SECONDS = 10;
+  var MIN_SECONDS = 0.5;
+  var MAX_FILE = 80 * 1024 * 1024;
+  var MAX_SOURCE_SECONDS = 20 * 60;
+  var RATE = 48e3;
+  var canHaveTheme = (kind, rarity) => kind === "monster" && (rarity === "LEGENDARY" || rarity === "DETERMINATION");
+  var isTheme = (t2) => !!(t2 && typeof t2.data === "string" && t2.data.length < 24e5 && /^data:audio\/(ogg|wav);base64,[A-Za-z0-9+/]+=*$/.test(t2.data));
+  function themeBlob(theme) {
+    const [head, body] = theme.data.split(",");
+    return new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(";")) });
+  }
+  var toData = (bytes2, type) => {
+    let t2 = "";
+    for (let i = 0; i < bytes2.length; i += 8192) t2 += String.fromCharCode(...bytes2.subarray(i, i + 8192));
+    return `data:${type};base64,${btoa(t2)}`;
+  };
+  var CRC = Array.from({ length: 256 }, (_, i) => {
+    let r = i << 24;
+    for (let k = 0; k < 8; k++) r = r & 2147483648 ? r << 1 ^ 79764919 : r << 1;
+    return r >>> 0;
+  });
+  function oggOpus(packets, channels, preSkip, frames) {
+    const serial = 22362;
+    const pages = [];
+    let seq = 0;
+    const page = (list3, granule2, flags) => {
+      const lacing = [];
+      for (const p2 of list3) {
+        let n = p2.length;
+        while (n >= 255) {
+          lacing.push(255);
+          n -= 255;
+        }
+        lacing.push(n);
+      }
+      const head = 27 + lacing.length;
+      const out2 = new Uint8Array(head + list3.reduce((n, p2) => n + p2.length, 0));
+      const d = new DataView(out2.buffer);
+      out2.set([79, 103, 103, 83, 0, flags]);
+      d.setUint32(6, granule2 >>> 0, true);
+      d.setUint32(10, Math.floor(granule2 / 2 ** 32), true);
+      d.setUint32(14, serial, true);
+      d.setUint32(18, seq++, true);
+      out2[26] = lacing.length;
+      out2.set(lacing, 27);
+      let at2 = head;
+      for (const p2 of list3) {
+        out2.set(p2, at2);
+        at2 += p2.length;
+      }
+      let c = 0;
+      for (const b of out2) c = (c << 8 ^ CRC[(c >>> 24 ^ b) & 255]) >>> 0;
+      d.setUint32(22, c, true);
+      pages.push(out2);
+    };
+    const id = new Uint8Array(19);
+    const v = new DataView(id.buffer);
+    id.set(new TextEncoder().encode("OpusHead"));
+    id[8] = 1;
+    id[9] = channels;
+    v.setUint16(10, preSkip, true);
+    v.setUint32(12, RATE, true);
+    const tags = new Uint8Array(26);
+    tags.set(new TextEncoder().encode("OpusTags"));
+    tags[8] = 10;
+    tags.set(new TextEncoder().encode("Wizascript"), 12);
+    page([id], 0, 2);
+    page([tags], 0, 0);
+    let list2 = [], segments = 0, granule = 0;
+    packets.forEach((p2, i) => {
+      const s = Math.floor(p2.bytes.length / 255) + 1;
+      if (segments + s > 255 || list2.length >= 50) {
+        page(list2, granule, 0);
+        list2 = [];
+        segments = 0;
+      }
+      list2.push(p2.bytes);
+      segments += s;
+      granule += p2.frames;
+      if (i === packets.length - 1) page(list2, Math.min(granule, preSkip + frames), 4);
+    });
+    const out = new Uint8Array(pages.reduce((n, p2) => n + p2.length, 0));
+    let at = 0;
+    for (const p2 of pages) {
+      out.set(p2, at);
+      at += p2.length;
+    }
+    return out;
+  }
+  async function encodeOpus(buf) {
+    const Enc = window.AudioEncoder, Data = window.AudioData;
+    if (!Enc || !Data) return null;
+    const ch = buf.numberOfChannels;
+    const config = { codec: "opus", sampleRate: RATE, numberOfChannels: ch, bitrate: ch === 2 ? 128e3 : 8e4 };
+    if (!(await Enc.isConfigSupported(config)).supported) return null;
+    const packets = [];
+    let head = null, failed = null;
+    const enc = new Enc({ error: (e) => {
+      failed = e;
+    }, output: (c, meta) => {
+      const bytes2 = new Uint8Array(c.byteLength);
+      c.copyTo(bytes2);
+      packets.push({ bytes: bytes2, frames: Math.round((c.duration || 2e4) * RATE / 1e6) });
+      const d = meta && meta.decoderConfig && meta.decoderConfig.description;
+      if (d && !head) head = new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0));
+    } });
+    enc.configure(config);
+    const total = Math.ceil((buf.length + 1920) / 960) * 960;
+    for (let at = 0; at < total; at += 9600) {
+      const n = Math.min(9600, total - at);
+      const data2 = new Float32Array(n * ch);
+      for (let c = 0; c < ch; c++) data2.set(buf.getChannelData(c).subarray(at, Math.min(buf.length, at + n)), c * n);
+      const a = new Data({ format: "f32-planar", sampleRate: RATE, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(at / RATE * 1e6), data: data2 });
+      enc.encode(a);
+      a.close();
+    }
+    await enc.flush();
+    enc.close();
+    if (failed || !packets.length) return null;
+    const preSkip = head && head.length >= 12 ? head[10] | head[11] << 8 : 312;
+    return oggOpus(packets, ch, preSkip, buf.length);
+  }
+  function wav(buf) {
+    const n = buf.length, x = buf.getChannelData(0);
+    const out = new Uint8Array(44 + n * 2), d = new DataView(out.buffer);
+    const word = (o, s) => out.set(new TextEncoder().encode(s), o);
+    word(0, "RIFF");
+    d.setUint32(4, 36 + n * 2, true);
+    word(8, "WAVEfmt ");
+    d.setUint32(16, 16, true);
+    d.setUint16(20, 1, true);
+    d.setUint16(22, 1, true);
+    d.setUint32(24, buf.sampleRate, true);
+    d.setUint32(28, buf.sampleRate * 2, true);
+    d.setUint16(32, 2, true);
+    d.setUint16(34, 16, true);
+    word(36, "data");
+    d.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true);
+    return out;
+  }
+  async function piece(buf, start, seconds, rate3, channels) {
+    const c = new OfflineAudioContext(channels, Math.max(1, Math.round(seconds * rate3)), rate3);
+    const s = c.createBufferSource();
+    s.buffer = buf;
+    const g = c.createGain();
+    const out = start + seconds < buf.duration - 0.05 ? Math.min(0.35, seconds / 4) : 0.01;
+    g.gain.setValueAtTime(start > 0.05 ? 0 : 1, 0);
+    g.gain.linearRampToValueAtTime(1, 0.01);
+    g.gain.setValueAtTime(1, seconds - out);
+    g.gain.linearRampToValueAtTime(0, seconds);
+    s.connect(g);
+    g.connect(c.destination);
+    s.start(0, start, seconds);
+    return c.startRendering();
+  }
+  async function makeTheme(buf, start, seconds, name) {
+    seconds = Math.min(THEME_SECONDS, seconds, buf.duration - start);
+    let bytes2 = null;
+    try {
+      bytes2 = await encodeOpus(await piece(buf, start, seconds, RATE, Math.min(2, buf.numberOfChannels)));
+    } catch (e) {
+      console.warn("[Wizascript] No Opus here, the theme is saved as WAV.", e);
+    }
+    const type = bytes2 ? "audio/ogg" : "audio/wav";
+    if (!bytes2) bytes2 = wav(await piece(buf, start, seconds, 24e3, 1));
+    return { data: toData(bytes2, type), name: String(name || "theme").slice(0, 80), seconds: Math.round(seconds * 10) / 10 };
+  }
+  async function decode(file) {
+    if (file.size > MAX_FILE) throw new Error("That file is over 80 MB. Use a shorter one.");
+    const url = URL.createObjectURL(file);
+    const long = await new Promise((ok) => {
+      const a = document.createElement("video");
+      a.preload = "metadata";
+      a.onloadedmetadata = () => ok(a.duration);
+      a.onerror = () => ok(0);
+      setTimeout(() => ok(0), 5e3);
+      a.src = url;
+    });
+    URL.revokeObjectURL(url);
+    if (Number.isFinite(long) && long > MAX_SOURCE_SECONDS) throw new Error("That's over 20 minutes long. Use a shorter file.");
+    try {
+      return await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await file.arrayBuffer());
+    } catch (e) {
+      throw new Error("Your browser can't read the sound in that file. Try an MP3, OGG, WAV or MP4.");
+    }
+  }
+  var playing = null;
+  function stopTheme() {
+    const p2 = playing;
+    playing = null;
+    if (p2) {
+      p2.audio.pause();
+      URL.revokeObjectURL(p2.url);
+      if (p2.done) p2.done();
+    }
+  }
+  function playTheme(theme, key3, done) {
+    const again = playing && playing.key === key3;
+    stopTheme();
+    if (again || !isTheme(theme)) return false;
+    const url = URL.createObjectURL(themeBlob(theme));
+    const audio = new Audio(url);
+    audio.volume = previewVolume();
+    const me = { key: key3, audio, url, done };
+    playing = me;
+    const end = () => {
+      if (playing === me) stopTheme();
+    };
+    audio.addEventListener("ended", end);
+    audio.play().catch(end);
+    return true;
+  }
+  function previewVolume() {
+    const W2 = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+    try {
+      const v = W2.UCAudio && W2.UCAudio.getJingleVolume();
+      if (typeof v === "number" && v >= 0 && v <= 1) return v * 0.5;
+    } catch (e) {
+    }
+    return 0.3;
+  }
+  var CSS6 = `
+.wz-th-back { position: fixed; inset: 0; z-index: 2147482000; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; }
+.wz-th-box { width: min(680px, 94vw); background: #171923; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 12px; padding: 16px 18px; font: 14px/1.45 system-ui, sans-serif; text-align: left; box-shadow: 0 14px 50px rgba(0,0,0,.6); }
+.wz-th-box * { box-sizing: border-box; }
+.wz-th-box b.t { font-size: 17px; display: block; margin-bottom: 2px; }
+.wz-th-box .note { color: #b4b8c9; font-size: 13px; }
+.wz-th-wave { position: relative; height: 110px; margin: 12px 0 6px; background: #0b0c11; border: 1px solid #2a2d3a; border-radius: 8px; overflow: hidden; touch-action: none; cursor: pointer; user-select: none; }
+.wz-th-wave canvas { width: 100%; height: 100%; display: block; }
+.wz-th-win { position: absolute; top: 0; bottom: 0; background: rgba(255,204,51,.2); border: 2px solid #ffcc33; border-radius: 4px; cursor: grab; min-width: 6px; }
+.wz-th-win.drag { cursor: grabbing; }
+.wz-th-win i { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
+.wz-th-win i.l { left: -6px; } .wz-th-win i.r { right: -6px; }
+.wz-th-head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; display: none; }
+.wz-th-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; }
+.wz-th-row label { margin: 0; font-weight: 400; display: flex; gap: 6px; align-items: center; }
+.wz-th-row input { width: 76px; background: #0b0c11; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 6px; padding: 4px 6px; font: inherit; }
+.wz-th-box button { background: #23263a; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 8px; padding: 6px 12px; font: 700 14px system-ui, sans-serif; cursor: pointer; }
+.wz-th-box button:hover { border-color: #8a90ad; }
+.wz-th-box button.go { background: #ffcc33; border-color: #ffcc33; color: #1a1300; margin-left: auto; }
+.wz-th-box button:disabled { opacity: .5; cursor: default; }`;
+  var el4 = (tag, props, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...kids);
+    return e;
+  };
+  var clock2 = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+  function pickTheme() {
+    return new Promise((ok) => {
+      const input = el4("input", { type: "file", accept: "audio/*,video/mp4,video/webm,.mp3,.ogg,.opus,.wav,.m4a,.flac" });
+      input.addEventListener("change", () => {
+        const f = input.files && input.files[0];
+        ok(f ? cropTheme(f) : null);
+      });
+      input.addEventListener("cancel", () => ok(null));
+      input.click();
+    });
+  }
+  async function cropTheme(file) {
+    if (!document.getElementById("wz-th-css")) document.head.append(el4("style", { id: "wz-th-css", textContent: CSS6 }));
+    stopTheme();
+    const box = el4("div", { className: "wz-th-box" }, el4("b", { className: "t", textContent: "Card theme" }), el4("div", { className: "note", textContent: "Reading the file\u2026" }));
+    const back = el4("div", { className: "wz-th-back", id: "wz-theme-crop" }, box);
+    document.body.append(back);
+    for (const ev of ["keydown", "keyup", "keypress"]) back.addEventListener(ev, (e) => e.stopPropagation());
+    let finish;
+    const result = new Promise((r) => {
+      finish = r;
+    });
+    let ctx = null, src = null, timer2 = 0;
+    const silence = () => {
+      clearInterval(timer2);
+      if (src) {
+        src.onended = null;
+        try {
+          src.stop();
+        } catch (e) {
+        }
+        src = null;
+      }
+    };
+    const close = (theme) => {
+      silence();
+      if (ctx) ctx.close().catch(() => {
+      });
+      back.remove();
+      finish(theme || null);
+    };
+    const esc5 = (e) => {
+      if (e.key !== "Escape") return;
+      if (!back.isConnected) {
+        window.removeEventListener("keydown", esc5, true);
+        return;
+      }
+      e.stopPropagation();
+      window.removeEventListener("keydown", esc5, true);
+      close(null);
+    };
+    window.addEventListener("keydown", esc5, true);
+    const fail = (text) => {
+      box.replaceChildren(el4("b", { className: "t", textContent: "Card theme" }), el4("div", { className: "note", id: "wz-th-error", textContent: text }), el4("div", { className: "wz-th-row" }, el4("button", { textContent: "Close", onclick: () => close(null) })));
+    };
+    let buf;
+    try {
+      buf = await decode(file);
+      if (buf.duration < MIN_SECONDS) throw new Error("That sound is too short.");
+    } catch (e) {
+      fail(e.message);
+      return result;
+    }
+    if (!back.isConnected) return result;
+    const D = buf.duration;
+    let start = 0, len = Math.min(THEME_SECONDS, D);
+    const canvas = el4("canvas", {});
+    const win2 = el4("div", { className: "wz-th-win", title: "Drag to move, or drag an edge" }, el4("i", { className: "l" }), el4("i", { className: "r" }));
+    const head = el4("div", { className: "wz-th-head" });
+    const wave = el4("div", { className: "wz-th-wave" }, canvas, win2, head);
+    const num = (id, label2) => el4("input", { id, type: "number", step: "0.1", min: "0", ariaLabel: label2 });
+    const from = num("wz-th-from", "Start in seconds"), size = num("wz-th-len", "Length in seconds");
+    const said = el4("span", { className: "note" });
+    const play = el4("button", { id: "wz-th-play", textContent: "\u25B6 Listen" });
+    const use = el4("button", { className: "go", id: "wz-th-use", textContent: "Use this part" });
+    box.replaceChildren(
+      el4("b", { className: "t", textContent: "Card theme" }),
+      el4("div", { className: "note", textContent: D > THEME_SECONDS ? `A theme can be up to ${THEME_SECONDS} seconds. Drag the yellow window over the part you want.` : "Drag the edges if you want it shorter." }),
+      wave,
+      el4("div", { className: "wz-th-row" }, el4("label", {}, "Start", from, "s"), el4("label", {}, "Length", size, "s"), said),
+      el4("div", { className: "wz-th-row" }, play, el4("button", { textContent: "Cancel", id: "wz-th-cancel", onclick: () => close(null) }), use)
+    );
+    const draw2 = () => {
+      win2.style.left = `${start / D * 100}%`;
+      win2.style.width = `${len / D * 100}%`;
+      said.textContent = `${clock2(start)} to ${clock2(start + len)} of ${clock2(D)}`;
+      if (document.activeElement !== from) from.value = start.toFixed(1);
+      if (document.activeElement !== size) size.value = len.toFixed(1);
+    };
+    const set2 = (s, l) => {
+      len = Math.max(Math.min(MIN_SECONDS, D), Math.min(THEME_SECONDS, D, l));
+      start = Math.max(0, Math.min(D - len, s));
+      draw2();
+    };
+    {
+      const w = canvas.width = 1280, hh = canvas.height = 220, g = canvas.getContext("2d"), x = buf.getChannelData(0), k = x.length / w;
+      g.fillStyle = "#7f88b8";
+      const tops = [];
+      for (let i = 0; i < w; i++) {
+        let m = 0;
+        const a = Math.floor(i * k), b = Math.floor((i + 1) * k), step = Math.max(1, Math.floor((b - a) / 60));
+        for (let j = a; j < b; j += step) m = Math.max(m, Math.abs(x[j]));
+        tops.push(m);
+      }
+      const max = Math.max(...tops) || 1;
+      tops.forEach((m, i) => {
+        const y = Math.max(2, m / max * hh * 0.92);
+        g.fillRect(i, (hh - y) / 2, 1, y);
+      });
+    }
+    const stop = () => {
+      silence();
+      play.textContent = "\u25B6 Listen";
+      head.style.display = "none";
+    };
+    const listen = async () => {
+      silence();
+      ctx = ctx || new AudioContext();
+      await ctx.resume();
+      const cut = await piece(buf, start, len, ctx.sampleRate, Math.min(2, buf.numberOfChannels));
+      if (!back.isConnected) return;
+      silence();
+      src = ctx.createBufferSource();
+      src.buffer = cut;
+      const g = ctx.createGain();
+      g.gain.value = previewVolume();
+      src.connect(g);
+      g.connect(ctx.destination);
+      src.onended = stop;
+      src.start();
+      const t0 = ctx.currentTime, s0 = start;
+      play.textContent = "\u25A0 Stop";
+      head.style.display = "block";
+      timer2 = setInterval(() => {
+        head.style.left = `${(s0 + ctx.currentTime - t0) / D * 100}%`;
+      }, 40);
+    };
+    play.addEventListener("click", () => {
+      if (src) stop();
+      else listen();
+    });
+    from.addEventListener("input", () => {
+      stop();
+      if (from.value !== "") set2(Number(from.value), len);
+    });
+    size.addEventListener("input", () => {
+      stop();
+      if (size.value !== "") set2(start, Number(size.value));
+    });
+    for (const i of [from, size]) i.addEventListener("blur", draw2);
+    wave.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      stop();
+      const r = wave.getBoundingClientRect();
+      const at = (ev) => (ev.clientX - r.left) / r.width * D;
+      const mode = e.target.className === "l" ? "l" : e.target.className === "r" ? "r" : "m";
+      if (e.target !== win2 && mode === "m") set2(at(e) - len / 2, len);
+      const p0 = at(e), s0 = start, l0 = len;
+      wave.setPointerCapture(e.pointerId);
+      win2.classList.add("drag");
+      const move = (ev) => {
+        const d = at(ev) - p0;
+        if (mode === "m") set2(s0 + d, l0);
+        else if (mode === "r") set2(s0, Math.min(l0 + d, D - s0));
+        else {
+          const s = Math.max(0, s0 + l0 - THEME_SECONDS, Math.min(s0 + l0 - MIN_SECONDS, s0 + d));
+          set2(s, s0 + l0 - s);
+        }
+      };
+      const up = () => {
+        wave.removeEventListener("pointermove", move);
+        win2.classList.remove("drag");
+      };
+      wave.addEventListener("pointermove", move);
+      wave.addEventListener("pointerup", up, { once: true });
+      wave.addEventListener("pointercancel", up, { once: true });
+    });
+    use.addEventListener("click", async () => {
+      stop();
+      use.disabled = true;
+      use.textContent = "Saving\u2026";
+      try {
+        close(await makeTheme(buf, start, len, String(file.name || "").replace(/\.[a-z0-9]+$/i, "")));
+      } catch (e) {
+        fail("That didn't work: " + (e.message || e));
+      }
+    });
+    draw2();
+    return result;
+  }
+
   // packages/deltacards/editor/dc-editor.txt
-  var dc_editor_default = `// Wizascript's Deltacards Editor 0.32.2 (the DC Editor), run in the page by packages/deltacards/index.js.
+  var dc_editor_default = `// Wizascript's Deltacards Editor 0.33.0 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
 
+// 0.33.0: a theme for Legendary and DETERMINATION monsters (the sound when they're played), at most 10 seconds.
 // 0.32.2: conditions of "After\u2026" powers read as one line ("it is yours, has Tribe SNAIL and cost = 1"); a stale "no cards yet" note.
 // 0.32.1: a much fuller AI brief (tested line by line), "Copy this for the AI" when a check finds problems, pasted answers are tidied. Spells keep their tribes when they
 // become blocks (Find a card, Advanced mode).
@@ -42818,6 +43301,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       .wz-ce-theme-row:hover { background: var(--wzt-hover, #2c3150); } .wz-ce-theme-row.on { border-color: var(--wzt-acct, #ffcc33); }
       .wz-ce-theme-row small { display: block; color: var(--wzt-text2, #b4b8c9); } .wz-ce-theme-row .sw { flex: none; width: 64px; height: 34px; border-radius: 6px; border: 1px solid #888; display: flex; overflow: hidden; font: 800 12px/34px system-ui; text-align: center; }
       .wz-ce-theme-row .sw span { flex: 1; }
+      .wz-ce-cardtheme { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; } .wz-ce-cardtheme .n { flex: 1; min-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wzt-text2, #b4b8c9); } .wz-ce-cardtheme .wz-ce-btn { padding: 3px 9px; }
       .wz-ce-btn.go { background: #1f7a43; border-color: #23824a; color: #fff; }
       .wz-ce-btn.save { background: var(--wzt-acc, #ffcc33); border-color: var(--wzt-acc, #ffcc33); color: var(--wzt-onacc, #1a1300); }
       .wz-ce-seg { display: flex; gap: 2px; background: var(--wzt-bg, #0e0f14); border: 1px solid var(--wzt-line, #2a2d3a); border-radius: 8px; padding: 2px; align-items: center; }
@@ -43216,6 +43700,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
 
     const extras = [];
     if (kind === 'monster' || kind === 'spell') extras.push(powersRow());
+    if (W.wzCardTheme && W.wzCardTheme.can(kind, d.rarity)) extras.push(themeBox());  // 0.33.0
     if (kind === 'artifact' && d.image) extras.push(el('div', { className: 'wz-ce-hint', id: 'wz-ce-spritenote' }));  // 0.30.0: the sprite's size
     if (kind === 'artifact' && d.questGoal) extras.push(questMeter());
     if (kind === 'spell') extras.push(el('div', { className: 'wz-ce-hint', textContent: 'Souls. With more than one ticked, it\\'s a spell of each of them.' }),
@@ -43235,6 +43720,21 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (u.textPanel) card.after(u.textPanel);
     if (u.pop && u.pop.classList.contains('wz-ce-powers')) u.left.append(u.pop);  // 0.24.0: the checklist stays open
     showIssue();
+  }
+
+  // 0.33.0: the sound a Legendary or DETERMINATION monster plays, like the game's. The crop window and the player are
+  // Wizascript's (packages/deltacards/theme.js); the sound is kept on the card's record, not in what the engine gets.
+  function themeBox() {
+    const T = W.wzCardTheme; const rec = S.rec; const t = T.is(rec.wzTheme) ? rec.wzTheme : null; const box = el('div', { className: 'wz-ce-cardtheme', id: 'wz-ce-cardtheme' });
+    const btn = (text, id, title, onclick) => el('button', { className: 'wz-ce-btn', id, textContent: text, title, onclick });
+    const redraw = () => { if (box.isConnected && S.rec === rec) box.replaceWith(themeBox()); };
+    const pick = async () => { const got = await T.pick(); if (!got || S.rec !== rec) return; rec.wzTheme = got; touch(); redraw(); await save(false); };
+    const play = t && btn('\u25B6', 'wz-ce-theme-play', 'Play the theme', () => { play.textContent = T.play(t, 'editor', () => { play.textContent = '\u25B6'; }) ? '\u25A0' : '\u25B6'; });
+    box.append(el('b', { textContent: '\u266A Theme' }), t ? el('span', { className: 'n', textContent: \`\${t.name} (\${t.seconds} s)\`, title: t.name }) : el('span', { className: 'n', textContent: 'none' }));
+    if (t) box.append(play, btn('Change\u2026', 'wz-ce-theme-pick', 'Pick another sound', pick), btn('\u2715', 'wz-ce-theme-drop', 'Take the theme off this card', () => { T.stop(); delete rec.wzTheme; touch(); redraw(); save(false); }));
+    else box.append(btn('Add\u2026', 'wz-ce-theme-pick', 'Plays when this card is played. Up to 10 seconds of a sound or video.', pick));
+    if (t) box.append(el('div', { className: 'wz-ce-hint', style: 'width:100%', textContent: 'It plays in your own matches. It isn\\'t part of share or deck codes.' }));
+    return box;
   }
 
   function editText() {
@@ -44552,6 +45052,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const W2 = getPageWindow();
     if (W2.wzDcEditor) return;
     W2.wzCardText = (text, d) => cardTextFormatter(W2, { keywords: (d && d.wzKeywords || []).map((k) => k.name), tribes: (d && d.wzCustomTribes || []).map((t2) => t2.name) })(String(text || ""));
+    W2.wzCardTheme = { can: canHaveTheme, is: isTheme, pick: pickTheme, play: playTheme, stop: stopTheme };
     const script = document.createElement("script");
     script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${"1.10.0"}`)};
 ${dc_editor_default}
@@ -44996,7 +45497,7 @@ ${dc_editor_default}
   // packages/usage-stats/profile.js
   var GRAPH_KEY = "wizascript.usageStats.graph";
   var STYLE_ID6 = "wz-us-profile-style";
-  var CSS6 = `
+  var CSS7 = `
 #wz-season-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:10px 0 6px; position:relative; }
 #wz-season-bar .wz-divs { display:flex; gap:6px; flex-wrap:wrap; }
 #wz-season-bar .wz-div { background:transparent; color:#fff; border:1px solid #fff; padding:3px 10px; font:inherit; font-size:14px; cursor:pointer; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
@@ -45037,25 +45538,25 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (!document.getElementById(STYLE_ID6)) {
       const st = document.createElement("style");
       st.id = STYLE_ID6;
-      st.textContent = CSS6;
+      st.textContent = CSS7;
       document.head.appendChild(st);
     }
     const rows = [...table.querySelectorAll("tr")].slice(1);
     const original = rows.map((r) => [...r.children].slice(1).map((td) => ({ html: td.innerHTML, cls: td.className })));
     const rowSouls = rows.slice(1).map((r) => {
-      const el5 = r.querySelector('[data-i18n*="SOUL:"]');
-      const m = el5 && el5.getAttribute("data-i18n").match(/SOUL:(\w+)/);
+      const el6 = r.querySelector('[data-i18n*="SOUL:"]');
+      const m = el6 && el6.getAttribute("data-i18n").match(/SOUL:(\w+)/);
       return m ? m[1] : r.children[0].textContent.trim().toUpperCase();
     });
     let heading = null;
-    for (let el5 = table; el5 && !heading; el5 = el5.parentElement) {
-      for (let s = el5.previousElementSibling; s; s = s.previousElementSibling) {
+    for (let el6 = table; el6 && !heading; el6 = el6.parentElement) {
+      for (let s = el6.previousElementSibling; s; s = s.previousElementSibling) {
         if (/^H[1-6]$/.test(s.tagName) || /season/i.test(s.textContent)) {
           heading = s;
           break;
         }
       }
-      if (el5.parentElement === document.body) break;
+      if (el6.parentElement === document.body) break;
     }
     const bar = document.createElement("div");
     bar.id = "wz-season-bar";
@@ -45238,10 +45739,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       svg.setAttribute("viewBox", `0 0 ${W2} ${H2}`);
       svg.setAttribute("preserveAspectRatio", "none");
       const add = (tag, attrs) => {
-        const el5 = document.createElementNS(SVGNS, tag);
-        for (const k in attrs) el5.setAttribute(k, attrs[k]);
-        svg.appendChild(el5);
-        return el5;
+        const el6 = document.createElementNS(SVGNS, tag);
+        for (const k in attrs) el6.setAttribute(k, attrs[k]);
+        svg.appendChild(el6);
+        return el6;
       };
       const band = bucket === "TRUEHUB" ? [TRUE_HUB_ELO, Infinity] : MIN_ELOS[bucket] !== void 0 ? [MIN_ELOS[bucket], Math.min(...Object.values(MIN_ELOS).filter((v) => v > MIN_ELOS[bucket]), Infinity)] : null;
       if (band) {
@@ -45366,7 +45867,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   // packages/usage-stats/history.js
   var PER_PAGE = 20;
   var STYLE_ID7 = "wz-us-history-style";
-  var CSS7 = `
+  var CSS8 = `
 .wz-hist-row .wz-div-cell img, .wz-hist-row .wz-div-cell .divisionIcon { height:16px !important; width:auto !important; max-height:16px !important; margin:0 4px 0 0 !important; vertical-align:middle; }
 .wz-hist-row .wz-div-cell { white-space:nowrap; }
 #wz-hist-pager { display:flex; align-items:center; justify-content:flex-end; gap:6px; margin:8px 0; }
@@ -45389,7 +45890,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (!document.getElementById(STYLE_ID7)) {
       const st = document.createElement("style");
       st.id = STYLE_ID7;
-      st.textContent = CSS7;
+      st.textContent = CSS8;
       document.head.appendChild(st);
     }
     const allRows = [...table.querySelectorAll("tr")];
@@ -45687,7 +46188,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }
     return [...m.values()];
   }
-  var CSS8 = `
+  var CSS9 = `
 #wz-usage-win .uw-mine { display:flex; flex-direction:column; gap:10px; padding-top:8px; }
 #wz-usage-win .uw-cards3 { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; }
 #wz-usage-win .uw-stat { border:1px solid rgba(255,255,255,.25); padding:6px 8px; }
@@ -45791,23 +46292,23 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const seasons = [.../* @__PURE__ */ new Set([ctx.current, ...st.seasons])].sort().reverse();
       const seasonSel = `<label class="uw-adv">Season <select class="uw-sel uw-season">${seasons.map((s) => `<option value="${s}"${s === st.season ? " selected" : ""}>${ctx.seasonLabel(s)}</option>`).join("")}</select></label>`;
       const views = [["OVERVIEW", "Overview"], ["DECKS", "Decks"], ["CARDS", "Cards"]].map(([k, t2]) => `<button type="button" class="uw-btn${st.view === k ? " on" : ""}" data-mv="${k}">${t2}</button>`).join("");
-      const el5 = document.createElement("div");
-      el5.className = "uw-bar";
-      el5.innerHTML = `${views}<span class="uw-sep"></span>${players}${seasonSel}`;
-      el5.querySelectorAll("[data-mv]").forEach((b) => b.addEventListener("click", () => {
+      const el6 = document.createElement("div");
+      el6.className = "uw-bar";
+      el6.innerHTML = `${views}<span class="uw-sep"></span>${players}${seasonSel}`;
+      el6.querySelectorAll("[data-mv]").forEach((b) => b.addEventListener("click", () => {
         st.view = b.dataset.mv;
         rerender();
       }));
-      const ps = el5.querySelector(".uw-player");
+      const ps = el6.querySelector(".uw-player");
       if (ps) ps.addEventListener("change", () => {
         st.player = ps.value;
         load4(rerender);
       });
-      el5.querySelector(".uw-season").addEventListener("change", (ev) => {
+      el6.querySelector(".uw-season").addEventListener("change", (ev) => {
         st.season = ev.target.value;
         load4(rerender);
       });
-      return el5;
+      return el6;
     }
     function overview(games) {
       const e = ctx.esc;
@@ -45904,9 +46405,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }
     function render3(container, rerender) {
       if (!cssDone) {
-        const el5 = document.createElement("style");
-        el5.textContent = CSS8;
-        document.head.appendChild(el5);
+        const el6 = document.createElement("style");
+        el6.textContent = CSS9;
+        document.head.appendChild(el6);
         cssDone = true;
       }
       container.replaceChildren();
@@ -46119,7 +46620,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var ICON = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="3" fill="#000"/>
 <rect x="4" y="9" width="3" height="7" fill="#43b05c"/><rect x="8.5" y="12" width="3" height="4" fill="#e04848"/><rect x="13" y="5" width="3" height="11" fill="#3b82f6"/>
 <rect x="3" y="16" width="14" height="1" fill="#888"/></svg>`;
-  var CSS9 = `
+  var CSS10 = `
 #wz-usage-btn a { display:flex; align-items:center; }
 #wz-usage-btn svg { vertical-align:-5px; }
 #wz-usage-btn a[aria-pressed="true"] svg { filter: drop-shadow(0 0 3px #fff); }
@@ -46200,7 +46701,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (document.getElementById(STYLE_ID8)) return;
     const st = document.createElement("style");
     st.id = STYLE_ID8;
-    st.textContent = CSS9;
+    st.textContent = CSS10;
     document.head.appendChild(st);
   }
   var win = null;
@@ -46443,16 +46944,16 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }));
     const communityBars = [".uw-time", ".uw-div", ".uw-view", ".uw-sbar", ".uw-tools", ".uw-note"].map((c) => win.querySelector(c));
     if (state3.tab === "MINE") {
-      communityBars.forEach((el5) => {
-        el5.style.display = "none";
+      communityBars.forEach((el6) => {
+        el6.style.display = "none";
       });
       const n = contributors();
       win.querySelector(".uw-count").textContent = n ? `Built from ${n} players' games this month` : "";
       mine2.render(win.querySelector(".uw-body"), render2);
       return;
     }
-    communityBars.forEach((el5) => {
-      el5.style.display = "";
+    communityBars.forEach((el6) => {
+      el6.style.display = "";
     });
     const ti = timeTabs();
     if (ti[state3.time] && ti[state3.time].off) {
@@ -46915,14 +47416,14 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       type: "text",
       default: "Delete My Data"
     });
-    registerSettingWidget("usageStats.deleteData", (el5) => asButton(() => "Delete My Data", () => offerDelete(true))(el5));
+    registerSettingWidget("usageStats.deleteData", (el6) => asButton(() => "Delete My Data", () => offerDelete(true))(el6));
     settings6.add("downloadData", {
       name: "Download My Data",
       note: "Saves everything the Wizascript server keeps about you as a file.",
       type: "text",
       default: "Download My Data"
     });
-    registerSettingWidget("usageStats.downloadData", (el5) => asButton(() => "Download My Data", () => downloadData())(el5));
+    registerSettingWidget("usageStats.downloadData", (el6) => asButton(() => "Download My Data", () => downloadData())(el6));
     onPluginToggled(PLUGIN_ID, (on) => {
       if (undoing) return;
       if (on) confirmOptIn();
@@ -48261,26 +48762,26 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       holder.style.transform = "translate(0, -50%)";
     }
   }
-  function decorateCorner(el5, tags) {
-    const existing = el5.querySelector(":scope > [" + INDICATOR_ATTR + '="corner"]');
-    if (getComputedStyle(el5).position === "static") el5.style.position = "relative";
+  function decorateCorner(el6, tags) {
+    const existing = el6.querySelector(":scope > [" + INDICATOR_ATTR + '="corner"]');
+    if (getComputedStyle(el6).position === "static") el6.style.position = "relative";
     const holder = existing || document.createElement("div");
     if (!existing) {
       holder.setAttribute(INDICATOR_ATTR, "corner");
       Object.assign(holder.style, { position: "absolute", top: "2px", right: "2px", zIndex: "50", display: "flex", gap: "2px", pointerEvents: "none" });
-      el5.appendChild(holder);
+      el6.appendChild(holder);
     }
     fillDots(holder, tags.slice(0, 4));
   }
-  function decorateOneCardElement(el5, tags) {
-    const leftExisting = el5.querySelector(":scope > [" + INDICATOR_ATTR + '="left"]');
-    const rightExisting = el5.querySelector(":scope > [" + INDICATOR_ATTR + '="right"]');
-    const cornerExisting = el5.querySelector(":scope > [" + INDICATOR_ATTR + '="corner"]');
+  function decorateOneCardElement(el6, tags) {
+    const leftExisting = el6.querySelector(":scope > [" + INDICATOR_ATTR + '="left"]');
+    const rightExisting = el6.querySelector(":scope > [" + INDICATOR_ATTR + '="right"]');
+    const cornerExisting = el6.querySelector(":scope > [" + INDICATOR_ATTR + '="corner"]');
     if (!tags.length) {
       [leftExisting, rightExisting, cornerExisting].forEach((h2) => h2 && h2.remove());
       return;
     }
-    const anchor = findRarityAnchor(el5);
+    const anchor = findRarityAnchor(el6);
     if (!anchor) {
       if (!rarityAnchorWarned) {
         rarityAnchorWarned = true;
@@ -48288,29 +48789,29 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
       if (leftExisting) leftExisting.remove();
       if (rightExisting) rightExisting.remove();
-      decorateCorner(el5, tags);
+      decorateCorner(el6, tags);
       return;
     }
     if (cornerExisting) cornerExisting.remove();
-    if (getComputedStyle(el5).position === "static") el5.style.position = "relative";
+    if (getComputedStyle(el6).position === "static") el6.style.position = "relative";
     const leftTags = tags.slice(0, 2);
     const rightTags = tags.slice(2, 4);
     const leftHolder = leftExisting || makeFlankHolder("left");
     const rightHolder = rightExisting || makeFlankHolder("right");
-    if (!leftExisting) el5.appendChild(leftHolder);
-    if (!rightExisting) el5.appendChild(rightHolder);
+    if (!leftExisting) el6.appendChild(leftHolder);
+    if (!rightExisting) el6.appendChild(rightHolder);
     fillDots(leftHolder, leftTags);
     fillDots(rightHolder, rightTags);
     leftHolder.style.display = leftTags.length ? "flex" : "none";
     rightHolder.style.display = rightTags.length ? "flex" : "none";
-    positionFlank(el5, anchor, leftHolder, "left");
-    positionFlank(el5, anchor, rightHolder, "right");
+    positionFlank(el6, anchor, leftHolder, "left");
+    positionFlank(el6, anchor, rightHolder, "right");
   }
   function decorateCard(cardId) {
     const els = Array.from(document.getElementsByClassName("card-" + cardId));
     if (!els.length) return;
     const tags = tagObjectsForCard(cardId);
-    els.forEach((el5) => decorateOneCardElement(el5, tags));
+    els.forEach((el6) => decorateOneCardElement(el6, tags));
   }
   function decorateAllCards() {
     taggedCardIds().forEach(decorateCard);
@@ -48872,7 +49373,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
 
   // packages/misc/wishlist/styles.js
   var STYLE_ID9 = "wizascript-wishlist-style";
-  var CSS10 = `
+  var CSS11 = `
 .wz-wl-menu { position: fixed; z-index: 2147483000; min-width: 170px; max-width: 280px; background: #000; color: #fff;
   border: 1px solid #fff; font-size: 14px; user-select: none; box-shadow: 0 2px 8px rgba(0,0,0,.6); margin: 0; padding: 0; }
 .wz-wl-menu header { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 1px solid #555; }
@@ -48911,7 +49412,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (document.getElementById(STYLE_ID9)) return;
     const style2 = document.createElement("style");
     style2.id = STYLE_ID9;
-    style2.textContent = CSS10;
+    style2.textContent = CSS11;
     (document.head || document.documentElement).appendChild(style2);
   }
 
@@ -49321,11 +49822,11 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     });
   }
   function registerTabWidgets() {
-    registerSettingWidget("wishlist.list", (el5) => {
-      el5.readOnly = true;
-      el5.tabIndex = -1;
-      el5.style.display = "none";
-      const row2 = el5.closest(".flex-start");
+    registerSettingWidget("wishlist.list", (el6) => {
+      el6.readOnly = true;
+      el6.tabIndex = -1;
+      el6.style.display = "none";
+      const row2 = el6.closest(".flex-start");
       if (!row2) return;
       const label2 = row2.querySelector("label");
       if (label2) label2.style.fontWeight = "bold";
@@ -49342,7 +49843,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       });
     });
     let checking4 = false;
-    registerSettingWidget("wishlist.checkNow", (el5) => {
+    registerSettingWidget("wishlist.checkNow", (el6) => {
       asButton("Check Shop Now", async (input) => {
         if (checking4) return;
         checking4 = true;
@@ -49366,7 +49867,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
           const next = getState().nextDailyAt;
           status.textContent = "Nothing from your wishlist is in the shop right now." + (next ? ` Next daily refresh in ${formatIn(next - Date.now())}.` : "");
         }
-      })(el5);
+      })(el6);
     });
   }
   function decorateShop(shop) {
@@ -49966,14 +50467,14 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       return false;
     }
   }
-  var el4 = (tag, cls, text) => {
+  var el5 = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
     if (text !== void 0) e.textContent = text;
     return e;
   };
   var button3 = (label2, cls, fn) => {
-    const b = el4("button", `btn ${cls}`, label2);
+    const b = el5("button", `btn ${cls}`, label2);
     b.type = "button";
     b.addEventListener("click", fn);
     return b;
@@ -49984,20 +50485,20 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   async function openMyReports() {
     const api = dialogApi();
     if (!api) return;
-    const wrap = el4("div", "wz-ch-myreports");
+    const wrap = el5("div", "wz-ch-myreports");
     const chat = canOpenVoid();
     const render3 = () => {
       const list2 = load3().sort((a, b) => (a.sent ? 1 : 0) - (b.sent ? 1 : 0));
       wrap.replaceChildren();
       if (!list2.length) {
-        const p2 = el4("p");
+        const p2 = el5("p");
         p2.innerHTML = "No reports yet. Right-click a version that looks wrong and choose <b>Report as Bugged/Inaccurate</b>.";
         wrap.append(p2);
         return;
       }
-      const table = el4("table", "wz-ch-myreports-list");
+      const table = el5("table", "wz-ch-myreports-list");
       list2.forEach((r) => {
-        const tr2 = el4("tr");
+        const tr2 = el5("tr");
         tr2.innerHTML = `<td>${escHtml(r.name)}</td><td>${escHtml(r.label)}</td><td class="wz-ch-dim">${r.sent ? "sent" : "not sent"}</td><td></td>`;
         tr2.lastChild.appendChild(button3("\xD7", "btn-xs btn-default", () => {
           removeReport(r.key);
@@ -50007,15 +50508,15 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       });
       const unsent = list2.filter((r) => !r.sent);
       const toSend = unsent.length ? unsent : list2;
-      const intro = el4("p");
+      const intro = el5("p");
       intro.innerHTML = chat ? `${unsent.length ? "" : "Everything's been sent. "}<b>Send</b> opens the chat with ${toSend.length === 1 ? "your report" : "a report line"} typed in: press <b>Enter</b> to send it. ${encodeLines(toSend).length > 1 ? "Send one line, then come back for the next." : ""}` : "Open this on a page with chat (like Home) to send your reports.";
-      const lines = el4("div", "wz-ch-codelines");
-      const status = el4("div", "wz-ch-dim");
+      const lines = el5("div", "wz-ch-codelines");
+      const status = el5("div", "wz-ch-dim");
       const encoded = encodeLines(toSend);
       encoded.forEach(({ line, reports }) => {
         const keys = new Set(reports.map((r) => r.key));
-        const row2 = el4("div", "wz-ch-codeline");
-        const code2 = el4("input", "wz-ch-code");
+        const row2 = el5("div", "wz-ch-codeline");
+        const code2 = el5("input", "wz-ch-code");
         code2.readOnly = true;
         code2.value = line;
         code2.addEventListener("focus", () => code2.select());
@@ -50064,33 +50565,33 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     desc.appendChild(inner);
     gameFontSize(inner, 81);
   }
-  function setQuantity(el5, label2, note) {
-    let q = el5.querySelector(".cardQuantity");
+  function setQuantity(el6, label2, note) {
+    let q = el6.querySelector(".cardQuantity");
     if (!q) {
       q = document.createElement("div");
       q.className = "cardQuantity";
-      el5.appendChild(q);
+      el6.appendChild(q);
     }
     q.textContent = label2.text + (note || label2.uncertain ? " *" : "");
     q.title = label2.title + (note ? `
 ${note}` : "");
   }
-  function tidy(el5) {
-    [...el5.classList].filter((c) => /^col-/.test(c)).forEach((c) => el5.classList.remove(c));
-    el5.classList.remove("pointer");
-    el5.removeAttribute("id");
-    el5.style.margin = "0";
-    el5.style.float = "none";
+  function tidy(el6) {
+    [...el6.classList].filter((c) => /^col-/.test(c)).forEach((c) => el6.classList.remove(c));
+    el6.classList.remove("pointer");
+    el6.removeAttribute("id");
+    el6.style.margin = "0";
+    el6.style.float = "none";
   }
   function plainCard(card) {
     const ext = card.extension === "DELTARUNE" ? "DELTARUNE" : card.extension === "UTY" ? "UTY" : "BASE";
-    const el5 = document.createElement("div");
-    el5.className = `card ${card.typeCard === 0 ? "monster" : "spell"} undertale-frame standard-skin`;
+    const el6 = document.createElement("div");
+    el6.className = `card ${card.typeCard === 0 ? "monster" : "spell"} undertale-frame standard-skin`;
     const part = (cls, text) => {
       const d = document.createElement("div");
       d.className = cls;
       if (text !== void 0) d.textContent = text;
-      el5.appendChild(d);
+      el6.appendChild(d);
       return d;
     };
     part("cardFrame");
@@ -50109,7 +50610,7 @@ ${note}` : "");
     }
     part("cardRarity").style.background = `url("images/rarity/${ext}_${card.rarity}.png") no-repeat transparent`;
     part("cardQuantity");
-    return el5;
+    return el6;
   }
   var makeCard = (card) => appendCard(card) || plainCard(card);
   function drawVersion(base, ver, f, currentDescHtml) {
@@ -50134,9 +50635,9 @@ ${note}` : "");
     card.tribes = Array.isArray(ver.tribes) ? ver.tribes : [];
     card.statuses = Array.isArray(ver.statuses) ? ver.statuses.map((x) => ({ statusType: "POSITIVE", statusBehavior: x.displayCounter ? "STACKABLE" : "UNIQUE", ...x })) : [];
     if (ver.soul !== void 0) card.soul = ver.soul;
-    const el5 = makeCard(card);
-    tidy(el5);
-    const art = el5.querySelector(".cardImage");
+    const el6 = makeCard(card);
+    tidy(el6);
+    const art = el6.querySelector(".cardImage");
     if (ver.sprite && art) art.style.backgroundImage = `url("${spriteUrl(ver.sprite)}")`;
     const usedToday = ver.image && allCards().some((c) => c.image === ver.image);
     if (!ver.sprite && ver.image && ver.image !== base.image && !usedToday && art) {
@@ -50146,7 +50647,7 @@ ${note}` : "");
       };
       probe.src = `images/cards/${ver.image}.png`;
     }
-    const nameEl = el5.querySelector(".cardName");
+    const nameEl = el6.querySelector(".cardName");
     if (nameEl) {
       const nd = nameEl.firstElementChild || nameEl;
       if (nd.textContent !== ver.name) {
@@ -50154,25 +50655,25 @@ ${note}` : "");
         if (nd !== nameEl) gameFontSize(nd, 25);
       }
     }
-    const costEl = el5.querySelector(".cardCost");
+    const costEl = el6.querySelector(".cardCost");
     if (costEl && ver.cost != null) costEl.textContent = ver.cost;
     if (isMonster) {
-      el5.querySelectorAll('[class*="ATK" i], [class*="attack" i]').forEach((n) => {
+      el6.querySelectorAll('[class*="ATK" i], [class*="attack" i]').forEach((n) => {
         if (ver.atk != null && !n.children.length) n.textContent = ver.atk;
       });
-      el5.querySelectorAll('[class*="cardHP" i], [class*="health" i]').forEach((n) => {
+      el6.querySelectorAll('[class*="cardHP" i], [class*="health" i]').forEach((n) => {
         if (ver.hp != null && !n.children.length) n.textContent = ver.hp;
       });
     }
-    const desc = el5.querySelector(".cardDesc");
+    const desc = el6.querySelector(".cardDesc");
     if (desc) {
       if (ver.sameAsToday && !ver.legacy && currentDescHtml !== null) desc.innerHTML = currentDescHtml;
       else if (ver.textKnown && !ver.truncated && NO_EFFECT.test(ver.text || "")) desc.textContent = "";
       else if (ver.textKnown && !ver.truncated && ver.text) fitText2(desc, formatText2(ver.text, f, ver.version && ver.version.key));
       else fitText2(desc, "?");
     }
-    setQuantity(el5, versionLabel(ver.version), ver.note);
-    return el5;
+    setQuantity(el6, versionLabel(ver.version), ver.note);
+    return el6;
   }
   var plain2 = (t2) => String(t2 || "").replace(/\{\{[A-Z_]+:([^}]*)\}\}/g, "$1").replace(/\{\{([A-Z_]+)\}\}/g, "$1").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
   function seen(card, ver) {
@@ -50203,9 +50704,9 @@ ${note}` : "");
     grid.style.cssText = `display:grid;grid-template-columns:repeat(${PER_ROW},max-content);gap:38px 8px;justify-content:center;padding-bottom:28px;`;
     const built = index && index.builtAt || "";
     versions.forEach((v) => {
-      const el5 = drawVersion(base, v, f, currentDescHtml);
-      tagNode(el5, { kind: "c", id: base.id, name: base.name, label: versionLabel(v.version).text, shown: seen(base, v), built });
-      grid.appendChild(el5);
+      const el6 = drawVersion(base, v, f, currentDescHtml);
+      tagNode(el6, { kind: "c", id: base.id, name: base.name, label: versionLabel(v.version).text, shown: seen(base, v), built });
+      grid.appendChild(el6);
     });
     tagNode(nowEl, { kind: "c", id: base.id, name: base.name, label: "today", shown: seen(base, { ...base, atk: base.attack, textKnown: false }), built });
     grid.appendChild(nowEl);
@@ -50373,8 +50874,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     });
     return {
       step(text) {
-        const el5 = box.querySelector(".wz-ch-step");
-        if (el5) el5.textContent = text;
+        const el6 = box.querySelector(".wz-ch-step");
+        if (el6) el6.textContent = text;
       },
       fill(node, fit2, url) {
         if (url) state4.url = url;
@@ -50399,7 +50900,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
 
   // packages/misc/card-history/styles.js
   var STYLE_ID10 = "wizascript-card-history-style";
-  var CSS11 = `
+  var CSS12 = `
 .wz-ch-loading { min-height: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
 .wz-ch-loading-title { font-size: 20px; }
 .wz-ch-step { font-size: 13px; opacity: .75; }
@@ -50449,14 +50950,14 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     if (document.getElementById(STYLE_ID10)) return;
     const st = document.createElement("style");
     st.id = STYLE_ID10;
-    st.textContent = CSS11;
+    st.textContent = CSS12;
     (document.head || document.documentElement).appendChild(st);
   }
 
   // packages/misc/card-history/chat-codes.js
   function compact(root) {
-    const scan2 = (el5) => {
-      const walker = document.createTreeWalker(el5, NodeFilter.SHOW_TEXT);
+    const scan2 = (el6) => {
+      const walker = document.createTreeWalker(el6, NodeFilter.SHOW_TEXT);
       const hits = [];
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         if (n.parentElement && n.parentElement.closest(".wz-ch-chatcode")) continue;
@@ -50536,15 +51037,15 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
   }
   function cardUnder(e) {
     if (e.button !== 1 || !matchesPage(CARD_PAGES2) || !e.target.closest) return null;
-    const el5 = e.target.closest(".card");
-    if (!el5 || !el5.id || el5.closest(".modal")) return null;
-    return findCard(el5.id) ? el5.id : null;
+    const el6 = e.target.closest(".card");
+    if (!el6 || !el6.id || el6.closest(".modal")) return null;
+    return findCard(el6.id) ? el6.id : null;
   }
   function artifactUnder(e) {
     if (e.button !== 1 || !matchesPage(ARTIFACT_PAGES) || !e.target.closest || e.target.closest(".modal")) return null;
-    let el5 = e.target;
-    for (let i = 0; i < 4 && el5; i++, el5 = el5.parentElement) {
-      const img = el5.matches && el5.matches('img[src*="artifacts/"]') ? el5 : el5.querySelector && el5.querySelector('img[src*="artifacts/"]');
+    let el6 = e.target;
+    for (let i = 0; i < 4 && el6; i++, el6 = el6.parentElement) {
+      const img = el6.matches && el6.matches('img[src*="artifacts/"]') ? el6 : el6.querySelector && el6.querySelector('img[src*="artifacts/"]');
       if (img) {
         const m = img.getAttribute("src").match(/artifacts\/([^/?#]+)\.png/i);
         if (m) return decodeURIComponent(m[1]);
@@ -50598,8 +51099,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
   }
 
   // packages/controller/index.js
-  function isTabArrow(el5) {
-    return !!(el5 && el5.classList && (el5.classList.contains("wizascript-tab-arrow") || el5.classList.contains("tabArrow")));
+  function isTabArrow(el6) {
+    return !!(el6 && el6.classList && (el6.classList.contains("wizascript-tab-arrow") || el6.classList.contains("tabArrow")));
   }
   function initController(plugin2, controllerEnabledSetting2) {
     const pageWindow2 = getPageWindow();
@@ -50945,9 +51446,9 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       selectEl.appendChild(hint);
     }
     function updateSelectHighlight() {
-      selectRowEls.forEach((el5, i) => {
+      selectRowEls.forEach((el6, i) => {
         const active = i === selectIndex;
-        el5.style.boxShadow = active ? "inset 0 0 0 999px rgba(255,255,255,0.18)" : "none";
+        el6.style.boxShadow = active ? "inset 0 0 0 999px rgba(255,255,255,0.18)" : "none";
       });
     }
     function mount2() {
@@ -50973,7 +51474,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       for (const sel of def.containerSelectors) {
         const container = document.querySelector(sel);
         if (!container) continue;
-        const items = Array.from(container.querySelectorAll(def.itemSelector)).filter((el5) => el5.offsetParent !== null);
+        const items = Array.from(container.querySelectorAll(def.itemSelector)).filter((el6) => el6.offsetParent !== null);
         if (items.length) {
           if (isDebugTextEnabled()) console.log(`[Wizascript Controller] group "${def.name}" found via "${sel}": ${items.length} items`);
           return { name: def.name, container, items };
@@ -51011,7 +51512,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       if (!host2) return [];
       let els = Array.from(host2.querySelectorAll(".card"));
       if (!els.length) els = Array.from(host2.children);
-      return els.filter((el5) => el5.offsetParent !== null);
+      return els.filter((el6) => el6.offsetParent !== null);
     }
     function queryBoardMonsterCards() {
       const slots = Array.from(document.querySelectorAll(".droppableMonster.slot, .droppableMonster"));
@@ -51021,7 +51522,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       if (!rows.length) return [];
       let bestRow = rows[0], bestTop = -Infinity;
       for (const row2 of rows) {
-        const avgTop = row2.reduce((sum, el5) => sum + el5.getBoundingClientRect().top, 0) / row2.length;
+        const avgTop = row2.reduce((sum, el6) => sum + el6.getBoundingClientRect().top, 0) / row2.length;
         if (avgTop > bestTop) {
           bestTop = avgTop;
           bestRow = row2;
@@ -51032,11 +51533,11 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     function elArraysEqual(a, b) {
       if (a.length !== b.length) return false;
       const setA = new Set(a);
-      for (const el5 of b) if (!setA.has(el5)) return false;
+      for (const el6 of b) if (!setA.has(el6)) return false;
       return true;
     }
     function buildRowGrid(els, rowTolerance = 28) {
-      const withRect = els.map((el5) => ({ el: el5, r: el5.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top);
+      const withRect = els.map((el6) => ({ el: el6, r: el6.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top);
       const rows = [];
       for (const item2 of withRect) {
         let row2 = rows.find((r) => Math.abs(r.top - item2.r.top) <= rowTolerance);
@@ -51106,7 +51607,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       return null;
     }
     function queryModalItems(root) {
-      return Array.from(root.querySelectorAll(MODAL_ITEM_SELECTOR)).filter((el5) => el5.offsetParent !== null);
+      return Array.from(root.querySelectorAll(MODAL_ITEM_SELECTOR)).filter((el6) => el6.offsetParent !== null);
     }
     function queryScrollableListItems(root) {
       const scrollable = findScrollableDescendant(root);
@@ -51116,21 +51617,21 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         if (row2.tagName !== "DIV") return;
         Array.from(row2.children).filter((c) => c.tagName === "SPAN").forEach((s) => items.push(s));
       });
-      return items.filter((el5) => el5.offsetParent !== null);
+      return items.filter((el6) => el6.offsetParent !== null);
     }
     function sidebarLabels(view) {
       const out = [];
-      Array.from(view.children).forEach((el5) => {
-        if (el5.classList.contains("tabLabel")) out.push(el5);
-        else if (el5.classList.contains("tabContent") && el5.classList.contains("nested")) {
-          const inner = el5.querySelector(":scope > .tabbedView");
+      Array.from(view.children).forEach((el6) => {
+        if (el6.classList.contains("tabLabel")) out.push(el6);
+        else if (el6.classList.contains("tabContent") && el6.classList.contains("nested")) {
+          const inner = el6.querySelector(":scope > .tabbedView");
           if (inner) out.push(...sidebarLabels(inner));
         }
       });
       return out;
     }
     function queryCategoryItems(tabbedRoot) {
-      return sidebarLabels(tabbedRoot).filter((el5) => el5.offsetParent !== null).sort((a, b) => {
+      return sidebarLabels(tabbedRoot).filter((el6) => el6.offsetParent !== null).sort((a, b) => {
         const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
         if (Math.abs(ra.top - rb.top) > 2) return ra.top - rb.top;
         return ra.left - rb.left;
@@ -51156,12 +51657,12 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       return null;
     }
     function queryFieldRows(root) {
-      const flexRows = Array.from(root.querySelectorAll(".flex-start")).filter((row2) => row2.offsetParent !== null).map((row2) => Array.from(row2.querySelectorAll(MODAL_ITEM_SELECTOR)).filter((el5) => el5.offsetParent !== null)).filter((items) => items.length);
+      const flexRows = Array.from(root.querySelectorAll(".flex-start")).filter((row2) => row2.offsetParent !== null).map((row2) => Array.from(row2.querySelectorAll(MODAL_ITEM_SELECTOR)).filter((el6) => el6.offsetParent !== null)).filter((items) => items.length);
       const labelRows = /* @__PURE__ */ new Map();
-      Array.from(root.querySelectorAll(".tabLabel")).filter((el5) => el5.offsetParent !== null && !(isTabArrow(el5) && el5.classList.contains("disabled"))).forEach((el5) => {
-        const key3 = el5.parentElement;
+      Array.from(root.querySelectorAll(".tabLabel")).filter((el6) => el6.offsetParent !== null && !(isTabArrow(el6) && el6.classList.contains("disabled"))).forEach((el6) => {
+        const key3 = el6.parentElement;
         if (!labelRows.has(key3)) labelRows.set(key3, []);
-        labelRows.get(key3).push(el5);
+        labelRows.get(key3).push(el6);
       });
       const bareLabels = Array.from(labelRows.values()).map((row2) => row2.sort((a, b) => {
         const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
@@ -51232,7 +51733,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       return null;
     }
     function selectedColInTabRow(row2) {
-      if (!row2 || !row2.length || !row2.every((el5) => el5.classList && el5.classList.contains("tabLabel"))) return -1;
+      if (!row2 || !row2.length || !row2.every((el6) => el6.classList && el6.classList.contains("tabLabel"))) return -1;
       return row2.findIndex(isTabLabelChecked);
     }
     function findModalDismissButton(root) {
@@ -51283,15 +51784,15 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       const idx = itemIndexByGroupName[g.name] || 0;
       return g.items[idx] || null;
     }
-    function setHighlight(el5) {
-      if (!el5) return;
-      el5.style.outline = `${getHighlightThickness()}px solid ${getHighlightColor()}`;
-      el5.style.outlineOffset = "2px";
+    function setHighlight(el6) {
+      if (!el6) return;
+      el6.style.outline = `${getHighlightThickness()}px solid ${getHighlightColor()}`;
+      el6.style.outlineOffset = "2px";
     }
-    function clearHighlight(el5) {
-      if (!el5) return;
-      el5.style.outline = "";
-      el5.style.outlineOffset = "";
+    function clearHighlight(el6) {
+      if (!el6) return;
+      el6.style.outline = "";
+      el6.style.outlineOffset = "";
     }
     function refreshHighlight() {
       if (navInputMethod !== "dpad") {
@@ -51301,30 +51802,30 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         }
         return;
       }
-      const el5 = currentFocusedEl();
-      if (el5 === currentHighlightedEl) return;
+      const el6 = currentFocusedEl();
+      if (el6 === currentHighlightedEl) return;
       if (currentHighlightedEl) clearHighlight(currentHighlightedEl);
-      if (el5) setHighlight(el5);
-      currentHighlightedEl = el5;
+      if (el6) setHighlight(el6);
+      currentHighlightedEl = el6;
     }
-    function isTextInput(el5) {
-      if (!el5) return false;
-      if (el5.readOnly) return false;
-      if (el5.tagName === "TEXTAREA") return true;
-      if (el5.tagName === "INPUT") {
-        const type = (el5.type || "text").toLowerCase();
+    function isTextInput(el6) {
+      if (!el6) return false;
+      if (el6.readOnly) return false;
+      if (el6.tagName === "TEXTAREA") return true;
+      if (el6.tagName === "INPUT") {
+        const type = (el6.type || "text").toLowerCase();
         return ["text", "search", "email", "url", "tel", "password", "number"].includes(type);
       }
-      return !!el5.isContentEditable;
+      return !!el6.isContentEditable;
     }
-    function isSlider(el5) {
-      return !!el5 && el5.tagName === "INPUT" && (el5.type || "").toLowerCase() === "range";
+    function isSlider(el6) {
+      return !!el6 && el6.tagName === "INPUT" && (el6.type || "").toLowerCase() === "range";
     }
-    function isNativeSelect(el5) {
-      return !!el5 && el5.tagName === "SELECT";
+    function isNativeSelect(el6) {
+      return !!el6 && el6.tagName === "SELECT";
     }
-    function placeCaretAtPoint(el5, cx, cy) {
-      if (!el5 || !el5.isContentEditable) return;
+    function placeCaretAtPoint(el6, cx, cy) {
+      if (!el6 || !el6.isContentEditable) return;
       let range = null;
       if (document.caretRangeFromPoint) {
         range = document.caretRangeFromPoint(cx, cy);
@@ -51336,19 +51837,19 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
           range.collapse(true);
         }
       }
-      if (range && el5.contains(range.startContainer)) {
+      if (range && el6.contains(range.startContainer)) {
         const sel = pageWindow2.getSelection();
         sel.removeAllRanges();
         sel.addRange(range);
-        if (isDebugTextEnabled()) console.log("[Wizascript Controller] caret repositioned in", el5, "at", cx, cy);
+        if (isDebugTextEnabled()) console.log("[Wizascript Controller] caret repositioned in", el6, "at", cx, cy);
       }
     }
-    function firstTextNode(el5) {
-      const walker = document.createTreeWalker(el5, NodeFilter.SHOW_TEXT);
+    function firstTextNode(el6) {
+      const walker = document.createTreeWalker(el6, NodeFilter.SHOW_TEXT);
       return walker.nextNode();
     }
-    function lastTextNode(el5) {
-      const walker = document.createTreeWalker(el5, NodeFilter.SHOW_TEXT);
+    function lastTextNode(el6) {
+      const walker = document.createTreeWalker(el6, NodeFilter.SHOW_TEXT);
       let last = null, node;
       while (node = walker.nextNode()) last = node;
       return last;
@@ -51430,21 +51931,21 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       oskTarget = null;
       if (isDebugTextEnabled()) console.log("[Wizascript Controller] OSK closed");
     }
-    function dispatchEnterKey(el5) {
-      el5.focus();
-      const scope = el5.closest("form") || el5.closest(".chat-box") || el5.parentElement;
+    function dispatchEnterKey(el6) {
+      el6.focus();
+      const scope = el6.closest("form") || el6.closest(".chat-box") || el6.parentElement;
       const submitEl = scope && scope.querySelector('input[type="submit"]');
       if (submitEl) {
         submitEl.click();
         return;
       }
       const opts = { bubbles: true, cancelable: true, key: "Enter", code: "Enter", keyCode: 13, which: 13, view: pageWindow2 };
-      el5.dispatchEvent(new KeyboardEvent("keydown", opts));
-      el5.dispatchEvent(new KeyboardEvent("keypress", opts));
-      el5.dispatchEvent(new KeyboardEvent("keyup", opts));
+      el6.dispatchEvent(new KeyboardEvent("keydown", opts));
+      el6.dispatchEvent(new KeyboardEvent("keypress", opts));
+      el6.dispatchEvent(new KeyboardEvent("keyup", opts));
     }
     let scrollMirrorEl = null;
-    function measureTextWidth(el5, text) {
+    function measureTextWidth(el6, text) {
       if (!scrollMirrorEl) {
         scrollMirrorEl = document.createElement("span");
         Object.assign(scrollMirrorEl.style, {
@@ -51456,43 +51957,43 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         });
         document.body.appendChild(scrollMirrorEl);
       }
-      const cs = getComputedStyle(el5);
+      const cs = getComputedStyle(el6);
       scrollMirrorEl.style.font = cs.font;
       scrollMirrorEl.style.letterSpacing = cs.letterSpacing;
       scrollMirrorEl.style.textTransform = cs.textTransform;
       scrollMirrorEl.textContent = text;
       return scrollMirrorEl.getBoundingClientRect().width;
     }
-    function scrollFieldToCaret(el5) {
-      if (!el5 || el5.isContentEditable) return;
-      if (typeof el5.selectionEnd !== "number") return;
-      const pos = el5.selectionEnd;
-      const caretX = measureTextWidth(el5, el5.value.slice(0, pos));
-      const visibleWidth = el5.clientWidth;
+    function scrollFieldToCaret(el6) {
+      if (!el6 || el6.isContentEditable) return;
+      if (typeof el6.selectionEnd !== "number") return;
+      const pos = el6.selectionEnd;
+      const caretX = measureTextWidth(el6, el6.value.slice(0, pos));
+      const visibleWidth = el6.clientWidth;
       const margin = 12;
-      if (caretX - el5.scrollLeft > visibleWidth - margin) {
-        el5.scrollLeft = caretX - visibleWidth + margin;
-      } else if (caretX - el5.scrollLeft < margin) {
-        el5.scrollLeft = Math.max(0, caretX - margin);
+      if (caretX - el6.scrollLeft > visibleWidth - margin) {
+        el6.scrollLeft = caretX - visibleWidth + margin;
+      } else if (caretX - el6.scrollLeft < margin) {
+        el6.scrollLeft = Math.max(0, caretX - margin);
       }
     }
-    function typeChar(el5, ch) {
-      el5.focus();
+    function typeChar(el6, ch) {
+      el6.focus();
       const info = keyInfo(ch);
       const base = { bubbles: true, cancelable: true, key: ch, code: info.code, keyCode: info.keyCode, which: info.keyCode, view: pageWindow2 };
-      el5.dispatchEvent(new KeyboardEvent("keydown", base));
-      el5.dispatchEvent(new KeyboardEvent("keypress", base));
+      el6.dispatchEvent(new KeyboardEvent("keydown", base));
+      el6.dispatchEvent(new KeyboardEvent("keypress", base));
       document.execCommand("insertText", false, ch);
-      el5.dispatchEvent(new KeyboardEvent("keyup", base));
-      scrollFieldToCaret(el5);
+      el6.dispatchEvent(new KeyboardEvent("keyup", base));
+      scrollFieldToCaret(el6);
     }
-    function typeBackspace(el5) {
-      el5.focus();
+    function typeBackspace(el6) {
+      el6.focus();
       const base = { bubbles: true, cancelable: true, key: "Backspace", code: "Backspace", keyCode: 8, which: 8, view: pageWindow2 };
-      el5.dispatchEvent(new KeyboardEvent("keydown", base));
+      el6.dispatchEvent(new KeyboardEvent("keydown", base));
       document.execCommand("delete");
-      el5.dispatchEvent(new KeyboardEvent("keyup", base));
-      scrollFieldToCaret(el5);
+      el6.dispatchEvent(new KeyboardEvent("keyup", base));
+      scrollFieldToCaret(el6);
     }
     function pressKey(label2) {
       if (!oskTarget) return;
@@ -51505,11 +52006,11 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     }
     let sliderTarget = null;
     const nativeValueSetter = Object.getOwnPropertyDescriptor(pageWindow2.HTMLInputElement.prototype, "value").set;
-    function openSlider(el5) {
-      sliderTarget = el5;
-      setHighlight(el5);
+    function openSlider(el6) {
+      sliderTarget = el6;
+      setHighlight(el6);
       cursor.style.display = "none";
-      if (isDebugTextEnabled()) console.log("[Wizascript Controller] slider focused", el5, "value=", el5.value, "min=", el5.min, "max=", el5.max, "step=", el5.step);
+      if (isDebugTextEnabled()) console.log("[Wizascript Controller] slider focused", el6, "value=", el6.value, "min=", el6.min, "max=", el6.max, "step=", el6.step);
     }
     function closeSlider() {
       if (sliderTarget) clearHighlight(sliderTarget);
@@ -51517,37 +52018,37 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     }
     function adjustSlider(dir) {
       if (!sliderTarget) return;
-      const el5 = sliderTarget;
-      const step = parseFloat(el5.step) || 1;
-      const min = el5.min !== "" ? parseFloat(el5.min) : -Infinity;
-      const max = el5.max !== "" ? parseFloat(el5.max) : Infinity;
-      let val = parseFloat(el5.value) || 0;
+      const el6 = sliderTarget;
+      const step = parseFloat(el6.step) || 1;
+      const min = el6.min !== "" ? parseFloat(el6.min) : -Infinity;
+      const max = el6.max !== "" ? parseFloat(el6.max) : Infinity;
+      let val = parseFloat(el6.value) || 0;
       val = Math.max(min, Math.min(max, val + dir * step));
-      nativeValueSetter.call(el5, String(val));
-      el5.dispatchEvent(new Event("input", { bubbles: true }));
-      el5.dispatchEvent(new Event("change", { bubbles: true }));
+      nativeValueSetter.call(el6, String(val));
+      el6.dispatchEvent(new Event("input", { bubbles: true }));
+      el6.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    function setSliderValueFromPointer(el5, clientX) {
-      const rect2 = el5.getBoundingClientRect();
+    function setSliderValueFromPointer(el6, clientX) {
+      const rect2 = el6.getBoundingClientRect();
       if (!rect2.width) return;
-      const min = el5.min !== "" ? parseFloat(el5.min) : 0;
-      const max = el5.max !== "" ? parseFloat(el5.max) : 100;
-      const step = parseFloat(el5.step) || 1;
+      const min = el6.min !== "" ? parseFloat(el6.min) : 0;
+      const max = el6.max !== "" ? parseFloat(el6.max) : 100;
+      const step = parseFloat(el6.step) || 1;
       let frac = (clientX - rect2.left) / rect2.width;
       frac = Math.max(0, Math.min(1, frac));
       let val = min + frac * (max - min);
       val = Math.round(val / step) * step;
       val = Math.max(min, Math.min(max, val));
-      nativeValueSetter.call(el5, String(val));
-      el5.dispatchEvent(new Event("input", { bubbles: true }));
-      el5.dispatchEvent(new Event("change", { bubbles: true }));
+      nativeValueSetter.call(el6, String(val));
+      el6.dispatchEvent(new Event("input", { bubbles: true }));
+      el6.dispatchEvent(new Event("change", { bubbles: true }));
     }
     let selectTarget = null, selectOptions = [], selectIndex = 0;
-    function openSelectPicker(el5) {
-      selectTarget = el5;
-      selectOptions = Array.from(el5.options);
+    function openSelectPicker(el6) {
+      selectTarget = el6;
+      selectOptions = Array.from(el6.options);
       selectIndex = Math.max(0, selectOptions.findIndex((o) => o.selected));
-      const selCs = getComputedStyle(el5);
+      const selCs = getComputedStyle(el6);
       const selBg = selCs.backgroundColor;
       selectEl.style.background = selBg && selBg !== "rgba(0, 0, 0, 0)" ? selBg : "#000";
       selectEl.style.border = `${selCs.borderTopWidth} ${selCs.borderTopStyle} ${selCs.borderTopColor}`;
@@ -51556,10 +52057,10 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       selectEl.style.fontSize = selCs.fontSize;
       renderSelectOptions();
       selectEl.style.display = "block";
-      positionPanelNear(selectEl, el5);
+      positionPanelNear(selectEl, el6);
       updateSelectHighlight();
       cursor.style.display = "block";
-      if (isDebugTextEnabled()) console.log("[Wizascript Controller] select picker opened", el5, selectOptions.map((o) => o.text));
+      if (isDebugTextEnabled()) console.log("[Wizascript Controller] select picker opened", el6, selectOptions.map((o) => o.text));
     }
     function closeSelectPicker() {
       selectEl.style.display = "none";
@@ -51576,15 +52077,15 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       closeSelectPicker();
     }
     function activateHighlighted(button4) {
-      const el5 = currentFocusedEl();
-      if (!el5) return;
-      const rect2 = el5.getBoundingClientRect();
+      const el6 = currentFocusedEl();
+      if (!el6) return;
+      const rect2 = el6.getBoundingClientRect();
       const cx = rect2.left + rect2.width / 2, cy = rect2.top + rect2.height / 2;
-      if (isPatchMakerResetButton(el5)) {
-        activatePatchMakerResetButton(el5, cx, cy);
+      if (isPatchMakerResetButton(el6)) {
+        activatePatchMakerResetButton(el6, cx, cy);
         return;
       }
-      dispatchClick(el5, cx, cy, button4 === 2 ? 2 : 0);
+      dispatchClick(el6, cx, cy, button4 === 2 ? 2 : 0);
       const openPresetMenu = getPresetMenuState();
       if (openPresetMenu) {
         fieldSubmenu = {
@@ -51598,31 +52099,31 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         };
         return;
       }
-      if (isNativeSelect(el5)) {
-        openSelectPicker(el5);
+      if (isNativeSelect(el6)) {
+        openSelectPicker(el6);
         return;
       }
-      if (isSlider(el5)) {
-        openSlider(el5);
+      if (isSlider(el6)) {
+        openSlider(el6);
         return;
       }
-      if (el5.matches && el5.matches(".uc-section-label, .uc-card-item")) {
-        el5.focus();
+      if (el6.matches && el6.matches(".uc-section-label, .uc-card-item")) {
+        el6.focus();
         return;
       }
-      if (el5.readOnly && (el5.tagName === "INPUT" || el5.tagName === "TEXTAREA")) {
-        el5.focus();
+      if (el6.readOnly && (el6.tagName === "INPUT" || el6.tagName === "TEXTAREA")) {
+        el6.focus();
         return;
       }
-      if (isTextInput(el5)) {
-        openOsk(el5);
-        if (el5.isContentEditable) placeCaretAtPoint(el5, cx, cy);
+      if (isTextInput(el6)) {
+        openOsk(el6);
+        if (el6.isContentEditable) placeCaretAtPoint(el6, cx, cy);
         return;
       }
-      if (!activeSubmenu && el5.classList.contains("dropdown-toggle")) {
-        const items = findDropdownMenuNear(el5);
+      if (!activeSubmenu && el6.classList.contains("dropdown-toggle")) {
+        const items = findDropdownMenuNear(el6);
         if (items.length) {
-          activeSubmenu = { toggle: el5, items, index: 0 };
+          activeSubmenu = { toggle: el6, items, index: 0 };
           refreshHighlight();
         }
       }
@@ -51670,8 +52171,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     function currentCursorSpeedMult() {
       return Math.max(0.3, Math.min(3, 1 - cursorSensitivity * 2));
     }
-    function findRealScrollable(el5) {
-      let node = el5;
+    function findRealScrollable(el6) {
+      let node = el6;
       while (node && node !== document.documentElement) {
         const cs = getComputedStyle(node);
         if (/(auto|scroll)/.test(cs.overflowY) && node.scrollHeight > node.clientHeight) return node;
@@ -51699,7 +52200,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       }
       return rowEls.length - 1;
     }
-    function fire(el5, type, ctor, clientX, clientY, button4, buttons2) {
+    function fire(el6, type, ctor, clientX, clientY, button4, buttons2) {
       const opts = {
         bubbles: true,
         cancelable: true,
@@ -51714,56 +52215,56 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         opts.isPrimary = true;
         opts.pointerType = "mouse";
       }
-      el5.dispatchEvent(new ctor(type, opts));
+      el6.dispatchEvent(new ctor(type, opts));
     }
     function middleClickAtCursor() {
       if (document.getElementById("handCards")) return;
       const shown = cursor.style.display;
       cursor.style.display = "none";
-      const el5 = document.elementFromPoint(x, y);
+      const el6 = document.elementFromPoint(x, y);
       cursor.style.display = shown;
-      if (!el5) return;
-      fire(el5, "pointerdown", PointerEvent, x, y, 1, 4);
-      fire(el5, "mousedown", MouseEvent, x, y, 1, 4);
-      fire(el5, "pointerup", PointerEvent, x, y, 1, 0);
-      fire(el5, "mouseup", MouseEvent, x, y, 1, 0);
-      fire(el5, "auxclick", MouseEvent, x, y, 1, 0);
+      if (!el6) return;
+      fire(el6, "pointerdown", PointerEvent, x, y, 1, 4);
+      fire(el6, "mousedown", MouseEvent, x, y, 1, 4);
+      fire(el6, "pointerup", PointerEvent, x, y, 1, 0);
+      fire(el6, "mouseup", MouseEvent, x, y, 1, 0);
+      fire(el6, "auxclick", MouseEvent, x, y, 1, 0);
     }
-    function dispatchClick(el5, cx, cy, button4) {
+    function dispatchClick(el6, cx, cy, button4) {
       if (button4 === 2) {
-        fire(el5, "pointerdown", PointerEvent, cx, cy, 2, 2);
-        fire(el5, "mousedown", MouseEvent, cx, cy, 2, 2);
-        fire(el5, "pointerup", PointerEvent, cx, cy, 2, 0);
-        fire(el5, "mouseup", MouseEvent, cx, cy, 2, 0);
-        fire(el5, "contextmenu", MouseEvent, cx, cy, 2, 0);
+        fire(el6, "pointerdown", PointerEvent, cx, cy, 2, 2);
+        fire(el6, "mousedown", MouseEvent, cx, cy, 2, 2);
+        fire(el6, "pointerup", PointerEvent, cx, cy, 2, 0);
+        fire(el6, "mouseup", MouseEvent, cx, cy, 2, 0);
+        fire(el6, "contextmenu", MouseEvent, cx, cy, 2, 0);
         return;
       }
-      fire(el5, "pointerdown", PointerEvent, cx, cy, 0, 1);
-      fire(el5, "mousedown", MouseEvent, cx, cy, 0, 1);
-      fire(el5, "pointerup", PointerEvent, cx, cy, 0, 0);
-      fire(el5, "mouseup", MouseEvent, cx, cy, 0, 0);
-      fire(el5, "click", MouseEvent, cx, cy, 0, 0);
+      fire(el6, "pointerdown", PointerEvent, cx, cy, 0, 1);
+      fire(el6, "mousedown", MouseEvent, cx, cy, 0, 1);
+      fire(el6, "pointerup", PointerEvent, cx, cy, 0, 0);
+      fire(el6, "mouseup", MouseEvent, cx, cy, 0, 0);
+      fire(el6, "click", MouseEvent, cx, cy, 0, 0);
     }
-    function isPatchMakerResetButton(el5) {
-      return !!el5 && el5.tagName === "BUTTON" && el5.textContent && el5.textContent.trim() === "Reset Data";
+    function isPatchMakerResetButton(el6) {
+      return !!el6 && el6.tagName === "BUTTON" && el6.textContent && el6.textContent.trim() === "Reset Data";
     }
     let lastResetBtnPressTime = 0;
-    function activatePatchMakerResetButton(el5, cx, cy) {
+    function activatePatchMakerResetButton(el6, cx, cy) {
       const now = performance.now();
       const isConfirmPress = now - lastResetBtnPressTime < DOUBLE_TAP_WINDOW_MS2;
       const detail = isConfirmPress ? 2 : 1;
-      fire(el5, "pointerdown", PointerEvent, cx, cy, 0, 1);
-      fire(el5, "mousedown", MouseEvent, cx, cy, 0, 1);
-      fire(el5, "pointerup", PointerEvent, cx, cy, 0, 0);
-      fire(el5, "mouseup", MouseEvent, cx, cy, 0, 0);
-      el5.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: pageWindow2, clientX: cx, clientY: cy, button: 0, buttons: 0, detail }));
+      fire(el6, "pointerdown", PointerEvent, cx, cy, 0, 1);
+      fire(el6, "mousedown", MouseEvent, cx, cy, 0, 1);
+      fire(el6, "pointerup", PointerEvent, cx, cy, 0, 0);
+      fire(el6, "mouseup", MouseEvent, cx, cy, 0, 0);
+      el6.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: pageWindow2, clientX: cx, clientY: cy, button: 0, buttons: 0, detail }));
       lastResetBtnPressTime = isConfirmPress ? 0 : now;
       if (isDebugTextEnabled()) console.log("[Wizascript Controller] Reset Data pressed, detail =", detail, isConfirmPress ? "(confirmed - resetting)" : "(press again to confirm)");
     }
-    function triggerElementClick(el5) {
-      if (!el5) return;
-      const r = el5.getBoundingClientRect();
-      dispatchClick(el5, r.left + r.width / 2, r.top + r.height / 2, 0);
+    function triggerElementClick(el6) {
+      if (!el6) return;
+      const r = el6.getBoundingClientRect();
+      dispatchClick(el6, r.left + r.width / 2, r.top + r.height / 2, 0);
     }
     function triggerConcede() {
       const menu3 = document.querySelector(".menu-backdrop");
@@ -51889,11 +52390,11 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     }
     const hoverRules = collectHoverRules();
     const hoverStyleMap = /* @__PURE__ */ new Map();
-    function resolveHoverStyle(el5) {
+    function resolveHoverStyle(el6) {
       const finalProps = /* @__PURE__ */ new Map();
       for (const { selector, style: style2 } of hoverRules) {
         try {
-          if (!el5.matches(selector)) continue;
+          if (!el6.matches(selector)) continue;
         } catch (e) {
           continue;
         }
@@ -51903,8 +52404,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         }
       }
       if (!finalProps.size) return;
-      const originalProps = Array.from(finalProps.keys()).map((prop) => [prop, el5.style.getPropertyValue(prop), el5.style.getPropertyPriority(prop)]);
-      hoverStyleMap.set(el5, {
+      const originalProps = Array.from(finalProps.keys()).map((prop) => [prop, el6.style.getPropertyValue(prop), el6.style.getPropertyPriority(prop)]);
+      hoverStyleMap.set(el6, {
         finalProps: Array.from(finalProps.entries()).map(([p2, [v, pr]]) => [p2, v, pr]),
         originalProps
       });
@@ -51916,24 +52417,24 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       });
     });
     if (isDebugTextEnabled()) console.log(`[Wizascript Controller] resolved hover styles for ${hoverStyleMap.size} curated element(s)`);
-    function findHoverTarget(el5) {
-      if (!el5) return null;
-      if (hoverStyleMap.has(el5)) return el5;
-      const link = el5.closest && el5.closest("a");
+    function findHoverTarget(el6) {
+      if (!el6) return null;
+      if (hoverStyleMap.has(el6)) return el6;
+      const link = el6.closest && el6.closest("a");
       if (link && hoverStyleMap.has(link)) return link;
       return null;
     }
-    function applyCuratedHover(el5) {
-      const entry = hoverStyleMap.get(el5);
+    function applyCuratedHover(el6) {
+      const entry = hoverStyleMap.get(el6);
       if (!entry) return;
-      for (const [prop, val, pr] of entry.finalProps) el5.style.setProperty(prop, val, pr);
+      for (const [prop, val, pr] of entry.finalProps) el6.style.setProperty(prop, val, pr);
     }
-    function revertCuratedHover(el5) {
-      const entry = hoverStyleMap.get(el5);
+    function revertCuratedHover(el6) {
+      const entry = hoverStyleMap.get(el6);
       if (!entry) return;
       for (const [prop, val, pr] of entry.originalProps) {
-        if (val) el5.style.setProperty(prop, val, pr);
-        else el5.style.removeProperty(prop);
+        if (val) el6.style.setProperty(prop, val, pr);
+        else el6.style.removeProperty(prop);
       }
     }
     let hoverActiveEl = null;
@@ -51944,28 +52445,28 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       hoverActiveEl = target;
     }
     let lastHitEl = null;
-    function updateHover(el5, cx, cy) {
-      if (el5 !== lastHitEl) {
+    function updateHover(el6, cx, cy) {
+      if (el6 !== lastHitEl) {
         if (lastHitEl) {
           fire(lastHitEl, "pointerout", PointerEvent, cx, cy, 0, 0);
           fire(lastHitEl, "mouseout", MouseEvent, cx, cy, 0, 0);
           fire(lastHitEl, "pointerleave", PointerEvent, cx, cy, 0, 0);
           fire(lastHitEl, "mouseleave", MouseEvent, cx, cy, 0, 0);
         }
-        if (el5) {
-          fire(el5, "pointerover", PointerEvent, cx, cy, 0, 0);
-          fire(el5, "mouseover", MouseEvent, cx, cy, 0, 0);
-          fire(el5, "pointerenter", PointerEvent, cx, cy, 0, 0);
-          fire(el5, "mouseenter", MouseEvent, cx, cy, 0, 0);
+        if (el6) {
+          fire(el6, "pointerover", PointerEvent, cx, cy, 0, 0);
+          fire(el6, "mouseover", MouseEvent, cx, cy, 0, 0);
+          fire(el6, "pointerenter", PointerEvent, cx, cy, 0, 0);
+          fire(el6, "mouseenter", MouseEvent, cx, cy, 0, 0);
         }
-        lastHitEl = el5;
+        lastHitEl = el6;
       }
-      if (el5) {
-        fire(el5, "pointermove", PointerEvent, cx, cy, 0, 0);
-        fire(el5, "mousemove", MouseEvent, cx, cy, 0, 0);
+      if (el6) {
+        fire(el6, "pointermove", PointerEvent, cx, cy, 0, 0);
+        fire(el6, "mousemove", MouseEvent, cx, cy, 0, 0);
       }
       const focused = currentFocusedEl();
-      setHoverTarget(findHoverTarget(focused || el5));
+      setHoverTarget(findHoverTarget(focused || el6));
     }
     document.addEventListener("mousemove", (e) => {
       if (!e.isTrusted) return;
@@ -52201,18 +52702,18 @@ R1: resume typing   ${btnLabel(1)}: close` : ""}`;
               hud.textContent = `UC TV Guide loading\u2026
 release ${bindingToDisplay(guideBtn)} to cancel`;
             } else {
-              const playerSpans = Array.from(guideEl.querySelectorAll("span")).filter((el5) => el5.style.cursor === "pointer");
+              const playerSpans = Array.from(guideEl.querySelectorAll("span")).filter((el6) => el6.style.cursor === "pointer");
               const matches = [];
               const rows = [];
               const rowIndex = /* @__PURE__ */ new Map();
-              playerSpans.forEach((el5) => {
-                const row2 = el5.parentElement;
+              playerSpans.forEach((el6) => {
+                const row2 = el6.parentElement;
                 if (!rowIndex.has(row2)) {
                   rowIndex.set(row2, matches.length);
                   matches.push([]);
                   rows.push(row2);
                 }
-                matches[rowIndex.get(row2)].push(el5);
+                matches[rowIndex.get(row2)].push(el6);
               });
               if (!matches.length) {
                 guideMatchIndex = -1;
@@ -52479,7 +52980,7 @@ left/right = fine-tune   ${btnLabel(0)} hold = drag   ${btnLabel(1)} = done`;
           cursor.style.left = x + "px";
           cursor.style.top = y + "px";
           cursor.style.display = cursorRestingDisplay();
-          const mulliganCards = Array.from(mulliganHost.querySelectorAll(":scope > .card")).filter((el5) => el5.offsetParent !== null);
+          const mulliganCards = Array.from(mulliganHost.querySelectorAll(":scope > .card")).filter((el6) => el6.offsetParent !== null);
           const confirmBtn = document.querySelector(".bootstrap-dialog-footer-buttons .btn-primary") || document.querySelector(".modal-footer .btn-primary");
           const mulliganItems = confirmBtn ? [...mulliganCards, confirmBtn] : mulliganCards;
           if (!mulliganItems.length) {
@@ -52525,10 +53026,10 @@ left/right = fine-tune   ${btnLabel(0)} hold = drag   ${btnLabel(1)} = done`;
             updateHover(mulliganGrid[mulliganRow][mulliganCol], x, y);
           }
           if (btn(0) && !btnHeld[0]) {
-            const el5 = mulliganGrid[mulliganRow][mulliganCol];
-            const r = el5.getBoundingClientRect();
-            dispatchClick(el5, r.left + r.width / 2, r.top + r.height / 2, 0);
-            if (isDebugTextEnabled()) console.log("[Wizascript Controller] mulligan item clicked", el5);
+            const el6 = mulliganGrid[mulliganRow][mulliganCol];
+            const r = el6.getBoundingClientRect();
+            dispatchClick(el6, r.left + r.width / 2, r.top + r.height / 2, 0);
+            if (isDebugTextEnabled()) console.log("[Wizascript Controller] mulligan item clicked", el6);
           }
           btnHeld = { 0: btn(0), 1: btn(1), 2: btn(2), 3: btn(3) };
           const focusedIsConfirm = mulliganGrid[mulliganRow][mulliganCol] === confirmBtn;
@@ -52616,8 +53117,8 @@ ${btnLabel(0)} ${focusedIsConfirm ? "confirm" : "toggle swap"}`;
               findPrev:
                 for (let r = 0; r < fieldGrid.length; r++) {
                   for (let c = 0; c < fieldGrid[r].length; c++) {
-                    const el5 = fieldGrid[r][c];
-                    if (el5 === prevEl || prevArrowDir && isTabArrow(el5) && el5.dataset.dir === prevArrowDir) {
+                    const el6 = fieldGrid[r][c];
+                    if (el6 === prevEl || prevArrowDir && isTabArrow(el6) && el6.dataset.dir === prevArrowDir) {
                       fieldRow = r;
                       fieldCol = c;
                       break findPrev;
@@ -52638,8 +53139,8 @@ ${btnLabel(0)} ${focusedIsConfirm ? "confirm" : "toggle swap"}`;
               }
               if (isDebugTextEnabled()) {
                 const path = [];
-                for (let el5 = activeContent; el5 && el5 !== tabbedRoot; el5 = el5.parentElement) {
-                  if (el5.classList.contains("tabContent") && el5.previousElementSibling) path.unshift(el5.previousElementSibling.textContent.trim());
+                for (let el6 = activeContent; el6 && el6 !== tabbedRoot; el6 = el6.parentElement) {
+                  if (el6.classList.contains("tabContent") && el6.previousElementSibling) path.unshift(el6.previousElementSibling.textContent.trim());
                 }
                 console.log(
                   "[Wizascript Controller] settings: categories =",
@@ -52793,7 +53294,7 @@ ${btnLabel(0)} activate   ${btnLabel(3)} alt-activate   \u2190/${btnLabel(1)} ba
             return;
           }
           if (!modalGrid || !elArraysEqual(gridFlat(modalGrid), modalItems)) {
-            modalGrid = kind === "menu" ? modalItems.map((el5) => [el5]) : buildRowGrid(modalItems);
+            modalGrid = kind === "menu" ? modalItems.map((el6) => [el6]) : buildRowGrid(modalItems);
             modalRow = 0;
             modalCol = 0;
           }
@@ -53045,10 +53546,10 @@ ${btnLabel(0)} drop here   ${btnLabel(1)} cancel`;
             }
             if (btn(0) && !btnHeld[0]) {
               if (navInputMethod === "dpad") {
-                const el5 = resolveGrid[resolveRow][resolveCol];
-                const r = el5.getBoundingClientRect();
-                dispatchClick(el5, r.left + r.width / 2, r.top + r.height / 2, 0);
-                if (isDebugTextEnabled()) console.log("[Wizascript Controller] resolve target confirmed (d-pad)", el5);
+                const el6 = resolveGrid[resolveRow][resolveCol];
+                const r = el6.getBoundingClientRect();
+                dispatchClick(el6, r.left + r.width / 2, r.top + r.height / 2, 0);
+                if (isDebugTextEnabled()) console.log("[Wizascript Controller] resolve target confirmed (d-pad)", el6);
               } else {
                 cursor.style.display = "none";
                 const hitEl2 = document.elementFromPoint(x, y);

@@ -1,6 +1,7 @@
-// Wizascript's Deltacards Editor 0.32.2 (the DC Editor), run in the page by packages/deltacards/index.js.
+// Wizascript's Deltacards Editor 0.33.0 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
 
+// 0.33.0: a theme for Legendary and DETERMINATION monsters (the sound when they're played), at most 10 seconds.
 // 0.32.2: conditions of "After…" powers read as one line ("it is yours, has Tribe SNAIL and cost = 1"); a stale "no cards yet" note.
 // 0.32.1: a much fuller AI brief (tested line by line), "Copy this for the AI" when a check finds problems, pasted answers are tidied. Spells keep their tribes when they
 // become blocks (Find a card, Advanced mode).
@@ -6824,6 +6825,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       .wz-ce-theme-row:hover { background: var(--wzt-hover, #2c3150); } .wz-ce-theme-row.on { border-color: var(--wzt-acct, #ffcc33); }
       .wz-ce-theme-row small { display: block; color: var(--wzt-text2, #b4b8c9); } .wz-ce-theme-row .sw { flex: none; width: 64px; height: 34px; border-radius: 6px; border: 1px solid #888; display: flex; overflow: hidden; font: 800 12px/34px system-ui; text-align: center; }
       .wz-ce-theme-row .sw span { flex: 1; }
+      .wz-ce-cardtheme { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; } .wz-ce-cardtheme .n { flex: 1; min-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wzt-text2, #b4b8c9); } .wz-ce-cardtheme .wz-ce-btn { padding: 3px 9px; }
       .wz-ce-btn.go { background: #1f7a43; border-color: #23824a; color: #fff; }
       .wz-ce-btn.save { background: var(--wzt-acc, #ffcc33); border-color: var(--wzt-acc, #ffcc33); color: var(--wzt-onacc, #1a1300); }
       .wz-ce-seg { display: flex; gap: 2px; background: var(--wzt-bg, #0e0f14); border: 1px solid var(--wzt-line, #2a2d3a); border-radius: 8px; padding: 2px; align-items: center; }
@@ -7222,6 +7224,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
 
     const extras = [];
     if (kind === 'monster' || kind === 'spell') extras.push(powersRow());
+    if (W.wzCardTheme && W.wzCardTheme.can(kind, d.rarity)) extras.push(themeBox());  // 0.33.0
     if (kind === 'artifact' && d.image) extras.push(el('div', { className: 'wz-ce-hint', id: 'wz-ce-spritenote' }));  // 0.30.0: the sprite's size
     if (kind === 'artifact' && d.questGoal) extras.push(questMeter());
     if (kind === 'spell') extras.push(el('div', { className: 'wz-ce-hint', textContent: 'Souls. With more than one ticked, it\'s a spell of each of them.' }),
@@ -7241,6 +7244,21 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (u.textPanel) card.after(u.textPanel);
     if (u.pop && u.pop.classList.contains('wz-ce-powers')) u.left.append(u.pop);  // 0.24.0: the checklist stays open
     showIssue();
+  }
+
+  // 0.33.0: the sound a Legendary or DETERMINATION monster plays, like the game's. The crop window and the player are
+  // Wizascript's (packages/deltacards/theme.js); the sound is kept on the card's record, not in what the engine gets.
+  function themeBox() {
+    const T = W.wzCardTheme; const rec = S.rec; const t = T.is(rec.wzTheme) ? rec.wzTheme : null; const box = el('div', { className: 'wz-ce-cardtheme', id: 'wz-ce-cardtheme' });
+    const btn = (text, id, title, onclick) => el('button', { className: 'wz-ce-btn', id, textContent: text, title, onclick });
+    const redraw = () => { if (box.isConnected && S.rec === rec) box.replaceWith(themeBox()); };
+    const pick = async () => { const got = await T.pick(); if (!got || S.rec !== rec) return; rec.wzTheme = got; touch(); redraw(); await save(false); };
+    const play = t && btn('▶', 'wz-ce-theme-play', 'Play the theme', () => { play.textContent = T.play(t, 'editor', () => { play.textContent = '▶'; }) ? '■' : '▶'; });
+    box.append(el('b', { textContent: '♪ Theme' }), t ? el('span', { className: 'n', textContent: `${t.name} (${t.seconds} s)`, title: t.name }) : el('span', { className: 'n', textContent: 'none' }));
+    if (t) box.append(play, btn('Change…', 'wz-ce-theme-pick', 'Pick another sound', pick), btn('✕', 'wz-ce-theme-drop', 'Take the theme off this card', () => { T.stop(); delete rec.wzTheme; touch(); redraw(); save(false); }));
+    else box.append(btn('Add…', 'wz-ce-theme-pick', 'Plays when this card is played. Up to 10 seconds of a sound or video.', pick));
+    if (t) box.append(el('div', { className: 'wz-ce-hint', style: 'width:100%', textContent: 'It plays in your own matches. It isn\'t part of share or deck codes.' }));
+    return box;
   }
 
   function editText() {

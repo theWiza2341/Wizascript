@@ -18,6 +18,7 @@ import { matchesPage } from "../core/page-match.js";
 import { getPageWindow } from "../core/page-window.js";
 import { cardTextFormatter } from "./card-text.js";
 import { startDeckPages } from "./decks/page.js";
+import { canHaveTheme, isTheme, pickTheme, playTheme, stopTheme } from "./theme.js";
 import EDITOR_SOURCE from "./editor/dc-editor.txt";
 
 // Deltacards Decks (decks/page.js): your cards on the Decks, Crafting and Artifacts pages.
@@ -37,6 +38,8 @@ export function initDeltacards() {
   if (W.wzDcEditor) return; // the dev test script is installed and already running: leave it be
   // The editor's card preview formats plain words ("1 G", "Magic") the way decks and matches do.
   W.wzCardText = (text, d) => cardTextFormatter(W, { keywords: ((d && d.wzKeywords) || []).map((k) => k.name), tribes: ((d && d.wzCustomTribes) || []).map((t) => t.name) })(String(text || ""));
+  // Card themes: its crop window and player (theme.js), shared with the rest of Wizascript.
+  W.wzCardTheme = { can: canHaveTheme, is: isTheme, pick: pickTheme, play: playTheme, stop: stopTheme };
   const script = document.createElement("script");
   // __wzDcEditorHost tells the editor it runs inside Wizascript (so it follows the settings above).
   script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${__WIZASCRIPT_VERSION__}`)};\n`

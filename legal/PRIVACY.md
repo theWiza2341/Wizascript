@@ -44,7 +44,7 @@ Nothing is sold, and nothing is used for ads.
 
 ## On your own device
 
-Wizascript keeps your settings, notes, tier lists, wishlist and similar data in your browser (Tampermonkey storage). The cards you make in the Deltacards Editor and your Deltacards decks are kept there too (the browser's own storage for undercards.net), with a copy of the shared gallery cards' pictures. They only leave it if you share a card or deck code yourself: a deck code contains that deck's custom cards, with their pictures. This includes the opponents' names above, the names you give your decks in My Stats, and, while Usage Statistics is off, a count of your PvP games (used only to show a reminder every 20 games, which you can turn off with "Don't ask again"). None of these are sent. That data stays on your device unless you export a backup. Uninstalling Wizascript, or clearing its storage, removes it.
+Wizascript keeps your settings, notes, tier lists, wishlist and similar data in your browser (Tampermonkey storage). The cards you make in the Deltacards Editor (with their pictures and themes) and your Deltacards decks are kept there too (the browser's own storage for undercards.net), with a copy of the shared gallery cards' pictures. They only leave it if you share a card or deck code yourself: a deck code contains that deck's custom cards, with their pictures. This includes the opponents' names above, the names you give your decks in My Stats, and, while Usage Statistics is off, a count of your PvP games (used only to show a reminder every 20 games, which you can turn off with "Don't ask again"). None of these are sent. That data stays on your device unless you export a backup. Uninstalling Wizascript, or clearing its storage, removes it.
 
 ## Your rights
 

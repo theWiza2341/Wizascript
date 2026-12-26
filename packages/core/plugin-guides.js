@@ -180,6 +180,7 @@ const GUIDES = {
     points: () => [
       'New to it? <b>? Help me</b> at the top has short lessons: make a card, test it, build one from other cards.',
       '<b>New:</b> starts a card. Click its name, numbers, text, picture or rarity to change them. Artifacts and quests use a small sprite (64×64, like the game\'s).',
+      '<b>♪ Theme</b> (Legendary and DT monsters): a sound for when the card is played, up to 10 seconds.',
       'Each power is a tab of blocks: drag them in from the menu, or type <b>/</b> to add one by name. <b>Find a card ▸</b> shows any game card as blocks to copy.',
       '<b>✓ Check card</b> asks the engine. <b>▶ Test my Card</b> plays your cards against a CPU in a new tab, and the blocks light up as they run.',
       'Your cards are kept in this browser. <b>☰</b> has share codes, templates and earlier versions, <b>🎨</b> changes the colours. Double-click <b>Delete</b> to delete the open card.'

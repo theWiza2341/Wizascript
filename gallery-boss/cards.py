@@ -316,7 +316,7 @@ NOTES = {
     "14k:4": "The -2 cost is for the copy you get.",
     "14k:5": "The copy is made after halving. Taunt or Dodge by where the monster stands at the end of the turn.",
     "14k:6": "With no monster that fits in your hand, Program (1) still gives the ally monster Haste.",
-    "14k:13": "Your turns 1, 3, 5…: the first monster you summon that turn.",
+    "14k:13": "Your turns 2, 4, 6…: the first monster you summon that turn.",
     "14x:0": "\"2 cards\" = 2 random monsters in your hand. 0 is even.",
     "14g:0": "-2 cost at the end of the turn, on the card you chose.",
     "15e:0": "It has to be alive at the end of the turn.",
@@ -2250,7 +2250,7 @@ class Mooch(Monster):
 # ---------------------------------------------------------------- 14k the SWITCH soul
 
 @soul(SWITCH_SOUL, name="Switch", image=_art("14k:13"),
-      description="Every other turn, the first time you summon a monster: {{KW:SWITCH}}: Give it {{SWITCH_LEFT:1|+1 {{ATK}}}} or {{SWITCH_RIGHT:1|+1 {{HP}}}}.")
+      description="Every 2 turns, the first time you summon a monster: {{KW:SWITCH}}: Give it {{SWITCH_LEFT:1|+1 {{ATK}}}} or {{SWITCH_RIGHT:1|+1 {{HP}}}}.")
 class SwitchSoul(Soul):
     done: StateVar[int] = StateVar(default=0)
 
@@ -2258,7 +2258,7 @@ class SwitchSoul(Soul):
     def on_summoned(self, res, game, **kwargs):
         if res.player_id != self.controller_id or game.turn_player.id != self.controller_id:
             return None
-        if game.turn_player.turn % 2 == 0 or res.monster.pos is None:
+        if game.turn_player.turn % 2 == 1 or res.monster.pos is None:
             return None
         turn, new = game.turn_player.turn, RESOLVE_ENTITY(res.monster_id)
         return Check(SwitchSoul.done != turn).to(

@@ -221,4 +221,4 @@
 {"id": 7100201, "name": "Sea Tea", "text": "{{KW:TURN_START}}: Heal 3 {{HP}} to a random damaged ally monster.", "rarity": "TOKEN", "quest": false, "art": "19y-3", "author": ":onu4head:"},
 {"id": 7100202, "name": "Worn Notebook", "text": "{{KW:TURN_START}}: Deal 1 {{DMG}} to a random enemy monster.", "rarity": "TOKEN", "quest": false, "art": "19y-4", "author": ":onu4head:"}
 ],
-"souls":[{"key": "WZS71000000000040008000000000000001", "name": "Switch", "text": "Every other turn, the first time you summon a monster: {{KW:SWITCH}}: Give it {{SWITCH_LEFT:1|+1 {{ATK}}}} or {{SWITCH_RIGHT:1|+1 {{HP}}}}.", "colors": ["#41fcff", "#ff0000"], "art": "14k-13", "author": "Legacy_03"}]}
+"souls":[{"key": "WZS71000000000040008000000000000001", "name": "Switch", "text": "Every 2 turns, the first time you summon a monster: {{KW:SWITCH}}: Give it {{SWITCH_LEFT:1|+1 {{ATK}}}} or {{SWITCH_RIGHT:1|+1 {{HP}}}}.", "colors": ["#41fcff", "#ff0000"], "art": "14k-13", "author": "Legacy_03"}]}

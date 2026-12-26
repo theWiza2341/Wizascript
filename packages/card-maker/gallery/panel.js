@@ -216,7 +216,7 @@ const sameCard = (p, source, group, raw) => p.source === source && p.editorGroup
 const privacyLine = (text) => h("div", { class: "dim wz-gl-privacy", style: { margin: "4px 0 0", fontSize: "12px" } }, text + " ",
   h("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener", text: "Privacy" }));
 
-export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, reviewerKey = () => "", onKeyRejected = () => {}, linkSteps = null, watchLink = false, submitNote = null }) {
+export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, reviewerKey = () => "", onKeyRejected = () => {}, linkSteps = null, watchLink = false, submitNote = null, tools = [] }) {
   injectStyle();
   const draft = getDraft();
   let tab = draft.parts.length ? "browse" : "submit";
@@ -637,7 +637,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
         h("div", { class: "wz-gl-bar" }, keyBox,
           button("Copy", () => copyText(rev.newKey.key).then((ok) => { if (ok) say("Copied."); else { keyBox.focus(); say("Press Ctrl+C to copy."); } })),
           button("Done", () => { rev.newKey = null; render(); })),
-        h("div", { class: "dim", text: "Send it to them privately (a DM, not a channel). They enter it with the key button (⚿) at the bottom left of the gallery, in the Card Maker or on the gallery website." })));
+        h("div", { class: "dim", text: "Send it to them privately (a DM, not a channel). They enter it with the key button (⚿) at the top right of the gallery, in the Card Maker or on the gallery website." })));
     }
     if (rev.sectionError) parts.push(h("div", { class: "wz-gl-issues", text: rev.sectionError }));
     else if (!rev.reviewers) parts.push(h("p", { class: "wz-gl-note", text: "Loading…" }));
@@ -963,7 +963,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     browseCtl = null;
     if (!open) return;
     if (tab === "review" && !(reviewerKey() && role() !== "player")) { tab = "browse"; notify(); }
-    tabs.replaceChildren(...[accountBox(), notesButton(), viewAsBadge(), status, h("span", { class: "wz-gl-grow" }), sizeButtons()].filter(Boolean));
+    tabs.replaceChildren(...[accountBox(), notesButton(), viewAsBadge(), status, h("span", { class: "wz-gl-grow" }), sizeButtons(), tools.length ? h("span", { class: "wz-gl-tools" }, tools) : null].filter(Boolean));
     // Browse and Contest fill the panel and turn pages instead of scrolling.
     panel.classList.toggle("browse", tab === "browse" || tab === "contest");
     applyZoom();

@@ -131,7 +131,7 @@ export function browseView(ctx) {
   const prev = h("button", { title: "Previous page", text: "‹", onclick: () => turn(-1) });
   const next = h("button", { title: "Next page", text: "›", onclick: () => turn(1) });
   const pagerEl = h("div", { class: "wz-gl-pager" }, prev, count, next);
-  // ↻ sits by the pager (1.8.2): the bottom left belongs to the ⚿ / 📱 buttons.
+  // ↻ sits by the pager (1.8.2).
   const foot = h("div", { class: "wz-gl-foot" },
     h("span", { class: "note", text: ctx.note || "" }),
     h("span", { class: "grow" }),

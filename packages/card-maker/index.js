@@ -57,7 +57,7 @@ let settings = null;
 let editorSetting = null;
 let gallerySetting = null;
 let wheelSetting = null;
-// A review/judge key the player redeemed (the ⚿ button at the bottom left of
+// A review/judge key the player redeemed (the ⚿ button at the top right of
 // the gallery, gallery/keybox.js; GM storage, never in backups).
 let mounted = null; // { controller, win, frames, ... } | null - built on each open
 let footerButton = null;
@@ -187,17 +187,15 @@ function mount() {
       },
       editorLabel: (key) => EDITORS[key || currentEditor()].label,
       wheelPages: () => !wheelSetting || !!wheelSetting.value(),
+      // ⚿ and 📱, in the gallery's top row
+      tools: [
+        keyButton(() => openKeyOverlay(win.body, { reviewWhere: "in the title bar" })),
+        deviceButton(() => openDeviceOverlay(win.body, { notLinked: "Link your account first (Link my account, or Wizascript tab → Undercards Account), then make the code here." }))
+      ],
       reviewerKey,
       onKeyRejected: (code) => forgetKey(code === "key_expired" ? "Your gallery key has expired, so it was removed." : "Your gallery key was revoked, so it was removed.")
     });
     win.body.appendChild(gallery.el);
-    // The key and 📱 buttons, while a gallery view is open (not over the editor).
-    const kb = keyButton(() => openKeyOverlay(win.body, { reviewWhere: "in the title bar" }));
-    const db = deviceButton(() => openDeviceOverlay(win.body, { notLinked: "Link your account first (Link my account, or Wizascript tab → Undercards Account), then make the code here." }));
-    const syncKb = () => { kb.style.display = db.style.display = gallery.view() === "editor" ? "none" : ""; };
-    win.body.append(kb, db);
-    gallery.onChange(syncKb);
-    syncKb();
     mountGalleryNav({ win, gallery });
     gallery.opened();
   }
@@ -358,7 +356,7 @@ function addFooterButton() {
 
 // ---- gallery keys (review and contest judging) ------------------------------------
 // The owner makes keys in Review -> Reviewers and gives them out. A player
-// redeems one with the ⚿ button at the bottom left of the gallery (1.7.4; it
+// redeems one with the ⚿ button at the top right of the gallery (1.7.4; it
 // was Redeem Key on the Card Maker tab), which also takes device codes
 // (WZL-…). The server checks every request against the key, so a revoked or
 // expired key stops working at once; Wizascript then forgets it.

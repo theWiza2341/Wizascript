@@ -1,6 +1,6 @@
 // packages/card-maker/gallery/keybox.js
 //
-// The key button (⚿) at the bottom left of the Card Gallery, and its box
+// The key button (⚿) in the top row of the Card Gallery, and its box
 // (1.7.4; before that, Redeem Key was a setting on the Card Maker tab). The
 // same module is bundled into the gallery website, so both are 1:1.
 //
@@ -232,10 +232,11 @@ export function keyButton(onClick) {
 }
 
 export const KEYBOX_CSS = `
-.wz-key-btn { position: absolute; left: 8px; bottom: 8px; z-index: 30; width: 30px; height: 30px; border-radius: 15px; padding: 0;
-  background: #000; color: #bbb; border: 1px solid #666; font-size: 16px; line-height: 28px; cursor: pointer; opacity: .55; }
-.wz-key-btn:hover, .wz-key-btn:focus-visible { opacity: 1; color: #fff; border-color: #fff; }
-.wz-key-btn.on { color: #ffd84a; border-color: #ffd84a; opacity: .9; }
+/* ⚿ and 📱 are part of the gallery's top row (panel.js, tools): they take their own room, so they never cover anything */
+.wz-gl-tools { display: inline-flex; gap: 6px; flex: none; margin-left: 6px; }
+.wz-key-btn { width: 26px; height: 26px; border-radius: 13px; padding: 0; background: #000; color: #bbb; border: 1px solid #666; font-size: 15px; line-height: 24px; text-align: center; cursor: pointer; }
+.wz-key-btn:hover, .wz-key-btn:focus-visible { color: #fff; border-color: #fff; }
+.wz-key-btn.on { color: #ffd84a; border-color: #ffd84a; }
 .wz-key-back { position: absolute; inset: 0; z-index: 40; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .wz-key-dialog { width: min(440px, 100%); background: #0d0d0d; border: 2px solid #fff; border-radius: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.8); font-size: 14px; color: #fff; }
 .wz-key-dhead { padding: 10px 14px; border-bottom: 1px solid #444; font-size: 18px; }
@@ -249,9 +250,7 @@ export const KEYBOX_CSS = `
 .wz-key-box .wz-cm-btn, .wz-key-dfoot .wz-cm-btn { height: 28px; padding: 0 14px; }
 .wz-key-status { min-height: 1.2em; margin-top: 8px !important; }
 .wz-cm-btn.wz-key-danger { background: #6b2f2f; border-color: #bf6f6f; }
-.wz-key-btn.wz-dev-btn { left: 44px; font-size: 15px; }
-/* 1.8.2: keep Browse's bottom bar clear of ⚿ and 📱 */
-.wz-gl-foot { padding-left: 82px; }
+.wz-key-btn.wz-dev-btn { font-size: 13px; }
 .wz-dev-choices { display: flex; gap: 8px; margin: 0 0 10px; }
 .wz-key-box .wz-dev-choices .wz-cm-btn { flex: 1; height: 40px; font-size: 15px; }
 .wz-dev-code { font: 24px "DTM-Mono", "DTM Mono", monospace; letter-spacing: 2px; text-align: center; padding: 8px; margin: 0 0 8px; background: #000; border: 1px solid #666; user-select: all; }

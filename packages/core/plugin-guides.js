@@ -254,7 +254,7 @@ const GUIDES = {
       'A card with <b>♪</b> has a theme: click its art to hear it. Your own Legendary and DT monsters can have one: add it in Submit, or with <b>♪</b> under your post.',
       'Right-click a card in Browse to <b>Share</b> it: the link shows the card as a picture in Discord and opens it in the gallery.',
       '<b>Contest</b> shows the running contest (theme, rules, deadline) and past results. <b>Enter cards</b> takes you to Submit, to enter up to 3 designs.',
-      'Given a gallery key? Press the <b>⚿</b> button at the bottom left of the gallery and enter it. The <b>📱</b> next to it links your phone or another browser to the same account.'
+      'Given a gallery key? Press the <b>⚿</b> button at the top right of the gallery and enter it. The <b>📱</b> next to it links your phone or another browser to the same account.'
     ] : [])
   }
 };

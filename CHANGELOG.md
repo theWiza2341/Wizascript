@@ -49,6 +49,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Fixes
 - **Deltacards Editor:** the conditions of "After…" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
+- **Card Gallery:** the **⚿** and **📱** buttons moved to the gallery's top row, so they no longer cover cards or buttons in a small window.
 - **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.
 - **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
 - **Custom enchantments:** the picture you upload now shows in matches.

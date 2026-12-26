@@ -14008,6 +14008,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Fixes
 - **Deltacards Editor:** the conditions of "After\u2026" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
+- **Card Gallery:** the **\u26BF** and **\u{1F4F1}** buttons moved to the gallery's top row, so they no longer cover cards or buttons in a small window.
 - **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.
 - **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
 - **Custom enchantments:** the picture you upload now shows in matches.
@@ -15055,7 +15056,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         r.carries ? el6("p", { textContent: `It also brings your gallery key (${r.carries.name}, ${r.carries.role}) to that device.` }) : null,
         r.keyDropped ? el6("p", { textContent: "Your gallery key isn't valid anymore, so the code doesn't bring it.", style: "color:#f77" }) : null,
         el6("p", {}, left, " ", again),
-        el6("p", { textContent: "On the other device, while logged in as this account: Wizascript tab \u2192 Undercards Account, or the \u{1F4F1} button at the bottom left of the Card Gallery (Card Maker, or the gallery website) \u2192 Redeem a code." }),
+        el6("p", { textContent: "On the other device, while logged in as this account: Wizascript tab \u2192 Undercards Account, or the \u{1F4F1} button at the top right of the Card Gallery (Card Maker, or the gallery website) \u2192 Redeem a code." }),
         status
       );
     };
@@ -16946,7 +16947,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         "A card with <b>\u266A</b> has a theme: click its art to hear it. Your own Legendary and DT monsters can have one: add it in Submit, or with <b>\u266A</b> under your post.",
         "Right-click a card in Browse to <b>Share</b> it: the link shows the card as a picture in Discord and opens it in the gallery.",
         "<b>Contest</b> shows the running contest (theme, rules, deadline) and past results. <b>Enter cards</b> takes you to Submit, to enter up to 3 designs.",
-        "Given a gallery key? Press the <b>\u26BF</b> button at the bottom left of the gallery and enter it. The <b>\u{1F4F1}</b> next to it links your phone or another browser to the same account."
+        "Given a gallery key? Press the <b>\u26BF</b> button at the top right of the gallery and enter it. The <b>\u{1F4F1}</b> next to it links your phone or another browser to the same account."
       ] : [])
     }
   };
@@ -29573,10 +29574,11 @@ Version: v${version}`;
     return b;
   }
   var KEYBOX_CSS = `
-.wz-key-btn { position: absolute; left: 8px; bottom: 8px; z-index: 30; width: 30px; height: 30px; border-radius: 15px; padding: 0;
-  background: #000; color: #bbb; border: 1px solid #666; font-size: 16px; line-height: 28px; cursor: pointer; opacity: .55; }
-.wz-key-btn:hover, .wz-key-btn:focus-visible { opacity: 1; color: #fff; border-color: #fff; }
-.wz-key-btn.on { color: #ffd84a; border-color: #ffd84a; opacity: .9; }
+/* \u26BF and \u{1F4F1} are part of the gallery's top row (panel.js, tools): they take their own room, so they never cover anything */
+.wz-gl-tools { display: inline-flex; gap: 6px; flex: none; margin-left: 6px; }
+.wz-key-btn { width: 26px; height: 26px; border-radius: 13px; padding: 0; background: #000; color: #bbb; border: 1px solid #666; font-size: 15px; line-height: 24px; text-align: center; cursor: pointer; }
+.wz-key-btn:hover, .wz-key-btn:focus-visible { color: #fff; border-color: #fff; }
+.wz-key-btn.on { color: #ffd84a; border-color: #ffd84a; }
 .wz-key-back { position: absolute; inset: 0; z-index: 40; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .wz-key-dialog { width: min(440px, 100%); background: #0d0d0d; border: 2px solid #fff; border-radius: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.8); font-size: 14px; color: #fff; }
 .wz-key-dhead { padding: 10px 14px; border-bottom: 1px solid #444; font-size: 18px; }
@@ -29590,9 +29592,7 @@ Version: v${version}`;
 .wz-key-box .wz-cm-btn, .wz-key-dfoot .wz-cm-btn { height: 28px; padding: 0 14px; }
 .wz-key-status { min-height: 1.2em; margin-top: 8px !important; }
 .wz-cm-btn.wz-key-danger { background: #6b2f2f; border-color: #bf6f6f; }
-.wz-key-btn.wz-dev-btn { left: 44px; font-size: 15px; }
-/* 1.8.2: keep Browse's bottom bar clear of \u26BF and \u{1F4F1} */
-.wz-gl-foot { padding-left: 82px; }
+.wz-key-btn.wz-dev-btn { font-size: 13px; }
 .wz-dev-choices { display: flex; gap: 8px; margin: 0 0 10px; }
 .wz-key-box .wz-dev-choices .wz-cm-btn { flex: 1; height: 40px; font-size: 15px; }
 .wz-dev-code { font: 24px "DTM-Mono", "DTM Mono", monospace; letter-spacing: 2px; text-align: center; padding: 8px; margin: 0 0 8px; background: #000; border: 1px solid #666; user-select: all; }
@@ -30399,7 +30399,7 @@ ${NOTES_CSS}
     h("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener", text: "Privacy" })
   );
   function buildGalleryPanel({ requestRead, editorLabel, wheelPages, reviewerKey: reviewerKey2 = () => "", onKeyRejected = () => {
-  }, linkSteps = null, watchLink = false, submitNote = null }) {
+  }, linkSteps = null, watchLink = false, submitNote = null, tools = [] }) {
     injectStyle2();
     const draft2 = getDraft();
     let tab = draft2.parts.length ? "browse" : "submit";
@@ -31041,7 +31041,7 @@ ${NOTES_CSS}
               render3();
             })
           ),
-          h("div", { class: "dim", text: "Send it to them privately (a DM, not a channel). They enter it with the key button (\u26BF) at the bottom left of the gallery, in the Card Maker or on the gallery website." })
+          h("div", { class: "dim", text: "Send it to them privately (a DM, not a channel). They enter it with the key button (\u26BF) at the top right of the gallery, in the Card Maker or on the gallery website." })
         ));
       }
       if (rev.sectionError) parts.push(h("div", { class: "wz-gl-issues", text: rev.sectionError }));
@@ -31500,7 +31500,7 @@ ${NOTES_CSS}
         tab = "browse";
         notify2();
       }
-      tabs.replaceChildren(...[accountBox(), notesButton(), viewAsBadge(), status, h("span", { class: "wz-gl-grow" }), sizeButtons()].filter(Boolean));
+      tabs.replaceChildren(...[accountBox(), notesButton(), viewAsBadge(), status, h("span", { class: "wz-gl-grow" }), sizeButtons(), tools.length ? h("span", { class: "wz-gl-tools" }, tools) : null].filter(Boolean));
       panel.classList.toggle("browse", tab === "browse" || tab === "contest");
       applyZoom();
       if (tab === "browse") {
@@ -32286,18 +32286,15 @@ ${NOTES_CSS}
         },
         editorLabel: (key3) => EDITORS[key3 || currentEditor()].label,
         wheelPages: () => !wheelSetting || !!wheelSetting.value(),
+        // ⚿ and 📱, in the gallery's top row
+        tools: [
+          keyButton(() => openKeyOverlay(win2.body, { reviewWhere: "in the title bar" })),
+          deviceButton(() => openDeviceOverlay(win2.body, { notLinked: "Link your account first (Link my account, or Wizascript tab \u2192 Undercards Account), then make the code here." }))
+        ],
         reviewerKey,
         onKeyRejected: (code2) => forgetKey2(code2 === "key_expired" ? "Your gallery key has expired, so it was removed." : "Your gallery key was revoked, so it was removed.")
       });
       win2.body.appendChild(gallery.el);
-      const kb = keyButton(() => openKeyOverlay(win2.body, { reviewWhere: "in the title bar" }));
-      const db = deviceButton(() => openDeviceOverlay(win2.body, { notLinked: "Link your account first (Link my account, or Wizascript tab \u2192 Undercards Account), then make the code here." }));
-      const syncKb = () => {
-        kb.style.display = db.style.display = gallery.view() === "editor" ? "none" : "";
-      };
-      win2.body.append(kb, db);
-      gallery.onChange(syncKb);
-      syncKb();
       mountGalleryNav({ win: win2, gallery });
       gallery.opened();
     }

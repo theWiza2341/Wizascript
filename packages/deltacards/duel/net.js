@@ -83,7 +83,12 @@ export function flip(c) {
 }
 
 const KEY = (room) => `wzDuel.${room}`;   // sessionStorage: your seat in this match, for a refresh of this page
-export const seatToken = (room) => { try { return sessionStorage.getItem(KEY(room)); } catch (e) { return null; } };
+export const seatToken = (room) => { try { const m = runningMatch(); return sessionStorage.getItem(KEY(room)) || (m && m.room === room ? m.token : null); } catch (e) { return null; } };
+// The match you're in, for "Return to your match" after its tab was closed (localStorage, this browser only; duel/back.js).
+const MATCH = 'underscript.plugin.Wizascript.deltacards.duel.match';
+export function runningMatch() { try { const m = JSON.parse(localStorage.getItem(MATCH) || 'null'); if (m && isRoom(m.room) && Date.now() - m.at < 3 * 3600e3) return m; if (m) localStorage.removeItem(MATCH); } catch (e) { /* no storage */ } return null; }
+export function keepMatch(m) { try { localStorage.setItem(MATCH, JSON.stringify({ ...m, at: Date.now() })); } catch (e) { /* no storage */ } }
+export function dropMatch(room) { try { const m = runningMatch(); if (m && m.room === room) localStorage.removeItem(MATCH); } catch (e) { /* no storage */ } }
 async function take(path, body) {
   const r = await authed('POST', path, body);
   try { sessionStorage.setItem(KEY(r.room), r.token); } catch (e) { /* a refresh won't come back to the match */ }
@@ -94,6 +99,7 @@ export const openMatch = (bundle, look, altgen, title, password) => take('/v1/du
 export const joinMatch = (room, bundle, look, password) => take('/v1/duel/join', { room, bundle, look, password: password || undefined });
 export const forgetSeat = (room) => { try { sessionStorage.removeItem(KEY(room)); } catch (e) { /* nothing kept */ } };
 
+const ENDS = ['left', 'long', 'versions', 'desync', 'crash'];   // how a match that's no longer there ended
 const WAITS = [500, 1500, 3000, 5000, 8000, 10000, 15000];
 // The socket to the room. `on(message)` gets its messages, plus { t: "line", up } when the connection drops or is back, and
 // { t: "stop", why: "gone" } when there's no such match (any more). Moves come once each, in order, whatever happens in between.
@@ -116,7 +122,7 @@ export function connectRoom({ WebSocket, room, token, on }) {
     };
     mine.onclose = (ev) => {
       if (closed || ws !== mine) return; clearInterval(ping);
-      const why = { 4404: 'gone', 4403: 'banned', 4503: 'paused' }[ev.code]; if (why) { stop(); on({ t: 'stop', why }); return; }
+      const why = { 4404: 'gone', 4403: 'banned', 4503: 'paused' }[ev.code]; if (why) { stop(); on({ t: 'stop', why: why === 'gone' && ENDS.includes(ev.reason) ? ev.reason : why }); return; }
       if (tries >= WAITS.length || ev.code === 4008) { stop(); on({ t: 'stop', why: 'offline' }); return; }
       on({ t: 'line', up: false }); setTimeout(connect, WAITS[tries++]);
     };

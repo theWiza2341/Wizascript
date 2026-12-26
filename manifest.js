@@ -74,7 +74,7 @@ bootstrap(plugin => {
   initFloweryMode(plugin);
   initBossMode(plugin); // "Legacy Boss Mode" on the Deltacards tab (1.10.0)
   initDeltacards(); // the Deltacards Editor, when it's on (1.10.0)
-  initDeltacardsLobby(); // Deltacards rooms on the Custom page (1.10.0)
+  initDeltacardsLobby(plugin); // Deltacards rooms on the Custom page (1.10.0)
   initDeltacardsDecks(plugin); // your cards on the Decks, Crafting and Artifacts pages (1.10.0)
   initUsageStats(plugin);
   const miscSettings = initMisc(plugin);

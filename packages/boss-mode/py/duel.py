@@ -2,7 +2,11 @@
 # same dice, so both engines stay identical; each browser draws only its own player's view. Loaded after match.py.
 #
 #   wz_duel_start(json)   { seat, decks: [deck, deck], names, seed, altgen, moves } -> { hash }   (moves: when coming back)
-#   wz_duel_move(json)    { n, s, c, d } -> { n, hash, over, err }
+#   wz_duel_move(json)    { n, s, c, d } -> { n, hash, over, err, from, mine, setup }
+#
+# Time: a turn (and the mulligan) is known by the move it began with (`from`; 0 = the match's start). The command
+# { action: 'timeout', from } ends it: the player's own page sends it when their time is up, or the other one's, which only
+# counts when the room says so (`late`). What was still open is decided by that move's dice, the same in both browsers.
 #
 # Undercards' page is only ever used as "player 1, at the bottom" here (Boss Mode does that, so it's known to work). For
 # the second player the engine's P1 and P2 therefore change NUMBERS in what the page sees; who is who in the engine, and
@@ -14,6 +18,7 @@ from deltacards.engine.game import GameRNG
 from deltacards.dsl import selectors as _selectors
 from deltacards.model.slots import BoardSlot as _Slot
 import deltacards.app.websocket.session as wz_session
+from deltacards.app.websocket.session import PendingChoiceRequest as _Choice, PendingMulliganRequest as _Mulligan, ChoiceResponse as _ChoiceResponse
 from deltacards.app.websocket.errors import FatalProtocolError
 
 WZ_DUEL = {'on': False}
@@ -198,6 +203,7 @@ def wz_duel_start(spec_json):
     global WZ_HOSTED, WZ_BOSS_LEVEL, WZ_EXTRA_SOUL
     spec = json.loads(spec_json)
     WZ_BOSS_LEVEL, WZ_EXTRA_SOUL = None, None
+    wz_adapter.DEFAULT_GAME_TYPE = 'CUSTOM'     # as Undercards' own custom games: with the turn timer, no XP or gold at the end
     WZ_WATCH['boss'] = False
     WZ_EXTRA_ARTS.clear()
     if spec['seat'] == 1 and PlayerId.P1.value == 1:
@@ -221,6 +227,7 @@ def wz_duel_start(spec_json):
                    sessions=[_WzDuelSession(websocket=page, hosted=hosted, player_id=p) for p in seats])
     hosted.sessions = {me: WZ_DUEL['sessions'][spec['seat']]}     # (who gets to see emotes)
     update = hosted.advance()
+    WZ_DUEL.update({'from': 0, 'turn_key': _wz_turn_key()})
     start = _wz_duel_hash()
     return json.dumps({'hash': start, 'fp': _wz_duel_fingerprint(str(spec.get('files') or '')) + start})
 
@@ -237,7 +244,7 @@ def wz_duel_catch_up(moves_json):
         WZ_DUEL['page'].quiet = WZ_DUEL['logs'] = False
     return json.dumps(r)
 
-def wz_duel_show():
+def wz_duel_show(elapsed=0):
     # The page is ready: the whole match as it stands, as a player who connects gets it.
     s = next(iter(WZ_DUEL['hosted'].sessions.values()))
     h = s.hosted
@@ -245,16 +252,67 @@ def wz_duel_show():
         update = h.advance()
         request = s._current_request()
         waiting = s._waiting_card_range_view(request) if isinstance(request, wz_session.PendingChoiceRequest) else None
-        await s.send_event(h.adapter.connect_event(viewer_id=s.player_id, battle_logs=list(h.battle_logs[s.player_id]), waiting_card_range=waiting))
+        event = h.adapter.connect_event(viewer_id=s.player_id, battle_logs=list(h.battle_logs[s.player_id]), waiting_card_range=waiting)
+        event['turnTime'] = elapsed     # seconds of this turn that are gone already
+        await s.send_event(event)
         await s._emit_update(update, synchronize=False, present_request=waiting is None)
     _wz_run(go())
     return True
+
+def _wz_turn_key():
+    g = WZ_DUEL['hosted'].game
+    return (bool(g.setup_complete), g.turn, g.turn_player.id.name if g.turn_player else None, tuple(p.turn for p in g.players.values()))
+
+def _wz_now():
+    g = WZ_DUEL['hosted'].game
+    return {'from': WZ_DUEL['from'], 'setup': not g.setup_complete, 'mine': bool(g.turn_player and g.turn_player.id is WZ_DUEL['me']),
+            'asked': any(r.player_id is WZ_DUEL['me'] for r in g.pending_requests.values())}
+
+def _wz_time_up(m):
+    game = WZ_DUEL['hosted'].game
+    seat = (PlayerId.P1, PlayerId.P2)[m['s']]
+    if m['c'].get('from') != WZ_DUEL['from']:
+        return      # that turn is over already
+    if m['c'].get('late') is not True and (not game.setup_complete or game.turn_player.id is not seat):
+        return      # nobody ends the other player's turn early
+    key = _wz_turn_key()
+    for _ in range(60):
+        if game.game_over or _wz_turn_key() != key:
+            return
+        s = next((x for x in WZ_DUEL['sessions'] if x._current_request() is not None), None)
+        if s is None:
+            return
+        request = s._current_request()
+        if isinstance(request, _Mulligan):
+            _wz_run(s._handle_text_message('{"action":"mulligan","ids":[]}'))
+        elif not isinstance(request, _Choice):
+            _wz_run(s._handle_text_message('{"action":"endTurn"}'))
+        elif request.allow_cancel:      # a card that was waiting for its target goes back
+            _wz_run(s._handle_text_message('{"action":"cancelWaitingTarget"}'))
+        else:
+            pick = game.rng.choice(sorted(request.prompt.option_ids()))
+            ok, why = s.hosted.runner.provide_input(_ChoiceResponse(request_id=request.request_id, player_id=s.player_id, selected_option_ids=(pick,)))
+            if not ok:
+                raise RuntimeError(f'time up, choice refused: {why}')
+            s.hosted.pending_play = None
+            async def go(s=s):
+                await s.send_event({'action': 'getTempCancel'})
+                update, capture = s._advance_with_capture()
+                await s._emit_update(update, synchronize=True, capture=capture)
+            _wz_run(go())
 
 def _wz_duel_move(m):
     game = WZ_DUEL['hosted'].game
     if WZ_DUEL['err'] or game.game_over:
         return {'n': m['n'], 'over': True, 'err': WZ_DUEL['err'], 'hash': None}
-    if m['c'].get('action') in _WZ_DUEL_ACTIONS:
+    if m['c'].get('action') == 'timeout':
+        game.rng = GameRNG.from_seed(int(m['d']))
+        try:
+            _wz_time_up(m)
+        except Exception as e:
+            WZ_DUEL['err'] = repr(e)[:300]
+            js.console.error('[wzDuel] engine stopped: ' + repr(e))
+    elif m['c'].get('action') in _WZ_DUEL_ACTIONS:
         game.rng = GameRNG.from_seed(int(m['d']))
         s = WZ_DUEL['sessions'][m['s']]
         try:
@@ -270,8 +328,10 @@ def _wz_duel_move(m):
             import traceback
             WZ_DUEL['err'] = repr(e)[:300]
             js.console.error('[wzDuel] engine stopped: ' + ''.join(traceback.format_exception(e)))
+    if _wz_turn_key() != WZ_DUEL['turn_key']:
+        WZ_DUEL.update({'from': m['n'], 'turn_key': _wz_turn_key()})
     limit = str(game.termination_reason or '').startswith('resource_limit:')
-    return {'n': m['n'], 'over': bool(game.game_over), 'err': WZ_DUEL['err'] or ('the effects never ended' if limit else None), 'hash': _wz_duel_hash()}
+    return {'n': m['n'], 'over': bool(game.game_over), 'err': WZ_DUEL['err'] or ('the effects never ended' if limit else None), 'hash': _wz_duel_hash(), **_wz_now()}
 
 def wz_duel_move(text):
     return json.dumps(_wz_duel_move(json.loads(text)))

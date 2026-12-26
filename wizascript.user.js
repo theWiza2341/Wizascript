@@ -1712,7 +1712,11 @@ def wz_snapshot_start(side):
 # same dice, so both engines stay identical; each browser draws only its own player's view. Loaded after match.py.
 #
 #   wz_duel_start(json)   { seat, decks: [deck, deck], names, seed, altgen, moves } -> { hash }   (moves: when coming back)
-#   wz_duel_move(json)    { n, s, c, d } -> { n, hash, over, err }
+#   wz_duel_move(json)    { n, s, c, d } -> { n, hash, over, err, from, mine, setup }
+#
+# Time: a turn (and the mulligan) is known by the move it began with (\`from\`; 0 = the match's start). The command
+# { action: 'timeout', from } ends it: the player's own page sends it when their time is up, or the other one's, which only
+# counts when the room says so (\`late\`). What was still open is decided by that move's dice, the same in both browsers.
 #
 # Undercards' page is only ever used as "player 1, at the bottom" here (Boss Mode does that, so it's known to work). For
 # the second player the engine's P1 and P2 therefore change NUMBERS in what the page sees; who is who in the engine, and
@@ -1724,6 +1728,7 @@ from deltacards.engine.game import GameRNG
 from deltacards.dsl import selectors as _selectors
 from deltacards.model.slots import BoardSlot as _Slot
 import deltacards.app.websocket.session as wz_session
+from deltacards.app.websocket.session import PendingChoiceRequest as _Choice, PendingMulliganRequest as _Mulligan, ChoiceResponse as _ChoiceResponse
 from deltacards.app.websocket.errors import FatalProtocolError
 
 WZ_DUEL = {'on': False}
@@ -1908,6 +1913,7 @@ def wz_duel_start(spec_json):
     global WZ_HOSTED, WZ_BOSS_LEVEL, WZ_EXTRA_SOUL
     spec = json.loads(spec_json)
     WZ_BOSS_LEVEL, WZ_EXTRA_SOUL = None, None
+    wz_adapter.DEFAULT_GAME_TYPE = 'CUSTOM'     # as Undercards' own custom games: with the turn timer, no XP or gold at the end
     WZ_WATCH['boss'] = False
     WZ_EXTRA_ARTS.clear()
     if spec['seat'] == 1 and PlayerId.P1.value == 1:
@@ -1931,6 +1937,7 @@ def wz_duel_start(spec_json):
                    sessions=[_WzDuelSession(websocket=page, hosted=hosted, player_id=p) for p in seats])
     hosted.sessions = {me: WZ_DUEL['sessions'][spec['seat']]}     # (who gets to see emotes)
     update = hosted.advance()
+    WZ_DUEL.update({'from': 0, 'turn_key': _wz_turn_key()})
     start = _wz_duel_hash()
     return json.dumps({'hash': start, 'fp': _wz_duel_fingerprint(str(spec.get('files') or '')) + start})
 
@@ -1947,7 +1954,7 @@ def wz_duel_catch_up(moves_json):
         WZ_DUEL['page'].quiet = WZ_DUEL['logs'] = False
     return json.dumps(r)
 
-def wz_duel_show():
+def wz_duel_show(elapsed=0):
     # The page is ready: the whole match as it stands, as a player who connects gets it.
     s = next(iter(WZ_DUEL['hosted'].sessions.values()))
     h = s.hosted
@@ -1955,16 +1962,67 @@ def wz_duel_show():
         update = h.advance()
         request = s._current_request()
         waiting = s._waiting_card_range_view(request) if isinstance(request, wz_session.PendingChoiceRequest) else None
-        await s.send_event(h.adapter.connect_event(viewer_id=s.player_id, battle_logs=list(h.battle_logs[s.player_id]), waiting_card_range=waiting))
+        event = h.adapter.connect_event(viewer_id=s.player_id, battle_logs=list(h.battle_logs[s.player_id]), waiting_card_range=waiting)
+        event['turnTime'] = elapsed     # seconds of this turn that are gone already
+        await s.send_event(event)
         await s._emit_update(update, synchronize=False, present_request=waiting is None)
     _wz_run(go())
     return True
+
+def _wz_turn_key():
+    g = WZ_DUEL['hosted'].game
+    return (bool(g.setup_complete), g.turn, g.turn_player.id.name if g.turn_player else None, tuple(p.turn for p in g.players.values()))
+
+def _wz_now():
+    g = WZ_DUEL['hosted'].game
+    return {'from': WZ_DUEL['from'], 'setup': not g.setup_complete, 'mine': bool(g.turn_player and g.turn_player.id is WZ_DUEL['me']),
+            'asked': any(r.player_id is WZ_DUEL['me'] for r in g.pending_requests.values())}
+
+def _wz_time_up(m):
+    game = WZ_DUEL['hosted'].game
+    seat = (PlayerId.P1, PlayerId.P2)[m['s']]
+    if m['c'].get('from') != WZ_DUEL['from']:
+        return      # that turn is over already
+    if m['c'].get('late') is not True and (not game.setup_complete or game.turn_player.id is not seat):
+        return      # nobody ends the other player's turn early
+    key = _wz_turn_key()
+    for _ in range(60):
+        if game.game_over or _wz_turn_key() != key:
+            return
+        s = next((x for x in WZ_DUEL['sessions'] if x._current_request() is not None), None)
+        if s is None:
+            return
+        request = s._current_request()
+        if isinstance(request, _Mulligan):
+            _wz_run(s._handle_text_message('{"action":"mulligan","ids":[]}'))
+        elif not isinstance(request, _Choice):
+            _wz_run(s._handle_text_message('{"action":"endTurn"}'))
+        elif request.allow_cancel:      # a card that was waiting for its target goes back
+            _wz_run(s._handle_text_message('{"action":"cancelWaitingTarget"}'))
+        else:
+            pick = game.rng.choice(sorted(request.prompt.option_ids()))
+            ok, why = s.hosted.runner.provide_input(_ChoiceResponse(request_id=request.request_id, player_id=s.player_id, selected_option_ids=(pick,)))
+            if not ok:
+                raise RuntimeError(f'time up, choice refused: {why}')
+            s.hosted.pending_play = None
+            async def go(s=s):
+                await s.send_event({'action': 'getTempCancel'})
+                update, capture = s._advance_with_capture()
+                await s._emit_update(update, synchronize=True, capture=capture)
+            _wz_run(go())
 
 def _wz_duel_move(m):
     game = WZ_DUEL['hosted'].game
     if WZ_DUEL['err'] or game.game_over:
         return {'n': m['n'], 'over': True, 'err': WZ_DUEL['err'], 'hash': None}
-    if m['c'].get('action') in _WZ_DUEL_ACTIONS:
+    if m['c'].get('action') == 'timeout':
+        game.rng = GameRNG.from_seed(int(m['d']))
+        try:
+            _wz_time_up(m)
+        except Exception as e:
+            WZ_DUEL['err'] = repr(e)[:300]
+            js.console.error('[wzDuel] engine stopped: ' + repr(e))
+    elif m['c'].get('action') in _WZ_DUEL_ACTIONS:
         game.rng = GameRNG.from_seed(int(m['d']))
         s = WZ_DUEL['sessions'][m['s']]
         try:
@@ -1980,8 +2038,10 @@ def _wz_duel_move(m):
             import traceback
             WZ_DUEL['err'] = repr(e)[:300]
             js.console.error('[wzDuel] engine stopped: ' + ''.join(traceback.format_exception(e)))
+    if _wz_turn_key() != WZ_DUEL['turn_key']:
+        WZ_DUEL.update({'from': m['n'], 'turn_key': _wz_turn_key()})
     limit = str(game.termination_reason or '').startswith('resource_limit:')
-    return {'n': m['n'], 'over': bool(game.game_over), 'err': WZ_DUEL['err'] or ('the effects never ended' if limit else None), 'hash': _wz_duel_hash()}
+    return {'n': m['n'], 'over': bool(game.game_over), 'err': WZ_DUEL['err'] or ('the effects never ended' if limit else None), 'hash': _wz_duel_hash(), **_wz_now()}
 
 def wz_duel_move(text):
     return json.dumps(_wz_duel_move(json.loads(text)))
@@ -10757,11 +10817,35 @@ WZ_EXT_VERSION = 21
   var KEY3 = (room) => `wzDuel.${room}`;
   var seatToken = (room) => {
     try {
-      return sessionStorage.getItem(KEY3(room));
+      const m = runningMatch();
+      return sessionStorage.getItem(KEY3(room)) || (m && m.room === room ? m.token : null);
     } catch (e) {
       return null;
     }
   };
+  var MATCH = "underscript.plugin.Wizascript.deltacards.duel.match";
+  function runningMatch() {
+    try {
+      const m = JSON.parse(localStorage.getItem(MATCH) || "null");
+      if (m && isRoom(m.room) && Date.now() - m.at < 3 * 36e5) return m;
+      if (m) localStorage.removeItem(MATCH);
+    } catch (e) {
+    }
+    return null;
+  }
+  function keepMatch(m) {
+    try {
+      localStorage.setItem(MATCH, JSON.stringify({ ...m, at: Date.now() }));
+    } catch (e) {
+    }
+  }
+  function dropMatch(room) {
+    try {
+      const m = runningMatch();
+      if (m && m.room === room) localStorage.removeItem(MATCH);
+    } catch (e) {
+    }
+  }
   async function take(path, body) {
     const r = await authed("POST", path, body);
     try {
@@ -10772,6 +10856,7 @@ WZ_EXT_VERSION = 21
   }
   var openMatch = (bundle, look2, altgen, title, password) => take("/v1/duel/open", { bundle, look: look2, altgen, title, password: password || void 0 });
   var joinMatch = (room, bundle, look2, password) => take("/v1/duel/join", { room, bundle, look: look2, password: password || void 0 });
+  var ENDS = ["left", "long", "versions", "desync", "crash"];
   var WAITS = [500, 1500, 3e3, 5e3, 8e3, 1e4, 15e3];
   function connectRoom({ WebSocket, room, token, on }) {
     let ws = null;
@@ -10846,7 +10931,7 @@ WZ_EXT_VERSION = 21
         const why = { 4404: "gone", 4403: "banned", 4503: "paused" }[ev.code];
         if (why) {
           stop();
-          on({ t: "stop", why });
+          on({ t: "stop", why: why === "gone" && ENDS.includes(ev.reason) ? ev.reason : why });
           return;
         }
         if (tries >= WAITS.length || ev.code === 4008) {
@@ -11863,6 +11948,7 @@ WZ_EXT_VERSION = 21
       if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
     }
     W.wzBossDeliver_ = (text) => {
+      if (duelRoom) duel.saw(actionOf3(text));
       if (watch) watch.player(text);
       deliveryQueue.push(text);
       if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
@@ -13205,9 +13291,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         }
       }
       function enter() {
-        const token = room && seatToken(room);
-        if (token) {
-          connect(token);
+        const token2 = room && seatToken(room);
+        if (token2) {
+          connect(token2);
           return;
         }
         if (!hasInstall()) showError(NOT_LINKED);
@@ -13217,7 +13303,12 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (!n) showError("You have no finished deck.");
         });
       }
-      function connect(token) {
+      let token = null;
+      let eng = null;
+      let from = 0;
+      const at = /* @__PURE__ */ new Map();
+      function connect(tok) {
+        token = tok;
         net = connectRoom({ WebSocket: RealWebSocket, room, token, on });
       }
       function on(m) {
@@ -13228,10 +13319,16 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
             share();
             part.sub.textContent = "Waiting for your opponent\u2026";
           }
-          if (m.started) goNow = true;
-          peer(!m.setup || m.on[1 - m.seat]);
-          if (started) call2("wz_duel_again");
-          else begun();
+          if (m.started) {
+            goNow = true;
+            at.set(0, m.started);
+            skew = Date.now() - (m.now || Date.now());
+          }
+          peer(!!m.over || !m.setup || m.on[1 - m.seat]);
+          if (started) {
+            releaseChoiceHold();
+            call2("wz_duel_again");
+          } else begun();
         } else if (m.t === "setup") {
           haveSetup(m.setup);
           playSoundOnce();
@@ -13239,6 +13336,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           goNow = true;
           begun();
         } else if (m.t === "m") {
+          at.set(m.n, m.a);
           if (started) apply(m);
           else moves.push(m);
         } else if (m.t === "peer") peer(m.on);
@@ -13264,6 +13362,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         if (over || why === "over" && ended()) return;
         over = true;
         note("match closed", why);
+        if (why !== "replaced" && why !== "offline") dropMatch(room);
         if (net) net.stop();
         const text = WHY[why] || WHY.over;
         if (!started) {
@@ -13370,6 +13469,42 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         if (!goNow) net.send({ t: "ready", fp: r.fp });
         begun();
       }
+      let skew = 0;
+      let since = 0;
+      let asked = -1;
+      let askedAt = 0;
+      let mullAt = 0;
+      const gone = () => {
+        const b = at.get(from);
+        return b ? Math.max(0, (Date.now() - skew - b) / 1e3) : 0;
+      };
+      function clock() {
+        if (over || !started || !eng || ended() || !isUp) return;
+        const now = performance.now();
+        if (asked === from && now - askedAt < 4e3) return;
+        const here = (now - since) / 1e3;
+        const t = typeof W.time === "number" ? W.time / 10 : null;
+        const shown = W.userTurn === void 0 || W.userTurn === W.userId === eng.mine;
+        let up = false;
+        if (eng.setup) up = eng.asked ? mullAt && now - mullAt > 15500 : here > 25;
+        else if (eng.mine) up = shown && (t !== null && t < 0 || t === null && here > 100);
+        else up = shown && t !== null && t < -5 || t === null && here > 105;
+        if (!eng.setup && here > 200) up = true;
+        if (!up) return;
+        asked = from;
+        askedAt = now;
+        note("time up", { mine: eng.mine, setup: eng.setup, from });
+        command(JSON.stringify(eng.setup && eng.asked ? { action: "mulligan", ids: [] } : { action: "timeout", from }));
+      }
+      function turnIs(r) {
+        if (r.from === void 0) return;
+        if (!eng || r.from !== from) since = performance.now();
+        from = r.from;
+        eng = { mine: r.mine, setup: r.setup, asked: r.asked };
+      }
+      const saw = (action) => {
+        if (action === "getShowMulligan") mullAt = performance.now();
+      };
       let playing = false;
       function begun() {
         if (playing || !ready || !goNow || over) return;
@@ -13384,14 +13519,21 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         stats.times.start = Math.round(performance.now() - t0);
         ui.ov.remove();
         note("match started", { seat });
-        call2("wz_duel_show");
+        if (!eng) turnIs({ from: 0, mine: false, setup: true, asked: true });
+        const away = gone();
+        since -= away * 1e3;
+        call2("wz_duel_show", from ? Math.min(85, Math.round(away)) : 0);
         if (fake) fake._open();
         showBar();
+        if (!ended()) keepMatch({ room, token, seat, vs: setup.names[1 - seat] });
+        setInterval(clock, 250);
       }
       function apply(m) {
+        if (m.c.action === "timeout" || m.c.action === "surrender") releaseChoiceHold();
         after(m, JSON.parse(call2("wz_duel_move", JSON.stringify({ ...m, c: seat ? flip(m.c) : m.c }))));
       }
       function after(m, r) {
+        turnIs(r);
         if (r.hash) {
           mineAt.set(m.n, r.hash);
           mineAt.delete(m.n - 60);
@@ -13407,6 +13549,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           return;
         }
         if (r.over && r.hash) {
+          dropMatch(room);
           net.send({ t: "over" });
           if (bar) bar.style.display = "none";
         }
@@ -13423,7 +13566,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         if (!net.send({ t: "c", c: seat ? flip(c) : c, h: [n, mineAt.get(n)] })) call2("wz_duel_again");
       }
       api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended() });
-      return { page, enter, prepare, command, withMine };
+      return { page, enter, prepare, command, withMine, saw };
     })() : null;
     bootEngine();
     const onReady = () => {
@@ -37763,6 +37906,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
 
   // packages/deltacards/duel/net.js
   var duelUrl = (room = "new") => `${location.origin}/Spectate?wzDuel=${room}`;
+  var isRoom = (x) => /^[0-9a-f]{64}$/.test(String(x || ""));
   var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   var LAST = "underscript.plugin.Wizascript.deltacards.duel.deck";
   async function fillDecks(W2, sel) {
@@ -37841,6 +37985,23 @@ ${main.outerHTML.slice(0, 6e4)}`);
     return { deck: { soul: saved.soul, cards: saved.cards, artifacts: saved.artifacts }, entities };
   }
   var KEY6 = (room) => `wzDuel.${room}`;
+  var MATCH = "underscript.plugin.Wizascript.deltacards.duel.match";
+  function runningMatch() {
+    try {
+      const m = JSON.parse(localStorage.getItem(MATCH) || "null");
+      if (m && isRoom(m.room) && Date.now() - m.at < 3 * 36e5) return m;
+      if (m) localStorage.removeItem(MATCH);
+    } catch (e) {
+    }
+    return null;
+  }
+  function dropMatch(room) {
+    try {
+      const m = runningMatch();
+      if (m && m.room === room) localStorage.removeItem(MATCH);
+    } catch (e) {
+    }
+  }
   async function take(path, body) {
     const r = await authed("POST", path, body);
     try {
@@ -37857,6 +38018,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     } catch (e) {
     }
   };
+  var ENDS = ["left", "long", "versions", "desync", "crash"];
   var WAITS = [500, 1500, 3e3, 5e3, 8e3, 1e4, 15e3];
   function connectRoom({ WebSocket: WebSocket2, room, token: token2, on }) {
     let ws2 = null;
@@ -37931,7 +38093,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         const why = { 4404: "gone", 4403: "banned", 4503: "paused" }[ev.code];
         if (why) {
           stop();
-          on({ t: "stop", why });
+          on({ t: "stop", why: why === "gone" && ENDS.includes(ev.reason) ? ev.reason : why });
           return;
         }
         if (tries2 >= WAITS.length || ev.code === 4008) {
@@ -38292,6 +38454,25 @@ ${main.outerHTML.slice(0, 6e4)}`);
       start.addEventListener("click", () => net.send({ t: "begin" }));
       cancel.addEventListener("click", () => leave());
       start.disabled = true;
+    }
+  }
+
+  // packages/deltacards/duel/back.js
+  async function offerReturn(plugin2) {
+    const m = runningMatch();
+    if (!m || isBossPage() || isWatchPage()) return;
+    try {
+      const r = await (await fetch(`${(await server()).replace(/\/+$/, "")}/v1/duel/match/${m.room}`)).json();
+      if (!r.live) {
+        dropMatch(m.room);
+        return;
+      }
+      if (r.here && r.here[m.seat]) return;
+      const vs = String(m.vs || "your opponent").replace(/[<>&"]/g, "");
+      plugin2.toast({ title: "Deltacards match", text: `Your match against ${vs} is still running.`, className: "dismissable", buttons: [{ text: "Return to match", className: "dismiss", ...toastClick(() => {
+        location.href = duelUrl(m.room);
+      }) }] });
+    } catch (e) {
     }
   }
 
@@ -46866,7 +47047,8 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (!isPluginEnabled("dcDecks") || !matchesPage(["/Decks", "/Crafting", "/Artifacts"]) || window.top !== window.self) return;
     startDeckPages(getPageWindow(), plugin2);
   }
-  function initDeltacardsLobby() {
+  function initDeltacardsLobby(plugin2) {
+    if (isPluginEnabled("deltacards") && window.top === window.self) offerReturn(plugin2);
     if (!isPluginEnabled("deltacards") || !matchesPage("/GamesList") || window.top !== window.self) return;
     startLobby(getPageWindow());
   }
@@ -55666,7 +55848,7 @@ chrome: ${chromeStates[chromeIndex] ? chromeStates[chromeIndex].type : "?"}`;
     initFloweryMode(plugin2);
     initBossMode(plugin2);
     initDeltacards();
-    initDeltacardsLobby();
+    initDeltacardsLobby(plugin2);
     initDeltacardsDecks(plugin2);
     initUsageStats(plugin2);
     const miscSettings = initMisc(plugin2);

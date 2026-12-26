@@ -1,6 +1,6 @@
 # Wizascript privacy notice
 
-Last updated: 2026-12-25 (Wizascript 1.10.0, server 1.24.0)
+Last updated: 2026-12-25 (Wizascript 1.10.0, server 1.25.0)
 
 Wizascript is a free, fan-made UnderScript plugin for Undercards. It isn't made by or connected to Undercards' developers. This page says what Wizascript keeps about you, why, for how long, and how to see or delete it.
 

@@ -20,6 +20,7 @@ import { cardTextFormatter } from "./card-text.js";
 import { startDeckPages } from "./decks/page.js";
 import { canHaveTheme, isTheme, pickTheme, playTheme, stopTheme } from "./theme.js";
 import { startLobby } from "./duel/lobby.js";
+import { offerReturn } from "./duel/back.js";
 import EDITOR_SOURCE from "./editor/dc-editor.txt";
 
 // Deltacards Decks (decks/page.js): your cards on the Decks, Crafting and Artifacts pages.
@@ -29,7 +30,8 @@ export function initDeltacardsDecks(plugin) {
 }
 
 // Deltacards game rooms on Undercards' Custom page (duel/lobby.js).
-export function initDeltacardsLobby() {
+export function initDeltacardsLobby(plugin) {
+  if (isPluginEnabled("deltacards") && window.top === window.self) offerReturn(plugin); // a match of yours that's still running
   if (!isPluginEnabled("deltacards") || !matchesPage("/GamesList") || window.top !== window.self) return;
   startLobby(getPageWindow());
 }

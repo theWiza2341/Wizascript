@@ -795,7 +795,7 @@
    "bossId": "WZS71000000000040008000000000000001",
    "contentId": "71000000-0000-4000-8000-000000000001",
    "fromPython": true,
-   "hash": "1500347022ec",
+   "hash": "57f0c103b6e8",
    "kind": "artifact",
    "loose": false,
    "name": "Switch"

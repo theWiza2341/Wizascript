@@ -22,7 +22,7 @@ import { tile, fitText, checkFrameImages, whenFontsReady, onFontsChange, onArtPi
 import { partFromRaw, readUcEditorFile, readFeildmasterFile, isFeildmasterExport, picturesFromPng, readFile } from "./parts.js";
 import { getDraft, saveDraft, nextId, makeSet, tidySets, entries, markUploaded, pruneUploads, SET_CAP } from "./draft.js";
 import { createNotes, NOTES_CSS } from "./notes.js";
-import { getMe, linkStart, linkCheck, getIndex, getTotals, uploadEntries, uploadProblems, createVoteQueue, ApiError, reviewPending, reviewPost, reviewDecide, reviewRemove, deleteOwnPost, reviewWhoami, reviewLog, reviewUndo, reviewContext, withArt, reviewersList, pauseGet, pauseSet, reviewerAdd, reviewerRevoke, reviewerAddJudge, getHealth, getGuidelines, parseGuidelines, DEFAULT_GUIDELINES } from "./api.js";
+import { getMe, linkStart, linkCheck, getIndex, getTotals, uploadEntries, uploadProblems, createVoteQueue, ApiError, reviewPending, reviewPost, reviewDecide, reviewRemove, deleteOwnPost, reviewWhoami, reviewLog, reviewUndo, reviewContext, withArt, reviewersList, pauseGet, pauseSet, duelsGet, duelClose, reviewerAdd, reviewerRevoke, reviewerAddJudge, getHealth, getGuidelines, parseGuidelines, DEFAULT_GUIDELINES } from "./api.js";
 import { openVoid, canOpenVoid } from "../../core/uc-report.js";
 import { accountChanged, onAccountChange } from "../../core/account.js";
 import { browseView, allEntries, BROWSE_CSS, removeButton } from "./browse.js";
@@ -521,7 +521,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     if (k === "log") loadLog();
     if (k === "notes") { notes.reset(); notes.refreshStaff(true); }
     if (k === "reviewers") { loadReviewers(); contests.refresh(); }
-    if (k === "switches") loadPause();
+    if (k === "switches") { loadPause(); loadDuels(); }
     if (k === "boss") bossPool.load(true);
     if (k === "judging") contests.loadJudging(true);
     if (k === "contests") contests.refresh(true);
@@ -551,7 +551,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     try { rev.reviewers = (await reviewersList(reviewerKey())).reviewers; rev.sectionError = ""; } catch (e) { rev.sectionError = errText(e); }
     if (open && tab === "review") render();
   }
-  const ACTIONS = { approve: "approved", edit: "changed", reject: "rejected", remove: "removed", add_reviewer: "added reviewer", add_judge: "added judge", revoke_reviewer: "revoked key of",
+  const ACTIONS = { approve: "approved", edit: "changed", reject: "rejected", remove: "removed", add_reviewer: "added reviewer", add_judge: "added judge", revoke_reviewer: "revoked key of", close_room: "closed",
     contest_create: "started contest", contest_edit: "edited contest", contest_archive: "published the results of", contest_delete: "deleted contest",
     undo: "undid", undo_score: "undid a score on", theme_approve: "approved a theme on", theme_reject: "refused a theme on", theme_remove: "took down a theme on", score: "scored", note_open: "started a note on", note_close: "closed the note on", pause: "set" };
   // One log line. A score reads "Judy scored "X" #10j 4.5 (was 3)"; a cleared one "cleared their score on".
@@ -658,9 +658,18 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
   async function setPause(change) {
     if (rev.pausing) return;
     rev.pausing = true; render();
-    try { rev.pause = await pauseSet(reviewerKey(), { ...change, note: rev.pauseNote.trim() }); say("Saved. Every player sees it within about 15 seconds."); }
+    try { rev.pause = await pauseSet(reviewerKey(), { ...change, note: rev.pauseNote.trim() }); say("Saved. Every player sees it within about 15 seconds."); loadDuels(); }
     catch (e) { say(`Couldn't change it: ${errText(e)}`); }
     rev.pausing = false; render();
+  }
+  // 1.10.0: Deltacards rooms and matches, under the switches
+  async function loadDuels() { try { rev.duels = (await duelsGet(reviewerKey())).games; rev.duelsError = ""; } catch (e) { rev.duelsError = errText(e); } if (open && tab === "review") render(); }
+  async function closeRoom(g) { try { rev.duels = (await duelClose(reviewerKey(), g.id)).games; rev.duelsError = ""; say("Closed. Both players were told."); } catch (e) { say(`Couldn't close it: ${errText(e)}`); } render(); }
+  function duelsView() {
+    const list = rev.duels || []; const line = (g) => h("div", { class: "wz-gl-bar" }, h("b", { text: g.title || "Match by link" }), h("span", { class: "dim", text: `${g.names.join(" vs ")} · ${g.live ? "playing" : g.names.length > 1 ? "in the room" : "waiting"} · ${ago(g.at)}` }), h("span", { class: "wz-gl-grow" }),
+      removeButton({ rerender: render }, g, { label: "Close", confirm: "Close it?", title: "Close this for both players", run: closeRoom }));
+    return h("div", { class: "wz-gl-rev", style: { padding: "10px" } }, h("div", { class: "wz-gl-bar" }, h("b", { text: "Rooms and matches" }), h("span", { class: "wz-gl-grow" }), button("Refresh", loadDuels)),
+      rev.duelsError ? h("div", { class: "wz-gl-issues", text: rev.duelsError }) : !rev.duels ? h("p", { class: "wz-gl-note", text: "Loading…" }) : list.length ? h("div", { class: "wz-gl-revlog" }, list.map(line)) : h("p", { class: "wz-gl-note", text: "Nobody is playing right now." }));
   }
   function switchesView() {
     if (rev.sectionError) return h("div", { class: "wz-gl-issues", text: rev.sectionError });
@@ -687,6 +696,8 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       row("gallery", "Card Gallery", "Uploads, votes, totals, notes, contests, and review for every key but yours."),
       row("stats", "Usage Statistics", "Statistics, sending games, Profile and History extras. Games wait on players' devices; Download / Delete My Data still work."),
       row("watch", "Live matches", "Watching Boss Mode matches: new rooms, watching, the home page list. Live ones are closed."),
+      row("duel", "Multiplayer", "Deltacards matches between players: new rooms, joining, the list. Open rooms and running matches are closed."),
+      duelsView(),
       h("div", { class: "wz-gl-bar", style: { marginTop: "8px" } }, note),
       h("p", { class: "dim", text: rev.pause.at ? `Last changed ${ago(rev.pause.at)}${rev.pause.by ? ` by ${rev.pause.by}` : ""}. A flood of traffic needs Cloudflare's own switch (see the handbook).` : "A flood of traffic needs Cloudflare's own switch (see the handbook)." }));
   }

@@ -4,9 +4,12 @@
 // The match itself runs in both browsers (boss-mode/runtime.js, py/duel.py). The room puts the moves in one order and
 // adds the dice; nothing here goes to Undercards.
 import { authed, server } from '../../core/account.js';
-import { cleanDef, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, readDb, soulId, soulKey } from '../content.js';
+import { cleanDef, half, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, readDb, soulId, soulKey } from '../content.js';
 import { listDecks, openDeck, parseRef, realDecks } from '../decks/store.js';
 import { readSelfLook } from '../../core/self-look.js';
+import { BASE_WORD_COLORS } from '../../patch-maker/formatting.js';
+import { dressSoulSelect } from '../soul-select.js';
+import { sendPictures } from './pictures.js';
 
 export const duelUrl = (room = 'new') => `${location.origin}/Spectate?wzDuel=${room}`;
 export const isRoom = (x) => /^[0-9a-f]{64}$/.test(String(x || ''));
@@ -18,18 +21,30 @@ export async function fillDecks(W, sel) {
   for (let i = 0; i < 100 && !(W.underscript && W.underscript.user && W.underscript.user.getDecks); i++) await sleep(100);
   let dc = []; let uc = {}; try { dc = (await listDecks(W)).filter((d) => !d.problem); } catch (e) { console.warn('[Wizascript] Deltacards decks not read', e); }
   try { uc = await realDecks(W); } catch (e) { console.warn('[Wizascript] decks not read', e); }
-  const group = (label, items) => { if (!items.length) return; const g = document.createElement('optgroup'); g.label = label; g.style.color = '#fff'; for (const [v, t, soul] of items) { const o = document.createElement('option'); o.value = v; o.className = soul; o.textContent = t; g.append(o); } sel.append(g); };
-  sel.replaceChildren(); const name = (d) => `${d.custom ? d.custom.name : d.soul}${d.slot ? ` ${d.slot}` : ''}${d.name ? `: ${d.name}` : ''}`;
-  group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul])); group('Undercards decks', Object.keys(uc).map((s) => [s, s, s]));
+  // (the page's own styles colour every <option> and <select>, so each soul's colour is set on the element itself)
+  const color = (node, c) => { if (c) node.style.setProperty('color', c, 'important'); }; const colors = new Map();
+  const group = (label, items) => { if (!items.length) return; const g = document.createElement('optgroup'); g.label = label; color(g, '#fff'); for (const [v, t, soul, own] of items) { const o = document.createElement('option'); o.value = v; o.className = soul; o.textContent = t; const c = [(own || {}).color || BASE_WORD_COLORS[soul] || '#fff', (own || {}).color2]; colors.set(v, c); color(o, c[0]); g.append(o); } sel.append(g); };
+  const soulName = (s) => { try { const t = W.jQuery.i18n(`soul-${s.toLowerCase()}`); return t && !/^soul-/.test(t) ? t : s; } catch (e) { return s; } };
+  sel.replaceChildren(); const name = (d) => `${d.custom ? d.custom.name : soulName(d.soul)}${d.slot ? ` ${d.slot}` : ''}${d.name ? `: ${d.name}` : ''}`;
+  group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul, d.custom])); group('Undercards decks', Object.keys(uc).map((s) => [s, soulName(s), s]));
   let last = null; try { last = localStorage.getItem(LAST); } catch (e) { /* no storage */ }
   if ([...sel.options].some((o) => o.value === last)) sel.value = last;
+  const paint = () => color(sel, (colors.get(sel.value) || [])[0]); sel.addEventListener('change', paint); paint();
+  dressSoulSelect(sel, (o) => { const c = colors.get(o.value); return c && c[1] ? c : null; });   // (a soul of two colours, Switch, needs its own list)
+  sel.wzColors = colors;
   return sel.options.length;
+}
+// The picked deck's name in its soul's colour(s), for the waiting room.
+export function deckLabel(sel) {
+  const n = document.createElement('span'); const o = sel.selectedOptions[0]; if (!o) return n; n.textContent = o.textContent; const c = (sel.wzColors && sel.wzColors.get(o.value)) || ['#fff'];
+  if (c[1]) n.style.cssText = `background:${half(c[0], c[1])};-webkit-background-clip:text;background-clip:text;color:transparent !important`; else n.style.setProperty('color', c[0], 'important');
+  return n;
 }
 export function rememberDeck(ref) { try { localStorage.setItem(LAST, ref); } catch (e) { /* no storage */ } }
 export function myLook(W) { const me = readSelfLook(W); return { level: me.level, avatar: me.avatar && me.avatar.image, rarity: me.avatar && me.avatar.rarity, banner: me.banner && me.banner.image }; }
 export const NOT_LINKED = 'Link your Undercards account first (Wizascript settings, General tab).';
 export const errorText = (e) => ((e && e.code === 'not_linked') || /link your undercards account/i.test(String(e && e.message)) ? NOT_LINKED : String(e && e.message || e));
-// Pictures aren't sent (nobody has reviewed them), themes neither.
+// Card pictures go to the room by themselves (pictures.js: nobody has reviewed them); the small ones and themes aren't sent.
 const noPictures = (d) => ({ ...d, ...(d.wzCustomTribes ? { wzCustomTribes: d.wzCustomTribes.map((t) => ({ ...t, icon: null })) } : {}), ...(d.wzKeywords ? { wzKeywords: d.wzKeywords.map((k) => ({ ...k, icon: null })) } : {}) });
 // What the room gets for a deck: { deck: { soul, cards, artifacts }, entities: [the player's own cards in it, and those they mention] }.
 export async function bundleFor(W, refText) {
@@ -89,17 +104,18 @@ const MATCH = 'underscript.plugin.Wizascript.deltacards.duel.match';
 export function runningMatch() { try { const m = JSON.parse(localStorage.getItem(MATCH) || 'null'); if (m && isRoom(m.room) && Date.now() - m.at < 3 * 3600e3) return m; if (m) localStorage.removeItem(MATCH); } catch (e) { /* no storage */ } return null; }
 export function keepMatch(m) { try { localStorage.setItem(MATCH, JSON.stringify({ ...m, at: Date.now() })); } catch (e) { /* no storage */ } }
 export function dropMatch(room) { try { const m = runningMatch(); if (m && m.room === room) localStorage.removeItem(MATCH); } catch (e) { /* no storage */ } }
-async function take(path, body) {
+async function take(W, path, body) {
   const r = await authed('POST', path, body);
+  sendPictures(W, r.room, r.token, body.bundle.entities);   // (in the background)
   try { sessionStorage.setItem(KEY(r.room), r.token); } catch (e) { /* a refresh won't come back to the match */ }
   return r;
 }
 // title (and password): a game room in everyone's list. Without: a match for whoever has the link.
-export const openMatch = (bundle, look, altgen, title, password) => take('/v1/duel/open', { bundle, look, altgen, title, password: password || undefined });
-export const joinMatch = (room, bundle, look, password) => take('/v1/duel/join', { room, bundle, look, password: password || undefined });
+export const openMatch = (W, bundle, look, altgen, title, password) => take(W, '/v1/duel/open', { bundle, look, altgen, title, password: password || undefined });
+export const joinMatch = (W, room, bundle, look, password) => take(W, '/v1/duel/join', { room, bundle, look, password: password || undefined });
 export const forgetSeat = (room) => { try { sessionStorage.removeItem(KEY(room)); } catch (e) { /* nothing kept */ } };
 
-const ENDS = ['left', 'long', 'versions', 'desync', 'crash'];   // how a match that's no longer there ended
+const ENDS = ['owner', 'paused', 'left', 'long', 'versions', 'desync', 'crash'];   // how a match that's no longer there ended
 const WAITS = [500, 1500, 3000, 5000, 8000, 10000, 15000];
 // The socket to the room. `on(message)` gets its messages, plus { t: "line", up } when the connection drops or is back, and
 // { t: "stop", why: "gone" } when there's no such match (any more). Moves come once each, in order, whatever happens in between.

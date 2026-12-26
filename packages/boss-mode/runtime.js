@@ -37,6 +37,7 @@ import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecor
 import { canHaveTheme, isTheme, playHosted, playInMatch, themeBlob } from '../deltacards/theme.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
+import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from '../deltacards/duel/pictures.js';
 import { NOT_LINKED, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
 import { hasInstall } from '../core/account.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
@@ -1417,7 +1418,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
     // DC Editor cards (card test): uploaded pictures come from the editor's own database (a picture
     // that isn't there any more shows as nothing rather than asking UC's server for it)
-    const mine = (id) => editorArt[id] || (duelRoom ? HIDDEN_ART : MISSING_GIF);   // (the other player's pictures aren't shown: nobody has reviewed them)
+    const mine = (id) => editorArt[id] || (duelRoom ? HIDDEN_ART : MISSING_GIF);   // (the other player's pictures: only after "Show pictures", duel/pictures.js)
     for (const c of v.cards || []) if (c.clientAssetId) registerArt(`/images/cards/${c.image}.png`, mine(c.clientAssetId));
     for (const a of v.artifacts || []) {
       if (a.clientAssetId) registerArt(`/images/artifacts/${a.image}.png`, mine(a.clientAssetId));
@@ -1539,12 +1540,11 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   // Both browsers run this same page and the same match; the room (Worker src/duel.js) gives every move its place and its
   // dice. deltacards/duel/net.js has the room and the decks, py/duel.py the engine's side.
 
-  const HIDDEN_ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="0 0 160 90"><rect width="160" height="90" fill="#1c1c22"/><text x="80" y="60" font-family="monospace" font-size="44" font-weight="bold" fill="#666" text-anchor="middle">?</text></svg>')}`;
   const WHY = {
     versions: 'Your versions don\'t match. Both of you: update Wizascript, then refresh and make a new match.',
     desync: 'The two games stopped matching, so the match was closed. It has no result.', crash: 'An effect stopped the match. It has no result.',
     left: 'This match was cancelled: both players were gone.', long: 'This match was open for too long and was closed.', gone: 'This match doesn\'t exist any more.',
-    paused: 'Deltacards multiplayer is paused for now.', offline: 'The connection to the match was lost.', replaced: 'This match is open on another page.', over: 'The match has ended.',
+    paused: 'Deltacards multiplayer is paused for now.', offline: 'The connection to the match was lost.', replaced: 'This match is open on another page.', over: 'The match has ended.', owner: 'This match was closed by the Wizascript team.',
   };
   const duel = duelRoom ? (() => {
     let room = isRoom(duelRoom) ? duelRoom : null; let net = null; let seat = 0; let setup = null; let done = null; let over = false;
@@ -1573,7 +1573,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       part.go.disabled = true; ui.err.textContent = '';
       try {
         const bundle = await bundleFor(W, ref); const look = myLook(W);
-        const r = room ? await joinMatch(room, bundle, look) : await openMatch(bundle, look, altgen);
+        const r = room ? await joinMatch(W, room, bundle, look) : await openMatch(W, bundle, look, altgen);
         rememberDeck(ref);
         if (!room) { room = r.room; history.replaceState(null, '', `/Spectate?wzDuel=${room}`); share(); }
         part.form.style.display = 'none'; connect(r.token);
@@ -1593,7 +1593,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       if (m.t === 'hi') { seat = m.seat; if (m.setup) haveSetup(m.setup); else if (!setup) { share(); part.sub.textContent = 'Waiting for your opponent…'; } if (m.started) { goNow = true; at.set(0, m.started); skew = Date.now() - (m.now || Date.now()); } peer(!!m.over || !m.setup || m.on[1 - m.seat]); if (started) { releaseChoiceHold(); call('wz_duel_again'); } else begun(); } else if (m.t === 'setup') { haveSetup(m.setup); playSoundOnce(); } else if (m.t === 'go') { goNow = true; begun(); } else if (m.t === 'm') { at.set(m.n, m.a); if (started) apply(m); else moves.push(m); } else if (m.t === 'peer') peer(m.on); else if (m.t === 'line') line(m.up); else if (m.t === 'stop') stopped(m.why);
     }
     function playSoundOnce() { try { new Audio('/sounds/playerJoined.wav').play().catch(() => {}); } catch (e) { /* no sound */ } }
-    function haveSetup(s) { if (setup) return; setup = s; part.link.style.display = 'none'; part.form.style.display = 'none'; part.sub.textContent = `${s.names[seat]} vs ${s.names[1 - seat]}`; done(s); }
+    function haveSetup(s) { if (setup) return; setup = s; part.link.style.display = 'none'; part.form.style.display = 'none'; part.sub.textContent = `${s.names[seat]} vs ${s.names[1 - seat]}`; askPictures(s); done(s); }
     function stopped(why) {
       if (over || (why === 'over' && ended())) return; over = true; note('match closed', why); if (why !== 'replaced' && why !== 'offline') dropMatch(room); if (net) net.stop(); const text = WHY[why] || WHY.over;
       if (!started) { setStage("This match can't start.", null); showError(text); for (const k of ['form', 'link']) part[k].style.display = 'none'; return; }
@@ -1622,6 +1622,19 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       for (const k of ['wzCustomTribes', 'wzKeywords']) if (d[k]) d[k] = d[k].map((x, i) => ({ ...x, icon: ((own[k] || [])[i] || {}).icon || null }));
       return { ...e, definition: d, wzTheme: r.wzTheme };
     }
+    // Their own cards' pictures: a "?" until you press "Show pictures" (in the game room, or here while the match loads).
+    let theirs = false;
+    async function loadPictures() { if (theirs) return; theirs = true; try { for (const [id, url] of await getPictures(room, token)) if (!editorArt[id]) editorArt[id] = url; } catch (e) { theirs = false; note('pictures not read', String(e)); } }
+    function askPictures(s) {
+      if (part.pics || !s.decks[1 - seat].entities.some((e) => pictureOf(e.definition))) return; const box = el('input', { type: 'checkbox', id: 'wzd-pics', style: 'margin:0 6px 0 0;vertical-align:-2px' }); box.checked = picturesShown(room);
+      part.pics = el('div', { style: 'margin-top:10px', title: 'Nobody has reviewed these pictures' }, el('label', { style: 'font-weight:normal;margin:0' }, box, `Show ${s.names[1 - seat]}'s card pictures`)); part.sub.after(part.pics);
+      box.addEventListener('change', async () => {
+        showPictures(room, box.checked); if (!lastBuilt) return;   // (they're put in place later)
+        const own = new Set(s.decks[seat].entities.map((e) => pictureOf(e.definition)));
+        if (box.checked) await loadPictures(); else { theirs = false; for (const e of s.decks[1 - seat].entities) { const id = pictureOf(e.definition); if (id && !own.has(id)) delete editorArt[id]; } }
+        serveCustomArt(lastBuilt);
+      });
+    }
     async function prepare() {
       if (!setup) setStage('Ready when your opponent is.', 0.85);
       const s = await setupHere; setStage('Loading the cards…', 0.88);
@@ -1631,6 +1644,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       if (s.altgen || usesPool(got.decks)) { await prepareGallery(); shared = ['cards.py', 'pool.json'].map((f) => py.FS.readFile(`/dc/custom_content/gallery_${f}`, { encoding: 'utf8' })).join('\n'); }
       await py.runPythonAsync(DUEL_PY);
       if (got.entities.length) await prepareEditorCards(null, got);
+      if (picturesShown(room)) await loadPictures();   // (after your own cards: a soul of theirs keeps its heart, and your pictures win)
       const built = JSON.parse(call('wz_build', true)); formatTexts(built); showCustomOnPage(built); noteEditorCards();
       const st = JSON.parse(String(call('wz_editor_state'))); const decks = got.decks.map((d) => engineDeck(d, st.ids || {}, got.entities, st.skipped));
       for (const d of got.entities) { const id = (st.ids || {})[d.contentId]; if (id != null) customIds.add(id); }

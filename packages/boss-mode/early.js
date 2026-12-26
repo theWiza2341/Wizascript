@@ -5,7 +5,7 @@
 // its fake game socket is in place before game.js connects at the page's `load` event. Since 1.9.2 it also
 // starts the page for watching someone's boss match (/Spectate?wzWatch=…, watch-view.js).
 import { getPageWindow } from "../core/page-window.js";
-import { isBossPage, isWatchPage } from "../core/boss-page.js";
+import { duelPage, isBossPage, isWatchPage } from "../core/boss-page.js";
 import { parseRef } from "../deltacards/decks/store.js";
 import { startBossRuntime } from "./runtime.js";
 import { startWatchView } from "./watch-view.js";
@@ -24,11 +24,13 @@ export function earlyBossMode() {
   // (Enable Deltacards never set yet but Boss Mode on = a player who updated and opened a boss page first:
   // core/plugins.js turns Deltacards on for them anyway, on the next ordinary page.)
   const deltacards = stored("deltacards.enabled") || (localStorage.getItem(LS + "deltacards.enabled") === null && stored("bossMode.enabled"));
-  if (!deltacards || !(stored("bossMode.enabled") || editorTest)) return; // off: leave the page alone
+  const duel = duelPage();
+  if (!deltacards || !(stored("bossMode.enabled") || editorTest || duel)) return; // off: leave the page alone
   if (watching) {
     startWatchView(getPageWindow(), { room: params.get("wzWatch"), side: params.get("side") === "boss" ? "boss" : "player" });
     return;
   }
+  if (duel) { startBossRuntime(getPageWindow(), { bossId: "duel", mode: "normal", deckRef: null, duelRoom: duel, version: __WIZASCRIPT_VERSION__ }); return; }
   const mode = params.get("mode") === "badtime" ? "badtime" : "normal";
   startBossRuntime(getPageWindow(), {
     bossId: params.get("wzBoss"),

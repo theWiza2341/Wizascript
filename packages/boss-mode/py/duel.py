@@ -1,0 +1,287 @@
+# Two players (1.10.0): the same match in both browsers. Every move comes from the room, in the same order and with the
+# same dice, so both engines stay identical; each browser draws only its own player's view. Loaded after match.py.
+#
+#   wz_duel_start(json)   { seat, decks: [deck, deck], names, seed, altgen, moves } -> { hash }   (moves: when coming back)
+#   wz_duel_move(json)    { n, s, c, d } -> { n, hash, over, err }
+#
+# Undercards' page is only ever used as "player 1, at the bottom" here (Boss Mode does that, so it's known to work). For
+# the second player the engine's P1 and P2 therefore change NUMBERS in what the page sees; who is who in the engine, and
+# everything it decides, stays the same in both browsers. The room's moves are always numbered as the first player sees
+# them (duel/net.js turns the second player's round).
+import hashlib as _hashlib
+import js
+from deltacards.engine.game import GameRNG
+from deltacards.dsl import selectors as _selectors
+from deltacards.model.slots import BoardSlot as _Slot
+import deltacards.app.websocket.session as wz_session
+from deltacards.app.websocket.errors import FatalProtocolError
+
+WZ_DUEL = {'on': False}
+_WZ_DUEL_ACTIONS = {'playMonster', 'playSpell', 'attack', 'endTurn', 'effectTarget', 'cancelWaitingTarget', 'mulligan', 'emote', 'surrender'}
+
+# "A random card of the whole game" has one source in the engine. In a match between two players it never gives a player's
+# own cards, only the game's and (unless the host turned them off) the shared gallery cards.
+_wz_orig_library = _selectors.CardLibrarySelector.eval
+def _wz_duel_library(self, ctx, **kw):
+    rule = getattr(ctx.game, 'wz_library', None)
+    if rule is None:
+        return _wz_orig_library(self, ctx, **kw)
+    return [t for t in ctx.game.content.cards.ordered_templates if t.id < 1_500_000 or (rule == 'gallery' and 7_100_000 < t.id < 7_100_900)]
+_selectors.CardLibrarySelector.eval = _wz_duel_library
+
+def _wz_second_seat():
+    P1, P2 = PlayerId.P1, PlayerId.P2
+    P1._value_, P2._value_ = 2, 1
+    PlayerId._value2member_map_.clear()
+    PlayerId._value2member_map_.update({1: P2, 2: P1})
+    # (never part of what a match decides: the same in both browsers)
+    _Slot.base_identity = property(lambda self: ('board-slot', f'{self.controller_id.name}:{self.pos}'))
+
+    def to_wire(controller_id, pos):
+        if not 0 <= pos <= 3:
+            raise ValueError(f'Invalid Board Slot position: {pos}')
+        return (100004 if controller_id is P2 else 100000) + pos
+    def from_wire(slot_id):
+        if 100000 <= slot_id <= 100003:
+            return P1, slot_id - 100000
+        if 100004 <= slot_id <= 100007:
+            return P2, slot_id - 100004
+        return None
+    for mod in (wz_ser, wz_adapter, wz_session):
+        for name, fn in (('wire_slot_id', to_wire), ('decode_wire_slot_id', from_wire)):
+            if hasattr(mod, name):
+                setattr(mod, name, fn)
+
+    V = wz_ser.ViewSerializer
+    prev_card = V.card_view
+    def card_view(self, card):
+        r = prev_card(self, card)
+        r['ownerId'] = card.controller_id.value
+        return r
+    V.card_view = card_view
+    prev_conn = V.connection_player_view
+    def connection_player_view(self, player):
+        r = prev_conn(self, player)
+        r['side'] = 0 if player.id is P2 else 1
+        return r
+    V.connection_player_view = connection_player_view
+    V.board_view = lambda self: [self.card_view(m) for p in (P2, P1) for m in self.game.player(p).board.cards]
+    V.slots_view = lambda self: [self.slot_view(s) for p in (P2, P1) for s in self.game.player(p).board_slots]
+
+    A = wz_adapter.FrontendAdapter
+    prev_playable = A.playable_payload
+    def playable_payload(self, viewer_id):
+        r = prev_playable(self, viewer_id)
+        t = json.loads(r['availableAttackTargets'])
+        r['availableAttackTargets'] = json.dumps({k: [{-1: -2, -2: -1}.get(x, x) for x in v] for k, v in t.items()}, separators=(',', ':'))
+        return r
+    A.playable_payload = playable_payload
+
+def _wz_run(coro):
+    # The session's functions are coroutines, but nothing in them waits here (the page's socket takes everything at once).
+    try:
+        coro.send(None)
+    except StopIteration as e:
+        return e.value
+    coro.close()
+    raise RuntimeError('the engine waited for something')
+
+class _WzPage:
+    # what this browser's page gets (nothing while old moves are played again)
+    def __init__(self):
+        self.quiet = False
+    async def send_text(self, text):
+        if not self.quiet:
+            js.wzBossDeliver_(text)
+    async def close(self, *, code, reason):
+        js.wzBossClosed_(code)
+
+class _WzDuelSession(WebSocketSession):
+    # One player's moves. Whoever made the move, the page is shown it from its own player's side. Drawing is kept apart
+    # from the match itself: if it ever fails, that page gets a plain full update, and the match goes on the same.
+    def _is_mine(self):
+        return self.player_id is WZ_DUEL['me']
+
+    def _advance_with_capture(self):
+        me = WZ_DUEL['me']
+        box = {'cap': None}
+        try:
+            if not WZ_DUEL['page'].quiet or WZ_DUEL['logs']:
+                box['cap'] = self.hosted.adapter.begin_update_capture(me)
+        except Exception as e:
+            js.console.warn('[wzDuel] view: ' + repr(e))
+        def listen(upd):
+            if box['cap'] is not None:
+                try:
+                    box['cap'](upd)
+                except Exception as e:
+                    box['cap'] = None
+                    js.console.warn('[wzDuel] view: ' + repr(e))
+        return self.hosted.advance(step_listener=listen), box
+
+    async def send_event(self, event):
+        if self._is_mine():     # answers to the player who moved: refused, choose a target, …
+            await self.websocket.send_text(json.dumps(event, ensure_ascii=False, default=str))
+
+    async def _handle_surrender(self, data):
+        # At any time, also in the other player's turn or in the middle of a choice: the engine would first wait for whoever it's
+        # waiting for, so the match is ended here, with the same winner in both browsers.
+        game = self.hosted.game
+        if game.game_over:
+            return
+        game.dead_players.add(self.player_id)
+        game.terminate('surrender')
+        async def show(event):
+            await WZ_DUEL['page'].send_text(json.dumps(event, ensure_ascii=False, default=str))
+        await wz_duel_result(show)
+
+    async def _emit_update(self, update, *, synchronize, capture=None, present_request=True):
+        h, me, page = self.hosted, WZ_DUEL['me'], WZ_DUEL['page']
+        async def show(event):
+            await page.send_text(json.dumps(event, ensure_ascii=False, default=str))
+        cap = capture['cap'] if capture is not None else None
+        events, logs = [], []
+        try:
+            if cap is not None:
+                events, logs = cap.render(update, synchronize=synchronize)
+            elif not page.quiet:
+                events, logs = h.adapter.translate_update(update, viewer_id=me)
+                if synchronize:
+                    events = list(events) + list(h.adapter.synchronization_events(me))
+        except Exception as e:
+            js.console.warn('[wzDuel] view: ' + repr(e))
+            events, logs = list(h.adapter.synchronization_events(me)), []
+        h.append_battle_logs(me, logs)
+        for ev in events:
+            await show(ev)
+        request = self._current_request()
+        if self._is_mine() and request is not None and present_request and not page.quiet:
+            try:
+                await self._present_request(request)
+            except Exception as e:
+                js.console.warn('[wzDuel] choice: ' + repr(e))
+        if h.game.game_over:
+            await wz_duel_result(show)
+
+async def wz_duel_result(show):
+    g = WZ_DUEL['hosted'].game
+    if not str(g.termination_reason or '').startswith('resource_limit:'):
+        await show(WZ_DUEL['hosted'].adapter.game_result_event(WZ_DUEL['me']))
+
+# Everything either player could ever see, and what they can't: both hands, deck order, statuses, the dice.
+def _wz_duel_hash():
+    g = WZ_DUEL['hosted'].game
+    def card(c):
+        out = [c.id, c.template.id, c.zone.name]
+        for k in ('cost', 'attack', 'hp', 'max_hp'):
+            try:
+                out.append(getattr(c, k, None))
+            except Exception:
+                out.append(None)
+        out.append(sorted((k.name, str(v)) for k, v in getattr(c, 'statuses', {}).items()))
+        return out
+    state = [g.turn, g.turn_player.id.name, g.game_over, g.next_entity_id, g.next_request_id, _hashlib.md5(repr(g.rng.getstate()).encode()).hexdigest()]
+    for p in g.players.values():
+        state.append([p.hp, p.max_hp, p.gold, [[card(c) for c in z.cards] for z in (p.hand, p.deck, p.dustpile)],
+                      [[card(g.entities[s.monster_id]) if s.monster_id else None, s.enchantment_id] for s in p.board_slots],
+                      [[a.id, str(getattr(a, 'definition_id', '')), str(getattr(a, 'counter', ''))] for a in p.artifacts]])
+    return _hashlib.sha256(json.dumps(state, default=str).encode()).hexdigest()[:16]
+
+def _wz_duel_fingerprint(files):
+    # What both browsers must have in common: the engine and Wizascript's files, every card's data, and the match as it starts.
+    h = _hashlib.sha256(files.encode())
+    for t in sorted(CATALOG.cards.templates, key=lambda t: t.id):
+        h.update(repr((t.id, t.name, t.type.name, t.rarity.name, t.cost, getattr(t, 'attack', None), getattr(t, 'hp', None), sorted(x.name for x in t.tribes), t.soul_id)).encode())
+    return h.hexdigest()[:24]
+
+def wz_duel_start(spec_json):
+    global WZ_HOSTED, WZ_BOSS_LEVEL, WZ_EXTRA_SOUL
+    spec = json.loads(spec_json)
+    WZ_BOSS_LEVEL, WZ_EXTRA_SOUL = None, None
+    WZ_WATCH['boss'] = False
+    WZ_EXTRA_ARTS.clear()
+    if spec['seat'] == 1 and PlayerId.P1.value == 1:
+        _wz_second_seat()
+    seats = (PlayerId.P1, PlayerId.P2)
+    me = seats[spec['seat']]
+    waits = dict(WAIT_TIMES)
+    waits.update({k: float(v) for k, v in (spec.get('waits') or {}).items()})
+    hosted = HostedGame.create(
+        game_id=1, human_player_id=me, content=CATALOG,
+        config=ServerConfig(game_seed_base=int(spec['seed']) - 1, presentation=PresentationConfig(wait_times=waits), max_resolution_steps_per_command=10_000),
+        human_deck_spec=json.dumps(spec['decks'][spec['seat']]), bot_deck_spec=json.dumps(spec['decks'][1 - spec['seat']]),
+    )
+    hosted.controller.agents.clear()     # nobody plays by themselves
+    hosted.game.wz_library = 'gallery' if spec.get('altgen') else 'game'
+    for p, name in zip(seats, spec['names']):
+        hosted.usernames[p] = str(name)
+    page = _WzPage()
+    WZ_HOSTED = hosted
+    WZ_DUEL.update(on=True, me=me, page=page, hosted=hosted, logs=False, err=None,
+                   sessions=[_WzDuelSession(websocket=page, hosted=hosted, player_id=p) for p in seats])
+    hosted.sessions = {me: WZ_DUEL['sessions'][spec['seat']]}     # (who gets to see emotes)
+    update = hosted.advance()
+    start = _wz_duel_hash()
+    return json.dumps({'hash': start, 'fp': _wz_duel_fingerprint(str(spec.get('files') or '')) + start})
+
+def wz_duel_catch_up(moves_json):
+    # Coming back: every move so far, without drawing them; only the last ones are kept for the battle log.
+    moves = json.loads(moves_json)
+    WZ_DUEL['page'].quiet = True
+    r = {}
+    try:
+        for i, m in enumerate(moves):
+            WZ_DUEL['logs'] = i >= len(moves) - 25
+            r = _wz_duel_move(m)
+    finally:
+        WZ_DUEL['page'].quiet = WZ_DUEL['logs'] = False
+    return json.dumps(r)
+
+def wz_duel_show():
+    # The page is ready: the whole match as it stands, as a player who connects gets it.
+    s = next(iter(WZ_DUEL['hosted'].sessions.values()))
+    h = s.hosted
+    async def go():
+        update = h.advance()
+        request = s._current_request()
+        waiting = s._waiting_card_range_view(request) if isinstance(request, wz_session.PendingChoiceRequest) else None
+        await s.send_event(h.adapter.connect_event(viewer_id=s.player_id, battle_logs=list(h.battle_logs[s.player_id]), waiting_card_range=waiting))
+        await s._emit_update(update, synchronize=False, present_request=waiting is None)
+    _wz_run(go())
+    return True
+
+def _wz_duel_move(m):
+    game = WZ_DUEL['hosted'].game
+    if WZ_DUEL['err'] or game.game_over:
+        return {'n': m['n'], 'over': True, 'err': WZ_DUEL['err'], 'hash': None}
+    if m['c'].get('action') in _WZ_DUEL_ACTIONS:
+        game.rng = GameRNG.from_seed(int(m['d']))
+        s = WZ_DUEL['sessions'][m['s']]
+        try:
+            _wz_run(s._handle_text_message(json.dumps(m['c'])))
+        except FatalProtocolError:
+            # a move that makes no sense any more (late, or sent twice): both games refuse it the same way
+            if s._is_mine():
+                try:
+                    _wz_run(s._reject_generic_action())
+                except Exception as e:
+                    js.console.warn('[wzDuel] refused: ' + repr(e))
+        except Exception as e:
+            import traceback
+            WZ_DUEL['err'] = repr(e)[:300]
+            js.console.error('[wzDuel] engine stopped: ' + ''.join(traceback.format_exception(e)))
+    limit = str(game.termination_reason or '').startswith('resource_limit:')
+    return {'n': m['n'], 'over': bool(game.game_over), 'err': WZ_DUEL['err'] or ('the effects never ended' if limit else None), 'hash': _wz_duel_hash()}
+
+def wz_duel_move(text):
+    return json.dumps(_wz_duel_move(json.loads(text)))
+
+def wz_duel_again():
+    # The connection dropped: whatever the page was in the middle of is put back to how the match stands.
+    s = next(iter(WZ_DUEL['hosted'].sessions.values()))
+    if not WZ_DUEL['hosted'].game.game_over:
+        _wz_run(s._reject_generic_action())
+    return True
+
+def wz_duel_over():
+    return bool(WZ_DUEL['on'] and WZ_DUEL['hosted'].game.game_over)

@@ -15,6 +15,7 @@
 
 import SETUP_PY from './py/setup.py';
 import MATCH_PY from './py/match.py';
+import DUEL_PY from './py/duel.py'; // 1.10.0: matches between two players
 import DC_FILES from './py/dc-files.json';
 import SANS_PY from './py/sans.py';
 import ASGORE_PY from './py/asgore.py';
@@ -35,7 +36,9 @@ import { createPacer } from './pace.js';
 import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, poolThemes, readDb, readPool, readSouls, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
 import { canHaveTheme, isTheme, playHosted, playInMatch, themeBlob } from '../deltacards/theme.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
-import { openDeck } from '../deltacards/decks/store.js';
+import { listDecks, openDeck, realDecks } from '../deltacards/decks/store.js';
+import { bundleFor, connectRoom, duelUrl, engineDeck, flip, isRoom, joinMatch, mergeBundles, openMatch, seatToken, usesPool } from '../deltacards/duel/net.js';
+import { hasInstall } from '../core/account.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
 import { createWatchHost } from './watch-host.js';
 import { createArtSwap, MISSING_GIF } from './art-swap.js';
@@ -45,7 +48,7 @@ import { readSelfLook } from '../core/self-look.js';
 const LS = 'underscript.plugin.Wizascript.';
 const lsOn = (key) => { const v = localStorage.getItem(LS + key); return v === '1' || v === 'true'; };
 
-export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
+export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, version }) {
   const deckSoul = deckRef ? deckRef.soul : '';
   const dcDeck = !!(deckRef && deckRef.dc);   // a Deltacards deck (1.10.0): its custom cards are loaded with it
   const VERSION = version;
@@ -64,7 +67,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   const GALLERY_SRC = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/';
   const GALLERY_ART = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/';
   const STORE = 'wzBossDev.'; // console-only overrides (e.g. wzBossDev.waits), as in the dev build
-  const boss = bossById(bossId);
+  const boss = duelRoom ? { id: 'duel', name: 'Deltacards Match' } : bossById(bossId);
   // A secret boss's shown name can come from the page that sent you here (secret.js), never from the URL.
   const bossName = boss ? boss.name : 'Boss';
   const isGallery = bossId === 'gallery' || bossId === 'gallerytest';
@@ -163,8 +166,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   function setEndLinks() {
     try {
       for (const again of document.querySelectorAll('.returnLink:not(.wzReturnHome)')) {
-        again.textContent = 'Play again';
-        again.setAttribute('href', location.pathname + location.search);
+        again.textContent = duelRoom ? 'Return to Lobby' : 'Play again';
+        again.setAttribute('href', duelRoom ? '/GamesList' : location.pathname + location.search);
         let home = again.nextElementSibling;
         if (home && (home.tagName === 'BR' || home.classList.contains('wzReturnGap'))) home = home.nextElementSibling;
         if (!home || !home.classList.contains('wzReturnHome')) {
@@ -328,9 +331,10 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       stats.out[action] = (stats.out[action] || 0) + 1;
       if (action !== 'ping') stats.seq.push('>> ' + action);
       if (action === 'effectTarget' || action === 'cancelWaitingTarget' || action === 'surrender') releaseChoiceHold();
-      holdReplies(action);
+      if (!duelRoom) holdReplies(action);   // (another player's match has the real delay)
       if (pacer && PLAYER_ACTIONS.has(action)) pacer.acted();
       if (api.debug && action !== 'ping') note('game.js →', text);
+      if (duelRoom) { if (action !== 'ping') duel.command(text); return; }
       if (started && py) pushToEngine(text); else outbox.push(text);
     }
     // game.js only closes on page unload; never fire onclose (it would show "Disconnected").
@@ -605,18 +609,19 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     // Same look as UC's own green buttons (e.g. the Artifacts page's "Unlock").
     const go = el('input', { id: 'wzb-go', type: 'button', class: 'btn btn-sm btn-success', value: 'Play', disabled: '' });
     const box = el('div', { id: 'wzb-box' },
-      el('h2', {}, boss && boss.test ? bossName : `${bossName} (${mt})`),
+      el('h2', {}, boss && (boss.test || duelRoom) ? bossName : `${bossName} (${mt})`),
       el('div', { id: 'wzb-sub' }, deckLine()),
       el('div', { id: 'wzb-row' }, el('div', { id: 'wzb-bar' }, el('div')), go),
       el('div', { id: 'wzb-stage' }, 'Starting…'),
       el('div', { id: 'wzb-warn' }),
       el('div', { id: 'wzb-err' }),
-      el('div', { id: 'wzb-foot' }, 'Boss Mode runs on your computer; nothing is sent to Undercards. ',
+      el('div', { id: 'wzb-foot' }, duelRoom ? 'Not an Undercards match: no rank, gold or XP. ' : 'Boss Mode runs on your computer; nothing is sent to Undercards. ',
         'Engine: Deltacards by rashidsh (GPL-3.0). ', el('a', { id: 'wzb-back', href: '/' }, 'Leave')));
     const ov = el('div', { id: 'wzb-ov' }, el('style', {}, css), box);
     document.body.append(ov);
     ui = { ov, go, stage: box.querySelector('#wzb-stage'), bar: box.querySelector('#wzb-bar>div'), warn: box.querySelector('#wzb-warn'), err: box.querySelector('#wzb-err') };
     go.addEventListener('click', startMatch);
+    if (duelRoom) duel.page(box, go);
   }
   function setStage(text, frac) {
     stage = text;
@@ -807,6 +812,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       implemented = new Set(py.globals.get('WZ_IMPLEMENTED').toJs());
       note('catalog ms', Math.round(performance.now() - tc));
 
+      if (duelRoom) { await duel.prepare(); return; }
       setStage('Loading the boss…', 0.9);
       await prepareBoss();
       if (bossId === 'gallerytest') await prepareEditorCards();
@@ -827,7 +833,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       refreshWarnings();
       updateGo();
     } catch (e) {
-      setStage(e && e.deckProblem ? "This match can't start." : 'Boss Mode failed to load.', null);
+      setStage(e && e.deckProblem ? "This match can't start." : `${duelRoom ? 'The match' : 'Boss Mode'} failed to load.`, null);
       showError(String(e && e.message || e));
     }
   }
@@ -909,7 +915,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   // CPU thinking: UC's server sends getBotDelay (measured median 2 s, 0–5 s) before the CPU's
   // actions; Deltacards sends the CPU's whole turn at once. We add one before each CPU action.
   const THINK = { uc: [1, 3], quick: [0.3, 0.8], none: null };
-  let thinkRange = THINK.uc;
+  let thinkRange = duelRoom ? null : THINK.uc;
   let cpuTurn = false;
   const CPU_ACTIONS = new Set(['getMonsterPlayed', 'getSpellPlayed', 'getFight', 'getFightPlayer', 'getTurnEnd']);
   function idPlayerOf(text) {
@@ -927,7 +933,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     return JSON.stringify({ action: 'getBotDelay', waitTime: Math.round((lo + Math.random() * (hi - lo)) * 100) / 100 });
   }
   // 1.10.0: pace.js decides when each step is shown (and the CPU's thinking). "Original Match Pacing" brings the above back.
-  const pacer = originalPacing ? null : createPacer({});
+  const pacer = originalPacing ? null : createPacer(duelRoom ? { think: null } : {});   // (only a CPU gets thinking pauses)
 
   // ---------- report (paste back to Claude) ----------
 
@@ -1003,7 +1009,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   const editorWords = { keywords: [], tribes: [] };   // names, for formatTexts
   let editorKeywords = {};   // translations for the editor's custom keywords (kw-wz-…), shown in card text
   // only: the content ids a deck needs (plus the cards those mention); without it, every card you have (card test).
-  async function prepareEditorCards(only) {
+  // given: a match between two players brings both players' cards ({ entities, mine: Map(id there -> your card's id) }).
+  async function prepareEditorCards(only, given) {
     try {
       if (fromEditor) {
         try { const p = JSON.parse(localStorage.getItem('wzDcEditor.testPick') || 'null'); if (p && Array.isArray(p.ids)) editorPick = p.ids.map(String); } catch { /* none */ }
@@ -1012,7 +1019,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
       const records = (got && got.entities) || [];
       for (const r of records) if (r && r.contentId && r.definition) editorNames[r.contentId] = String(r.definition.name || 'Unnamed');
       showDeckLine();
-      const entities = (only ? neededRecords(records, only) : records).filter(isReady)
+      const myRecord = new Map(records.map((r) => [r.contentId, r]));
+      const entities = given ? given.entities.map((e) => duel.withMine(e, myRecord.get(given.mine.get(e.contentId)))) : (only ? neededRecords(records, only) : records).filter(isReady)
         .map((r) => (only ? { ...r, definition: cleanDef(r.definition) } : r));
       if (!entities.length) { py.globals.get('wz_set_editor_pack')(''); return; }
       for (const a of (got.assets || [])) if (a && a.assetId && a.blob) editorArt[a.assetId] = URL.createObjectURL(a.blob);
@@ -1408,7 +1416,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
     // DC Editor cards (card test): uploaded pictures come from the editor's own database (a picture
     // that isn't there any more shows as nothing rather than asking UC's server for it)
-    const mine = (id) => editorArt[id] || MISSING_GIF;
+    const mine = (id) => editorArt[id] || (duelRoom ? HIDDEN_ART : MISSING_GIF);   // (the other player's pictures aren't shown: nobody has reviewed them)
     for (const c of v.cards || []) if (c.clientAssetId) registerArt(`/images/cards/${c.image}.png`, mine(c.clientAssetId));
     for (const a of v.artifacts || []) {
       if (a.clientAssetId) registerArt(`/images/artifacts/${a.image}.png`, mine(a.clientAssetId));
@@ -1526,6 +1534,147 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   }
 
 
+  // ---------- a match between two players (1.10.0) ----------
+  // Both browsers run this same page and the same match; the room (Worker src/duel.js) gives every move its place and its
+  // dice. deltacards/duel/net.js has the room and the decks, py/duel.py the engine's side.
+
+  const HIDDEN_ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="0 0 160 90"><rect width="160" height="90" fill="#1c1c22"/><text x="80" y="60" font-family="monospace" font-size="44" font-weight="bold" fill="#666" text-anchor="middle">?</text></svg>')}`;
+  const WHY = {
+    versions: 'Your versions don\'t match. Both of you: update Wizascript, then refresh and make a new match.',
+    desync: 'The two games stopped matching, so the match was closed. It has no result.', crash: 'An effect stopped the match. It has no result.',
+    left: 'This match was cancelled: both players were gone.', long: 'This match was open for too long and was closed.', gone: 'This match doesn\'t exist any more.',
+    paused: 'Deltacards multiplayer is paused for now.', offline: 'The connection to the match was lost.', replaced: 'This match is open on another page.', over: 'The match has ended.',
+  };
+  const duel = duelRoom ? (() => {
+    let room = isRoom(duelRoom) ? duelRoom : null; let net = null; let seat = 0; let setup = null; let done = null; let over = false;
+    let ready = false; let goNow = false; const moves = []; const mineAt = new Map(); let lastMine = null; let others = []; let bar = null; let part = {};
+    const setupHere = new Promise((r) => { done = r; });
+    const call = (name, ...a) => py.globals.get(name)(...a);
+
+    // ---- before the match ----
+    async function fillDecks(sel) {
+      for (let i = 0; i < 100 && !(W.underscript && W.underscript.user && W.underscript.user.getDecks); i++) await sleep(100);
+      let dc = []; let uc = {}; try { dc = (await listDecks(W)).filter((d) => !d.problem); } catch (e) { note('Deltacards decks not read', String(e)); }
+      try { uc = await realDecks(W); } catch (e) { note('decks not read', String(e)); }
+      const group = (label, items) => { if (items.length) { const g = el('optgroup', { label }); for (const [v, t, soul] of items) g.append(el('option', { value: v, class: soul }, t)); sel.append(g); } };
+      sel.replaceChildren(); const name = (d) => `${d.custom ? d.custom.name : d.soul}${d.slot ? ` ${d.slot}` : ''}${d.name ? `: ${d.name}` : ''}`;
+      group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul])); group('Undercards decks', Object.keys(uc).map((s) => [s, s, s]));
+      let last = null; try { last = localStorage.getItem(`${LS}deltacards.duel.deck`); } catch (e) { /* no storage */ }
+      if ([...sel.options].some((o) => o.value === last)) sel.value = last;
+      part.go.disabled = !sel.options.length; if (!sel.options.length) showError('You have no finished deck.');
+    }
+    function page(box, go) {
+      go.remove();   // it starts by itself
+      const sel = el('select', { id: 'wzd-deck', style: 'background:#000;color:#fff;border:1px solid #888;padding:4px;max-width:100%' }, el('option', {}, 'Reading your decks…'));
+      const alt = el('input', { id: 'wzd-alt', type: 'checkbox', style: 'margin:0 6px 0 0;vertical-align:-2px' }); alt.checked = true;
+      const start = el('input', { id: 'wzd-go', type: 'button', class: 'btn btn-sm btn-success', value: room ? 'Join match' : 'Create match', disabled: '' });
+      const form = el('div', { id: 'wzd-form', style: 'display:none;margin-bottom:14px' }, el('div', {}, 'Your deck: ', sel),
+        room ? '' : el('div', { style: 'margin-top:8px', title: 'Off: effects that make a random card only make the game\'s own' }, el('label', { style: 'font-weight:normal;margin:0' }, alt, 'Random card effects can make gallery cards')), el('div', { style: 'margin-top:10px' }, start));
+      const url = el('input', { id: 'wzd-link', type: 'text', readonly: '', style: 'flex:1;min-width:0;background:#000;color:#fff;border:1px solid #888;padding:4px' });
+      const copy = el('input', { type: 'button', class: 'btn btn-sm btn-primary', value: 'Copy' });
+      const link = el('div', { id: 'wzd-share', style: 'display:none;margin-bottom:14px' }, el('div', { style: 'margin-bottom:4px' }, 'Send this link to your opponent:'), el('div', { style: 'display:flex;gap:6px' }, url, copy));
+      copy.addEventListener('click', async () => { url.select(); try { await navigator.clipboard.writeText(url.value); } catch (e) { document.execCommand('copy'); } copy.value = 'Copied'; setTimeout(() => { copy.value = 'Copy'; }, 1500); });
+      start.addEventListener('click', () => begin(sel.value, alt.checked));
+      box.querySelector('#wzb-row').before(form, link); box.querySelector('#wzb-sub').textContent = room ? 'You were invited to a match.' : 'Play against another Wizascript player.';
+      part = { sel, form, link, url, go: start, sub: box.querySelector('#wzb-sub') };
+    }
+    const share = () => { part.url.value = duelUrl(room); part.link.style.display = ''; };
+    async function begin(ref, altgen) {
+      part.go.disabled = true; ui.err.textContent = '';
+      try {
+        const bundle = await bundleFor(W, ref); const me = readSelfLook(W);
+        const look = { level: me.level, avatar: me.avatar && me.avatar.image, rarity: me.avatar && me.avatar.rarity, banner: me.banner && me.banner.image };
+        const r = room ? await joinMatch(room, bundle, look) : await openMatch(bundle, look, altgen);
+        try { localStorage.setItem(`${LS}deltacards.duel.deck`, ref); } catch (e) { /* no storage */ }
+        if (!room) { room = r.room; history.replaceState(null, '', `/Spectate?wzDuel=${room}`); share(); }
+        part.form.style.display = 'none'; connect(r.token);
+      } catch (e) { part.go.disabled = false; showError(e && e.code === 'not_linked' || /link your undercards account/i.test(String(e && e.message)) ? 'Link your Undercards account first (Wizascript settings, General tab).' : String(e && e.message || e)); }
+    }
+    function enter() {
+      const token = room && seatToken(room);
+      if (token) { connect(token); return; }
+      if (!hasInstall()) showError('Link your Undercards account first (Wizascript settings, General tab).');
+      part.form.style.display = ''; fillDecks(part.sel);
+    }
+
+    // ---- the room ----
+    function connect(token) { net = connectRoom({ WebSocket: RealWebSocket, room, token, on }); }
+    function on(m) {
+      if (m.t === 'hi') { seat = m.seat; if (m.setup) haveSetup(m.setup); else if (!setup) { share(); part.sub.textContent = 'Waiting for your opponent…'; } if (m.started) goNow = true; peer(!m.setup || m.on[1 - m.seat]); if (started) call('wz_duel_again'); else begun(); } else if (m.t === 'setup') { haveSetup(m.setup); playSoundOnce(); } else if (m.t === 'go') { goNow = true; begun(); } else if (m.t === 'm') { if (started) apply(m); else moves.push(m); } else if (m.t === 'peer') peer(m.on); else if (m.t === 'line') line(m.up); else if (m.t === 'stop') stopped(m.why);
+    }
+    function playSoundOnce() { try { new Audio('/sounds/playerJoined.wav').play().catch(() => {}); } catch (e) { /* no sound */ } }
+    function haveSetup(s) { if (setup) return; setup = s; part.link.style.display = 'none'; part.form.style.display = 'none'; part.sub.textContent = `${s.names[seat]} vs ${s.names[1 - seat]}`; done(s); }
+    function stopped(why) {
+      if (over || (why === 'over' && ended())) return; over = true; note('match closed', why); if (net) net.stop(); const text = WHY[why] || WHY.over;
+      if (!started) { setStage("This match can't start.", null); showError(text); for (const k of ['form', 'link']) part[k].style.display = 'none'; return; }
+      if (bar) bar.remove(); buildNotice(text);
+    }
+    const ended = () => { try { return !!py && started && call('wz_duel_over'); } catch (e) { return false; } };
+    function buildNotice(text) {
+      document.body.append(el('div', { id: 'wzd-notice', style: 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;color:#fff;font:15px/1.5 sans-serif' },
+        el('div', { style: 'background:#111;border:2px solid #fff;padding:18px 22px;text-align:center;max-width:min(440px,90vw)' }, el('div', { style: 'margin-bottom:14px' }, text), el('a', { class: 'btn btn-sm btn-primary', href: '/GamesList' }, 'Return to Lobby'), ' ', el('a', { class: 'btn btn-sm btn-primary', href: '/' }, 'Return Home'))));
+    }
+    // a small line at the top: the other player is gone, or your own connection is
+    let isOn = true; let isUp = true;
+    function showBar() {
+      const text = !isUp ? 'Connection lost. Reconnecting…' : !isOn && setup ? `${setup.names[1 - seat]} left. They can still come back.` : '';
+      if (!text || !started || over || ended()) { if (bar) bar.style.display = 'none'; return; }
+      if (!bar) { bar = el('div', { id: 'wzd-bar', style: 'position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:1000;padding:3px 12px;background:rgba(0,0,0,.8);color:#fff;border:1px solid #fff;border-radius:10px;font:13px/1.5 sans-serif;pointer-events:none' }); document.body.append(bar); }
+      bar.textContent = text; bar.style.display = '';
+    }
+    const peer = (v) => { isOn = v; showBar(); };
+    const line = (v) => { isUp = v; showBar(); };
+
+    // ---- the engine ----
+    // your own cards keep what was never sent: their small pictures and themes
+    function withMine(e, r) {
+      if (!r) return e; const d = { ...e.definition }; const own = cleanDef(r.definition);
+      for (const k of ['wzCustomTribes', 'wzKeywords']) if (d[k]) d[k] = d[k].map((x, i) => ({ ...x, icon: ((own[k] || [])[i] || {}).icon || null }));
+      return { ...e, definition: d, wzTheme: r.wzTheme };
+    }
+    async function prepare() {
+      if (!setup) setStage('Ready when your opponent is.', 0.85);
+      const s = await setupHere; setStage('Loading the cards…', 0.88);
+      const wipe = (dir) => { for (const n of py.FS.readdir(dir)) if (n !== '.' && n !== '..') { const p = `${dir}/${n}`; if (py.FS.isDir(py.FS.stat(p).mode)) { wipe(p); py.FS.rmdir(p); } else py.FS.unlink(p); } };
+      wipe('/dc/custom_content');
+      const got = mergeBundles(s.decks, seat); let shared = '';
+      if (s.altgen || usesPool(got.decks)) { await prepareGallery(); shared = ['cards.py', 'pool.json'].map((f) => py.FS.readFile(`/dc/custom_content/gallery_${f}`, { encoding: 'utf8' })).join('\n'); }
+      await py.runPythonAsync(DUEL_PY);
+      if (got.entities.length) await prepareEditorCards(null, got);
+      const built = JSON.parse(call('wz_build', true)); formatTexts(built); showCustomOnPage(built); noteEditorCards();
+      const st = JSON.parse(String(call('wz_editor_state'))); const decks = got.decks.map((d) => engineDeck(d, st.ids || {}, got.entities, st.skipped));
+      for (const d of got.entities) { const id = (st.ids || {})[d.contentId]; if (id != null) customIds.add(id); }
+      const looks = {}; s.looks.forEach((l, i) => { const o = {}; if (l.level) o.level = l.level; if (l.avatar) o.avatar = { image: l.avatar, rarity: l.rarity }; if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, ' '), image: l.banner }; looks[i === seat ? 1 : 2] = o; });
+      const files = [VERSION, DC_SHA, SETUP_PY, MATCH_PY, DUEL_PY, CARDS_LIVE_PY, WZ_IR_EXT_PY, shared].join('\n');
+      const r = JSON.parse(call('wz_duel_start', JSON.stringify({ seat, decks, names: s.names, seed: s.seed, altgen: s.altgen, waits: matchWaits('uc'), files })));
+      call('wz_set_looks', JSON.stringify(looks)); mineAt.set(0, r.hash);
+      engineReady = true; ready = true; stats.times.engineReady = Math.round(performance.now() - t0);
+      setStage(goNow ? 'Going back to the match…' : `Ready. Waiting for ${s.names[1 - seat]}…`, 1); if (!goNow) net.send({ t: 'ready', fp: r.fp }); begun();
+    }
+    let playing = false;
+    function begun() {
+      if (playing || !ready || !goNow || over) return; playing = true;
+      if (moves.length) { const t = performance.now(); after(moves[moves.length - 1], JSON.parse(call('wz_duel_catch_up', JSON.stringify(moves.map((m) => ({ ...m, c: seat ? flip(m.c) : m.c })))))); note('caught up', { moves: moves.length, ms: Math.round(performance.now() - t) }); moves.length = 0; }
+      started = true; stats.times.start = Math.round(performance.now() - t0); ui.ov.remove(); note('match started', { seat });
+      call('wz_duel_show'); if (fake) fake._open(); showBar();
+    }
+    function apply(m) { after(m, JSON.parse(call('wz_duel_move', JSON.stringify({ ...m, c: seat ? flip(m.c) : m.c })))); }
+    // Every move carries what its sender's game looked like a moment before: if ours looked different, the two have come apart.
+    function after(m, r) {
+      if (r.hash) { mineAt.set(m.n, r.hash); mineAt.delete(m.n - 60); lastMine = m.n; }
+      if (m.h && m.s !== seat && mineAt.has(m.h[0]) && mineAt.get(m.h[0]) !== m.h[1]) { note('the games differ', m.h); net.send({ t: 'bad', why: 'desync' }); return; }
+      if (r.err) { net.send({ t: 'bad', why: 'crash' }); return; }
+      if (r.over && r.hash) { net.send({ t: 'over' }); if (bar) bar.style.display = 'none'; }
+    }
+    function command(text) {
+      if (over || !started) return; let c; try { c = JSON.parse(text); } catch (e) { return; }
+      const n = lastMine === null ? 0 : lastMine;
+      if (!net.send({ t: 'c', c: seat ? flip(c) : c, h: [n, mineAt.get(n)] })) call('wz_duel_again');
+    }
+    api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended() });
+    return { page, enter, prepare, command, withMine };
+  })() : null;
+
   // ---------- go ----------
 
   bootEngine();
@@ -1533,6 +1682,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     buildOverlay();
     setStage(stage, null);
     updateGo();
+    if (duelRoom) { duel.enter(); return; }
     if (!boss || !BOSS_FILES[bossId]) { showError('Unknown boss.'); return; }
     loadMyDeck().catch((e) => showError(String(e && e.message || e)));
   };

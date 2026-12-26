@@ -81,3 +81,12 @@ export function openDeck(W, ref) {
   const cards = d.cards.map((c) => c.id); const artifacts = d.artifacts.slice();
   return { soul: r.soul, slot: r.slot, name: d.name || '', cards, artifacts, custom: [...new Set([...cards, ...artifacts, isPoolSoul(r.soul) ? null : soulId(r.soul)].filter((id) => UUID.test(id)))], pool: [...new Set([...cards, ...artifacts].filter(isPoolId))], poolSoul: isPoolSoul(r.soul) };
 }
+
+// The player's finished UC decks (UnderScript, read-only): { SOUL: { cards: [id], artifacts: [id] } }, in the game's order.
+export async function realDecks(W) {
+  const us = W.underscript; const list = (v) => (Array.isArray(v) ? v : JSON.parse(v || '[]')).map((x) => Number(x && typeof x === 'object' ? x.id : x));
+  if (!us || !us.user || typeof us.user.getDecks !== 'function') throw new Error('Boss Mode needs UnderScript 0.65 or newer to read your decks.');
+  const decks = await us.user.getDecks(); const out = {};
+  for (const soul of SOULS) { const d = decks && decks[soul]; if (!d) continue; const cards = list(d.cards); const artifacts = list(d.artifacts); if (cards.length === DECK_SIZE && artifacts.length) out[soul] = { cards, artifacts }; }
+  return out;
+}

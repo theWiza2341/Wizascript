@@ -47,6 +47,19 @@ Last updated: 2026-12-25 (Wizascript 1.10.0, server 1.22.0). Kept with the code 
 | Retention | Deleted when the match ends: the row at once, the room 5 minutes later (after 3 hours at most, or 1 minute after the player leaves). Per account, the times of the last hour's matches are kept for an hour (rate limit) |
 | Tables | None in D1: Durable Object storage only (`WatchRoom` `meta`, `WatchLobby` `state`) |
 
+### 1d. Deltacards matches between two players (Worker 1.23)
+
+| | |
+|---|---|
+| Purpose | Letting two Wizascript players play a Deltacards match that runs in both their browsers: the server passes the moves on in one order and adds random numbers |
+| People | Players with a linked account who create or join such a match |
+| Data | While the match is open: both linked account names, LV, avatar and profile banner names, both decks (card and artifact ids, plus the definitions and blocks of the players' own cards in them; no pictures, no themes), the moves, a hashed room token per player, the start time |
+| Source | The players' browsers (`POST /v1/duel/open`, `/v1/duel/join` with their install credentials, then a WebSocket) |
+| Basis | Legitimate interest (6(1)(f)): only matches the player starts or joins themselves |
+| Recipients | Cloudflare (host, Durable Objects). The other player's browser gets all of it, as both browsers run the match |
+| Retention | Deleted 5 minutes after the match ends (after 3 hours at most, or 1 minute after both players left). Per account, a count of the last hour's matches (rate limit) |
+| Tables | Durable Object storage only (`DuelRoom`: `meta`, `deck0`, `deck1`, `x…` moves); the rate limit in D1 as for the other features |
+
 ### 2. Card Gallery: posts, votes, review
 
 | | |
@@ -114,6 +127,6 @@ HTTPS only; install secrets and gallery keys stored as SHA-256 hashes; device-co
 ## Known gaps / decisions
 
 - **EU representative (art. 27):** not appointed. A free hobby project with no EU establishment; noted as a known gap, reviewed if the project grows.
-- **Device-only data (1.10.0):** cards made in the Deltacards Editor (IndexedDB `deltacards-browser-content`), Deltacards decks (`deltacards.decks.saved`) and the last Undercards id seen (`deltacards.decks.me`, to keep each account's decks apart) stay in the browser. The shared gallery cards' pictures (public files) are kept in Cache Storage (`wizascript-pictures`). Nothing is sent to the Wizascript server; card and deck codes are only shared by the player. Boss matches with custom cards can't be watched, so those cards aren't passed on either. The shared gallery cards are read from the public `boss` and `gallery` branches on GitHub (an ordinary download, with a copy kept in `deltacards.decks.pool`); matches that use only those can be watched, because they're the reviewed ones.
+- **Device-only data (1.10.0):** cards made in the Deltacards Editor (IndexedDB `deltacards-browser-content`), Deltacards decks (`deltacards.decks.saved`) and the last Undercards id seen (`deltacards.decks.me`, to keep each account's decks apart) stay in the browser. The shared gallery cards' pictures (public files) are kept in Cache Storage (`wizascript-pictures`). Nothing is sent to the Wizascript server, except the deck of a match against another player (1d); card and deck codes are only shared by the player. The last deck picked for such a match (`deltacards.duel.deck`) stays in the browser, and the seat in a running match (`wzDuel.<room>`, sessionStorage) until the tab is closed. Boss matches with custom cards can't be watched, so those cards aren't passed on either. The shared gallery cards are read from the public `boss` and `gallery` branches on GitHub (an ordinary download, with a copy kept in `deltacards.decks.pool`); matches that use only those can be watched, because they're the reviewed ones.
 - **Device-only data (1.8.3):** deck names in My Stats, the logged-in name, and, while the plugin is off, a PvP game count for the every-20-games reminder (`nudgeCount`, `nudgeOff`) stay in the browser and are never sent. The reminder is the one thing a turned-off Usage Statistics does, on purpose; "Don't ask again" ends it.
 - **Age:** no age check; the opt-in prompt and notice ask under-15s to involve a parent.

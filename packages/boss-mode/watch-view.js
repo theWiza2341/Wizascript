@@ -17,7 +17,8 @@ import { createArtSwap, MISSING_GIF } from "./art-swap.js";
 import { enchantLook, enchantPicture } from "../deltacards/enchant-look.js";
 import { VIEWER_DROP } from "./watch-host.js";
 import { createPacer } from "./pace.js";
-import { nearestSoul, poolArt, poolSouls, readPool, soulCss } from "../deltacards/content.js";
+import { isPoolId, nearestSoul, poolArt, poolSouls, poolThemes, readPool, soulCss } from "../deltacards/content.js";
+import { playHosted } from "../deltacards/theme.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
 import BALANCE_ICON from "./assets/balance-icon.png";
@@ -150,12 +151,14 @@ export function startWatchView(W, { room, side }) {
   }
   function loadText(text) { try { loadEntries(JSON.parse(text).entries); } catch (e) { note("dialogue text failed", String(e)); } }
   const customJingles = new Set();
+  const customThemes = new Map(); // jingle name -> an approved theme of a gallery card ({ url })
   const jingleKey = (n) => String(n).replace(/[​-‍⁠﻿]/g, "").trim().replace(/\s+/g, "_").toLowerCase();
   function applyContent(c) {
     if (contentApplied || !c) return;
     contentApplied = true;
     loadEntries(c.translations);
     for (const card of c.cards || []) for (const n of [card.name, (c.translations || {})[`card-name-${card.fixedId}`]]) if (n) customJingles.add(jingleKey(n));
+    if ((c.cards || []).some((x) => isPoolId(x.fixedId))) poolThemes().then((themes) => { for (const card of c.cards) if (themes.has(card.fixedId)) for (const n of [card.name, (c.translations || {})[`card-name-${card.fixedId}`]]) if (n) customThemes.set(jingleKey(n), themes.get(card.fixedId)); });
     const addCards = () => {
       if (!Array.isArray(W.allCards)) return false;
       const have = new Set(W.allCards.map((x) => x.fixedId));
@@ -215,7 +218,7 @@ export function startWatchView(W, { room, side }) {
   function hookJingles() {
     const orig = W.playJingle;
     if (typeof orig !== "function" || orig.__wz) return;
-    const wrapped = function (name) { if (customJingles.has(jingleKey(name))) return; return orig.apply(this, arguments); };
+    const wrapped = function (name) { const theme = customThemes.get(jingleKey(name)); if (theme) return void playHosted(W, orig, this, arguments, theme); if (customJingles.has(jingleKey(name))) return; return orig.apply(this, arguments); };
     wrapped.__wz = true;
     W.playJingle = wrapped;
   }

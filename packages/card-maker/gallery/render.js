@@ -17,6 +17,7 @@ import { h, esc } from "./dom.js";
 import { formatText } from "./format.js";
 import { powersFor, powerSources } from "./powers.js";
 import { artPicTile, onArtPicsChange } from "./artpic.js";
+import { canHaveTheme, playTheme, playingTheme } from "../../deltacards/theme.js";
 export { onArtPicsChange };
 
 export const CARD_W = 176;
@@ -86,6 +87,14 @@ function powerIcons(p) {
   }));
 }
 
+// A card with an approved theme: click its art to hear it, again to stop. ♪ says it has one.
+function themeSpot(p) {
+  const t = p.theme; if (!t || !t.url || !canHaveTheme(p.type, p.rarity)) return null;
+  const mark = (on) => document.querySelectorAll(".wz-gl-theme").forEach((x) => { if (x.dataset.theme === t.url) x.classList.toggle("on", on); });
+  return h("div", { class: `wz-gl-theme${playingTheme() === t.url ? " on" : ""}`, "data-theme": t.url, role: "button", title: "Click to play its theme",
+    onclick: (e) => { e.stopPropagation(); if (playTheme(t, t.url, () => mark(false))) mark(true); } }, h("span", { text: "♪" }));
+}
+
 // A rarity icon: the game's, then UC Editor's copy, then nothing (no broken image).
 function rarityImage(name) {
   if (!/^[A-Za-z0-9_]{1,40}$/.test(String(name || ""))) return null;
@@ -140,6 +149,7 @@ export function tile(p, parts = null) {
     h("div", { class: "wz-gl-cost", text: p.type === "Enchantment" ? "" : String(p.cost ?? "") }),
     tribes,
     p.type === "Monster" ? powerIcons(p) : null,
+    themeSpot(p),
     h("div", { class: "wz-gl-text" }, h("div", { html: formatText(p.desc, names) })),
     p.type === "Monster" ? h("div", { class: "wz-gl-atk", text: String(p.atk ?? "") }) : null,
     rarity,
@@ -268,6 +278,11 @@ export const TILE_CSS = `
 .wz-gl-cost { left: 128px; top: 9px; width: 40px; height: 24px; line-height: 24px; font-size: 20px; color: #00d0ff; z-index: 5; }
 .wz-gl-tribes { right: 12px; top: 106px; height: 16px; width: 80px; z-index: 6; }
 .wz-gl-tribes img { position: absolute; top: 0; max-width: 16px; max-height: 16px; }
+.wz-gl-theme { left: 8px; top: 36px; width: 160px; height: 90px; z-index: 5; cursor: pointer; }
+.wz-gl-theme span { position: absolute; left: 3px; bottom: 3px; width: 18px; height: 18px; border-radius: 9px; background: rgba(0, 0, 0, .7); color: #ffd84a; font: 13px/18px "Segoe UI", Arial, sans-serif; }
+.wz-gl-theme:hover span, .wz-gl-theme.on span { background: #ffd84a; color: #000; }
+.wz-gl-theme.on { box-shadow: inset 0 0 0 2px #ffd84a; }
+.shot .wz-gl-theme { display: none; }
 .wz-gl-powers { left: 164px; top: 40px; width: 0; height: 16px; z-index: 6; }
 .wz-gl-powers > span { position: absolute; top: 0; width: 16px; height: 16px; }
 .wz-gl-powers img { position: absolute; top: 0; right: 0; max-width: 16px; max-height: 16px; image-rendering: pixelated; }

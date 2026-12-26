@@ -285,6 +285,7 @@ function item(ctx, e, rank, listKey) {
       ] : null,
       ctx.onRemove && e.status === "approved" ? removeButton(ctx, e) : null,
       noteButton(ctx, e),
+      ctx.themeButton ? ctx.themeButton(e) : null,
       ctx.onDelete && e.mine ? ownButton(ctx, e) : null));
 }
 

@@ -1,6 +1,6 @@
 # Wizascript privacy notice
 
-Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.19.0)
+Last updated: 2026-12-25 (Wizascript 1.10.0, server 1.22.0)
 
 Wizascript is a free, fan-made UnderScript plugin for Undercards. It isn't made by or connected to Undercards' developers. This page says what Wizascript keeps about you, why, for how long, and how to see or delete it.
 
@@ -24,6 +24,7 @@ Ask me about anything on this page, or to see, correct or delete your data.
 | **Card Gallery posts** | Your cards (text and pictures), your account name, the post's status and any rejection reason | To show approved posts to everyone, and to review new ones. The gallery team may change a post before approving it (you get a note saying what changed) | Legitimate interest: a public gallery you post to | Approved posts: until you delete them (Browse → Delete). Rejected: pictures 30 days, text kept for review. Ask me to remove them |
 | **WZ Users** (linked accounts) | Your account name and the time Wizascript last checked in from your browser (about every 3 minutes while Undercards is open) | The "WZ Users" count on the home page: only the number is shown, never who | Legitimate interest: a count of players using Wizascript | 15 minutes, then deleted |
 | **Watching Boss Mode matches** (linked accounts) | While a boss match of yours is running: your account name, LV, avatar and banner, the boss and your deck's soul. What happens in the match is passed on to whoever watches, never stored | A row on Wizascript players' home pages so they can watch your match. Turn it off with "Let Others Watch My Boss Matches" (Boss Mode tab) | Legitimate interest: a feature you can turn off | Until the match ends (then deleted within 5 minutes; 3 hours at most) |
+| **Card themes** | A sound of up to 10 seconds you add to one of your cards, its file name, its status and any reason it was refused | To play a card's theme in the gallery and in Deltacards matches, after the owner has listened to it | Legitimate interest: a public gallery you post to | Waiting: until it's decided. Approved: public until you remove it (♪ under your post) or delete the post. Refused or replaced: the sound is deleted at once, the note about it after 30 days |
 | **Votes** | Your vote on each post, and which account cast it | Up/down totals | Legitimate interest | While the post exists, or until you change the vote |
 | **Post notes** | Messages between you and the gallery staff about your post | Talking about a post (and a rejection's reason) | Legitimate interest | Messages are deleted 12 months after the note closes |
 | **Usage Statistics** (opt-in) | Each of your own PvP games: soul, win or loss, division and Elo before and after, the opponent's soul, your **starting deck and artifacts**, time | Everyone's card, artifact and soul statistics; your own Profile, History and My Stats (your decks, matchups, streaks and card win rates, shown only to you) | **Consent** (you turn it on and confirm) | Decks: until 15 days after the month ends. Opponent's soul: until the month ends. Games: 12 months after your last game, or 30 days after you unlink every device. Or until you press Delete My Data |
@@ -36,7 +37,7 @@ Ask me about anything on this page, or to see, correct or delete your data.
 ## Who else handles it
 
 - **Cloudflare** hosts the Wizascript server and its database (in the US and Europe). Cloudflare is certified under the EU-U.S. Data Privacy Framework.
-- **GitHub** hosts the Card Gallery's public files: approved posts, with their author's Undercards name. GitHub keeps the history of those files: **a deleted post leaves the gallery, but an older copy can remain in the branch's history.** Ask me if you need it gone from the history too.
+- **GitHub** hosts the Card Gallery's public files: approved posts and card themes, with the posts' author's Undercards name. GitHub keeps the history of those files: **a deleted post or theme leaves the gallery, but an older copy can remain in the branch's history.** Ask me if you need it gone from the history too.
   Boss Mode and Deltacards Decks also download public files from GitHub (the boss fights' cards, and the gallery cards you can use in decks, with their pictures). Like any website, GitHub sees your IP address when that happens; nothing about you or your decks is sent with it.
 - **Discord**: linking reads Undercards' public void (chat room 0) log, as relayed to Discord, to find the one-time line you send. Nothing else from it is kept.
 

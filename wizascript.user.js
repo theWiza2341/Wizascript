@@ -297,6 +297,57 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
     return params.has("wzWatch") && !params.has("gameId") && !params.has("wzBoss");
   }
 
+  // packages/deltacards/theme.js
+  var MAX_FILE = 80 * 1024 * 1024;
+  var MAX_SOURCE_SECONDS = 20 * 60;
+  var canHaveTheme = (kind, rarity) => String(kind).toLowerCase() === "monster" && /(^|_)(LEGENDARY|DETERMINATION)$/.test(rarity || "");
+  var isTheme = (t) => !!(t && typeof t.data === "string" && t.data.length < 24e5 && /^data:audio\/(ogg|wav);base64,[A-Za-z0-9+/]+=*$/.test(t.data));
+  function themeBlob(theme) {
+    const [head, body] = theme.data.split(",");
+    return new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(";")) });
+  }
+  var THEMES_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/sounds/themes/";
+  var readThemes = (index) => Object.fromEntries(Object.entries(index && index.themes || {}).filter(([k, t]) => /^[0-9a-z]{3,8}-\d{1,2}$/.test(k) && t && /^[0-9a-z-]{8,40}\.(ogg|wav)$/.test(t.f)).map(([k, t]) => [k, { url: THEMES_RAW + t.f, seconds: Number(t.s) || 0 }]));
+  var fetched = /* @__PURE__ */ new Map();
+  function hostedSound(url) {
+    if (!fetched.has(url)) fetched.set(url, fetch(url, { cache: "force-cache" }).then(async (r) => {
+      if (!r.ok) throw new Error(String(r.status));
+      return URL.createObjectURL(await r.blob());
+    }).catch((e) => {
+      fetched.delete(url);
+      throw e;
+    }));
+    return fetched.get(url);
+  }
+  var isHosted = (t) => !!(t && typeof t.url === "string" && t.url.startsWith(THEMES_RAW));
+  var CRC = Array.from({ length: 256 }, (_, i) => {
+    let r = i << 24;
+    for (let k = 0; k < 8; k++) r = r & 2147483648 ? r << 1 ^ 79764919 : r << 1;
+    return r >>> 0;
+  });
+  function playInMatch(W, orig, self, args, url) {
+    const A = W.UCAudio;
+    if (!A || typeof A.playTrack !== "function") return;
+    const real = A.playTrack;
+    A.playTrack = function(track, src, ...rest) {
+      return real.call(this, track, /^\/?musics\/cards\//.test(String(src)) ? url : src, ...rest);
+    };
+    try {
+      return orig.apply(self, args);
+    } finally {
+      A.playTrack = real;
+    }
+  }
+  async function playHosted(W, orig, self, args, theme) {
+    if (!isHosted(theme)) return;
+    const asked = Date.now();
+    try {
+      const url = await hostedSound(theme.url);
+      if (Date.now() - asked < 3e3) playInMatch(W, orig, self, args, url);
+    } catch (e) {
+    }
+  }
+
   // packages/deltacards/content.js
   var DB = "deltacards-browser-content";
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -558,6 +609,17 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       } };
     })();
     return artGot;
+  }
+  async function poolThemes() {
+    try {
+      const [view, r] = await Promise.all([readPool(), fetch(`${THEMES_RAW}index.json?t=${Math.floor(Date.now() / 6e4)}`)]);
+      if (!view || !r.ok) return /* @__PURE__ */ new Map();
+      const themes = readThemes(await r.json());
+      const key = (c) => (/^[0-9a-z]{3,8}-\d{1,2}/.exec(c.art || "") || [])[0];
+      return new Map(view.cards.filter((c) => themes[key(c)]).map((c) => [c.id, themes[key(c)]]));
+    } catch (e) {
+      return /* @__PURE__ */ new Map();
+    }
   }
   var isPoolSoul = (key) => /^WZS7100000000/.test(String(key || ""));
   function poolSouls(view, art) {
@@ -9859,34 +9921,6 @@ WZ_EXT_VERSION = 21
     } };
   }
 
-  // packages/deltacards/theme.js
-  var MAX_FILE = 80 * 1024 * 1024;
-  var MAX_SOURCE_SECONDS = 20 * 60;
-  var canHaveTheme = (kind, rarity) => kind === "monster" && (rarity === "LEGENDARY" || rarity === "DETERMINATION");
-  var isTheme = (t) => !!(t && typeof t.data === "string" && t.data.length < 24e5 && /^data:audio\/(ogg|wav);base64,[A-Za-z0-9+/]+=*$/.test(t.data));
-  function themeBlob(theme) {
-    const [head, body] = theme.data.split(",");
-    return new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(";")) });
-  }
-  var CRC = Array.from({ length: 256 }, (_, i) => {
-    let r = i << 24;
-    for (let k = 0; k < 8; k++) r = r & 2147483648 ? r << 1 ^ 79764919 : r << 1;
-    return r >>> 0;
-  });
-  function playInMatch(W, orig, self, args, url) {
-    const A = W.UCAudio;
-    if (!A || typeof A.playTrack !== "function") return;
-    const real = A.playTrack;
-    A.playTrack = function(track, src, ...rest) {
-      return real.call(this, track, /^\/?musics\/cards\//.test(String(src)) ? url : src, ...rest);
-    };
-    try {
-      return orig.apply(self, args);
-    } finally {
-      A.playTrack = real;
-    }
-  }
-
   // packages/deltacards/card-text.js
   var KEYWORDS = [
     "Magic",
@@ -10928,7 +10962,7 @@ WZ_EXT_VERSION = 21
         const theme = customThemes.get(jingleKey(name));
         if (theme) {
           note("custom theme", String(name));
-          return playInMatch(W, orig, this, arguments, theme);
+          return (typeof theme === "string" ? playInMatch : playHosted)(W, orig, this, arguments, theme);
         }
         if (customJingles.has(jingleKey(name))) {
           note("jingle skipped (no file)", String(name));
@@ -12457,6 +12491,13 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n) customThemes.set(jingleKey(n), theme);
         }
       }
+      const shown = customView;
+      if ((shown.cards || []).some((c) => isPoolId(c.fixedId))) poolThemes().then((themes) => {
+        for (const c of shown.cards) if (themes.has(c.fixedId)) {
+          for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n && !customThemes.has(jingleKey(n))) customThemes.set(jingleKey(n), themes.get(c.fixedId));
+        }
+        if (themes.size) note("gallery themes", themes.size);
+      });
       const cards = (customView.cards || []).map((c) => ({ ...c, quantity: 0, selectCards: [], ownerId: 0, playedTurn: -1, drawnTurn: -1 }));
       if (Array.isArray(W.allCards)) {
         const have = new Set(W.allCards.map((c) => c.fixedId));
@@ -12695,12 +12736,18 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
     }
     const customJingles = /* @__PURE__ */ new Set();
+    const customThemes = /* @__PURE__ */ new Map();
     const jingleKey = (n) => String(n).replace(/[​-‍⁠﻿]/g, "").trim().replace(/\s+/g, "_").toLowerCase();
     function applyContent(c) {
       if (contentApplied || !c) return;
       contentApplied = true;
       loadEntries(c.translations);
       for (const card of c.cards || []) for (const n of [card.name, (c.translations || {})[`card-name-${card.fixedId}`]]) if (n) customJingles.add(jingleKey(n));
+      if ((c.cards || []).some((x) => isPoolId(x.fixedId))) poolThemes().then((themes) => {
+        for (const card of c.cards) if (themes.has(card.fixedId)) {
+          for (const n of [card.name, (c.translations || {})[`card-name-${card.fixedId}`]]) if (n) customThemes.set(jingleKey(n), themes.get(card.fixedId));
+        }
+      });
       const addCards = () => {
         if (!Array.isArray(W.allCards)) return false;
         const have = new Set(W.allCards.map((x) => x.fixedId));
@@ -12784,6 +12831,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       const orig = W.playJingle;
       if (typeof orig !== "function" || orig.__wz) return;
       const wrapped = function(name) {
+        const theme = customThemes.get(jingleKey(name));
+        if (theme) return void playHosted(W, orig, this, arguments, theme);
         if (customJingles.has(jingleKey(name))) return;
         return orig.apply(this, arguments);
       };
@@ -13346,29 +13395,29 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     style2.textContent = ".underscript-dialog .wizascript-subsetting { margin-left: 22px; } .underscript-dialog .wizascript-subsetting-2 { margin-left: 44px; }";
     (document.head || document.documentElement).appendChild(style2);
   }
-  function apiFor(settingsApi, p2) {
-    return p2.tab ? settingsApi.page(p2.tab) : settingsApi;
+  function apiFor(settingsApi, p) {
+    return p.tab ? settingsApi.page(p.tab) : settingsApi;
   }
   function registerPluginToggles(plugin2) {
     const settingsApi = plugin2.settings();
     injectSubSettingStyle();
-    const ordered = PLUGINS.filter((p2) => !p2.tab).concat(PLUGINS.filter((p2) => p2.tab));
-    ordered.forEach((p2) => {
-      const api = apiFor(settingsApi, p2);
-      toggles[p2.id] = api.add({
-        key: p2.key,
-        name: p2.name,
-        note: p2.note,
+    const ordered = PLUGINS.filter((p) => !p.tab).concat(PLUGINS.filter((p) => p.tab));
+    ordered.forEach((p) => {
+      const api = apiFor(settingsApi, p);
+      toggles[p.id] = api.add({
+        key: p.key,
+        name: p.name,
+        note: p.note,
         type: "boolean",
         default: false,
         // Appends UnderScript's own "requires a page refresh" note (not for live toggles).
-        refresh: !p2.live,
+        refresh: !p.live,
         // On its own tab a toggle needs no box; a child of a switch that's off isn't shown at all.
-        ...p2.tab ? {} : { category: p2.category },
-        ...p2.parent ? { hidden: () => !isPluginEnabled(p2.parent) } : {},
+        ...p.tab ? {} : { category: p.category },
+        ...p.parent ? { hidden: () => !isPluginEnabled(p.parent) } : {},
         onChange: (value) => {
-          applySubSettingVisibility(p2.id, !!value);
-          (toggleListeners[p2.id] || []).forEach((fn) => {
+          applySubSettingVisibility(p.id, !!value);
+          (toggleListeners[p.id] || []).forEach((fn) => {
             try {
               fn(!!value);
             } catch (e) {
@@ -13376,17 +13425,17 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           });
         }
       });
-      (SUB_SETTINGS[p2.id] || []).forEach((sub) => {
+      (SUB_SETTINGS[p.id] || []).forEach((sub) => {
         subs[sub.key] = api.add({
           key: sub.key,
           name: sub.name,
           note: sub.note,
           type: "boolean",
           default: sub.default,
-          ...p2.tab ? {} : { category: p2.category },
-          ...p2.parent ? { hidden: () => !isPluginEnabled(p2.parent) } : {},
+          ...p.tab ? {} : { category: p.category },
+          ...p.parent ? { hidden: () => !isPluginEnabled(p.parent) } : {},
           // a sub-setting that others depend on shows or hides them at once
-          onChange: () => setTimeout(() => applySubSettingVisibility(p2.id), 0)
+          onChange: () => setTimeout(() => applySubSettingVisibility(p.id), 0)
         });
         if (sub.key === "misc.notepadOpenOnLoad") notepadOpenOnLoad = subs[sub.key];
       });
@@ -13442,16 +13491,16 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     return toggles[id];
   }
   function isPluginEnabled(id) {
-    const p2 = PLUGINS.find((x) => x.id === id);
-    if (p2 && p2.parent && !isPluginEnabled(p2.parent)) return false;
+    const p = PLUGINS.find((x) => x.id === id);
+    if (p && p.parent && !isPluginEnabled(p.parent)) return false;
     const toggle = toggles[id];
     if (toggle) return !!toggle.value();
-    if (!p2) return false;
-    const raw = localStorage.getItem(LS_PREFIX + p2.key);
+    if (!p) return false;
+    const raw = localStorage.getItem(LS_PREFIX + p.key);
     return raw === "1" || raw === "true";
   }
   function anyKeybindPluginEnabled() {
-    return PLUGINS.some((p2) => p2.usesKeybinds && isPluginEnabled(p2.id));
+    return PLUGINS.some((p) => p.usesKeybinds && isPluginEnabled(p.id));
   }
   var LABEL_TO_PLUGIN = {
     "Patch Maker": "patchMaker",
@@ -13480,10 +13529,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
     }
     if (existing) {
-      PLUGINS.forEach((p2) => {
-        if (!p2.legacyDefaultOn) return;
-        if (localStorage.getItem(LS_PREFIX + p2.key) === null) {
-          localStorage.setItem(LS_PREFIX + p2.key, "1");
+      PLUGINS.forEach((p) => {
+        if (!p.legacyDefaultOn) return;
+        if (localStorage.getItem(LS_PREFIX + p.key) === null) {
+          localStorage.setItem(LS_PREFIX + p.key, "1");
         }
       });
     }
@@ -13945,6 +13994,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 - **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes or nothing.
 - **Card themes:** a Legendary or DETERMINATION monster you make in the Deltacards Editor can have its own theme, played when the card is, like the game's. Pick a sound or video under the card and drag a window over the part you want (up to 10 seconds). It plays in your own matches and follows the game's jingle setting. Share codes and deck codes don't carry it.
+- **Card Gallery: themes.** Legendary and DETERMINATION monsters can have a theme there too. Add one under the card in Submit, or later with **\u266A** under your post in Browse. Every theme is listened to before it goes public. A card with a **\u266A** has one: click its art to hear it. It also plays in matches when that card is played. The gallery website has all of this too.
 - **The Switch soul:** Alphys now gives its Royal Invention, Royal Switch.
 
 ### Changes
@@ -13958,6 +14008,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Fixes
 - **Deltacards Editor:** the conditions of "After\u2026" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
+- **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.
 - **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
 - **Custom enchantments:** the picture you upload now shows in matches.
 - **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention\u2026) when you copy one from **Find a card**.
@@ -15254,10 +15305,10 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   var watched = null;
   function watchLine() {
     const games = onlineLine();
-    const p2 = games && games.parentElement;
-    if (!p2 || p2 === watched) return;
-    watched = p2;
-    new MutationObserver(() => show()).observe(p2, { childList: true, subtree: true, characterData: true });
+    const p = games && games.parentElement;
+    if (!p || p === watched) return;
+    watched = p;
+    new MutationObserver(() => show()).observe(p, { childList: true, subtree: true, characterData: true });
     show();
   }
   function initWzOnline() {
@@ -15311,7 +15362,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   function isBackedUpLsKey(key3) {
     if (!key3.startsWith(LS_PREFIX2)) return false;
     const rest = key3.slice(LS_PREFIX2.length);
-    return !SKIP_LS_PREFIXES.some((p2) => rest.startsWith(p2));
+    return !SKIP_LS_PREFIXES.some((p) => rest.startsWith(p));
   }
   function isBackedUpGmKey(key3) {
     return key3.startsWith(GM_PREFIX2) && !SKIP_GM.has(key3);
@@ -15346,7 +15397,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   function describe2(backup) {
     const found = /* @__PURE__ */ new Set();
     Object.keys(backup.gm || {}).forEach((k) => {
-      const hit = FEATURE_LABELS.find(([p2]) => (GM_PREFIX2 + k).startsWith(GM_PREFIX2 + p2));
+      const hit = FEATURE_LABELS.find(([p]) => (GM_PREFIX2 + k).startsWith(GM_PREFIX2 + p));
       if (hit) found.add(hit[1]);
     });
     const settings6 = Object.keys(backup.ls || {}).length;
@@ -15672,14 +15723,14 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     }
   }
   function getMergedGamepad() {
-    let rawPads = Array.from(navigator.getGamepads()).filter((p2) => p2);
+    let rawPads = Array.from(navigator.getGamepads()).filter((p) => p);
     if (hidDevice) {
       const vidHex = hidDevice.vendorId.toString(16).padStart(4, "0");
       const pidHex = hidDevice.productId.toString(16).padStart(4, "0");
-      rawPads = rawPads.filter((p2) => {
-        const id = (p2.id || "").toLowerCase();
+      rawPads = rawPads.filter((p) => {
+        const id = (p.id || "").toLowerCase();
         const isSameDevice = id.includes(vidHex) && id.includes(pidHex);
-        if (isSameDevice && debugLoggingEnabled) console.log("[Wizascript Controller] excluding native Gamepad-API entry for the WebHID-connected device from the merge (buttons unreliable over Bluetooth):", p2.id);
+        if (isSameDevice && debugLoggingEnabled) console.log("[Wizascript Controller] excluding native Gamepad-API entry for the WebHID-connected device from the merge (buttons unreliable over Bluetooth):", p.id);
         return !isSameDevice;
       });
     }
@@ -15708,15 +15759,15 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       rawPads.push({ id: "WebHID Switch Pro Controller", buttons: hidButtons, axes: hidState.axes.slice() });
     }
     if (!rawPads.length) return null;
-    const pads = rawPads.map((p2) => ({ id: p2.id, buttons: p2.buttons, axes: getCalibratedAxes(p2) }));
+    const pads = rawPads.map((p) => ({ id: p.id, buttons: p.buttons, axes: getCalibratedAxes(p) }));
     if (pads.length === 1) return pads[0];
-    const buttonCount = Math.max(...pads.map((p2) => p2.buttons.length));
-    const axesCount = Math.max(...pads.map((p2) => p2.axes.length));
+    const buttonCount = Math.max(...pads.map((p) => p.buttons.length));
+    const axesCount = Math.max(...pads.map((p) => p.axes.length));
     const buttons2 = [];
     for (let i = 0; i < buttonCount; i++) {
       let pressed = false, value = 0;
-      for (const p2 of pads) {
-        const b = p2.buttons[i];
+      for (const p of pads) {
+        const b = p.buttons[i];
         if (!b) continue;
         if (b.pressed) pressed = true;
         if (b.value > value) value = b.value;
@@ -15726,14 +15777,14 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     const axes = [];
     for (let i = 0; i < axesCount; i++) {
       let best = 0;
-      for (const p2 of pads) {
-        const v = p2.axes[i];
+      for (const p of pads) {
+        const v = p.axes[i];
         if (v === void 0) continue;
         if (Math.abs(v) > Math.abs(best)) best = v;
       }
       axes.push(best);
     }
-    return { buttons: buttons2, axes, _mergedFrom: pads.map((p2) => p2.id) };
+    return { buttons: buttons2, axes, _mergedFrom: pads.map((p) => p.id) };
   }
   var lastLoggedRawSnapshot = /* @__PURE__ */ new Map();
   function rawSnapshotsEqual(a, b) {
@@ -15746,15 +15797,15 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   }
   function logRawGamepadStateIfChanged() {
     if (!debugLoggingEnabled) return;
-    const pads = Array.from(navigator.getGamepads()).filter((p2) => p2);
+    const pads = Array.from(navigator.getGamepads()).filter((p) => p);
     if (!pads.length) return;
-    pads.forEach((p2) => {
-      const pressedIdx = p2.buttons.map((b, i) => b.pressed ? i : null).filter((i) => i !== null);
-      const snapshot = { pressedIdx, axes: p2.axes.slice() };
-      const prev = lastLoggedRawSnapshot.get(p2.id);
+    pads.forEach((p) => {
+      const pressedIdx = p.buttons.map((b, i) => b.pressed ? i : null).filter((i) => i !== null);
+      const snapshot = { pressedIdx, axes: p.axes.slice() };
+      const prev = lastLoggedRawSnapshot.get(p.id);
       if (rawSnapshotsEqual(prev, snapshot)) return;
-      lastLoggedRawSnapshot.set(p2.id, snapshot);
-      console.log(`[Wizascript Controller] raw gamepad[${p2.index}] "${p2.id}" mapping="${p2.mapping}" pressed=[${pressedIdx.join(",")}] axes=[${p2.axes.map((v) => v.toFixed(2)).join(",")}]`);
+      lastLoggedRawSnapshot.set(p.id, snapshot);
+      console.log(`[Wizascript Controller] raw gamepad[${p.index}] "${p.id}" mapping="${p.mapping}" pressed=[${pressedIdx.join(",")}] axes=[${p.axes.map((v) => v.toFixed(2)).join(",")}]`);
     });
   }
   var lastMergedButtonState = [];
@@ -16892,6 +16943,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         "<b>Browse</b> / <b>Submit</b> (title bar) open the Card Gallery. First press <b>Link my account</b>: it types a one-time line into void (chat room 0) for you to send, so your posts and votes count as your Undercards account.",
         "In Submit, <b>Read from this editor</b> lists the cards you've made; tick the ones to add, link them into sets, then <b>Review upload</b> and <b>Upload to Gallery</b>. Uploads show to everyone once approved. Check the <b>Guidelines</b> there first.",
         "Changed your mind? In Browse, <b>Cancel</b> a waiting upload of yours or <b>Delete</b> one from the gallery.",
+        "A card with <b>\u266A</b> has a theme: click its art to hear it. Your own Legendary and DT monsters can have one: add it in Submit, or with <b>\u266A</b> under your post.",
         "Right-click a card in Browse to <b>Share</b> it: the link shows the card as a picture in Discord and opens it in the gallery.",
         "<b>Contest</b> shows the running contest (theme, rules, deadline) and past results. <b>Enter cards</b> takes you to Submit, to enter up to 3 designs.",
         "Given a gallery key? Press the <b>\u26BF</b> button at the bottom left of the gallery and enter it. The <b>\u{1F4F1}</b> next to it links your phone or another browser to the same account."
@@ -16899,13 +16951,13 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     }
   };
   function pluginName(id) {
-    const p2 = PLUGINS.find((x) => x.id === id);
-    return p2 ? p2.name : id;
+    const p = PLUGINS.find((x) => x.id === id);
+    return p ? p.name : id;
   }
   function guideHtml(id) {
     const g = GUIDES[id];
     if (!g) return "";
-    return `<div style="opacity:.8;margin-bottom:4px">Works on ${esc(g.pages)}.</div><div style="margin-bottom:4px">${g.summary}</div><ul style="margin:0;padding-left:18px">${g.points().map((p2) => `<li style="margin:2px 0">${p2}</li>`).join("")}</ul>`;
+    return `<div style="opacity:.8;margin-bottom:4px">Works on ${esc(g.pages)}.</div><div style="margin-bottom:4px">${g.summary}</div><ul style="margin:0;padding-left:18px">${g.points().map((p) => `<li style="margin:2px 0">${p}</li>`).join("")}</ul>`;
   }
   var BOX_STYLE = "flex-basis:100%;margin-top:6px;padding:8px 10px;border:1px solid #555;border-radius:4px;background:rgba(255,255,255,0.04);font-size:0.95em;line-height:1.4;white-space:normal;";
   function openGuideDialog(id) {
@@ -16948,7 +17000,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           row2.appendChild(box);
         });
       }
-      const toggle = PLUGINS.find((p2) => p2.id === id);
+      const toggle = PLUGINS.find((p) => p.id === id);
       if (!toggle) return;
       registerSettingWidget(toggle.key, (el6) => {
         const row2 = el6.closest(".flex-start");
@@ -17087,7 +17139,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       currentPage = Math.max(0, Math.min(currentPage, pages.length - 1));
       if (revealActive) {
         const active = activeIndex(labels);
-        const page = pages.findIndex((p2) => active >= p2.start && active < p2.end);
+        const page = pages.findIndex((p) => active >= p.start && active < p.end);
         if (page >= 0) currentPage = page;
       }
       const { start, end } = pages[currentPage];
@@ -17352,11 +17404,11 @@ html ${SCOPE} input[type=file] { color: #bbb; color-scheme: dark; }
       setTimeout(() => item2.focus(), 0);
     }
     function createSection(container) {
-      const p2 = document.createElement("p");
-      p2.className = "uc-new-cards-header";
+      const p = document.createElement("p");
+      p.className = "uc-new-cards-header";
       const label2 = document.createElement("span");
       label2.textContent = "New cards";
-      p2.appendChild(label2);
+      p.appendChild(label2);
       const section = document.createElement("div");
       section.className = "uc-card-section";
       const gallery = document.createElement("div");
@@ -17372,11 +17424,11 @@ html ${SCOPE} input[type=file] { color: #bbb; color-scheme: dark; }
         collapseBtn.textContent = collapsed ? "\u2212" : "+";
         saveState();
       };
-      p2.appendChild(collapseBtn);
-      container.appendChild(p2);
+      p.appendChild(collapseBtn);
+      container.appendChild(p);
       container.appendChild(section);
       ensureCardAddTile(section);
-      return { p: p2, section, gallery };
+      return { p, section, gallery };
     }
     function collectState(container) {
       const header = container.querySelector("p.uc-new-cards-header");
@@ -18451,9 +18503,9 @@ Version: v${version}`;
       });
     }
     function appendSection(label2, isCustom, focusName, beforeNode, startCollapsed = false) {
-      const p2 = document.createElement("p");
-      p2.className = "uc-section-header";
-      p2.dataset.custom = isCustom ? "true" : "false";
+      const p = document.createElement("p");
+      p.className = "uc-section-header";
+      p.dataset.custom = isCustom ? "true" : "false";
       const labelEl = document.createElement("span");
       labelEl.className = "uc-section-label";
       labelEl.textContent = label2 || "[New Balance Section]";
@@ -18485,7 +18537,7 @@ Version: v${version}`;
           labelEl.blur();
         }
       }, true);
-      p2.appendChild(labelEl);
+      p.appendChild(labelEl);
       const ul = document.createElement("ul");
       ul.appendChild(createNewLI());
       const collapseBtn = document.createElement("button");
@@ -18497,7 +18549,7 @@ Version: v${version}`;
         collapseBtn.textContent = collapsed ? "\u2212" : "+";
         saveState();
       };
-      p2.appendChild(collapseBtn);
+      p.appendChild(collapseBtn);
       if (isCustom) {
         const delBtn = document.createElement("button");
         delBtn.className = "uc-section-del";
@@ -18506,56 +18558,56 @@ Version: v${version}`;
         delBtn.onclick = (e) => {
           if (overlay.classList.contains("viewer-mode") || e.detail !== 2) return;
           ul.remove();
-          p2.remove();
+          p.remove();
           saveState();
         };
-        p2.appendChild(delBtn);
+        p.appendChild(delBtn);
       }
       if (beforeNode) {
-        container.insertBefore(p2, beforeNode);
+        container.insertBefore(p, beforeNode);
         container.insertBefore(ul, beforeNode);
       } else {
-        container.appendChild(p2);
+        container.appendChild(p);
         container.appendChild(ul);
       }
       updateDeleteState(ul);
       ul.style.display = startCollapsed ? "none" : "";
       collapseBtn.textContent = startCollapsed ? "+" : "\u2212";
       if (focusName) setTimeout(() => labelEl.focus(), 0);
-      return { p: p2, ul };
+      return { p, ul };
     }
     function getSectionPairs() {
       const pairs = [];
-      container.querySelectorAll("p.uc-section-header").forEach((p2) => {
-        const ul = p2.nextElementSibling;
-        if (ul && ul.tagName === "UL") pairs.push({ p: p2, ul });
+      container.querySelectorAll("p.uc-section-header").forEach((p) => {
+        const ul = p.nextElementSibling;
+        if (ul && ul.tagName === "UL") pairs.push({ p, ul });
       });
       return pairs;
     }
-    function moveSection(p2, dir) {
-      const ul = p2.nextElementSibling;
+    function moveSection(p, dir) {
+      const ul = p.nextElementSibling;
       if (!ul || ul.tagName !== "UL") return;
       const pairs = getSectionPairs();
-      const idx = pairs.findIndex((pair) => pair.p === p2);
+      const idx = pairs.findIndex((pair) => pair.p === p);
       if (idx < 0 || pairs.length <= 1) return;
       const newIdx = (idx + dir + pairs.length) % pairs.length;
       const target = pairs[newIdx];
       const addSectionRow = container.querySelector(".uc-add-section-row");
       if (dir < 0) {
         if (idx === 0) {
-          container.insertBefore(p2, addSectionRow || null);
+          container.insertBefore(p, addSectionRow || null);
           container.insertBefore(ul, addSectionRow || null);
         } else {
-          container.insertBefore(p2, target.p);
+          container.insertBefore(p, target.p);
           container.insertBefore(ul, target.p);
         }
       } else {
         if (idx === pairs.length - 1) {
           container.insertBefore(ul, pairs[0].p);
-          container.insertBefore(p2, ul);
+          container.insertBefore(p, ul);
         } else {
           const after = target.ul.nextElementSibling;
-          container.insertBefore(p2, after);
+          container.insertBefore(p, after);
           container.insertBefore(ul, after);
         }
       }
@@ -18651,10 +18703,10 @@ Version: v${version}`;
       scope: "scoped",
       selector: ".uc-section-label",
       onMatch: () => {
-        const p2 = document.activeElement.closest("p.uc-section-header");
-        if (!p2) return;
-        moveSection(p2, -1);
-        const label2 = p2.querySelector(".uc-section-label");
+        const p = document.activeElement.closest("p.uc-section-header");
+        if (!p) return;
+        moveSection(p, -1);
+        const label2 = p.querySelector(".uc-section-label");
         if (label2) setTimeout(() => label2.focus(), 0);
       }
     });
@@ -18665,10 +18717,10 @@ Version: v${version}`;
       scope: "scoped",
       selector: ".uc-section-label",
       onMatch: () => {
-        const p2 = document.activeElement.closest("p.uc-section-header");
-        if (!p2) return;
-        moveSection(p2, 1);
-        const label2 = p2.querySelector(".uc-section-label");
+        const p = document.activeElement.closest("p.uc-section-header");
+        if (!p) return;
+        moveSection(p, 1);
+        const label2 = p.querySelector(".uc-section-label");
         if (label2) setTimeout(() => label2.focus(), 0);
       }
     });
@@ -18726,13 +18778,13 @@ Version: v${version}`;
       const state4 = { title: "", sections: [], newCards: newCards.collectState(container) };
       const h2 = container.querySelector("h2");
       if (h2) state4.title = h2.textContent.trim();
-      container.querySelectorAll("p.uc-section-header").forEach((p2) => {
-        const labelEl = p2.querySelector(".uc-section-label");
-        const ul = p2.nextElementSibling;
+      container.querySelectorAll("p.uc-section-header").forEach((p) => {
+        const labelEl = p.querySelector(".uc-section-label");
+        const ul = p.nextElementSibling;
         if (!ul) return;
         state4.sections.push({
           label: labelEl ? labelEl.textContent.trim() : "",
-          custom: p2.dataset.custom === "true",
+          custom: p.dataset.custom === "true",
           collapsed: ul.style.display === "none",
           items: [...ul.querySelectorAll(":scope > li")].map((li) => ({
             raw: li.dataset.raw || "",
@@ -18752,8 +18804,8 @@ Version: v${version}`;
       });
       const addSectionRow = container.querySelector(".uc-add-section-row");
       saved.sections.forEach((sec) => {
-        const { p: p2, ul } = appendSection(sec.label, !!sec.custom, false, addSectionRow);
-        const btn = p2.querySelector(".uc-collapse-btn");
+        const { p, ul } = appendSection(sec.label, !!sec.custom, false, addSectionRow);
+        const btn = p.querySelector(".uc-collapse-btn");
         ul.style.display = sec.collapsed ? "none" : "";
         if (btn) btn.textContent = sec.collapsed ? "+" : "\u2212";
         ul.innerHTML = "";
@@ -18950,16 +19002,16 @@ Version: v${version}`;
         overlay.classList.toggle("editor-mode", !isViewerMode2);
         modeToggle.textContent = isViewerMode2 ? "Switch to Editor Mode" : "Switch to Viewer Mode";
         if (isViewerMode2) {
-          container.querySelectorAll("p").forEach((p2) => {
-            const sibling = p2.nextElementSibling;
-            if (sibling && sibling.style.display === "none") p2.style.display = "none";
+          container.querySelectorAll("p").forEach((p) => {
+            const sibling = p.nextElementSibling;
+            if (sibling && sibling.style.display === "none") p.style.display = "none";
           });
           applyFormattingOverlay();
           setEditingEnabled(false);
           logger4.log("mode", "Switched to viewer mode.");
         } else {
-          container.querySelectorAll("p").forEach((p2) => {
-            p2.style.display = "";
+          container.querySelectorAll("p").forEach((p) => {
+            p.style.display = "";
           });
           clearFormattingOverlay();
           setEditingEnabled(true);
@@ -20278,7 +20330,7 @@ Version: v${version}`;
     return definition;
   }
   function deleteCustomPreset(id) {
-    customPresetsCache = loadCustomPresets().filter((p2) => p2.id !== id);
+    customPresetsCache = loadCustomPresets().filter((p) => p.id !== id);
     saveCustomPresets();
     presetTypes.delete(id);
     deactivate(id);
@@ -21073,7 +21125,7 @@ Version: v${version}`;
   function renderList(container, term, onAdd, onCloseWidget, onDelete) {
     container.empty();
     const all = getAvailablePresets();
-    const filtered2 = term ? all.filter((p2) => p2.name.toLowerCase().includes(term.toLowerCase())) : all;
+    const filtered2 = term ? all.filter((p) => p.name.toLowerCase().includes(term.toLowerCase())) : all;
     if (!filtered2.length) {
       container.append($("<div>").text("No presets found.").css({
         padding: "12px",
@@ -21083,7 +21135,7 @@ Version: v${version}`;
       }));
       return;
     }
-    filtered2.sort((a, b) => b.favorited - a.favorited).forEach((p2) => container.append(buildPresetRow(p2, onAdd, onCloseWidget, onDelete)));
+    filtered2.sort((a, b) => b.favorited - a.favorited).forEach((p) => container.append(buildPresetRow(p, onAdd, onCloseWidget, onDelete)));
   }
   function buildCustomRow(onCreateAdHoc) {
     const row2 = $("<div>").css({
@@ -21956,15 +22008,15 @@ Version: v${version}`;
     const players = cells.map(readPlayerCell).filter(Boolean);
     if (!players.length) return null;
     const mode = readMode(row2);
-    const preferred = players.find((p2) => p2.level !== null) || players[0];
+    const preferred = players.find((p) => p.level !== null) || players[0];
     return {
       gameId: players[0].gameId,
       playerId: preferred.playerId,
       mode,
       time: readTimeText(row2),
-      levels: players.map((p2) => p2.level),
+      levels: players.map((p) => p.level),
       // e.g. [580, null] for a CPU match
-      ranks: players.map((p2) => p2.rank)
+      ranks: players.map((p) => p.rank)
       // e.g. ["EMERALD_III", null]
     };
   }
@@ -22287,10 +22339,10 @@ Version: v${version}`;
     list2.forEach((entry) => {
       let text = "";
       let iconWidth = 0;
-      entry.players.forEach((p2, i) => {
+      entry.players.forEach((p, i) => {
         if (i > 0) text += " vs ";
-        text += `\u2665 ${p2.username || "?"}${p2.level !== null ? ` LV ${p2.level}` : ""}`;
-        if (entry.mode === "RANKED" && p2.rank) iconWidth += RANK_ICON_WIDTH_PX;
+        text += `\u2665 ${p.username || "?"}${p.level !== null ? ` LV ${p.level}` : ""}`;
+        if (entry.mode === "RANKED" && p.rank) iconWidth += RANK_ICON_WIDTH_PX;
       });
       text += `   ${entry.time || ""}`;
       const width = ctx.measureText(text).width + iconWidth;
@@ -22312,7 +22364,7 @@ Version: v${version}`;
       return;
     }
     const filtered2 = entries2.filter(
-      (entry) => isModeAllowed(entry.mode) && levelsPass(entry.players.map((p2) => p2.level)) && ranksPass(entry.players.map((p2) => p2.rank), entry.mode)
+      (entry) => isModeAllowed(entry.mode) && levelsPass(entry.players.map((p) => p.level)) && ranksPass(entry.players.map((p) => p.rank), entry.mode)
     );
     const list2 = filtered2.length ? filtered2 : entries2;
     const currentGameId = new URLSearchParams(location.search).get("gameId");
@@ -22361,7 +22413,7 @@ Version: v${version}`;
       background: ${isCurrent ? "rgba(77,217,232,0.12)" : "rgba(255,255,255,0.03)"};
       border-radius: 2px;
     `;
-      entry.players.forEach((p2, i) => {
+      entry.players.forEach((p, i) => {
         if (i > 0) {
           const divider = document.createElement("span");
           divider.textContent = "vs";
@@ -22378,23 +22430,23 @@ Version: v${version}`;
         white-space: nowrap;
         cursor: pointer;
       `;
-        const showRankIcon = entry.mode === "RANKED" && p2.rank;
+        const showRankIcon = entry.mode === "RANKED" && p.rank;
         const rankIcon = document.createElement("img");
         if (showRankIcon) {
-          rankIcon.src = divisionIconUrl(p2.rank);
-          rankIcon.alt = p2.rank;
-          rankIcon.title = p2.rank.replace(/_/g, " ");
+          rankIcon.src = divisionIconUrl(p.rank);
+          rankIcon.alt = p.rank;
+          rankIcon.title = p.rank.replace(/_/g, " ");
           rankIcon.style.cssText = "height:12px; vertical-align:middle; margin-right:2px;";
         }
         const heart2 = document.createElement("span");
         heart2.textContent = "\u2665 ";
-        heart2.style.color = soulColor(p2.soul);
+        heart2.style.color = soulColor(p.soul);
         const name = document.createElement("span");
-        name.textContent = p2.username || "?";
-        name.style.color = soulColor(p2.soul);
+        name.textContent = p.username || "?";
+        name.style.color = soulColor(p.soul);
         name.style.fontWeight = "bold";
         const lvl = document.createElement("span");
-        lvl.textContent = p2.level !== null ? ` LV ${p2.level}` : "";
+        lvl.textContent = p.level !== null ? ` LV ${p.level}` : "";
         lvl.style.cssText = "color:#6fa8ff; opacity:0.9;";
         if (showRankIcon) playerEl.appendChild(rankIcon);
         playerEl.append(heart2, name, lvl);
@@ -22405,8 +22457,8 @@ Version: v${version}`;
           playerEl.style.textDecoration = "none";
         });
         playerEl.addEventListener("click", () => {
-          logDebug(`[guide] Jumping to gameId=${entry.gameId}, playerId=${p2.playerId}.`);
-          jumpTo(plugin2, entry.gameId, p2.playerId);
+          logDebug(`[guide] Jumping to gameId=${entry.gameId}, playerId=${p.playerId}.`);
+          jumpTo(plugin2, entry.gameId, p.playerId);
         });
         row2.appendChild(playerEl);
       });
@@ -22489,15 +22541,15 @@ Version: v${version}`;
       return [];
     }
     console.log(`${LOG} [scope] ${scoped.length} active game(s).`);
-    console.table(scoped.flatMap((g) => g.players.map((p2) => ({
+    console.table(scoped.flatMap((g) => g.players.map((p) => ({
       gameId: g.gameId,
       mode: g.mode,
       time: g.time,
-      playerId: p2.playerId,
-      username: p2.username,
-      soul: p2.soul,
-      level: p2.level,
-      rank: p2.rank
+      playerId: p.playerId,
+      username: p.username,
+      soul: p.soul,
+      level: p.level,
+      rank: p.rank
     }))));
     return scoped;
   }
@@ -24684,8 +24736,8 @@ Version: v${version}`;
         if (lastRect) {
           const c = center(lastRect);
           it = list2.reduce((best, cand) => {
-            const p2 = center(cand.el.getBoundingClientRect());
-            const d = Math.hypot(p2.x - c.x, p2.y - c.y);
+            const p = center(cand.el.getBoundingClientRect());
+            const d = Math.hypot(p.x - c.x, p.y - c.y);
             return !best || d < best.d ? { it: cand, d } : best;
           }, null).it;
         } else {
@@ -24782,9 +24834,9 @@ Version: v${version}`;
       list2.forEach((cand) => {
         if (cand === it) return;
         const r = cand.el.getBoundingClientRect();
-        const p2 = center(r);
-        const dx = p2.x - c.x;
-        const dy = p2.y - c.y;
+        const p = center(r);
+        const dx = p.x - c.x;
+        const dy = p.y - c.y;
         let primary2;
         let ortho;
         const sameRow = Math.abs(dy) <= Math.max(cr.height, r.height) * 0.6;
@@ -25953,7 +26005,7 @@ Version: v${version}`;
     t2 = t2.replace(/\[\[([^\]]+)\]\]/g, (m, inner) => put(`<span style="background-color:${SWITCH_BG[sw++ % 2]};">${inline(inner, refs)}</span>`));
     const html = t2.split("\n").map((line) => {
       const parts = line.split(/(\u0000\d+\u0001)/);
-      return parts.map((p2, i) => i % 2 ? p2 : inline(p2, refs)).join("");
+      return parts.map((p, i) => i % 2 ? p : inline(p, refs)).join("");
     }).join("<br>");
     return html.replace(/\u0000(\d+)\u0001/g, (m, i) => hold[Number(i)] || "");
   }
@@ -25980,7 +26032,7 @@ Version: v${version}`;
     { word: "Shock", icon: "shock" },
     { word: "Bullseye", icon: "bullseye" }
   ];
-  var BY_WORD = new Map(POWERS.map((p2) => [p2.word.toLowerCase(), p2]));
+  var BY_WORD = new Map(POWERS.map((p) => [p.word.toLowerCase(), p]));
   function plainText(desc) {
     return String(desc || "").replace(/\{\{stats:([^}]*)\}\}/gi, (m, a) => a.split("|").join("/")).replace(/\{\{[^}]*\}\}/g, "").replace(/\{#?[A-Za-z0-9]+[;|]([^{}]*)\}/g, "$1").replace(/\{([^{}]+)\}/g, "$1").replace(/\[\[([^\]]+)\]\]/g, "$1").replace(/_(.+?)_/g, "$1").replace(/\\(.)/g, "$1");
   }
@@ -25992,9 +26044,9 @@ Version: v${version}`;
     for (const piece2 of s.split(/\s*(?:,|\band\b)\s*/)) {
       if (!piece2) continue;
       const m = /^([A-Z][A-Za-z]*)(?:\s*\((\d+)\))?$/.exec(piece2.trim());
-      const p2 = m && BY_WORD.get(m[1].toLowerCase());
-      if (!p2 || m[1][0] !== p2.word[0]) return null;
-      out.push({ ...p2, count: p2.counter && m[2] ? Number(m[2]) : null });
+      const p = m && BY_WORD.get(m[1].toLowerCase());
+      if (!p || m[1][0] !== p.word[0]) return null;
+      out.push({ ...p, count: p.counter && m[2] ? Number(m[2]) : null });
     }
     return out;
   }
@@ -26003,10 +26055,10 @@ Version: v${version}`;
     const text = plainText(part.desc);
     const found = [];
     const seen2 = /* @__PURE__ */ new Set();
-    const add = (p2) => {
-      if (!seen2.has(p2.icon)) {
-        seen2.add(p2.icon);
-        found.push(p2);
+    const add = (p) => {
+      if (!seen2.has(p.icon)) {
+        seen2.add(p.icon);
+        found.push(p);
       }
     };
     if (/DETERMINATION$/i.test(part.rarity || "")) add({ icon: "determination", game: "Determination" });
@@ -26025,9 +26077,9 @@ Version: v${version}`;
     if (program) add({ ...BY_WORD.get("program"), count: Number(program[1]) });
     return found;
   }
-  function powerSources(p2, { uce, uc }) {
-    const game = p2.game || p2.icon.charAt(0).toUpperCase() + p2.icon.slice(1);
-    return [`${uce}images/powers/${p2.icon}.png`, `${uc}/images/powers/${game}.png`];
+  function powerSources(p, { uce, uc }) {
+    const game = p.game || p.icon.charAt(0).toUpperCase() + p.icon.slice(1);
+    return [`${uce}images/powers/${p.icon}.png`, `${uc}/images/powers/${game}.png`];
   }
 
   // packages/card-maker/gallery/artpic.js
@@ -26081,8 +26133,8 @@ Version: v${version}`;
       }
     }
     const ink = new Uint8Array(w * h2);
-    for (let p2 = 0, i = 0; p2 < ink.length; p2++, i += 4) {
-      if (px[i + 3] >= 40 && Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 60) ink[p2] = 1;
+    for (let p = 0, i = 0; p < ink.length; p++, i += 4) {
+      if (px[i + 3] >= 40 && Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 60) ink[p] = 1;
     }
     const colShare = (x, y0, y1) => {
       let n = 0;
@@ -26237,13 +26289,13 @@ Version: v${version}`;
     const bottom = Math.max(0, ...out.map((o) => o.y + o.src[3] - o.src[2] + 1));
     return { words: out, height: Math.max(bottom, y + text.pitch) };
   }
-  function layoutStrip(p2) {
-    if (!p2.lines) return null;
+  function layoutStrip(p) {
+    if (!p.lines) return null;
     for (const tw of [ONE, TWO]) {
       const inner = tw - 2 * (BORDER + PAD);
       const heads = [];
       let x = 0, y = 0, rowH = 0, fits = true;
-      for (const b of p2.head) {
+      for (const b of p.head) {
         const bw = b.x1 - b.x0 + 1, bh = b.y1 - b.y0 + 1;
         if (bw > inner) {
           fits = false;
@@ -26265,7 +26317,7 @@ Version: v${version}`;
         hd.dy = Math.floor((tall - (hd.b.y1 - hd.b.y0 + 1)) / 2);
       });
       const headH = y + rowH;
-      const text = flow(p2.lines, inner);
+      const text = flow(p.lines, inner);
       if (!text) continue;
       const need = BORDER + PAD + headH + 9 + text.height + PAD + BORDER;
       if (tw === ONE && need > H) continue;
@@ -26273,15 +26325,15 @@ Version: v${version}`;
     }
     return null;
   }
-  function draw(img, p2, lay) {
+  function draw(img, p, lay) {
     const c = document.createElement("canvas");
     c.width = lay.w;
     c.height = lay.h;
     const g = c.getContext("2d");
     g.imageSmoothingEnabled = false;
-    g.fillStyle = `rgb(${p2.bg.join(",")})`;
+    g.fillStyle = `rgb(${p.bg.join(",")})`;
     g.fillRect(0, 0, lay.w, lay.h);
-    g.fillStyle = `rgb(${p2.border.join(",")})`;
+    g.fillStyle = `rgb(${p.border.join(",")})`;
     g.fillRect(0, 0, lay.w, BORDER);
     g.fillRect(0, lay.h - BORDER, lay.w, BORDER);
     g.fillRect(0, 0, BORDER, lay.h);
@@ -26344,6 +26396,468 @@ Version: v${version}`;
     return img;
   }
 
+  // packages/deltacards/theme.js
+  var THEME_SECONDS = 10;
+  var MIN_SECONDS = 0.5;
+  var MAX_FILE = 80 * 1024 * 1024;
+  var MAX_SOURCE_SECONDS = 20 * 60;
+  var RATE = 48e3;
+  var canHaveTheme = (kind, rarity) => String(kind).toLowerCase() === "monster" && /(^|_)(LEGENDARY|DETERMINATION)$/.test(rarity || "");
+  var isTheme = (t2) => !!(t2 && typeof t2.data === "string" && t2.data.length < 24e5 && /^data:audio\/(ogg|wav);base64,[A-Za-z0-9+/]+=*$/.test(t2.data));
+  function themeBlob(theme) {
+    const [head, body] = theme.data.split(",");
+    return new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(";")) });
+  }
+  var toData = (bytes2, type) => {
+    let t2 = "";
+    for (let i = 0; i < bytes2.length; i += 8192) t2 += String.fromCharCode(...bytes2.subarray(i, i + 8192));
+    return `data:${type};base64,${btoa(t2)}`;
+  };
+  var THEMES_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/sounds/themes/";
+  var readThemes = (index) => Object.fromEntries(Object.entries(index && index.themes || {}).filter(([k, t2]) => /^[0-9a-z]{3,8}-\d{1,2}$/.test(k) && t2 && /^[0-9a-z-]{8,40}\.(ogg|wav)$/.test(t2.f)).map(([k, t2]) => [k, { url: THEMES_RAW + t2.f, seconds: Number(t2.s) || 0 }]));
+  var fetched = /* @__PURE__ */ new Map();
+  function hostedSound(url) {
+    if (!fetched.has(url)) fetched.set(url, fetch(url, { cache: "force-cache" }).then(async (r) => {
+      if (!r.ok) throw new Error(String(r.status));
+      return URL.createObjectURL(await r.blob());
+    }).catch((e) => {
+      fetched.delete(url);
+      throw e;
+    }));
+    return fetched.get(url);
+  }
+  var isHosted = (t2) => !!(t2 && typeof t2.url === "string" && t2.url.startsWith(THEMES_RAW));
+  var CRC = Array.from({ length: 256 }, (_, i) => {
+    let r = i << 24;
+    for (let k = 0; k < 8; k++) r = r & 2147483648 ? r << 1 ^ 79764919 : r << 1;
+    return r >>> 0;
+  });
+  function oggOpus(packets, channels, preSkip, frames) {
+    const serial = 22362;
+    const pages = [];
+    let seq = 0;
+    const page = (list3, granule2, flags) => {
+      const lacing = [];
+      for (const p of list3) {
+        let n = p.length;
+        while (n >= 255) {
+          lacing.push(255);
+          n -= 255;
+        }
+        lacing.push(n);
+      }
+      const head = 27 + lacing.length;
+      const out2 = new Uint8Array(head + list3.reduce((n, p) => n + p.length, 0));
+      const d = new DataView(out2.buffer);
+      out2.set([79, 103, 103, 83, 0, flags]);
+      d.setUint32(6, granule2 >>> 0, true);
+      d.setUint32(10, Math.floor(granule2 / 2 ** 32), true);
+      d.setUint32(14, serial, true);
+      d.setUint32(18, seq++, true);
+      out2[26] = lacing.length;
+      out2.set(lacing, 27);
+      let at2 = head;
+      for (const p of list3) {
+        out2.set(p, at2);
+        at2 += p.length;
+      }
+      let c = 0;
+      for (const b of out2) c = (c << 8 ^ CRC[(c >>> 24 ^ b) & 255]) >>> 0;
+      d.setUint32(22, c, true);
+      pages.push(out2);
+    };
+    const id = new Uint8Array(19);
+    const v = new DataView(id.buffer);
+    id.set(new TextEncoder().encode("OpusHead"));
+    id[8] = 1;
+    id[9] = channels;
+    v.setUint16(10, preSkip, true);
+    v.setUint32(12, RATE, true);
+    const tags = new Uint8Array(26);
+    tags.set(new TextEncoder().encode("OpusTags"));
+    tags[8] = 10;
+    tags.set(new TextEncoder().encode("Wizascript"), 12);
+    page([id], 0, 2);
+    page([tags], 0, 0);
+    let list2 = [], segments = 0, granule = 0;
+    packets.forEach((p, i) => {
+      const s = Math.floor(p.bytes.length / 255) + 1;
+      if (segments + s > 255 || list2.length >= 50) {
+        page(list2, granule, 0);
+        list2 = [];
+        segments = 0;
+      }
+      list2.push(p.bytes);
+      segments += s;
+      granule += p.frames;
+      if (i === packets.length - 1) page(list2, Math.min(granule, preSkip + frames), 4);
+    });
+    const out = new Uint8Array(pages.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of pages) {
+      out.set(p, at);
+      at += p.length;
+    }
+    return out;
+  }
+  async function encodeOpus(buf) {
+    const Enc = window.AudioEncoder, Data = window.AudioData;
+    if (!Enc || !Data) return null;
+    const ch = buf.numberOfChannels;
+    const config = { codec: "opus", sampleRate: RATE, numberOfChannels: ch, bitrate: ch === 2 ? 128e3 : 8e4 };
+    if (!(await Enc.isConfigSupported(config)).supported) return null;
+    const packets = [];
+    let head = null, failed = null;
+    const enc = new Enc({ error: (e) => {
+      failed = e;
+    }, output: (c, meta) => {
+      const bytes2 = new Uint8Array(c.byteLength);
+      c.copyTo(bytes2);
+      packets.push({ bytes: bytes2, frames: Math.round((c.duration || 2e4) * RATE / 1e6) });
+      const d = meta && meta.decoderConfig && meta.decoderConfig.description;
+      if (d && !head) head = new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0));
+    } });
+    enc.configure(config);
+    const total = Math.ceil((buf.length + 1920) / 960) * 960;
+    for (let at = 0; at < total; at += 9600) {
+      const n = Math.min(9600, total - at);
+      const data2 = new Float32Array(n * ch);
+      for (let c = 0; c < ch; c++) data2.set(buf.getChannelData(c).subarray(at, Math.min(buf.length, at + n)), c * n);
+      const a = new Data({ format: "f32-planar", sampleRate: RATE, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(at / RATE * 1e6), data: data2 });
+      enc.encode(a);
+      a.close();
+    }
+    await enc.flush();
+    enc.close();
+    if (failed || !packets.length) return null;
+    const preSkip = head && head.length >= 12 ? head[10] | head[11] << 8 : 312;
+    return oggOpus(packets, ch, preSkip, buf.length);
+  }
+  function wav(buf) {
+    const n = buf.length, x = buf.getChannelData(0);
+    const out = new Uint8Array(44 + n * 2), d = new DataView(out.buffer);
+    const word = (o, s) => out.set(new TextEncoder().encode(s), o);
+    word(0, "RIFF");
+    d.setUint32(4, 36 + n * 2, true);
+    word(8, "WAVEfmt ");
+    d.setUint32(16, 16, true);
+    d.setUint16(20, 1, true);
+    d.setUint16(22, 1, true);
+    d.setUint32(24, buf.sampleRate, true);
+    d.setUint32(28, buf.sampleRate * 2, true);
+    d.setUint16(32, 2, true);
+    d.setUint16(34, 16, true);
+    word(36, "data");
+    d.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true);
+    return out;
+  }
+  async function piece(buf, start, seconds, rate3, channels) {
+    const c = new OfflineAudioContext(channels, Math.max(1, Math.round(seconds * rate3)), rate3);
+    const s = c.createBufferSource();
+    s.buffer = buf;
+    const g = c.createGain();
+    const out = start + seconds < buf.duration - 0.05 ? Math.min(0.35, seconds / 4) : 0.01;
+    g.gain.setValueAtTime(start > 0.05 ? 0 : 1, 0);
+    g.gain.linearRampToValueAtTime(1, 0.01);
+    g.gain.setValueAtTime(1, seconds - out);
+    g.gain.linearRampToValueAtTime(0, seconds);
+    s.connect(g);
+    g.connect(c.destination);
+    s.start(0, start, seconds);
+    return c.startRendering();
+  }
+  async function makeTheme(buf, start, seconds, name) {
+    seconds = Math.min(THEME_SECONDS, seconds, buf.duration - start);
+    let bytes2 = null;
+    try {
+      bytes2 = await encodeOpus(await piece(buf, start, seconds, RATE, Math.min(2, buf.numberOfChannels)));
+    } catch (e) {
+      console.warn("[Wizascript] No Opus here, the theme is saved as WAV.", e);
+    }
+    const type = bytes2 ? "audio/ogg" : "audio/wav";
+    if (!bytes2) bytes2 = wav(await piece(buf, start, seconds, 24e3, 1));
+    return { data: toData(bytes2, type), name: String(name || "theme").slice(0, 80), seconds: Math.round(seconds * 10) / 10 };
+  }
+  async function decode(file) {
+    if (file.size > MAX_FILE) throw new Error("That file is over 80 MB. Use a shorter one.");
+    const url = URL.createObjectURL(file);
+    const long = await new Promise((ok) => {
+      const a = document.createElement("video");
+      a.preload = "metadata";
+      a.onloadedmetadata = () => ok(a.duration);
+      a.onerror = () => ok(0);
+      setTimeout(() => ok(0), 5e3);
+      a.src = url;
+    });
+    URL.revokeObjectURL(url);
+    if (Number.isFinite(long) && long > MAX_SOURCE_SECONDS) throw new Error("That's over 20 minutes long. Use a shorter file.");
+    try {
+      return await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await file.arrayBuffer());
+    } catch (e) {
+      throw new Error("Your browser can't read the sound in that file. Try an MP3, OGG, WAV or MP4.");
+    }
+  }
+  var playing = null;
+  var playingTheme = () => playing ? playing.key : null;
+  function stopTheme() {
+    const p = playing;
+    playing = null;
+    if (p) {
+      p.audio.pause();
+      if (p.url) URL.revokeObjectURL(p.url);
+      if (p.done) p.done();
+    }
+  }
+  function playTheme(theme, key3, done) {
+    const again = playing && playing.key === key3;
+    stopTheme();
+    if (again || !(isTheme(theme) || isHosted(theme))) return false;
+    const audio = new Audio();
+    audio.volume = previewVolume();
+    const me = { key: key3, audio, done };
+    playing = me;
+    const end = () => {
+      if (playing === me) stopTheme();
+    };
+    audio.addEventListener("ended", end);
+    const start = (url) => {
+      if (playing !== me) return;
+      audio.src = url;
+      audio.play().catch(end);
+    };
+    if (isTheme(theme)) {
+      me.url = URL.createObjectURL(themeBlob(theme));
+      start(me.url);
+    } else hostedSound(theme.url).then(start, end);
+    return true;
+  }
+  function previewVolume() {
+    const W2 = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+    try {
+      const v = W2.UCAudio && W2.UCAudio.getJingleVolume();
+      if (typeof v === "number" && v >= 0 && v <= 1) return v * 0.5;
+    } catch (e) {
+    }
+    return 0.3;
+  }
+  var CSS4 = `
+.wz-th-back { position: fixed; inset: 0; z-index: 2147482000; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; }
+.wz-th-box { width: min(680px, 94vw); background: #171923; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 12px; padding: 16px 18px; font: 14px/1.45 system-ui, sans-serif; text-align: left; box-shadow: 0 14px 50px rgba(0,0,0,.6); }
+.wz-th-box * { box-sizing: border-box; }
+.wz-th-box b.t { font-size: 17px; display: block; margin-bottom: 2px; }
+.wz-th-box .note { color: #b4b8c9; font-size: 13px; }
+.wz-th-wave { position: relative; height: 110px; margin: 12px 0 6px; background: #0b0c11; border: 1px solid #2a2d3a; border-radius: 8px; overflow: hidden; touch-action: none; cursor: pointer; user-select: none; }
+.wz-th-wave canvas { width: 100%; height: 100%; display: block; }
+.wz-th-win { position: absolute; top: 0; bottom: 0; background: rgba(255,204,51,.2); border: 2px solid #ffcc33; border-radius: 4px; cursor: grab; min-width: 6px; }
+.wz-th-win.drag { cursor: grabbing; }
+.wz-th-win i { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
+.wz-th-win i.l { left: -6px; } .wz-th-win i.r { right: -6px; }
+.wz-th-head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; display: none; }
+.wz-th-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; }
+.wz-th-row label { margin: 0; font-weight: 400; display: flex; gap: 6px; align-items: center; }
+.wz-th-row input { width: 76px; background: #0b0c11; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 6px; padding: 4px 6px; font: inherit; }
+.wz-th-box button { background: #23263a; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 8px; padding: 6px 12px; font: 700 14px system-ui, sans-serif; cursor: pointer; }
+.wz-th-box button:hover { border-color: #8a90ad; }
+.wz-th-box button.go { background: #ffcc33; border-color: #ffcc33; color: #1a1300; margin-left: auto; }
+.wz-th-box button:disabled { opacity: .5; cursor: default; }`;
+  var el2 = (tag, props, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...kids);
+    return e;
+  };
+  var clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+  function pickTheme() {
+    return new Promise((ok) => {
+      const input = el2("input", { type: "file", accept: "audio/*,video/mp4,video/webm,.mp3,.ogg,.opus,.wav,.m4a,.flac" });
+      input.addEventListener("change", () => {
+        const f = input.files && input.files[0];
+        ok(f ? cropTheme(f) : null);
+      });
+      input.addEventListener("cancel", () => ok(null));
+      input.click();
+    });
+  }
+  async function cropTheme(file) {
+    if (!document.getElementById("wz-th-css")) document.head.append(el2("style", { id: "wz-th-css", textContent: CSS4 }));
+    stopTheme();
+    const box = el2("div", { className: "wz-th-box" }, el2("b", { className: "t", textContent: "Card theme" }), el2("div", { className: "note", textContent: "Reading the file\u2026" }));
+    const back = el2("div", { className: "wz-th-back", id: "wz-theme-crop" }, box);
+    document.body.append(back);
+    for (const ev of ["keydown", "keyup", "keypress"]) back.addEventListener(ev, (e) => e.stopPropagation());
+    let finish;
+    const result = new Promise((r) => {
+      finish = r;
+    });
+    let ctx = null, src = null, timer2 = 0;
+    const silence = () => {
+      clearInterval(timer2);
+      if (src) {
+        src.onended = null;
+        try {
+          src.stop();
+        } catch (e) {
+        }
+        src = null;
+      }
+    };
+    const close = (theme) => {
+      silence();
+      if (ctx) ctx.close().catch(() => {
+      });
+      back.remove();
+      finish(theme || null);
+    };
+    const esc5 = (e) => {
+      if (e.key !== "Escape") return;
+      if (!back.isConnected) {
+        window.removeEventListener("keydown", esc5, true);
+        return;
+      }
+      e.stopPropagation();
+      window.removeEventListener("keydown", esc5, true);
+      close(null);
+    };
+    window.addEventListener("keydown", esc5, true);
+    const fail = (text) => {
+      box.replaceChildren(el2("b", { className: "t", textContent: "Card theme" }), el2("div", { className: "note", id: "wz-th-error", textContent: text }), el2("div", { className: "wz-th-row" }, el2("button", { textContent: "Close", onclick: () => close(null) })));
+    };
+    let buf;
+    try {
+      buf = await decode(file);
+      if (buf.duration < MIN_SECONDS) throw new Error("That sound is too short.");
+    } catch (e) {
+      fail(e.message);
+      return result;
+    }
+    if (!back.isConnected) return result;
+    const D = buf.duration;
+    let start = 0, len = Math.min(THEME_SECONDS, D);
+    const canvas = el2("canvas", {});
+    const win2 = el2("div", { className: "wz-th-win", title: "Drag to move, or drag an edge" }, el2("i", { className: "l" }), el2("i", { className: "r" }));
+    const head = el2("div", { className: "wz-th-head" });
+    const wave = el2("div", { className: "wz-th-wave" }, canvas, win2, head);
+    const num = (id, label2) => el2("input", { id, type: "number", step: "0.1", min: "0", ariaLabel: label2 });
+    const from = num("wz-th-from", "Start in seconds"), size = num("wz-th-len", "Length in seconds");
+    const said = el2("span", { className: "note" });
+    const play = el2("button", { id: "wz-th-play", textContent: "\u25B6 Listen" });
+    const use = el2("button", { className: "go", id: "wz-th-use", textContent: "Use this part" });
+    box.replaceChildren(
+      el2("b", { className: "t", textContent: "Card theme" }),
+      el2("div", { className: "note", textContent: D > THEME_SECONDS ? `A theme can be up to ${THEME_SECONDS} seconds. Drag the yellow window over the part you want.` : "Drag the edges if you want it shorter." }),
+      wave,
+      el2("div", { className: "wz-th-row" }, el2("label", {}, "Start", from, "s"), el2("label", {}, "Length", size, "s"), said),
+      el2("div", { className: "wz-th-row" }, play, el2("button", { textContent: "Cancel", id: "wz-th-cancel", onclick: () => close(null) }), use)
+    );
+    const draw2 = () => {
+      win2.style.left = `${start / D * 100}%`;
+      win2.style.width = `${len / D * 100}%`;
+      said.textContent = `${clock(start)} to ${clock(start + len)} of ${clock(D)}`;
+      if (document.activeElement !== from) from.value = start.toFixed(1);
+      if (document.activeElement !== size) size.value = len.toFixed(1);
+    };
+    const set2 = (s, l) => {
+      len = Math.max(Math.min(MIN_SECONDS, D), Math.min(THEME_SECONDS, D, l));
+      start = Math.max(0, Math.min(D - len, s));
+      draw2();
+    };
+    {
+      const w = canvas.width = 1280, hh = canvas.height = 220, g = canvas.getContext("2d"), x = buf.getChannelData(0), k = x.length / w;
+      g.fillStyle = "#7f88b8";
+      const tops = [];
+      for (let i = 0; i < w; i++) {
+        let m = 0;
+        const a = Math.floor(i * k), b = Math.floor((i + 1) * k), step = Math.max(1, Math.floor((b - a) / 60));
+        for (let j = a; j < b; j += step) m = Math.max(m, Math.abs(x[j]));
+        tops.push(m);
+      }
+      const max = Math.max(...tops) || 1;
+      tops.forEach((m, i) => {
+        const y = Math.max(2, m / max * hh * 0.92);
+        g.fillRect(i, (hh - y) / 2, 1, y);
+      });
+    }
+    const stop = () => {
+      silence();
+      play.textContent = "\u25B6 Listen";
+      head.style.display = "none";
+    };
+    const listen = async () => {
+      silence();
+      ctx = ctx || new AudioContext();
+      await ctx.resume();
+      const cut = await piece(buf, start, len, ctx.sampleRate, Math.min(2, buf.numberOfChannels));
+      if (!back.isConnected) return;
+      silence();
+      src = ctx.createBufferSource();
+      src.buffer = cut;
+      const g = ctx.createGain();
+      g.gain.value = previewVolume();
+      src.connect(g);
+      g.connect(ctx.destination);
+      src.onended = stop;
+      src.start();
+      const t0 = ctx.currentTime, s0 = start;
+      play.textContent = "\u25A0 Stop";
+      head.style.display = "block";
+      timer2 = setInterval(() => {
+        head.style.left = `${(s0 + ctx.currentTime - t0) / D * 100}%`;
+      }, 40);
+    };
+    play.addEventListener("click", () => {
+      if (src) stop();
+      else listen();
+    });
+    from.addEventListener("input", () => {
+      stop();
+      if (from.value !== "") set2(Number(from.value), len);
+    });
+    size.addEventListener("input", () => {
+      stop();
+      if (size.value !== "") set2(start, Number(size.value));
+    });
+    for (const i of [from, size]) i.addEventListener("blur", draw2);
+    wave.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      stop();
+      const r = wave.getBoundingClientRect();
+      const at = (ev) => (ev.clientX - r.left) / r.width * D;
+      const mode = e.target.className === "l" ? "l" : e.target.className === "r" ? "r" : "m";
+      if (e.target !== win2 && mode === "m") set2(at(e) - len / 2, len);
+      const p0 = at(e), s0 = start, l0 = len;
+      wave.setPointerCapture(e.pointerId);
+      win2.classList.add("drag");
+      const move = (ev) => {
+        const d = at(ev) - p0;
+        if (mode === "m") set2(s0 + d, l0);
+        else if (mode === "r") set2(s0, Math.min(l0 + d, D - s0));
+        else {
+          const s = Math.max(0, s0 + l0 - THEME_SECONDS, Math.min(s0 + l0 - MIN_SECONDS, s0 + d));
+          set2(s, s0 + l0 - s);
+        }
+      };
+      const up = () => {
+        wave.removeEventListener("pointermove", move);
+        win2.classList.remove("drag");
+      };
+      wave.addEventListener("pointermove", move);
+      wave.addEventListener("pointerup", up, { once: true });
+      wave.addEventListener("pointercancel", up, { once: true });
+    });
+    use.addEventListener("click", async () => {
+      stop();
+      use.disabled = true;
+      use.textContent = "Saving\u2026";
+      try {
+        close(await makeTheme(buf, start, len, String(file.name || "").replace(/\.[a-z0-9]+$/i, "")));
+      } catch (e) {
+        fail("That didn't work: " + (e.message || e));
+      }
+    });
+    draw2();
+    return result;
+  }
+
   // packages/card-maker/gallery/render.js
   var CARD_W = 176;
   var CARD_H = 246;
@@ -26387,8 +26901,8 @@ Version: v${version}`;
     checking2 = tryBase(0).then((found) => frameImages = found);
     return checking2;
   }
-  function powerIcons(p2) {
-    const list2 = powersFor(p2);
+  function powerIcons(p) {
+    const list2 = powersFor(p);
     if (!list2.length) return null;
     return h("div", { class: "wz-gl-powers" }, list2.map((pw, i) => {
       const tries2 = powerSources(pw, { uce: UCE, uc: UC });
@@ -26404,6 +26918,23 @@ Version: v${version}`;
       return box;
     }));
   }
+  function themeSpot(p) {
+    const t2 = p.theme;
+    if (!t2 || !t2.url || !canHaveTheme(p.type, p.rarity)) return null;
+    const mark = (on) => document.querySelectorAll(".wz-gl-theme").forEach((x) => {
+      if (x.dataset.theme === t2.url) x.classList.toggle("on", on);
+    });
+    return h("div", {
+      class: `wz-gl-theme${playingTheme() === t2.url ? " on" : ""}`,
+      "data-theme": t2.url,
+      role: "button",
+      title: "Click to play its theme",
+      onclick: (e) => {
+        e.stopPropagation();
+        if (playTheme(t2, t2.url, () => mark(false))) mark(true);
+      }
+    }, h("span", { text: "\u266A" }));
+  }
   function rarityImage(name) {
     if (!/^[A-Za-z0-9_]{1,40}$/.test(String(name || ""))) return null;
     const tries2 = [assetBase, ...ASSET_BASES.filter((b) => b !== assetBase)].filter(Boolean).map((b) => `${b}rarity/${name}.png`);
@@ -26416,14 +26947,14 @@ Version: v${version}`;
     img.src = tries2[0];
     return img;
   }
-  function tile(p2, parts = null) {
+  function tile(p, parts = null) {
     var _a, _b, _c;
-    const names = (parts || []).filter((x) => x !== p2 && x && x.name).map((x) => x.type === "Artifact" ? { name: String(x.name), underline: true } : String(x.name));
-    if (p2.picture && p2.type === "Artifact") return artPicTile(h, p2.picture);
-    if (p2.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, pic({ src: p2.picture, alt: "" }));
-    if (p2.type === "Artifact") {
-      const colour = rarityColor(p2.rarity);
-      const icon = pic({ class: "wz-gl-icon", src: p2.art || "", alt: "" }, (n) => {
+    const names = (parts || []).filter((x) => x !== p && x && x.name).map((x) => x.type === "Artifact" ? { name: String(x.name), underline: true } : String(x.name));
+    if (p.picture && p.type === "Artifact") return artPicTile(h, p.picture);
+    if (p.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, pic({ src: p.picture, alt: "" }));
+    if (p.type === "Artifact") {
+      const colour = rarityColor(p.rarity);
+      const icon = pic({ class: "wz-gl-icon", src: p.art || "", alt: "" }, (n) => {
         n.style.visibility = "hidden";
       });
       return h(
@@ -26433,39 +26964,40 @@ Version: v${version}`;
           "div",
           { class: "wz-gl-arthead" },
           icon,
-          h("div", { class: "wz-gl-artname", style: { color: colour } }, h("span", { text: p2.name || "(no name)" }))
+          h("div", { class: "wz-gl-artname", style: { color: colour } }, h("span", { text: p.name || "(no name)" }))
         ),
-        h("div", { class: "wz-gl-rarity", text: (p2.rarity || "").split("_").pop(), style: { color: colour } }),
-        h("div", { class: "wz-gl-arttext" }, h("div", { html: formatText(p2.desc, names) }))
+        h("div", { class: "wz-gl-rarity", text: (p.rarity || "").split("_").pop(), style: { color: colour } }),
+        h("div", { class: "wz-gl-arttext" }, h("div", { html: formatText(p.desc, names) }))
       );
     }
-    const kind = p2.type === "Enchantment" ? "enchant" : p2.type.toLowerCase();
-    const name = h("div", { class: "wz-gl-name" }, p2.type === "Spell" && isSwitchSoul(p2.soul) ? h("span", {}, h("b", { class: "wz-gl-switch", text: p2.name || "(no name)" })) : h("span", { text: p2.name || "(no name)", style: { color: p2.type === "Spell" ? soulColor2(p2.soul) : "" } }));
-    const tribes = h("div", { class: "wz-gl-tribes" }, (p2.tribes || []).map((t2, i) => h("img", { src: t2.icon, title: t2.name || "", alt: "", style: { right: i * 17 + "px" } })));
+    const kind = p.type === "Enchantment" ? "enchant" : p.type.toLowerCase();
+    const name = h("div", { class: "wz-gl-name" }, p.type === "Spell" && isSwitchSoul(p.soul) ? h("span", {}, h("b", { class: "wz-gl-switch", text: p.name || "(no name)" })) : h("span", { text: p.name || "(no name)", style: { color: p.type === "Spell" ? soulColor2(p.soul) : "" } }));
+    const tribes = h("div", { class: "wz-gl-tribes" }, (p.tribes || []).map((t2, i) => h("img", { src: t2.icon, title: t2.name || "", alt: "", style: { right: i * 17 + "px" } })));
     let rarity = null;
-    if (p2.type !== "Enchantment") {
-      if (p2.rarityIcon) {
-        rarity = h("img", { class: "wz-gl-rar", src: p2.rarityIcon, alt: "" });
+    if (p.type !== "Enchantment") {
+      if (p.rarityIcon) {
+        rarity = h("img", { class: "wz-gl-rar", src: p.rarityIcon, alt: "" });
         rarity.addEventListener("error", () => rarity.remove(), { once: true });
-      } else if (p2.rarity) rarity = rarityImage(p2.rarity);
+      } else if (p.rarity) rarity = rarityImage(p.rarity);
     }
     const framed = frameImages && kind !== "enchant";
     return h(
       "div",
       { class: `wz-gl-card t-${kind}${framed ? " framed" : ""}` },
       h("div", { class: "wz-gl-bg" }),
-      p2.art ? pic({ class: "wz-gl-art", src: p2.art, alt: "" }) : null,
+      p.art ? pic({ class: "wz-gl-art", src: p.art, alt: "" }) : null,
       h("div", { class: "wz-gl-shade" }),
       h("div", { class: "wz-gl-frame", style: framed ? { backgroundImage: `url(${FRAME(kind)})` } : {} }),
       ["l1", "l2", "l3", "v1", "v2", "v3"].map((c) => h("i", { class: c })),
       name,
-      h("div", { class: "wz-gl-cost", text: p2.type === "Enchantment" ? "" : String((_a = p2.cost) != null ? _a : "") }),
+      h("div", { class: "wz-gl-cost", text: p.type === "Enchantment" ? "" : String((_a = p.cost) != null ? _a : "") }),
       tribes,
-      p2.type === "Monster" ? powerIcons(p2) : null,
-      h("div", { class: "wz-gl-text" }, h("div", { html: formatText(p2.desc, names) })),
-      p2.type === "Monster" ? h("div", { class: "wz-gl-atk", text: String((_b = p2.atk) != null ? _b : "") }) : null,
+      p.type === "Monster" ? powerIcons(p) : null,
+      themeSpot(p),
+      h("div", { class: "wz-gl-text" }, h("div", { html: formatText(p.desc, names) })),
+      p.type === "Monster" ? h("div", { class: "wz-gl-atk", text: String((_b = p.atk) != null ? _b : "") }) : null,
       rarity,
-      p2.type === "Monster" ? h("div", { class: "wz-gl-hp", text: String((_c = p2.hp) != null ? _c : "") }) : null
+      p.type === "Monster" ? h("div", { class: "wz-gl-hp", text: String((_c = p.hp) != null ? _c : "") }) : null
     );
   }
   var FIT_STEPS = 12;
@@ -26502,7 +27034,7 @@ Version: v${version}`;
   }
   function whenFontsReady() {
     if (fontsReady || !document.fonts) return Promise.resolve();
-    return Promise.all([document.fonts.load('12px "DTM-Mono"'), document.fonts.load('12px "WZ DTM Mono"')].map((p2) => p2.catch(() => null))).then(() => document.fonts.ready).then(() => {
+    return Promise.all([document.fonts.load('12px "DTM-Mono"'), document.fonts.load('12px "WZ DTM Mono"')].map((p) => p.catch(() => null))).then(() => document.fonts.ready).then(() => {
       fontsReady = true;
       fitCache.clear();
     });
@@ -26592,6 +27124,11 @@ Version: v${version}`;
 .wz-gl-cost { left: 128px; top: 9px; width: 40px; height: 24px; line-height: 24px; font-size: 20px; color: #00d0ff; z-index: 5; }
 .wz-gl-tribes { right: 12px; top: 106px; height: 16px; width: 80px; z-index: 6; }
 .wz-gl-tribes img { position: absolute; top: 0; max-width: 16px; max-height: 16px; }
+.wz-gl-theme { left: 8px; top: 36px; width: 160px; height: 90px; z-index: 5; cursor: pointer; }
+.wz-gl-theme span { position: absolute; left: 3px; bottom: 3px; width: 18px; height: 18px; border-radius: 9px; background: rgba(0, 0, 0, .7); color: #ffd84a; font: 13px/18px "Segoe UI", Arial, sans-serif; }
+.wz-gl-theme:hover span, .wz-gl-theme.on span { background: #ffd84a; color: #000; }
+.wz-gl-theme.on { box-shadow: inset 0 0 0 2px #ffd84a; }
+.shot .wz-gl-theme { display: none; }
 .wz-gl-powers { left: 164px; top: 40px; width: 0; height: 16px; z-index: 6; }
 .wz-gl-powers > span { position: absolute; top: 0; width: 16px; height: 16px; }
 .wz-gl-powers img { position: absolute; top: 0; right: 0; max-width: 16px; max-height: 16px; image-rendering: pixelated; }
@@ -26652,8 +27189,8 @@ Version: v${version}`;
       const parts = [];
       for (const cid of g.content || []) {
         seen2.add(cid);
-        const p2 = await feildPart(el6(cid), ctx);
-        if (p2) parts.push(p2);
+        const p = await feildPart(el6(cid), ctx);
+        if (p) parts.push(p);
       }
       groups.push({ name: g.name || "Group", parts });
     }
@@ -26661,8 +27198,8 @@ Version: v${version}`;
     for (const id of allIds) {
       const e = el6(id);
       if (seen2.has(id) || groupIds.includes(id) || !e || e.type === "group") continue;
-      const p2 = await feildPart(e, ctx);
-      if (p2) loose.push(p2);
+      const p = await feildPart(e, ctx);
+      if (p) loose.push(p);
     }
     if (loose.length) groups.push({ name: looseName, parts: loose });
     return groups;
@@ -26818,18 +27355,18 @@ Version: v${version}`;
     const r = extractPicture(await loadImg(dataUrl));
     const single = r.parts.length === 1;
     const out = [];
-    for (const p2 of r.parts) {
+    for (const p of r.parts) {
       let art = null;
-      if (p2.type !== "Artifact") {
-        const [aw, ah] = ART[p2.type];
-        const top = p2.type === "Enchantment" ? 54 : 36;
+      if (p.type !== "Artifact") {
+        const [aw, ah] = ART[p.type];
+        const top = p.type === "Enchantment" ? 54 : 36;
         const c = document.createElement("canvas");
         c.width = aw;
         c.height = ah;
-        c.getContext("2d").drawImage(await loadImg(p2.src), 8, top, aw, ah, 0, 0, aw, ah);
+        c.getContext("2d").drawImage(await loadImg(p.src), 8, top, aw, ah, 0, 0, aw, ah);
         art = c.toDataURL();
       }
-      out.push({ type: p2.type, name: single ? editorGroup : "", picture: p2.src, art, artFrom: p2.from, note: "picture only", source: "picture", from, editorGroup, group: null });
+      out.push({ type: p.type, name: single ? editorGroup : "", picture: p.src, art, artFrom: p.from, note: "picture only", source: "picture", from, editorGroup, group: null });
     }
     return out;
   }
@@ -26854,8 +27391,8 @@ Version: v${version}`;
     }
     const bg = [(bgKey >> 8 & 15) * 16 + 8, (bgKey >> 4 & 15) * 16 + 8, (bgKey & 15) * 16 + 8];
     const on = new Uint8Array(w * h2);
-    for (let p2 = 0, i = 0; p2 < on.length; p2++, i += 4) {
-      if (px[i + 3] >= 40 && Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 60) on[p2] = 1;
+    for (let p = 0, i = 0; p < on.length; p++, i += 4) {
+      if (px[i + 3] >= 40 && Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 60) on[p] = 1;
     }
     const rowHas = (y, x0, x1) => {
       for (let x = x0; x <= x1; x++) if (on[y * w + x]) return true;
@@ -26989,8 +27526,8 @@ Version: v${version}`;
     draft.uploads = draft.uploads || {};
     delete draft.posted;
     delete draft.votes;
-    draft.parts.forEach((p2) => {
-      p2.sel = false;
+    draft.parts.forEach((p) => {
+      p.sel = false;
     });
     return draft;
   }
@@ -26998,7 +27535,7 @@ Version: v${version}`;
     clearTimeout(saveTimer2);
     saveTimer2 = setTimeout(() => {
       try {
-        const clean = { ...draft, parts: draft.parts.map(({ sel, ...p2 }) => p2) };
+        const clean = { ...draft, parts: draft.parts.map(({ sel, ...p }) => p) };
         GM_setValue(KEY3, JSON.stringify(clean));
       } catch (e) {
         console.warn("[Card Gallery] Couldn't save the draft", e);
@@ -27012,10 +27549,10 @@ Version: v${version}`;
   function tidySets() {
     const d = getDraft();
     for (let i = d.groups.length - 1; i >= 0; i--) {
-      const members = d.parts.filter((p2) => p2.group === d.groups[i].id);
+      const members = d.parts.filter((p) => p.group === d.groups[i].id);
       if (members.length < 2) {
-        members.forEach((p2) => {
-          p2.group = null;
+        members.forEach((p) => {
+          p.group = null;
         });
         d.groups.splice(i, 1);
       }
@@ -27030,9 +27567,9 @@ Version: v${version}`;
     while (used.has(letter)) letter = String.fromCharCode(letter.charCodeAt(0) + 1);
     const set2 = { id: nextId(), letter, name };
     d.groups.push(set2);
-    members.forEach((p2) => {
-      p2.group = set2.id;
-      p2.sel = false;
+    members.forEach((p) => {
+      p.group = set2.id;
+      p.sel = false;
     });
     tidySets();
     return set2;
@@ -27041,10 +27578,10 @@ Version: v${version}`;
     const d = getDraft();
     const gone = /* @__PURE__ */ new Set();
     sent.forEach(({ id, kind, title, local }) => {
-      d.uploads[id] = { kind, title, postedAt: Date.now(), parts: local.parts.map(({ sel, group, id: _, ...p2 }) => p2) };
-      local.parts.forEach((p2) => gone.add(p2));
+      d.uploads[id] = { kind, title, postedAt: Date.now(), parts: local.parts.map(({ sel, group, theme, id: _, ...p }) => p) };
+      local.parts.forEach((p) => gone.add(p));
     });
-    d.parts = d.parts.filter((p2) => !gone.has(p2));
+    d.parts = d.parts.filter((p) => !gone.has(p));
     tidySets();
     saveDraft();
   }
@@ -27063,8 +27600,8 @@ Version: v${version}`;
   }
   function entries() {
     const d = getDraft();
-    const out = d.groups.map((g) => ({ key: "g" + g.id, kind: "set", label: g.letter, title: g.name, parts: d.parts.filter((p2) => p2.group === g.id) }));
-    d.parts.filter((p2) => !p2.group).forEach((p2) => out.push({ key: "p" + p2.id, kind: "single", title: p2.name, parts: [p2] }));
+    const out = d.groups.map((g) => ({ key: "g" + g.id, kind: "set", label: g.letter, title: g.name, parts: d.parts.filter((p) => p.group === g.id) }));
+    d.parts.filter((p) => !p.group).forEach((p) => out.push({ key: "p" + p.id, kind: "single", title: p.name, parts: [p] }));
     return out;
   }
 
@@ -27073,9 +27610,15 @@ Version: v${version}`;
   var UPLOAD_MAX_ENTRIES = 10;
   var UPLOAD_MAX_PICTURES = 40;
   var UPLOAD_MAX_BYTES = 1.4 * 1024 * 1024;
+  var UPLOAD_MAX_THEMES = 1.1 * 1024 * 1024;
   var PICTURE_MAX_BYTES = 150 * 1024;
   var sendVotes = (votes) => authed("POST", "/v1/votes", { votes });
   var deleteOwnPost = (id) => authed("POST", "/v1/posts/delete", { id });
+  var themeAdd = (post, part, t2) => authed("POST", "/v1/themes", { post, part, theme: { data: t2.data, name: t2.name } });
+  var themeDelete = (id) => authed("POST", "/v1/themes/delete", { id });
+  var reviewTheme = (key3, id) => admin("GET", `/v1/admin/theme?id=${encodeURIComponent(id)}`, key3);
+  var reviewThemeDecide = (key3, id, action, reason) => admin("POST", "/v1/admin/theme", key3, { id, action, reason: reason || "" });
+  var reviewThemeDown = (key3, post, part, reason) => admin("POST", "/v1/admin/theme", key3, { post, part, action: "remove", reason: reason || "" });
   var getTotals = () => call("GET", "/v1/totals");
   var getHealth = () => call("GET", "/v1/health");
   var admin = (method, path, key3, body) => call(method, path, { body, adminKey: key3 });
@@ -27099,9 +27642,9 @@ Version: v${version}`;
     const r = await request("GET", `${BOSS_REGISTRY}?t=${Math.floor(Date.now() / 6e4)}`);
     return r && Array.isArray(r.cards) ? r : { cards: [] };
   }
-  async function bossSig(p2) {
+  async function bossSig(p) {
     var _a, _b, _c;
-    const text = JSON.stringify([p2.type, p2.name, (_a = p2.cost) != null ? _a : null, (_b = p2.atk) != null ? _b : null, (_c = p2.hp) != null ? _c : null, p2.desc || "", p2.rarity || ""]);
+    const text = JSON.stringify([p.type, p.name, (_a = p.cost) != null ? _a : null, (_b = p.atk) != null ? _b : null, (_c = p.hp) != null ? _c : null, p.desc || "", p.rarity || ""]);
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
     return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
   }
@@ -27121,12 +27664,12 @@ Version: v${version}`;
   var myNoteReply = (id, text) => authed("POST", "/v1/thread/reply", { id, text });
   var myNoteClose = (id) => authed("POST", "/v1/thread/close", { id });
   var NOTE_MAX = 500;
-  var artUrl = (p2) => typeof p2 === "string" && /^art\/[a-z0-9-]{1,40}\.png$/.test(p2) ? GALLERY_RAW + p2 : "";
-  var validId = (p2) => p2 && /^[0-9a-z]{3,8}$/.test(p2.id);
-  function withArt(p2) {
+  var artUrl = (p) => typeof p === "string" && /^art\/[a-z0-9-]{1,40}\.png$/.test(p) ? GALLERY_RAW + p : "";
+  var validId = (p) => p && /^[0-9a-z]{3,8}$/.test(p.id);
+  function withArt(p) {
     return {
-      ...p2,
-      parts: (p2.parts || []).map((c) => ({
+      ...p,
+      parts: (p.parts || []).map((c) => ({
         ...c,
         art: artUrl(c.art),
         picture: c.picture ? artUrl(c.picture) || void 0 : void 0,
@@ -27134,60 +27677,80 @@ Version: v${version}`;
       }))
     };
   }
+  var themesAt = 0;
+  var themesGot = null;
+  function getThemes() {
+    if (!themesGot || Date.now() - themesAt > 6e4) {
+      themesAt = Date.now();
+      themesGot = request("GET", `${THEMES_RAW}index.json?t=${Math.floor(Date.now() / 6e4)}`).then(readThemes, () => ({}));
+    }
+    return themesGot;
+  }
+  var withThemes = (themes) => (p) => ({ ...p, parts: p.parts.map(({ theme: _, ...c }, i) => themes[`${p.id}-${i}`] && canHaveTheme(c.type, c.rarity) ? { ...c, theme: themes[`${p.id}-${i}`] } : c) });
   async function getIndex() {
-    const idx = await request("GET", `${GALLERY_RAW}index.json?t=${Math.floor(Date.now() / 6e4)}`);
-    return (idx && Array.isArray(idx.posts) ? idx.posts : []).filter(validId).map(withArt);
+    const [idx, themes] = await Promise.all([request("GET", `${GALLERY_RAW}index.json?t=${Math.floor(Date.now() / 6e4)}`), getThemes()]);
+    return (idx && Array.isArray(idx.posts) ? idx.posts : []).filter(validId).map(withArt).map(withThemes(themes));
   }
   async function getContestsFile() {
-    const f = await request("GET", `${GALLERY_RAW}contests.json?t=${Math.floor(Date.now() / 6e4)}`);
+    const [f, themes] = await Promise.all([request("GET", `${GALLERY_RAW}contests.json?t=${Math.floor(Date.now() / 6e4)}`), getThemes()]);
     return (f && Array.isArray(f.contests) ? f.contests : []).filter((c) => c && /^c[0-9a-z]{1,8}$/.test(c.id)).map((c) => ({
       ...c,
-      entries: (Array.isArray(c.entries) ? c.entries : []).filter(validId).map(withArt)
+      entries: (Array.isArray(c.entries) ? c.entries : []).filter(validId).map(withArt).map(withThemes(themes))
     }));
   }
   var dataBytes = (s) => typeof s === "string" && s.startsWith("data:") ? Math.floor((s.length - s.indexOf(",") - 1) * 3 / 4) : 0;
-  function toUploadPart(p2) {
-    const out = { type: p2.type, name: p2.name, desc: p2.desc || "" };
+  function toUploadPart(p) {
+    const out = { type: p.type, name: p.name, desc: p.desc || "" };
     ["cost", "atk", "hp"].forEach((k) => {
-      if (Number.isInteger(p2[k])) out[k] = p2[k];
+      if (Number.isInteger(p[k])) out[k] = p[k];
     });
-    if (p2.rarity) out.rarity = p2.rarity;
-    if (p2.soul) out.soul = p2.soul;
-    if (p2.picture) out.picture = p2.picture;
-    else if (p2.art) out.art = p2.art;
-    const tribes = (p2.tribes || []).filter((t2) => t2 && typeof t2.icon === "string" && t2.icon.startsWith("data:image/png"));
+    if (p.rarity) out.rarity = p.rarity;
+    if (p.soul) out.soul = p.soul;
+    if (p.picture) out.picture = p.picture;
+    else if (p.art) out.art = p.art;
+    const tribes = (p.tribes || []).filter((t2) => t2 && typeof t2.icon === "string" && t2.icon.startsWith("data:image/png"));
     if (tribes.length) out.tribes = tribes.map((t2) => ({ name: t2.name || "", icon: t2.icon }));
+    if (canHaveTheme(p.type, p.rarity) && isTheme(p.theme)) out.theme = { data: p.theme.data, name: p.theme.name };
     return out;
   }
   var pictures = (u) => [u.art, u.picture, ...(u.tribes || []).map((t2) => t2.icon)].filter(Boolean);
   function uploadProblems(entries2) {
     const out = [];
-    entries2.forEach((e) => e.parts.forEach((p2) => {
-      const u = toUploadPart(p2);
+    entries2.forEach((e) => e.parts.forEach((p) => {
+      const u = toUploadPart(p);
       pictures(u).forEach((pic2) => {
-        if (!/^data:image\/png;base64,/.test(pic2)) out.push(`${p2.name || "A card"}: its art isn't a PNG.`);
-        else if (dataBytes(pic2) > PICTURE_MAX_BYTES) out.push(`${p2.name || "A card"}: its art is too big (over 150 KB).`);
+        if (!/^data:image\/png;base64,/.test(pic2)) out.push(`${p.name || "A card"}: its art isn't a PNG.`);
+        else if (dataBytes(pic2) > PICTURE_MAX_BYTES) out.push(`${p.name || "A card"}: its art is too big (over 150 KB).`);
       });
-      if (!u.art && !u.picture && p2.type !== "Enchantment") out.push(`${p2.name || "A card"}: no art.`);
+      if (!u.art && !u.picture && p.type !== "Enchantment") out.push(`${p.name || "A card"}: no art.`);
     }));
+    entries2.forEach((e) => {
+      if (e.parts.reduce((n, p) => {
+        const u = toUploadPart(p);
+        return n + (u.theme ? dataBytes(u.theme.data) : 0);
+      }, 0) > UPLOAD_MAX_THEMES) out.push(`${e.title || "A set"}: its themes are too big together. Add some after it's uploaded (\u266A under it in Browse).`);
+    });
     return [...new Set(out)];
   }
   function splitUploads(entries2) {
     const batches2 = [];
-    let cur = [], pics2 = 0, bytes2 = 0;
+    let cur = [], pics2 = 0, bytes2 = 0, sounds = 0;
     for (const e of entries2) {
       const parts = e.parts.map(toUploadPart);
       const ePics = parts.reduce((n, u) => n + pictures(u).length, 0);
       const eBytes = parts.reduce((n, u) => n + pictures(u).reduce((m, s) => m + dataBytes(s), 0), 0);
-      if (cur.length && (cur.length >= UPLOAD_MAX_ENTRIES || pics2 + ePics > UPLOAD_MAX_PICTURES || bytes2 + eBytes > UPLOAD_MAX_BYTES)) {
+      const eSounds = parts.reduce((n, u) => n + (u.theme ? dataBytes(u.theme.data) : 0), 0);
+      if (cur.length && (cur.length >= UPLOAD_MAX_ENTRIES || pics2 + ePics > UPLOAD_MAX_PICTURES || bytes2 + eBytes > UPLOAD_MAX_BYTES || sounds + eSounds > UPLOAD_MAX_THEMES)) {
         batches2.push(cur);
         cur = [];
         pics2 = 0;
         bytes2 = 0;
+        sounds = 0;
       }
       cur.push({ kind: e.kind, title: e.title || "", parts, local: e });
       pics2 += ePics;
       bytes2 += eBytes;
+      sounds += eSounds;
     }
     if (cur.length) batches2.push(cur);
     return batches2;
@@ -27204,7 +27767,7 @@ Version: v${version}`;
         e.extra = { ...e.extra || {}, sent };
         throw e;
       }
-      res.posts.forEach((p2, k) => sent.push({ ...p2, local: batches2[i][k].local }));
+      res.posts.forEach((p, k) => sent.push({ ...p, local: batches2[i][k].local }));
     }
     if (onProgress) onProgress(batches2.length, batches2.length);
     return sent;
@@ -27817,35 +28380,35 @@ Version: v${version}`;
   function allEntries({ approved, own, totals, baseVotes, current, account }) {
     const now = Date.now();
     const days = (t2) => Math.max(0, Math.floor((now - (t2 || now)) / 864e5));
-    const server2 = approved.map((p2) => {
-      const t2 = totals[p2.id] || [0, 0];
-      const vote = current[p2.id] || 0;
+    const server2 = approved.map((p) => {
+      const t2 = totals[p.id] || [0, 0];
+      const vote = current[p.id] || 0;
       return {
-        key: p2.id,
-        id: p2.id,
-        kind: p2.kind,
-        title: p2.title,
-        parts: p2.parts,
-        author: p2.author,
+        key: p.id,
+        id: p.id,
+        kind: p.kind,
+        title: p.title,
+        parts: p.parts,
+        author: p.author,
         status: "approved",
-        ...p2.contest ? { contest: p2.contest } : {},
-        mine: !!account && p2.author === account,
-        days: days(p2.approvedAt || p2.postedAt),
+        ...p.contest ? { contest: p.contest } : {},
+        mine: !!account && p.author === account,
+        days: days(p.approvedAt || p.postedAt),
         vote,
-        score: t2[0] - t2[1] - (baseVotes[p2.id] || 0) + vote
+        score: t2[0] - t2[1] - (baseVotes[p.id] || 0) + vote
       };
     });
-    const waiting = own.map((p2) => ({
-      key: p2.id,
-      id: p2.id,
-      kind: p2.kind,
-      title: p2.title,
-      parts: p2.parts,
+    const waiting = own.map((p) => ({
+      key: p.id,
+      id: p.id,
+      kind: p.kind,
+      title: p.title,
+      parts: p.parts,
       author: account,
-      status: p2.status,
-      reason: p2.reason,
+      status: p.status,
+      reason: p.reason,
       mine: true,
-      days: days(p2.postedAt),
+      days: days(p.postedAt),
       vote: 0,
       score: 0
     }));
@@ -28035,7 +28598,7 @@ Version: v${version}`;
       "div",
       { class: `wz-gl-item${isSet ? " set" : ""}`, "data-key": e.key },
       isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" }), tag) : null,
-      h("div", { class: "wz-gl-row" }, e.parts.map((p2, i) => attachShare(ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p2, e.parts)), p2, e), e, i))),
+      h("div", { class: "wz-gl-row" }, e.parts.map((p, i) => attachShare(ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e), e, i))),
       h(
         "div",
         { class: "wz-gl-votes" },
@@ -28048,6 +28611,7 @@ Version: v${version}`;
         ] : null,
         ctx.onRemove && e.status === "approved" ? removeButton(ctx, e) : null,
         noteButton(ctx, e),
+        ctx.themeButton ? ctx.themeButton(e) : null,
         ctx.onDelete && e.mine ? ownButton(ctx, e) : null
       )
     );
@@ -28292,7 +28856,7 @@ Version: v${version}`;
       return s && s.contest.id === c.id ? s : null;
     }
     function ownEntries(c) {
-      return ctx.acct.posts.filter((p2) => p2.contest === c.id && ctx.draft.uploads[p2.id]).map((p2) => ({ ...ctx.draft.uploads[p2.id], id: p2.id, status: p2.status, reason: p2.reason, author: ctx.acct.account, postedAt: p2.postedAt }));
+      return ctx.acct.posts.filter((p) => p.contest === c.id && ctx.draft.uploads[p.id]).map((p) => ({ ...ctx.draft.uploads[p.id], id: p.id, status: p.status, reason: p.reason, author: ctx.acct.account, postedAt: p.postedAt }));
     }
     function ranked2(f) {
       const res = f.results || { order: [], scores: {} };
@@ -28310,7 +28874,7 @@ Version: v${version}`;
         "div",
         { class: `wz-gl-item${isSet ? " set" : ""}${cls ? " " + cls : ""}`, "data-key": e.id, style: style2 },
         isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" })) : null,
-        h("div", { class: "wz-gl-row" }, e.parts.map((p2) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p2, e.parts)), p2, info))),
+        h("div", { class: "wz-gl-row" }, e.parts.map((p) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, info))),
         place2 || below ? h("div", { class: "wz-gl-votes" }, place2 || null, below || null) : null
       );
     }
@@ -28604,7 +29168,7 @@ Version: v${version}`;
                 js.top = js.top.slice(0, 3);
               }
               ctx.render();
-            } }, h("option", { value: "0", text: "place: by score", selected: at < 0 }), PLACES.map((p2, i) => h("option", { value: String(i + 1), text: p2, selected: at === i }))));
+            } }, h("option", { value: "0", text: "place: by score", selected: at < 0 }), PLACES.map((p, i) => h("option", { value: String(i + 1), text: p, selected: at === i }))));
           }
         }
         return parts;
@@ -29053,7 +29617,7 @@ Version: v${version}`;
 .wz-gl-boss-row .b.new { background: #333; color: #ccc; }
 `;
   var TYPES2 = ["Monster", "Spell", "Artifact", "Enchantment"];
-  var USABLE = (p2) => TYPES2.includes(p2.type) && (!!p2.art || p2.type === "Enchantment");
+  var USABLE = (p) => TYPES2.includes(p.type) && (!!p.art || p.type === "Enchantment");
   var key2 = (post, n) => `${post}:${n}`;
   function createBossPool(ctx) {
     const st = { tags: null, loading: false, error: "", filter: "", show: "all", busy: {}, built: null, sigs: {} };
@@ -29097,7 +29661,7 @@ Version: v${version}`;
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
-        ctx.say(`Downloaded the list (${(r.posts || []).reduce((n, p2) => n + (p2.tagged || []).length, 0)} cards).`);
+        ctx.say(`Downloaded the list (${(r.posts || []).reduce((n, p) => n + (p.tagged || []).length, 0)} cards).`);
       } catch (e) {
         ctx.say(`Couldn't download it: ${ctx.errText(e)}`);
       }
@@ -29108,10 +29672,10 @@ Version: v${version}`;
       sigging = true;
       let added = 0;
       for (const post of ctx.approved()) {
-        for (const [n, p2] of (post.parts || []).entries()) {
+        for (const [n, p] of (post.parts || []).entries()) {
           const k = key2(post.id, n);
-          if (TYPES2.includes(p2.type) && !(k in st.sigs)) {
-            st.sigs[k] = await bossSig(p2);
+          if (TYPES2.includes(p.type) && !(k in st.sigs)) {
+            st.sigs[k] = await bossSig(p);
             added++;
           }
         }
@@ -29130,9 +29694,9 @@ Version: v${version}`;
       const rows = [];
       let total = 0;
       for (const post of ctx.approved()) {
-        (post.parts || []).forEach((p2, n) => {
+        (post.parts || []).forEach((p, n) => {
           var _a, _b, _c, _d;
-          if (!TYPES2.includes(p2.type)) return;
+          if (!TYPES2.includes(p.type)) return;
           total++;
           const on = st.tags.has(key2(post.id, n));
           if (st.show === "tagged" && !on) return;
@@ -29142,20 +29706,20 @@ Version: v${version}`;
           if (!(k in st.sigs)) fillSigs();
           const state4 = !was ? "new" : !(k in st.sigs) ? "new" : was === st.sigs[k] ? "built" : "changed";
           if (st.show === "todo" && !(on && state4 !== "built")) return;
-          const hay = `${p2.name} ${post.author} ${p2.desc || ""}`.toLowerCase();
-          const usable2 = USABLE(p2);
-          const stats = p2.type === "Monster" ? `${(_a = p2.cost) != null ? _a : "?"}G ${(_b = p2.atk) != null ? _b : "?"}/${(_c = p2.hp) != null ? _c : "?"}` : p2.type === "Spell" ? `${(_d = p2.cost) != null ? _d : "?"}G spell` : p2.type.toLowerCase();
-          const rar = String(p2.rarity || "").replace(/^[A-Z]+_/, "");
+          const hay = `${p.name} ${post.author} ${p.desc || ""}`.toLowerCase();
+          const usable2 = USABLE(p);
+          const stats = p.type === "Monster" ? `${(_a = p.cost) != null ? _a : "?"}G ${(_b = p.atk) != null ? _b : "?"}/${(_c = p.hp) != null ? _c : "?"}` : p.type === "Spell" ? `${(_d = p.cost) != null ? _d : "?"}G spell` : p.type.toLowerCase();
+          const rar = String(p.rarity || "").replace(/^[A-Z]+_/, "");
           rows.push(h(
             "label",
             { class: `wz-gl-boss-row${on ? " on" : ""}${usable2 ? "" : " off"}`, "data-hay": hay, style: q && !hay.includes(q) ? { display: "none" } : null, title: usable2 ? "" : "Picture-only upload: it has no card data to build from." },
             h("input", { type: "checkbox", checked: on, disabled: !usable2 || !!st.busy[key2(post.id, n)], onchange: (e) => toggle(post, n, e.target.checked) }),
-            usable2 && p2.art ? h("img", { src: p2.art, alt: "", loading: "lazy" }) : h("span", { style: { width: "36px", flex: "none" } }),
+            usable2 && p.art ? h("img", { src: p.art, alt: "", loading: "lazy" }) : h("span", { style: { width: "36px", flex: "none" } }),
             h(
               "div",
               { class: "t" },
-              h("div", {}, h("b", { text: p2.name }), h("span", { class: "dim", text: ` \xB7 ${stats} \xB7 ${rar || "?"} \xB7 by ${post.author}` })),
-              h("div", { class: "d", text: p2.desc || "" })
+              h("div", {}, h("b", { text: p.name }), h("span", { class: "dim", text: ` \xB7 ${stats} \xB7 ${rar || "?"} \xB7 by ${post.author}` })),
+              h("div", { class: "d", text: p.desc || "" })
             ),
             h("span", { class: `b ${state4}`, text: state4 === "built" ? "built" : state4 === "changed" ? "changed" : "not built", title: state4 === "built" ? "Already a working card." : state4 === "changed" ? "Built before, but the card has changed since: it gets built again." : "Not built yet." })
           ));
@@ -29193,6 +29757,219 @@ Version: v${version}`;
     return { view, load: load4 };
   }
 
+  // packages/card-maker/gallery/themes.js
+  var themeable = (c) => !!c && canHaveTheme(c.type, c.rarity);
+  var THEMES_CSS = `
+.wz-gl-throw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.wz-gl-throw .nm { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz-gl-part .wz-gl-throw { gap: 3px; margin: 2px 0; font-size: 11px; }
+.wz-gl-part .wz-gl-throw .nm { flex: 1 1 40px; min-width: 0; }
+.wz-gl-part .wz-gl-throw .wz-cm-btn { height: 20px; font-size: 11px; padding: 0 5px; line-height: 16px; }
+.wz-gl-thlist { display: flex; flex-direction: column; gap: 12px; }
+.wz-gl-thone { display: flex; gap: 14px; align-items: flex-start; border: 1px solid #444; background: #111; padding: 10px; }
+.wz-gl-thone .wz-gl-zoom { flex: none; margin: 0; cursor: default; }
+.wz-gl-thone .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.wz-gl-thone .info input { max-width: 460px; width: 100%; }
+.wz-gl-thback { position: fixed; inset: 0; z-index: 2147481000; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; }
+.wz-gl-thbox { width: min(560px, 94vw); max-height: 88vh; overflow: auto; background: #0d0d0d; color: #fff; border: 2px solid #fff; padding: 14px 16px; font: 13px/1.45 Arial, sans-serif; text-align: left; }
+.wz-gl-thbox .card { border-top: 1px solid #333; padding: 9px 0; }
+.wz-gl-thbox .bad { color: #ffb4b4; }
+.wz-gl-thbox .wait { color: #ffd84a; }
+@media (max-width: 700px) { .wz-gl-thone { flex-direction: column; } }
+`;
+  function playButton(key3, load4, { cls } = {}) {
+    const b = button2("\u25B6", async () => {
+      if (b.textContent === "\u25A0") {
+        stopTheme();
+        return;
+      }
+      b.disabled = true;
+      try {
+        const t2 = await load4();
+        if (t2) b.textContent = playTheme(t2, key3, () => {
+          b.textContent = "\u25B6";
+        }) ? "\u25A0" : "\u25B6";
+      } finally {
+        b.disabled = false;
+      }
+    }, { title: "Play the theme", cls });
+    return b;
+  }
+  function createThemes(ctx) {
+    let list2 = [];
+    const got = {}, busy2 = {}, reasons = {};
+    function draftRow(p, changed5) {
+      if (!themeable(p)) {
+        return null;
+      }
+      const pick = async () => {
+        const t2 = await pickTheme();
+        if (t2) {
+          p.theme = t2;
+          changed5();
+        }
+      };
+      if (!isTheme(p.theme)) return h("div", { class: "wz-gl-throw" }, button2("\u266A Add theme", pick, { title: `A sound for when it's played, up to ${THEME_SECONDS} seconds (optional)` }));
+      return h(
+        "div",
+        { class: "wz-gl-throw" },
+        playButton("draft" + p.id, () => p.theme),
+        h("span", { class: "nm", text: `\u266A ${p.theme.name}`, title: `${p.theme.name} (${p.theme.seconds} s)` }),
+        button2("\u2715", () => {
+          stopTheme();
+          delete p.theme;
+          changed5();
+        }, { title: "Take the theme off" })
+      );
+    }
+    const mine3 = (post, part) => (ctx.acct.themes || []).filter((t2) => t2.post === post && t2.part === part);
+    const canEdit = (e) => e.mine && !e.contest && (e.status === "approved" || e.status === "pending") && e.parts.some(themeable);
+    function ownButton2(e) {
+      if (!ctx.acct.themes || !canEdit(e)) return null;
+      const waiting = e.parts.some((_, i) => mine3(e.id, i).some((t2) => t2.status === "pending"));
+      return h("button", { type: "button", class: `wz-nt-btn wz-gl-thown${waiting ? " unread" : ""}`, text: "\u266A", title: waiting ? "Your theme is waiting for approval" : "Add or change a theme", onclick: () => ownBox(e) });
+    }
+    function ownBox(e) {
+      const box = h("div", { class: "wz-gl-thbox", role: "dialog", "aria-label": "Card themes" });
+      const back = h("div", { class: "wz-gl-thback", onclick: (ev) => {
+        if (ev.target === back) close();
+      } }, box);
+      const close = () => {
+        stopTheme();
+        back.remove();
+      };
+      let working = "", problem2 = "";
+      const run = async (text, f) => {
+        working = text;
+        problem2 = "";
+        draw2();
+        try {
+          const r = await f();
+          if (r && r.themes) ctx.acct.themes = r.themes;
+          ctx.render();
+        } catch (err) {
+          problem2 = ctx.errText(err);
+        }
+        working = "";
+        draw2();
+      };
+      const add = async (i) => {
+        const t2 = await pickTheme();
+        if (t2) run("Sending\u2026", () => themeAdd(e.id, i, t2));
+      };
+      function card(c, i) {
+        const all = mine3(e.id, i), live = all.find((t2) => t2.status === "approved"), wait = all.find((t2) => t2.status === "pending"), no = !wait && all.find((t2) => t2.status === "rejected");
+        const drop = (t2, label2, title) => button2(label2, () => run("Removing\u2026", () => themeDelete(t2.id)), { title });
+        return h(
+          "div",
+          { class: "card" },
+          h("b", { text: c.name }),
+          live ? h("div", { class: "wz-gl-throw" }, c.theme ? playButton("own" + live.id, () => c.theme) : null, h("span", { class: "nm", text: `\u266A ${live.name}` }), drop(live, "Remove", "Take it off for everyone")) : null,
+          wait ? h("div", { class: "wz-gl-throw" }, h("span", { class: "nm wait", text: `\u266A ${wait.name}: waiting for approval` }), drop(wait, "Cancel", "Take it back before it's reviewed")) : null,
+          no ? h("div", { class: "wz-gl-throw" }, h("span", { class: "bad", text: `\u266A ${no.name}: not approved${no.reason ? ` (${no.reason})` : ""}` }), drop(no, "\u2715", "Clear this")) : null,
+          h("div", { class: "wz-gl-throw" }, button2(live || wait ? "Send another\u2026" : "\u266A Add theme\u2026", () => add(i), { primary: !live && !wait }))
+        );
+      }
+      function draw2() {
+        box.replaceChildren(...[
+          h("div", { class: "wz-gl-bar" }, h("b", { text: `Themes: ${e.title || e.parts[0].name}` }), h("span", { class: "wz-gl-grow" }), button2("Close", close)),
+          h("p", { class: "wz-gl-note", text: `A sound for when the card is played, up to ${THEME_SECONDS} seconds. Legendary and DT monsters only. Everyone hears it once it's approved.` }),
+          problem2 ? h("div", { class: "wz-gl-issues", text: problem2 }) : null,
+          working ? h("div", { class: "wz-gl-note", text: working }) : null,
+          ...e.parts.map((c, i) => themeable(c) ? card(c, i) : null)
+        ].filter(Boolean));
+        if (working) box.querySelectorAll("button").forEach((b) => {
+          b.disabled = true;
+        });
+      }
+      for (const ev of ["keydown", "keyup", "keypress"]) back.addEventListener(ev, (x) => {
+        if (ev === "keydown" && x.key === "Escape") close();
+        x.stopPropagation();
+      });
+      draw2();
+      document.body.appendChild(back);
+      box.querySelector("button").focus();
+    }
+    const listen = async (t2) => {
+      try {
+        return got[t2.id] || (got[t2.id] = await reviewTheme(ctx.adminKey(), t2.id));
+      } catch (e) {
+        ctx.say(`Couldn't load that theme: ${ctx.errText(e)}`);
+        return null;
+      }
+    };
+    async function act(t2, action) {
+      busy2[t2.id] = true;
+      ctx.render();
+      try {
+        const r = await reviewThemeDecide(ctx.adminKey(), t2.id, action, reasons[t2.id]);
+        stopTheme();
+        list2 = list2.filter((x) => x.id !== t2.id);
+        delete got[t2.id];
+        ctx.say(action === "reject" ? `Refused the theme "${t2.name}".` : r.published === true ? `Approved the theme "${t2.name}". Everyone hears it within a few minutes.` : r.published === false ? `Approved "${t2.name}". GitHub didn't answer, so it's published within half an hour.` : `Approved "${t2.name}". It goes public once its card is approved.`);
+        ctx.changed();
+      } catch (e) {
+        ctx.say(`Couldn't do that: ${ctx.errText(e)}`);
+      }
+      delete busy2[t2.id];
+      ctx.render();
+    }
+    function controls(t2) {
+      const yes = button2("Approve theme", () => act(t2, "approve"), { primary: true, title: "Publish this sound (its card is decided apart from it)" }), no = button2("Refuse theme", () => act(t2, "reject"), { title: "Never published; the card isn't affected" });
+      yes.disabled = no.disabled = !!busy2[t2.id];
+      return h("div", { class: "wz-gl-throw", "data-theme-id": t2.id }, playButton("rev" + t2.id, () => listen(t2)), h("span", { class: "nm", text: `\u266A ${t2.name}`, title: t2.name }), h("span", { class: "dim", text: `${t2.seconds} s` }), ctx.isOwner() ? [yes, no] : h("span", { class: "dim", text: "(the owner decides themes)" }));
+    }
+    function uploadRows(postId, post) {
+      const rows = list2.filter((t2) => t2.post === postId);
+      return rows.length ? h("div", { class: "wz-gl-thlist", style: { gap: "4px", margin: "4px 0" } }, rows.map((t2) => h("div", { class: "wz-gl-throw" }, post && post.parts.length > 1 ? h("b", { text: (post.parts[t2.part] || {}).name || "" }) : null, controls(t2)))) : null;
+    }
+    async function takeDown({ post, part, card }) {
+      try {
+        stopTheme();
+        await reviewThemeDown(ctx.adminKey(), post.id, part);
+        delete card.theme;
+        ctx.say(`Took down the theme of "${card.name}". It's gone for everyone within a few minutes.`);
+      } catch (e) {
+        ctx.say(`Couldn't do that: ${ctx.errText(e)}`);
+      }
+      ctx.render();
+    }
+    function liveList(posts) {
+      const live = posts.flatMap((post) => post.parts.map((card, part) => ({ post, part, card }))).filter((x) => x.card.theme);
+      return live.length ? h("div", { style: { marginTop: "16px" } }, h("b", { text: `In the gallery: ${live.length}` }), live.map((x) => h(
+        "div",
+        { class: "wz-gl-throw", style: { padding: "4px 0" } },
+        playButton("live" + x.card.theme.url, () => x.card.theme),
+        h("span", { class: "nm", text: x.card.name }),
+        h("span", { class: "dim", text: `by ${x.post.author} \xB7 #${x.post.id} \xB7 ${x.card.theme.seconds} s` }),
+        removeButton({}, x, { label: "Take down", confirm: "Take it down?", title: "The card stays, its theme goes", run: takeDown })
+      ))) : null;
+    }
+    function view(postOf, refresh, approved) {
+      const head = h("div", { class: "wz-gl-bar" }, h("b", { text: `${list2.length} theme${list2.length === 1 ? "" : "s"} waiting` }), h("span", { class: "wz-gl-grow" }), button2("\u21BB Refresh", refresh, { title: "Look for new themes" }));
+      const note = h("p", { class: "wz-gl-note", text: list2.length ? "Listen to each one before approving it: everyone hears it in Browse and in Deltacards matches. A card is approved separately, in Uploads." : "No themes to check. New ones show here and under their upload." });
+      return h("div", {}, head, note, h("div", { class: "wz-gl-thlist" }, list2.map((t2) => {
+        const post = postOf(t2.post), c = post && post.parts[t2.part];
+        return h("div", { class: "wz-gl-thone" }, c ? h("div", { class: "wz-gl-zoom" }, tile({ ...c, theme: null }, post.parts)) : null, h(
+          "div",
+          { class: "info" },
+          h("div", {}, h("b", { text: c && c.name || t2.title }), h("span", { class: "dim", text: ` \xB7 by ${t2.author} \xB7 #${t2.post}${t2.inGallery ? "" : " \xB7 its card is still in Uploads"}` }), t2.replaces ? h("div", { class: "dim", text: "This card has a theme already; approving this one replaces it." }) : null),
+          controls(t2),
+          ctx.isOwner() ? h("input", { type: "text", maxLength: 300, placeholder: "Reason, if you refuse it (optional; sent to them as a note)", value: reasons[t2.id] || "", oninput: (e) => {
+            reasons[t2.id] = e.target.value;
+          } }) : null
+        ));
+      })), ctx.isOwner() ? liveList(approved) : null);
+    }
+    return { draftRow, ownButton: ownButton2, uploadRows, view, setWaiting(l) {
+      list2 = Array.isArray(l) ? l : [];
+    }, cardApproved(id) {
+      list2.forEach((t2) => {
+        if (t2.post === id) t2.inGallery = true;
+      });
+    }, count: () => list2.length, stop: stopTheme };
+  }
+
   // packages/card-maker/gallery/edit-posts.js
   var EDIT_POSTS_CSS = `
 .wz-gl-ep { display: flex; flex-direction: column; gap: 10px; }
@@ -29222,7 +29999,7 @@ Version: v${version}`;
     }
     if (!f || f.kind !== KIND2 || !Array.isArray(f.posts)) throw new Error("That isn't a gallery changes file.");
     if (f.format !== 1) throw new Error("That file is for a newer version of Wizascript.");
-    const byId2 = new Map(approved.map((p2) => [p2.id, p2]));
+    const byId2 = new Map(approved.map((p) => [p.id, p]));
     const out = { title: String(f.title || ""), posts: [], cards: 0, skipped: [], already: 0 };
     for (const x of f.posts) {
       const post = byId2.get(x.id);
@@ -29254,15 +30031,15 @@ Version: v${version}`;
   function batches(posts) {
     const out = [];
     let cur = [], n = 0, b = 0;
-    for (const p2 of posts) {
-      const pn = pics(p2.parts), pb = bytes(p2.parts);
+    for (const p of posts) {
+      const pn = pics(p.parts), pb = bytes(p.parts);
       if (cur.length && (cur.length >= MAX_POSTS || n + pn > MAX_PICS || b + pb > MAX_BYTES)) {
         out.push(cur);
         cur = [];
         n = 0;
         b = 0;
       }
-      cur.push(p2);
+      cur.push(p);
       n += pn;
       b += pb;
     }
@@ -29276,7 +30053,7 @@ Version: v${version}`;
     function fresh(approved) {
       for (const [id, x] of sent) if (Date.now() - x.at > 15 * 6e4) sent.delete(id);
       if (!sent.size) return approved;
-      return approved.map((p2) => sent.has(p2.id) ? { ...p2, parts: p2.parts.map((c, i) => changed3(c, sent.get(p2.id).parts[i])) } : p2);
+      return approved.map((p) => sent.has(p.id) ? { ...p, parts: p.parts.map((c, i) => changed3(c, sent.get(p.id).parts[i])) } : p);
     }
     const why = (e) => e && (e.code === "not_found" || e.status === 404 && !e.code) ? "the gallery server needs its update first (Worker 1.21)" : ctx.errText(e);
     async function send(posts) {
@@ -29293,19 +30070,19 @@ Version: v${version}`;
         for (const g of groups) {
           st.busy = `Changing cards\u2026 ${done} of ${f.cards}`;
           ctx.render();
-          await send(g.map((p2) => ({ id: p2.post.id, edits: { parts: p2.parts.map((e) => {
+          await send(g.map((p) => ({ id: p.post.id, edits: { parts: p.parts.map((e) => {
             if (!e) return null;
             const { was, type, ...x } = e;
             return x;
           }) } })));
-          for (const p2 of g) keep(p2.post.id, p2.parts);
-          done += g.reduce((n, p2) => n + p2.parts.filter(Boolean).length, 0);
-          f.posts = f.posts.filter((p2) => !g.includes(p2));
+          for (const p of g) keep(p.post.id, p.parts);
+          done += g.reduce((n, p) => n + p.parts.filter(Boolean).length, 0);
+          f.posts = f.posts.filter((p) => !g.includes(p));
         }
         st.file = null;
         ctx.say(`Changed ${plural2(done, "card")}. The gallery can take a few minutes to show it everywhere.`);
       } catch (e) {
-        f.cards = f.posts.reduce((n, p2) => n + p2.parts.filter(Boolean).length, 0);
+        f.cards = f.posts.reduce((n, p) => n + p.parts.filter(Boolean).length, 0);
         ctx.say(`${done ? `Changed ${plural2(done, "card")}, then it stopped` : "Nothing was changed"}: ${why(e)}.`);
       }
       st.busy = "";
@@ -29365,6 +30142,10 @@ Version: v${version}`;
         }))
       );
     }
+    const blankEdit = (post) => {
+      st.edit[post.id] = { parts: post.parts.map(() => ({})), title: "" };
+      ctx.render();
+    };
     function postView(post) {
       const ed = st.edit[post.id];
       const parts = post.parts.map((c, i) => ed ? ctx.editedPart(c, ed.parts[i]) : c);
@@ -29375,7 +30156,10 @@ Version: v${version}`;
         { class: "wz-gl-revpost" },
         h("div", { class: "wz-gl-revmeta" }, h("b", { text: post.title || "(no name)" }), h("span", { class: "dim", text: ` \xB7 by ${post.author} \xB7 #${post.id}` })),
         h("div", { class: "wz-gl-ep-cards" }, parts.map((c) => h("div", { class: "wz-gl-zoom" }, tile(c, parts)))),
-        ed ? ctx.editBox(ed, post, { artOnly: true, note: "Your changes show above. The author only gets a note if you write a reason." }) : null,
+        ed ? ctx.editBox(ed, post, { artOnly: true, reset: () => blankEdit(post), close: () => {
+          delete st.edit[post.id];
+          ctx.render();
+        }, note: "Your changes show above. The author only gets a note if you write a reason." }) : null,
         h(
           "div",
           { class: "wz-gl-bar wz-gl-revactions" },
@@ -29398,10 +30182,10 @@ Version: v${version}`;
     function view() {
       ctx.ensureGallery();
       const posts = ctx.approved();
-      const cards2 = posts.flatMap((p2) => p2.parts || []);
+      const cards2 = posts.flatMap((p) => p.parts || []);
       const flat = cards2.filter((c) => c.picture).length;
       const q = st.find.trim().toLowerCase();
-      const hit = posts.filter((p2) => st.edit[p2.id] || (q || st.only) && (!st.only || p2.parts.some((c) => c.picture)) && (!q || p2.id === q || `${p2.title} ${p2.author} ${p2.parts.map((c) => `${c.name} ${c.desc || ""}`).join(" ")}`.toLowerCase().includes(q)));
+      const hit = posts.filter((p) => st.edit[p.id] || (q || st.only) && (!st.only || p.parts.some((c) => c.picture)) && (!q || p.id === q || `${p.title} ${p.author} ${p.parts.map((c) => `${c.name} ${c.desc || ""}`).join(" ")}`.toLowerCase().includes(q)));
       const pick = h("input", { type: "file", accept: ".json,application/json", style: { display: "none" }, onchange: (e) => {
         if (e.target.files[0]) load4(e.target.files[0]);
         e.target.value = "";
@@ -29450,7 +30234,7 @@ Version: v${version}`;
   var SOURCE_LABEL = { feildmaster: "feildmaster's editor", sernon: "UC Editor", picture: "picture" };
   var SIZES = [["small", "Small", 0.75, "Small cards"], ["medium", "Medium", 1, "Full-size cards"], ["large", "Large", 0, "Zoom cards to fill the width"]];
   var GAP = 10;
-  var CSS4 = `
+  var CSS5 = `
 .wz-gl-panel { --wz-gl-z: .6; position: absolute; inset: 0; z-index: 7; overflow: auto; background: #0d0d0d; padding: 10px; display: none; user-select: text; font: 12px Arial, sans-serif; color: #fff; }
 .wz-gl-panel.on { display: block; }
 .wz-gl-panel.on.browse { display: flex; flex-direction: column; overflow: hidden; }
@@ -29596,18 +30380,18 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
-${BOSS_POOL_CSS}${EDIT_POSTS_CSS}
+${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS}
 ${NOTES_CSS}
 `;
   function injectStyle2() {
     if (document.getElementById(STYLE_ID4)) return;
     const s = document.createElement("style");
     s.id = STYLE_ID4;
-    s.textContent = CSS4;
+    s.textContent = CSS5;
     (document.head || document.documentElement).appendChild(s);
   }
   var setColor = (set2) => COLORS3[(set2.letter.charCodeAt(0) - 65) % COLORS3.length];
-  var sameCard = (p2, source, group, raw) => p2.source === source && p2.editorGroup === group && p2.name === (raw.name || "") && p2.type === raw.type;
+  var sameCard = (p, source, group, raw) => p.source === source && p.editorGroup === group && p.name === (raw.name || "") && p.type === raw.type;
   var privacyLine = (text) => h(
     "div",
     { class: "dim wz-gl-privacy", style: { margin: "4px 0 0", fontSize: "12px" } },
@@ -29640,7 +30424,7 @@ ${NOTES_CSS}
     let lastUpload = null;
     let uploading = false;
     let submitTo = null;
-    const acct = { loaded: false, loading: false, account: null, cooldownUntil: null, votes: {}, posts: [], contest: null, error: "", at: 0 };
+    const acct = { loaded: false, loading: false, account: null, cooldownUntil: null, votes: {}, posts: [], themes: null, contest: null, error: "", at: 0 };
     let linking = null;
     const gal = { approved: [], totals: {}, base: {}, at: 0, loading: false, error: "" };
     const voteQueue = createVoteQueue({
@@ -29672,6 +30456,10 @@ ${NOTES_CSS}
       editsFrom: (...a) => editsFrom(...a),
       editedPart: (...a) => editedPart(...a)
     });
+    const themes = createThemes({ adminKey: () => reviewerKey2(), isOwner: () => isOwner(), acct, render: () => render3(), say: (t2) => say(t2), errText: (e) => errText(e), changed: () => {
+      gal.at = 0;
+      notify2();
+    } });
     const blankRev = () => ({
       list: [],
       posts: {},
@@ -29721,10 +30509,11 @@ ${NOTES_CSS}
         if (realRole() === "owner" && !rev.health) rev.health = await getHealth().catch(() => null);
         const r = await reviewPending(key3);
         rev.list = r && r.posts || [];
+        themes.setWaiting(r && r.themes);
         rev.error = "";
         rev.at = Date.now();
-        for (const p2 of rev.list) {
-          if (!rev.posts[p2.id]) rev.posts[p2.id] = await reviewPost(key3, p2.id).catch(() => null);
+        for (const p of rev.list) {
+          if (!rev.posts[p.id]) rev.posts[p.id] = await reviewPost(key3, p.id).catch(() => null);
         }
       } catch (e) {
         if (e.code === "not_admin" || e.code === "key_expired") {
@@ -29745,11 +30534,12 @@ ${NOTES_CSS}
       render3();
       try {
         const r = await reviewDecide(reviewerKey2(), id, approve, rev.reasons[id], edits);
-        rev.list = rev.list.filter((p2) => p2.id !== id);
+        rev.list = rev.list.filter((p) => p.id !== id);
         delete rev.posts[id];
         delete rev.edit[id];
         say(approve && r && r.changed ? `Approved ${id} with your changes. The author got a note saying what changed.` : approve ? `Approved ${id}. It's in the gallery now.` : rev.reasons[id] ? `Rejected ${id}. The reason went to them as a note (Review \u2192 Notes).` : `Rejected ${id}.`);
         notes.refreshStaff(true);
+        if (approve) themes.cardApproved(id);
         if (approve) gal.at = 0;
       } catch (e) {
         say(`Couldn't ${approve ? "approve" : "reject"} ${id}: ${errText(e)}`);
@@ -29862,19 +30652,19 @@ ${NOTES_CSS}
         h(
           "div",
           { class: "wz-gl-bar" },
-          button2("Undo my changes", () => {
-            rev.edit[p.id] = { parts: post.parts.map(() => ({})), title: "" };
+          button2("Undo my changes", opts.reset || (() => {
+            rev.edit[post.id] = { parts: post.parts.map(() => ({})), title: "" };
             render3();
-          }),
-          button2("Close", () => {
-            delete rev.edit[p.id];
+          })),
+          button2("Close", opts.close || (() => {
+            delete rev.edit[post.id];
             render3();
-          }, { title: "Stop changing it (your changes are dropped)" })
+          }), { title: "Stop changing it (your changes are dropped)" })
         )
       );
     }
     const uploadList = () => rev.list;
-    const uploadPost = (p2) => rev.posts[p2.id];
+    const uploadPost = (p) => rev.posts[p.id];
     function uploadsView() {
       const list2 = uploadList();
       const head = h(
@@ -29886,33 +30676,33 @@ ${NOTES_CSS}
       );
       if (rev.error) return h("div", {}, head, h("div", { class: "wz-gl-issues", text: rev.error }));
       if (!list2.length && rev.at) return h("div", {}, head, h("p", { class: "wz-gl-note", text: "Nothing to review. New uploads appear here." }));
-      const one = (p2) => {
-        const raw = uploadPost(p2);
-        const ed = rev.edit[p2.id];
-        const changed6 = !!editsFor(p2.id);
+      const one = (p) => {
+        const raw = uploadPost(p);
+        const ed = rev.edit[p.id];
+        const changed6 = !!editsFor(p.id);
         const post = raw && ed ? { ...raw, title: raw.kind === "set" && ed.title || raw.title, parts: raw.parts.map((c, i) => editedPart(c, ed.parts[i])) } : raw;
-        const reason = h("input", { type: "text", placeholder: "Reason (optional; sent to them as a note they can answer)", maxLength: 300, value: rev.reasons[p2.id] || "", oninput: (e) => {
-          rev.reasons[p2.id] = e.target.value;
+        const reason = h("input", { type: "text", placeholder: "Reason (optional; sent to them as a note they can answer)", maxLength: 300, value: rev.reasons[p.id] || "", oninput: (e) => {
+          rev.reasons[p.id] = e.target.value;
         } });
-        const approveBtn = button2(rev.busy[p2.id] || (changed6 ? "Approve with changes" : "Approve"), () => decide(p2.id, true), { primary: true, title: changed6 ? "Add it with your changes; the author gets a note" : p2.contest ? "Accept it into the contest" : "Add it to the gallery (one commit on the gallery branch)" });
-        const rejectBtn = button2("Reject", () => decide(p2.id, false), { title: "Don't add it; the author sees it as not approved" });
-        approveBtn.disabled = rejectBtn.disabled = !!rev.busy[p2.id] || !post;
+        const approveBtn = button2(rev.busy[p.id] || (changed6 ? "Approve with changes" : "Approve"), () => decide(p.id, true), { primary: true, title: changed6 ? "Add it with your changes; the author gets a note" : p.contest ? "Accept it into the contest" : "Add it to the gallery (one commit on the gallery branch)" });
+        const rejectBtn = button2("Reject", () => decide(p.id, false), { title: "Don't add it; the author sees it as not approved" });
+        approveBtn.disabled = rejectBtn.disabled = !!rev.busy[p.id] || !post;
         return h(
           "div",
           { class: "wz-gl-revpost" },
           h(
             "div",
             { class: "wz-gl-revmeta" },
-            h("b", { text: p2.title || "(no name)" }),
-            p2.contest ? h("span", { class: "wz-gl-ctag", text: `Contest: ${p2.contestTitle || p2.contest}`, title: "Entered in this contest: check it follows the theme and rules" }) : null,
-            h("span", { class: "dim", text: ` ${p2.kind === "set" ? `set of ${post ? post.parts.length : "?"}` : post ? post.parts[0].type : ""} \xB7 by ` }),
-            h("b", { text: p2.author }),
-            h("span", { class: "dim", text: ` \xB7 ${new Date(p2.postedAt).toLocaleString()} \xB7 #${p2.id}` })
+            h("b", { text: p.title || "(no name)" }),
+            p.contest ? h("span", { class: "wz-gl-ctag", text: `Contest: ${p.contestTitle || p.contest}`, title: "Entered in this contest: check it follows the theme and rules" }) : null,
+            h("span", { class: "dim", text: ` ${p.kind === "set" ? `set of ${post ? post.parts.length : "?"}` : post ? post.parts[0].type : ""} \xB7 by ` }),
+            h("b", { text: p.author }),
+            h("span", { class: "dim", text: ` \xB7 ${new Date(p.postedAt).toLocaleString()} \xB7 #${p.id}` })
           ),
           post ? h(
             "div",
-            { class: `wz-gl-item${p2.kind === "set" ? " set" : ""}` },
-            p2.kind === "set" ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: post.title })) : null,
+            { class: `wz-gl-item${p.kind === "set" ? " set" : ""}` },
+            p.kind === "set" ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: post.title })) : null,
             h("div", { class: "wz-gl-row" }, post.parts.map((c) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(c, post.parts)), c, null)))
           ) : h("p", { class: "wz-gl-note", text: "Loading its cards\u2026" }),
           h(
@@ -29921,14 +30711,15 @@ ${NOTES_CSS}
             approveBtn,
             rejectBtn,
             reason,
-            button2("Note\u2026", () => noteOn({ id: p2.id, title: p2.title }), { title: "Ask the author something before deciding (they can answer)" }),
+            button2("Note\u2026", () => noteOn({ id: p.id, title: p.title }), { title: "Ask the author something before deciding (they can answer)" }),
             isOwner() && raw && !ed ? button2("Change\u2026", () => {
-              rev.edit[p2.id] = { parts: raw.parts.map(() => ({})), title: "" };
+              rev.edit[p.id] = { parts: raw.parts.map(() => ({})), title: "" };
               render3();
             }, { title: "Change its name, text, picture or stats before approving" }) : null
           ),
+          themes.uploadRows(p.id, post),
           isOwner() && raw && ed ? editBox(ed, raw) : null,
-          contextBox(p2, post)
+          contextBox(p, post)
         );
       };
       const note = h("p", { class: "wz-gl-note", text: "Each upload is shown exactly as it will look in Browse. Approving adds it to the gallery for everyone (contest entries: to the contest)." });
@@ -29949,9 +30740,9 @@ ${NOTES_CSS}
         if (open && tab === "review") render3();
       });
     }
-    function contextBox(p2, post) {
-      loadContext(p2.id);
-      const c = rev.ctx[p2.id];
+    function contextBox(p, post) {
+      loadContext(p.id);
+      const c = rev.ctx[p.id];
       if (!c || c.loading) return h("div", { class: "wz-gl-ctx dim", text: "Looking for their other posts\u2026" });
       if (c.error) return h("div", { class: "wz-gl-ctx wz-gl-issues", text: `Their other posts couldn't be loaded: ${c.error}` });
       const d = c.data;
@@ -29959,7 +30750,7 @@ ${NOTES_CSS}
       const where = d.contest ? `in ${d.contest.title || "this contest"}` : "in the gallery";
       const alts = d.accounts && d.accounts.length > 1 ? ` Accounts: ${d.accounts.join(", ")}.` : "";
       if (!list2.length) return h("div", { class: "wz-gl-ctx dim", text: `No other posts ${where}.${alts}` });
-      const names = new Set([nameKey(p2.title), ...(post && post.parts || []).map((x) => nameKey(x.name))].filter(Boolean));
+      const names = new Set([nameKey(p.title), ...(post && post.parts || []).map((x) => nameKey(x.name))].filter(Boolean));
       const same2 = (o) => names.has(nameKey(o.title)) || (o.parts || []).some((x) => names.has(nameKey(x.name)));
       const nSame = list2.filter(same2).length;
       const counts2 = {};
@@ -29967,11 +30758,11 @@ ${NOTES_CSS}
         counts2[o.status] = (counts2[o.status] || 0) + 1;
       });
       const summary2 = Object.entries(counts2).map(([k, n]) => `${n} ${k === "deleted" ? "deleted" : CTX_LABEL[k] || k}`).join(", ");
-      const isOpen = rev.ctxOpen[p2.id] !== void 0 ? rev.ctxOpen[p2.id] : nSame > 0;
+      const isOpen = rev.ctxOpen[p.id] !== void 0 ? rev.ctxOpen[p.id] : nSame > 0;
       const head = h(
         "button",
         { type: "button", class: "wz-gl-ctxhead", title: "Everything this player (and any alt that shared their install) has posted here", onclick: () => {
-          rev.ctxOpen[p2.id] = !isOpen;
+          rev.ctxOpen[p.id] = !isOpen;
           render3();
         } },
         h("b", { text: `${isOpen ? "\u25BE" : "\u25B8"} Their other posts ${where}: ${list2.length}` }),
@@ -29997,12 +30788,16 @@ ${NOTES_CSS}
       });
       return h("div", { class: "wz-gl-ctx open" }, head, h("div", { class: "wz-gl-ctxlist" }, items));
     }
+    const themePost = (id) => {
+      if (!gal.at && !gal.loading) refreshGallery();
+      return rev.posts[id] || gal.approved.find((p) => p.id === id) || null;
+    };
     function reviewView() {
       if (!reviewerKey2()) return h("p", { class: "wz-gl-note", text: "Review is off." });
       const running = contests.active();
       const nUp = uploadList().length, nJudge = contests.unscored();
       const judging = ["judging", "Judging", nJudge];
-      const sections = isJudge() ? [judging] : [["uploads", "Uploads", nUp]];
+      const sections = isJudge() ? [judging] : [["uploads", "Uploads", nUp], ["themes", "Themes", themes.count()]];
       if (!isJudge()) {
         if (running) sections.push(judging);
         if (staffNotes()) sections.push(["notes", "Notes", notes.staffUnread()]);
@@ -30014,7 +30809,10 @@ ${NOTES_CSS}
         if (rev.section === "judging") contests.loadJudging(true);
       }
       const who = rev.who ? `${isJudge() ? "Judging" : "Reviewing"} as ${rev.who.name}${realRole() === "owner" ? " (owner)" : ""}${viewAs ? `, previewing ${viewAs}` : ""}` : "";
-      const body = rev.section === "edit" ? editPosts.view() : rev.section === "boss" ? bossPool.view() : rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView() : rev.section === "contests" ? contests.manageView() : uploadsView();
+      const body = rev.section === "themes" ? themes.view(themePost, () => {
+        refreshReview(true);
+        refreshGallery(true);
+      }, gal.approved) : rev.section === "edit" ? editPosts.view() : rev.section === "boss" ? bossPool.view() : rev.section === "notes" ? notes.staffView() : rev.section === "log" ? logView() : rev.section === "reviewers" ? reviewersView() : rev.section === "switches" ? switchesView() : rev.section === "judging" ? contests.judgingView() : rev.section === "contests" ? contests.manageView() : uploadsView();
       const count = (n) => n ? h("span", { class: "n", text: String(n) }) : null;
       const menu3 = h(
         "div",
@@ -30035,6 +30833,7 @@ ${NOTES_CSS}
       rev.section = k;
       rev.sectionError = "";
       if (k !== "reviewers") rev.newKey = null;
+      if (k === "themes") refreshGallery();
       if (k === "log") loadLog();
       if (k === "notes") {
         notes.reset();
@@ -30103,6 +30902,9 @@ ${NOTES_CSS}
       contest_delete: "deleted contest",
       undo: "undid",
       undo_score: "undid a score on",
+      theme_approve: "approved a theme on",
+      theme_reject: "refused a theme on",
+      theme_remove: "took down a theme on",
       score: "scored",
       note_open: "started a note on",
       note_close: "closed the note on",
@@ -30333,14 +31135,14 @@ ${NOTES_CSS}
       try {
         const r = await deleteOwnPost(e.id);
         const was = r && r.was || e.status;
-        const wasEntry = acct.posts.some((p2) => p2.id === e.id && p2.contest && (p2.status === "pending" || p2.status === "approved"));
+        const wasEntry = acct.posts.some((p) => p.id === e.id && p.contest && (p.status === "pending" || p.status === "approved"));
         delete draft2.uploads[e.id];
         if (was === "approved") {
           draft2.gone[e.id] = Date.now();
-          gal.approved = gal.approved.filter((p2) => p2.id !== e.id);
+          gal.approved = gal.approved.filter((p) => p.id !== e.id);
         }
         saveDraft();
-        acct.posts = acct.posts.filter((p2) => p2.id !== e.id);
+        acct.posts = acct.posts.filter((p) => p.id !== e.id);
         say(wasEntry ? `Withdrew "${e.title}". Its slot is free again.` : was === "pending" ? `Cancelled "${e.title}".` : was === "approved" ? `Deleted "${e.title}" from the gallery.` : `Deleted "${e.title}".`);
         if (wasEntry) {
           refreshMe(true);
@@ -30358,7 +31160,7 @@ ${NOTES_CSS}
         say(`Removed ${e.id} from the gallery.`);
         draft2.gone[e.id] = Date.now();
         saveDraft();
-        gal.approved = gal.approved.filter((p2) => p2.id !== e.id);
+        gal.approved = gal.approved.filter((p) => p.id !== e.id);
         render3();
         refreshGallery(true);
       } catch (err) {
@@ -30388,7 +31190,7 @@ ${NOTES_CSS}
         if (open && (tab === "contest" || tab === "review" || tab === "submit")) render3();
       },
       errText,
-      hoverable: (el6, p2, e) => hoverable(el6, p2, e),
+      hoverable: (el6, p, e) => hoverable(el6, p, e),
       acct,
       draft: draft2,
       reviewerKey: reviewerKey2,
@@ -30429,10 +31231,10 @@ ${NOTES_CSS}
       acct.loading = true;
       try {
         const me = await getMe();
-        Object.assign(acct, { loaded: true, account: me.account || null, cooldownUntil: me.cooldownUntil || null, votes: me.votes || {}, posts: me.posts || [], contest: me.contest || null, error: "", at: Date.now() });
+        Object.assign(acct, { loaded: true, account: me.account || null, cooldownUntil: me.cooldownUntil || null, votes: me.votes || {}, posts: me.posts || [], themes: Array.isArray(me.themes) ? me.themes : null, contest: me.contest || null, error: "", at: Date.now() });
         accountChanged(acct.account, acct.cooldownUntil);
         if (acct.account) notes.refreshMine(force);
-        pruneUploads(Object.fromEntries(acct.posts.map((p2) => [p2.id, p2.status])), new Set(gal.approved.map((p2) => p2.id)));
+        pruneUploads(Object.fromEntries(acct.posts.map((p) => [p.id, p.status])), new Set(gal.approved.map((p) => p.id)));
       } catch (e) {
         acct.error = errText(e);
       } finally {
@@ -30631,7 +31433,7 @@ ${NOTES_CSS}
       fitText(content);
     }
     let hoverFor = null;
-    function showHover(anchor, p2, e) {
+    function showHover(anchor, p, e) {
       hoverFor = anchor;
       const info = e ? h(
         "div",
@@ -30643,7 +31445,7 @@ ${NOTES_CSS}
         e.status === "pending" ? [h("br"), h("span", { class: "dim", text: "Awaiting approval" })] : null,
         e.status === "rejected" ? [h("br"), h("span", { class: "wz-gl-hreason", text: e.reason ? `Not approved: ${e.reason}` : "Not approved" })] : null
       ) : null;
-      const card = h("div", { class: "wz-gl-hcard" }, tile(p2, e && e.parts));
+      const card = h("div", { class: "wz-gl-hcard" }, tile(p, e && e.parts));
       hover.replaceChildren(...[card, info].filter(Boolean));
       hover.classList.add("on");
       requestAnimationFrame(() => {
@@ -30662,8 +31464,8 @@ ${NOTES_CSS}
       hoverFor = null;
       hover.classList.remove("on");
     }
-    const hoverable = (el6, p2, e) => {
-      el6.addEventListener("mouseenter", () => showHover(el6, p2, e));
+    const hoverable = (el6, p, e) => {
+      el6.addEventListener("mouseenter", () => showHover(el6, p, e));
       el6.addEventListener("mouseleave", () => {
         if (hoverFor === el6) hideHover();
       });
@@ -30735,6 +31537,7 @@ ${NOTES_CSS}
     }
     function setView(v) {
       if (tab === "browse" && v !== "browse") voteQueue.flush();
+      themes.stop();
       if (v === "editor") {
         open = false;
         panel.classList.remove("on");
@@ -30811,7 +31614,7 @@ ${NOTES_CSS}
       );
     }
     function submitView() {
-      const sel = draft2.parts.filter((p2) => p2.sel);
+      const sel = draft2.parts.filter((p) => p.sel);
       const bar = h(
         "div",
         { class: "wz-gl-bar" },
@@ -30824,13 +31627,13 @@ ${NOTES_CSS}
         }, { primary: true, title: "List the cards you've made in the editor open here" }),
         button2("Add files\u2026", () => fileInput.click(), { title: "UC Editor's group file (.uceditor), feildmaster's editor's Export file (.json), or card PNGs" }),
         button2("Link selected", () => {
-          makeSet(draft2.parts.filter((p2) => p2.sel));
+          makeSet(draft2.parts.filter((p) => p.sel));
           changed5();
         }, { title: "Make the selected parts one set" }),
         button2("Unlink selected", () => {
-          draft2.parts.filter((p2) => p2.sel).forEach((p2) => {
-            p2.group = null;
-            p2.sel = false;
+          draft2.parts.filter((p) => p.sel).forEach((p) => {
+            p.group = null;
+            p.sel = false;
           });
           changed5();
         }),
@@ -30840,7 +31643,7 @@ ${NOTES_CSS}
       );
       bar.children[2].disabled = sel.length < 2 || sel.length > SET_CAP;
       if (sel.length > SET_CAP) bar.children[2].title = `Sets can have up to ${SET_CAP} cards`;
-      bar.children[3].disabled = !sel.some((p2) => p2.group);
+      bar.children[3].disabled = !sel.some((p) => p.group);
       const note = h("p", { class: "wz-gl-note", text: draft2.parts.length ? "Click parts to select them, then Link selected to make a set. Anything not in a set is submitted on its own." : submitNote || "Make cards in the editor, then Read from this editor and tick the ones to add. Files work too." });
       return h("div", {}, guideBox(), bar, note, lastUpload ? uploadedBox() : null, draft2.parts.length ? uploadBox() : null, read5 && !reviewing ? picker() : null, setsRow(), tray());
     }
@@ -30870,7 +31673,7 @@ ${NOTES_CSS}
     }
     function picker() {
       const n = read5.groups.reduce((s, g) => s + g.parts.length, 0);
-      const added = (g, raw) => draft2.parts.some((p2) => sameCard(p2, read5.source, g.name, raw));
+      const added = (g, raw) => draft2.parts.some((p) => sameCard(p, read5.source, g.name, raw));
       const free = (g) => g.parts.filter((raw) => !added(g, raw));
       const box = h(
         "div",
@@ -30941,7 +31744,7 @@ ${NOTES_CSS}
     async function addTicked(asSet) {
       const picked = [];
       read5.groups.forEach((g) => g.parts.forEach((raw) => {
-        if (raw.pick && !draft2.parts.some((p2) => sameCard(p2, read5.source, g.name, raw))) picked.push({ raw, group: g.name });
+        if (raw.pick && !draft2.parts.some((p) => sameCard(p, read5.source, g.name, raw))) picked.push({ raw, group: g.name });
       }));
       if (!picked.length) return say("Tick some cards first.");
       if (asSet && picked.length > SET_CAP) return say(`Sets can have up to ${SET_CAP} cards. Untick some, or add them on their own.`);
@@ -30970,41 +31773,42 @@ ${NOTES_CSS}
           set2.name = e.target.value;
           saveDraft();
         } }),
-        `${draft2.parts.filter((p2) => p2.group === set2.id).length} parts`
+        `${draft2.parts.filter((p) => p.group === set2.id).length} parts`
       )));
     }
     function tray() {
-      return h("div", { class: "wz-gl-tray" }, draft2.parts.map((p2) => {
-        const set2 = draft2.groups.find((g) => g.id === p2.group);
-        const sameSet = () => draft2.parts.filter((x) => x.group === p2.group);
+      return h("div", { class: "wz-gl-tray" }, draft2.parts.map((p) => {
+        const set2 = draft2.groups.find((g) => g.id === p.group);
+        const sameSet = () => draft2.parts.filter((x) => x.group === p.group);
         const zoom = h("div", { class: "wz-gl-zoom", title: "Click to select", onclick: () => {
-          p2.sel = !p2.sel;
+          p.sel = !p.sel;
           render3();
-        } }, tile(p2, sameSet()));
-        const name = h("input", { type: "text", placeholder: "Name", maxLength: 40, value: p2.name, oninput: (e) => {
-          p2.name = e.target.value;
+        } }, tile(p, sameSet()));
+        const name = h("input", { type: "text", placeholder: "Name", maxLength: 40, value: p.name, oninput: (e) => {
+          p.name = e.target.value;
           saveDraft();
-          if (!p2.picture) {
-            zoom.replaceChildren(tile(p2, sameSet()));
+          if (!p.picture) {
+            zoom.replaceChildren(tile(p, sameSet()));
             requestAnimationFrame(() => fitText(zoom));
           }
         } });
-        const type = p2.source === "picture" ? h("select", { onchange: (e) => {
-          p2.type = e.target.value;
+        const type = p.source === "picture" ? h("select", { onchange: (e) => {
+          p.type = e.target.value;
           changed5();
-        } }, TYPES3.map((t2) => h("option", { selected: t2 === p2.type }, t2))) : h("div", { style: { fontSize: "11px" }, text: p2.type });
+        } }, TYPES3.map((t2) => h("option", { selected: t2 === p.type }, t2))) : h("div", { style: { fontSize: "11px" }, text: p.type });
         return h(
           "div",
-          { class: `wz-gl-part${p2.sel ? " sel" : ""}` },
+          { class: `wz-gl-part${p.sel ? " sel" : ""}` },
           set2 ? h("span", { class: "wz-gl-badge", text: set2.letter, style: { background: setColor(set2) } }) : null,
           button2("\xD7", () => {
-            draft2.parts.splice(draft2.parts.indexOf(p2), 1);
+            draft2.parts.splice(draft2.parts.indexOf(p), 1);
             changed5();
           }, { title: "Remove this part", cls: "wz-gl-x" }),
           zoom,
           type,
           name,
-          h("small", { class: "wz-gl-from", text: `${SOURCE_LABEL[p2.source] || p2.source} \xB7 ${p2.editorGroup}${p2.note ? " \xB7 " + p2.note : ""}`, title: `${p2.from} \xB7 ${p2.editorGroup}${p2.artFrom ? " \xB7 art from " + p2.artFrom : ""}${p2.note ? " \xB7 " + p2.note : ""}` })
+          themes.draftRow(p, changed5),
+          h("small", { class: "wz-gl-from", text: `${SOURCE_LABEL[p.source] || p.source} \xB7 ${p.editorGroup}${p.note ? " \xB7 " + p.note : ""}`, title: `${p.from} \xB7 ${p.editorGroup}${p.artFrom ? " \xB7 art from " + p.artFrom : ""}${p.note ? " \xB7 " + p.note : ""}` })
         );
       }));
     }
@@ -31015,7 +31819,7 @@ ${NOTES_CSS}
       const s = targetSlots();
       if (submitTo && !s) out.push("That contest isn't taking entries any more. Upload to the gallery instead.");
       if (s && entries().length > s.left) out.push(s.left ? `This contest takes ${s.left} more entr${s.left === 1 ? "y" : "ies"} from you (${s.used} of ${s.max} used). A set counts as one.` : `You've used all ${s.max} entries in this contest. Withdraw one in the Contest tab to free a slot.`);
-      const unnamed = draft2.parts.filter((p2) => !p2.name).length;
+      const unnamed = draft2.parts.filter((p) => !p.name).length;
       const unnamedSets = draft2.groups.filter((g) => !g.name).length;
       if (unnamed) out.push(`${unnamed} card${unnamed === 1 ? " has" : "s have"} no name yet.`);
       if (unnamedSets) out.push(`${unnamedSets} set${unnamedSets === 1 ? " has" : "s have"} no name yet.`);
@@ -31075,7 +31879,7 @@ ${NOTES_CSS}
           h("b", { text: e.kind === "set" ? `Set ${e.label}: ${e.title || "(no name)"}` : e.title || "(no name)" }),
           h("small", { text: e.kind === "set" ? ` ${e.parts.length} cards` : ` ${e.parts[0].type}` })
         ),
-        h("div", { class: "wz-gl-revcards" }, e.parts.map((p2) => h("div", { class: "wz-gl-zoom" }, tile(p2, e.parts))))
+        h("div", { class: "wz-gl-revcards" }, e.parts.map((p) => h("div", { class: "wz-gl-zoom" }, tile(p, e.parts))))
       ));
       const into = targetSlots();
       const go = button2(uploading ? "Uploading\u2026" : into ? "Enter in Contest" : "Upload to Gallery", () => doUpload(), { primary: true, title: issues.length ? issues[0] : "Send these for approval" });
@@ -31193,7 +31997,7 @@ ${NOTES_CSS}
             say(`Reading ${f.name}\u2026`);
             const fx = await readFeildmasterFile(text);
             const groups = fx.groups.map((g) => {
-              const fresh = g.parts.filter((r) => !draft2.parts.some((p2) => sameCard(p2, "feildmaster", g.name, r)));
+              const fresh = g.parts.filter((r) => !draft2.parts.some((p) => sameCard(p, "feildmaster", g.name, r)));
               return { name: g.name, parts: g.parts.map((r) => ({ ...r, pick: fresh.includes(r) })) };
             });
             const n = groups.reduce((k, g) => k + g.parts.length, 0), nNew = groups.reduce((k, g) => k + g.parts.filter((r) => r.pick).length, 0);
@@ -31202,15 +32006,15 @@ ${NOTES_CSS}
             say(!n ? `${f.name}: no cards or artifacts in it.` : nNew ? `${f.name}: ${nNew} new card(s), ticked.${noArt ? ` ${noArt} use his built-in art, which couldn't be loaded yet: add them as PNG pictures instead.` : ""} Untick any you don't want, then Add ticked.` : `${f.name}: all ${n} card(s) are in your draft already.`);
           } else if (/\.uceditor$/i.test(f.name)) {
             const g = readUcEditorFile(await readFile(f, "readAsText"));
-            const fresh = g.parts.filter((r) => !draft2.parts.some((p2) => sameCard(p2, "sernon", g.name, r)));
+            const fresh = g.parts.filter((r) => !draft2.parts.some((p) => sameCard(p, "sernon", g.name, r)));
             read5 = { source: "sernon", label: `${f.name} (UC Editor file)`, groups: [{ name: g.name, parts: g.parts.map((r) => ({ ...r, pick: fresh.includes(r) })) }] };
             say(fresh.length ? `${f.name}: ${fresh.length} new card(s), ticked. Untick any you don't want, then Add ticked.` : `${f.name}: all ${g.parts.length} card(s) are in your draft already.`);
           } else {
             const stem = f.name.replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)$/, "").trim();
             const pics2 = await picturesFromPng(await readFile(f, "readAsDataURL"), { from: f.name, editorGroup: stem });
-            pics2.forEach((p2) => {
-              p2.id = nextId();
-              draft2.parts.push(p2);
+            pics2.forEach((p) => {
+              p.id = nextId();
+              draft2.parts.push(p);
             });
             say(`${f.name}: ${pics2.length} picture part(s) added. Pictures need their names typed.`);
           }
@@ -31221,9 +32025,9 @@ ${NOTES_CSS}
       changed5();
     });
     function browseTab() {
-      const own = acct.posts.filter((p2) => !p2.contest && (p2.status === "pending" || p2.status === "rejected") && draft2.uploads[p2.id]).map((p2) => ({ id: p2.id, status: p2.status, reason: p2.reason, postedAt: p2.postedAt, kind: draft2.uploads[p2.id].kind, title: draft2.uploads[p2.id].title, parts: draft2.uploads[p2.id].parts }));
-      acct.posts.filter((p2) => !p2.contest && p2.status === "approved" && draft2.uploads[p2.id] && !gal.approved.some((a) => a.id === p2.id)).forEach((p2) => own.push({ id: p2.id, status: "pending", postedAt: p2.postedAt, kind: draft2.uploads[p2.id].kind, title: draft2.uploads[p2.id].title, parts: draft2.uploads[p2.id].parts }));
-      const list2 = allEntries({ approved: gal.approved.filter((p2) => !draft2.gone[p2.id]), own, totals: gal.totals, baseVotes: gal.base, current: currentVotes(), account: acct.account });
+      const own = acct.posts.filter((p) => !p.contest && (p.status === "pending" || p.status === "rejected") && draft2.uploads[p.id]).map((p) => ({ id: p.id, status: p.status, reason: p.reason, postedAt: p.postedAt, kind: draft2.uploads[p.id].kind, title: draft2.uploads[p.id].title, parts: draft2.uploads[p.id].parts }));
+      acct.posts.filter((p) => !p.contest && p.status === "approved" && draft2.uploads[p.id] && !gal.approved.some((a) => a.id === p.id)).forEach((p) => own.push({ id: p.id, status: "pending", postedAt: p.postedAt, kind: draft2.uploads[p.id].kind, title: draft2.uploads[p.id].title, parts: draft2.uploads[p.id].parts }));
+      const list2 = allEntries({ approved: gal.approved.filter((p) => !draft2.gone[p.id]), own, totals: gal.totals, baseVotes: gal.base, current: currentVotes(), account: acct.account });
       return browseView({
         state: browse,
         wheelPages: () => !wheelPages || wheelPages(),
@@ -31240,6 +32044,7 @@ ${NOTES_CSS}
         },
         onRemove: reviewerKey2() && (role() === "owner" || role() === "reviewer") ? removePost : null,
         onDelete: deleteMine,
+        themeButton: (e) => themes.ownButton(e),
         // ✉: staff start a note on a post; authors open the note on theirs.
         onNote: staffNotes() ? (e) => noteOn({ id: e.id, title: e.title }) : null,
         noteFor: (e) => e.mine ? notes.mineFor(e.id) : null,
@@ -31263,7 +32068,7 @@ ${NOTES_CSS}
       el: panel,
       isOpen: () => open,
       isReviewer: () => !!reviewerKey2() && role() !== "player",
-      pendingCount: () => !reviewerKey2() ? 0 : isJudge() ? contests.unscored() : rev.list.length + (staffNotes() ? notes.staffUnread() : 0),
+      pendingCount: () => !reviewerKey2() ? 0 : isJudge() ? contests.unscored() : rev.list.length + (role() === "owner" ? themes.count() : 0) + (staffNotes() ? notes.staffUnread() : 0),
       // A "new message" popup was clicked: open that note.
       openNote(id) {
         notes.reset();
@@ -31297,7 +32102,7 @@ ${NOTES_CSS}
       flush: () => voteQueue.flush(),
       receiveCards(data2) {
         clearTimeout(readTimer);
-        read5 = { source: data2.source, label: editorLabel(data2.source), groups: (data2.groups || []).map((g) => ({ name: g.name, parts: (g.parts || []).map((p2) => ({ ...p2, pick: false })) })) };
+        read5 = { source: data2.source, label: editorLabel(data2.source), groups: (data2.groups || []).map((g) => ({ name: g.name, parts: (g.parts || []).map((p) => ({ ...p, pick: false })) })) };
         const n = read5.groups.reduce((s, g) => s + g.parts.length, 0);
         say(`Found ${n} card${n === 1 ? "" : "s"}. Tick what to add.`);
         tab = "submit";
@@ -31310,7 +32115,7 @@ ${NOTES_CSS}
   var VIEWS = [["editor", "Editor", "\u270E"], ["browse", "Browse", "\u25A4"], ["contest", "Contest", "\u2605"], ["submit", "Submit", "\u2B06"], ["review", "Review", "\u2713"]];
   var STYLE_ID5 = "wizascript-cardgallery-nav-style";
   var DT3 = `"DTM-Mono", "DTM Mono", "WZ DTM Mono", monospace`;
-  var CSS5 = `
+  var CSS6 = `
 .wz-gn-seg { display: flex; flex: none; height: 24px; margin-left: 6px; border: 2px solid #fff; background: #000; }
 .wz-gn-seg button { display: flex; align-items: center; gap: 5px; background: none; border: 0; color: #ccc; padding: 0 12px; font: 13px ${DT3}; cursor: pointer; }
 .wz-gn-seg button + button { border-left: 2px solid #fff; }
@@ -31324,7 +32129,7 @@ ${NOTES_CSS}
     if (document.getElementById(STYLE_ID5)) return;
     const s = document.createElement("style");
     s.id = STYLE_ID5;
-    s.textContent = CSS5;
+    s.textContent = CSS6;
     (document.head || document.documentElement).appendChild(s);
   }
   function mountGalleryNav({ win: win2, gallery }) {
@@ -31841,8 +32646,8 @@ ${NOTES_CSS}
   function parseTimer(text) {
     const t2 = String(text == null ? "" : text).trim();
     if (/^\d+$/.test(t2)) return Number(t2);
-    const parts = t2.split(":").map((p2) => Number(p2));
-    if (!parts.length || parts.some((p2) => !Number.isFinite(p2))) return null;
+    const parts = t2.split(":").map((p) => Number(p));
+    if (!parts.length || parts.some((p) => !Number.isFinite(p))) return null;
     const [s = 0, m = 0, h2 = 0, d = 0] = parts.reverse();
     return d * 86400 + h2 * 3600 + m * 60 + s;
   }
@@ -32433,7 +33238,7 @@ ${NOTES_CSS}
       return null;
     }
   }
-  var fmtPct = (p2) => (p2 >= 1 ? String(Math.round(p2)) : String(p2)) + "%";
+  var fmtPct = (p) => (p >= 1 ? String(Math.round(p)) : String(p)) + "%";
   function registerAdvanced() {
     advancedSetting = settings4.add("advanced", {
       name: "Advanced Settings",
@@ -32471,7 +33276,7 @@ ${NOTES_CSS}
         name: esc5(d.label),
         note: `Default: ${fmtPct(d.pct)}${d.always ? " (always)" : ", before Frequency"}.`,
         type: "select",
-        data: [[`Default (${fmtPct(d.pct)})`, "default"]].concat(PCTS.map((p2) => [p2 === 0 ? "Off" : p2 + "%", String(p2)])),
+        data: [[`Default (${fmtPct(d.pct)})`, "default"]].concat(PCTS.map((p) => [p === 0 ? "Off" : p + "%", String(p)])),
         default: "default"
       });
       registerSettingWidget("floweryMode.odds." + d.key, hideUnlessOn);
@@ -33733,7 +34538,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var tries = 0;
   var timer = null;
   var stopped = false;
-  function el2(tag, attrs = {}, ...kids) {
+  function el3(tag, attrs = {}, ...kids) {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
       if (k === "class") n.className = v;
@@ -33743,24 +34548,24 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     for (const c of kids) if (c != null) n.append(c);
     return n;
   }
-  function clock(startedAt, now = Date.now()) {
+  function clock2(startedAt, now = Date.now()) {
     const s = Math.max(0, Math.floor((now - Number(startedAt || now)) / 1e3));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
   function cell({ banner, avatar, rarity, soul, soulText, name, level, extra, href, title }) {
-    const td = el2("td", { class: "spectate-player", title });
+    const td = el3("td", { class: "spectate-player", title });
     td.style.backgroundImage = `url('${banner}')`;
     td.style.cursor = "pointer";
     td.addEventListener("click", () => {
       location.href = href;
     });
-    const group = el2("div", { class: "avatarGroup" });
-    if (avatar) group.append(el2("img", { class: `avatar ${rarity || "COMMON"}`, src: avatar }));
-    const nameSpan = el2("span", { class: soul });
+    const group = el3("div", { class: "avatarGroup" });
+    if (avatar) group.append(el3("img", { class: `avatar ${rarity || "COMMON"}`, src: avatar }));
+    const nameSpan = el3("span", { class: soul });
     nameSpan.append(document.createTextNode(`${name} `));
     if (extra) nameSpan.append(extra, " ");
-    nameSpan.append(el2("span", { class: "blue" }, `LV ${level}`));
-    td.append(group, el2("span", { class: "playerInfo" }, el2("img", { src: `images/souls/${soulText}.png`, style: "margin-right:5px" }), nameSpan));
+    nameSpan.append(el3("span", { class: "blue" }, `LV ${level}`));
+    td.append(group, el3("span", { class: "playerInfo" }, el3("img", { src: `images/souls/${soulText}.png`, style: "margin-right:5px" }), nameSpan));
     return td;
   }
   function buildRow(r) {
@@ -33782,7 +34587,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       title: "Watch from the player's side"
     });
     const gallery = r.boss === "gallery";
-    const bad = r.mode === "badtime" ? el2("span", { style: `color:${RED}` }, "Bad Time") : null;
+    const bad = r.mode === "badtime" ? el3("span", { style: `color:${RED}` }, "Bad Time") : null;
     const bossCell = cell({
       banner: gallery ? wiza_profile_default : `images/profiles/${look.profileSkin && look.profileSkin.image || "Base"}.png`,
       avatar: gallery ? wiza_avatar_default : `images/avatars/${b.avatar}.png`,
@@ -33796,8 +34601,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       title: `Watch from ${b.name}'s side`
     });
     if (gallery) bossCell.style.backgroundSize = "100% 100%";
-    const time = el2("td", { class: "home-match-time WZBOSS", style: `color:${RED}` }, clock(r.startedAt));
-    const tr2 = el2("tr", { class: "wz-boss-live", "data-room": r.id }, player, bossCell, time);
+    const time = el3("td", { class: "home-match-time WZBOSS", style: `color:${RED}` }, clock2(r.startedAt));
+    const tr2 = el3("tr", { class: "wz-boss-live", "data-room": r.id }, player, bossCell, time);
     tr2.dataset.started = String(r.startedAt || Date.now());
     return tr2;
   }
@@ -33825,7 +34630,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     }
     for (const tr2 of body.querySelectorAll("tr.wz-boss-live")) {
       const t2 = tr2.querySelector("td.home-match-time");
-      const c = clock(Number(tr2.dataset.started));
+      const c = clock2(Number(tr2.dataset.started));
       if (t2 && t2.textContent !== c) t2.textContent = c;
     }
   }
@@ -33990,7 +34795,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   `;
     document.head.appendChild(s);
   }
-  function el3(tag, attrs = {}, ...kids) {
+  function el4(tag, attrs = {}, ...kids) {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
       if (k === "class") n.className = v;
@@ -34048,8 +34853,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
         return soul;
       }
     };
-    const select = el3("select", { class: "form-control", id: "wz-boss-deck" });
-    const note = el3("span", { class: "wz-boss-note" }, "Reading your decks\u2026");
+    const select = el4("select", { class: "form-control", id: "wz-boss-deck" });
+    const note = el4("span", { class: "wz-boss-note" }, "Reading your decks\u2026");
     let hadDeltacards = false;
     const paint = (node, soul) => {
       const c = (own.get(soul) || {}).color || BASE_WORD_COLORS[soul];
@@ -34071,24 +34876,24 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const c = r && own.get(r.soul);
       return c && c.color2 ? [c.color, c.color2] : null;
     };
-    box.append(el3("div", { class: "wz-boss-deck" }, el3("b", {}, "Play deck"), select, note));
+    box.append(el4("div", { class: "wz-boss-deck" }, el4("b", {}, "Play deck"), select, note));
     const soulList = dressSoulSelect(select, twoOf);
     const buttons2 = [];
     const syncButtons = () => buttons2.forEach((b) => {
       b.disabled = !select.value;
     });
     const addRow = (boss, avatarSrc) => {
-      const normal = el3("input", { type: "button", class: "btn btn-sm btn-success", value: "Normal", title: `Fight ${boss.name}` });
-      const bad = el3("input", { type: "button", class: "btn btn-sm btn-danger", value: "Bad Time", title: `Fight ${boss.name} on Bad Time` });
+      const normal = el4("input", { type: "button", class: "btn btn-sm btn-success", value: "Normal", title: `Fight ${boss.name}` });
+      const bad = el4("input", { type: "button", class: "btn btn-sm btn-danger", value: "Bad Time", title: `Fight ${boss.name} on Bad Time` });
       normal.addEventListener("click", () => select.value && startMatch(boss.id, "normal", select.value, hadDeltacards));
       bad.addEventListener("click", () => select.value && startMatch(boss.id, "badtime", select.value, hadDeltacards));
       buttons2.push(normal, bad);
-      const who = el3(
+      const who = el4(
         "div",
         { class: "wz-boss-who", title: "Show this boss's passive", role: "button", tabindex: "0" },
-        el3("img", { src: "/images/souls/MONSTER.png", alt: "" }),
-        el3("span", {}, boss.name),
-        el3("em", { class: "wz-boss-hp" }, ` ${boss.hp} HP`)
+        el4("img", { src: "/images/souls/MONSTER.png", alt: "" }),
+        el4("span", {}, boss.name),
+        el4("em", { class: "wz-boss-hp" }, ` ${boss.hp} HP`)
       );
       who.addEventListener("click", () => showPassive(boss));
       who.addEventListener("keydown", (e) => {
@@ -34097,10 +34902,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
           showPassive(boss);
         }
       });
-      box.append(el3(
+      box.append(el4(
         "div",
         { class: "wz-boss-row", "data-boss": boss.id },
-        el3("img", { class: "wz-boss-avatar", src: avatarSrc, alt: boss.name }),
+        el4("img", { class: "wz-boss-avatar", src: avatarSrc, alt: boss.name }),
         who,
         normal,
         bad
@@ -34109,22 +34914,22 @@ ${html.replace(/<[^>]+>/g, "")}`);
     for (const boss of BOSSES) addRow(boss, `/images/avatars/${boss.avatar}.png`);
     if (isUnlocked()) {
       addRow(SECRET_BOSSES.find((b) => b.id === "gallery"), wiza_avatar_default);
-      const play = el3("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match where you can spawn any card or gallery artifact" });
+      const play = el4("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match where you can spawn any card or gallery artifact" });
       play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value, hadDeltacards));
       buttons2.push(play);
-      box.append(el3(
+      box.append(el4(
         "div",
         { class: "wz-boss-row", "data-boss": "gallerytest" },
-        el3(
+        el4(
           "div",
           { class: "wz-boss-who", style: "cursor:default" },
-          el3("span", { style: "text-decoration:none" }, "Test gallery cards"),
-          el3("em", { class: "wz-boss-hp" }, " vs a normal CPU: spawn cards and artifacts")
+          el4("span", { style: "text-decoration:none" }, "Test gallery cards"),
+          el4("em", { class: "wz-boss-hp" }, " vs a normal CPU: spawn cards and artifacts")
         ),
         play
       ));
     }
-    if (opts.settings !== false) box.append(el3("div", { class: "wz-boss-settings" }, "Settings"));
+    if (opts.settings !== false) box.append(el4("div", { class: "wz-boss-settings" }, "Settings"));
     syncButtons();
     playableDecks(opts.preferDeck).then((r) => {
       hadDeltacards = r.dc.length > 0;
@@ -34138,20 +34943,20 @@ ${html.replace(/<[^>]+>/g, "")}`);
         return;
       }
       note.textContent = "";
-      const real = r.uc.map((soul) => el3("option", { class: soul, value: soul }, soulName2(soul)));
+      const real = r.uc.map((soul) => el4("option", { class: soul, value: soul }, soulName2(soul)));
       if (!r.dc.length) select.append(...real);
       else {
-        const mine3 = r.dc.map((d) => el3(
+        const mine3 = r.dc.map((d) => el4(
           "option",
           { class: d.soul, value: d.ref, ...d.problem ? { disabled: "" } : {} },
           `${soulName2(d.soul)}${d.slot ? ` ${d.slot}` : ""}${d.name ? `: ${d.name}` : ""}${d.problem ? ` (${d.problem})` : ""}`
         ));
-        select.append(el3("optgroup", { label: "Deltacards decks" }, ...mine3));
-        if (real.length) select.append(el3("optgroup", { label: "Undercards decks" }, ...real));
+        select.append(el4("optgroup", { label: "Deltacards decks" }, ...mine3));
+        if (real.length) select.append(el4("optgroup", { label: "Undercards decks" }, ...real));
       }
       for (const o of select.querySelectorAll("option")) {
-        const p2 = parseRef(o.value);
-        if (!o.disabled) paint(o, p2 && p2.soul);
+        const p = parseRef(o.value);
+        if (!o.disabled) paint(o, p && p.soul);
       }
       for (const g of select.querySelectorAll("optgroup")) g.style.setProperty("color", "#fff", "important");
       select.value = r.selected || "";
@@ -34223,7 +35028,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const label2 = row2.querySelector("label");
       if (label2) label2.style.display = "none";
       row2.style.display = "block";
-      const box = el3("div", { class: "wz-boss" });
+      const box = el4("div", { class: "wz-boss" });
       row2.appendChild(box);
       buildPicker(box);
     });
@@ -34481,8 +35286,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
       if (r.wzHelperOf) e.of = r.wzHelperOf;
       entities.push(e);
     }
-    const p2 = d.saved;
-    const json = JSON.stringify({ v: 1, t: "deck", soul, cards: p2.cards.map((c) => c.shiny ? [c.id, 1] : c.id), artifacts: p2.artifacts, entities, pics: pics2 });
+    const p = d.saved;
+    const json = JSON.stringify({ v: 1, t: "deck", soul, cards: p.cards.map((c) => c.shiny ? [c.id, 1] : c.id), artifacts: p.artifacts, entities, pics: pics2 });
     const packed = await new W2.Response(new W2.Blob([json]).stream().pipeThrough(new W2.CompressionStream("deflate-raw"))).arrayBuffer();
     return { code: "WZD1." + b64(packed), custom: new Set(custom.map((c) => c.wzCustom)).size + (own ? 1 : 0), pool };
   }
@@ -34631,8 +35436,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
       for (const [k, n] of Object.entries(d.statuses || {})) add(pascal(k), n, true);
       const abilities = (impl && impl.abilities || []).map((a) => a && a.ability);
       for (const k of ["support", "shock", "bullseye"]) if (abilities.includes(k)) add(pascal(k), 1, false);
-      const p2 = programAmount(impl);
-      if (p2) add("Program", p2, true);
+      const p = programAmount(impl);
+      if (p) add("Program", p, true);
       for (const k of d.wzKeywords || []) add("WZKW_" + slug2(k.name), (_a = k.x) != null ? _a : 1, k.x != null);
       return out;
     }
@@ -34758,9 +35563,9 @@ ${html.replace(/<[^>]+>/g, "")}`);
       S.tr = tr2;
       loadTexts();
     }
-    const poolPic = (p2, packed) => p2.art && packed && packed.url(p2.art) || BLANK;
+    const poolPic = (p, packed) => p.art && packed && packed.url(p.art) || BLANK;
     function latePictures(pool, packed) {
-      for (const p2 of [...pool.cards, ...pool.artifacts]) if (p2.art) S.art.set(MARK + p2.id, poolPic(p2, packed));
+      for (const p of [...pool.cards, ...pool.artifacts]) if (p.art) S.art.set(MARK + p.id, poolPic(p, packed));
       for (const s of S.souls) if (s.pool && s.art && packed.url(s.art)) s.picture = packed.url(s.art);
       if (soulBy(W2.soul)) paintSoul(soulBy(W2.soul));
       for (const n of doc.querySelectorAll("[data-wzart]")) {
@@ -34773,55 +35578,55 @@ ${html.replace(/<[^>]+>/g, "")}`);
     function addPool(pool, tr2, packed) {
       if (!pool) return;
       for (const [k, t2] of Object.entries(pool.text || {})) tr2[k] = t2;
-      for (const p2 of pool.cards) {
-        if (S.byId.has(p2.id)) continue;
-        const image = MARK + p2.id;
-        S.art.set(image, poolPic(p2, packed));
-        const attack = p2.attack;
-        const hp = p2.hp;
+      for (const p of pool.cards) {
+        if (S.byId.has(p.id)) continue;
+        const image = MARK + p.id;
+        S.art.set(image, poolPic(p, packed));
+        const attack = p.attack;
+        const hp = p.hp;
         const c = {
-          id: p2.id,
-          fixedId: p2.id,
-          name: p2.name,
+          id: p.id,
+          fixedId: p.id,
+          name: p.name,
           image,
           baseImage: image,
-          extension: p2.extension || "BASE",
-          rarity: p2.rarity,
-          typeCard: p2.typeCard,
+          extension: p.extension || "BASE",
+          rarity: p.rarity,
+          typeCard: p.typeCard,
           typeSkin: 0,
           shiny: false,
-          cost: p2.cost,
-          originalCost: p2.cost,
+          cost: p.cost,
+          originalCost: p.cost,
           ownerId: 0,
           target: null,
           frameSkinName: "undertale",
-          tribes: p2.tribes || [],
-          statuses: p2.statuses || [],
-          quantity: MAX_COPIES[p2.rarity] || 1,
+          tribes: p.tribes || [],
+          statuses: p.statuses || [],
+          quantity: MAX_COPIES[p.rarity] || 1,
           wzPool: true,
           wzReady: true
         };
-        if (p2.soul) c.soul = p2.soul;
-        if (p2.souls) c.wzSouls = p2.souls;
+        if (p.soul) c.soul = p.soul;
+        if (p.souls) c.wzSouls = p.souls;
         if (attack != null) {
           c.attack = c.originalAttack = attack;
           c.hp = c.maxHp = c.originalHp = hp;
         }
-        Object.defineProperty(c, "wzDef", { value: { wzAuthor: p2.author }, enumerable: false });
+        Object.defineProperty(c, "wzDef", { value: { wzAuthor: p.author }, enumerable: false });
         S.cards.push(c);
-        S.byId.set(p2.id, c);
-        tr2[`card-name-${p2.id}`] = esc5(p2.name);
-        tr2[`card-${p2.id}`] = p2.text || "";
+        S.byId.set(p.id, c);
+        tr2[`card-name-${p.id}`] = esc5(p.name);
+        tr2[`card-${p.id}`] = p.text || "";
       }
-      for (const p2 of pool.artifacts) {
-        if (S.artById.has(p2.id)) continue;
-        const mark = MARK + p2.id;
-        S.art.set(mark, poolPic(p2, packed));
-        const a = { id: p2.id, name: p2.name, image: `Health.png?${mark}`, cost: 0, legendary: p2.rarity === "LEGENDARY", unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: p2.rarity, wzPool: true, wzReady: true, wzQuest: !!p2.quest };
+      for (const p of pool.artifacts) {
+        if (S.artById.has(p.id)) continue;
+        const mark = MARK + p.id;
+        S.art.set(mark, poolPic(p, packed));
+        const a = { id: p.id, name: p.name, image: `Health.png?${mark}`, cost: 0, legendary: p.rarity === "LEGENDARY", unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: p.rarity, wzPool: true, wzReady: true, wzQuest: !!p.quest };
         S.artifacts.push(a);
-        S.artById.set(p2.id, a);
-        tr2[`artifact-name-${p2.id}`] = esc5(p2.name);
-        tr2[`artifact-${p2.id}`] = p2.text || "";
+        S.artById.set(p.id, a);
+        tr2[`artifact-name-${p.id}`] = esc5(p.name);
+        tr2[`artifact-${p.id}`] = p.text || "";
       }
     }
     function loadTexts() {
@@ -35031,13 +35836,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
       try {
         W2.applyFilters();
         const max = typeof W2.getMaxPage === "function" ? W2.getMaxPage() : 0;
-        const p2 = Math.max(0, Math.min(toPage, Number.isFinite(max) ? max : 0));
-        if ("currentPage" in W2) W2.currentPage = p2;
-        W2.showPage(p2);
+        const p = Math.max(0, Math.min(toPage, Number.isFinite(max) ? max : 0));
+        if ("currentPage" in W2) W2.currentPage = p;
+        W2.showPage(p);
         const prev = doc.getElementById("btnPrevious");
         const next = doc.getElementById("btnNext");
-        if (prev) prev.disabled = p2 === 0;
-        if (next) next.disabled = p2 >= max;
+        if (prev) prev.disabled = p === 0;
+        if (next) next.disabled = p >= max;
       } catch (e) {
         warn2("grid not refreshed", e);
       }
@@ -35071,10 +35876,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
       return true;
     }
     function putAt(b, x, y) {
-      const p2 = b.offsetParent || doc.body;
-      const r = p2.getBoundingClientRect();
-      b.style.left = `${Math.round(x - r.left - p2.clientLeft + p2.scrollLeft)}px`;
-      b.style.top = `${Math.round(y - r.top - p2.clientTop + p2.scrollTop)}px`;
+      const p = b.offsetParent || doc.body;
+      const r = p.getBoundingClientRect();
+      b.style.left = `${Math.round(x - r.left - p.clientLeft + p.scrollLeft)}px`;
+      b.style.top = `${Math.round(y - r.top - p.clientTop + p.scrollTop)}px`;
     }
     const store = readStore;
     const mine3 = (s) => mine(W2, s);
@@ -35431,10 +36236,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const canvas = doc.getElementById("deckCardsCanvas");
       if (canvas) canvas.classList.toggle("wzdc-on", on);
       const theirs = doc.querySelector(".btn-storage");
-      const p2 = theirs && theirs.parentElement;
-      if (p2 && p2.id !== "wzdc-slots") p2.style.display = on ? "none" : "";
+      const p = theirs && theirs.parentElement;
+      if (p && p.id !== "wzdc-slots") p.style.display = on ? "none" : "";
       if (on) {
-        if (p2) p2.after(S.slots);
+        if (p) p.after(S.slots);
         else if (canvas) canvas.before(S.slots);
       } else S.slots.remove();
     }
@@ -36031,446 +36836,6 @@ ${main.outerHTML.slice(0, 6e4)}`);
         warn2("The page never got ready.");
       }
     }, 125);
-  }
-
-  // packages/deltacards/theme.js
-  var THEME_SECONDS = 10;
-  var MIN_SECONDS = 0.5;
-  var MAX_FILE = 80 * 1024 * 1024;
-  var MAX_SOURCE_SECONDS = 20 * 60;
-  var RATE = 48e3;
-  var canHaveTheme = (kind, rarity) => kind === "monster" && (rarity === "LEGENDARY" || rarity === "DETERMINATION");
-  var isTheme = (t2) => !!(t2 && typeof t2.data === "string" && t2.data.length < 24e5 && /^data:audio\/(ogg|wav);base64,[A-Za-z0-9+/]+=*$/.test(t2.data));
-  function themeBlob(theme) {
-    const [head, body] = theme.data.split(",");
-    return new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(";")) });
-  }
-  var toData = (bytes2, type) => {
-    let t2 = "";
-    for (let i = 0; i < bytes2.length; i += 8192) t2 += String.fromCharCode(...bytes2.subarray(i, i + 8192));
-    return `data:${type};base64,${btoa(t2)}`;
-  };
-  var CRC = Array.from({ length: 256 }, (_, i) => {
-    let r = i << 24;
-    for (let k = 0; k < 8; k++) r = r & 2147483648 ? r << 1 ^ 79764919 : r << 1;
-    return r >>> 0;
-  });
-  function oggOpus(packets, channels, preSkip, frames) {
-    const serial = 22362;
-    const pages = [];
-    let seq = 0;
-    const page = (list3, granule2, flags) => {
-      const lacing = [];
-      for (const p2 of list3) {
-        let n = p2.length;
-        while (n >= 255) {
-          lacing.push(255);
-          n -= 255;
-        }
-        lacing.push(n);
-      }
-      const head = 27 + lacing.length;
-      const out2 = new Uint8Array(head + list3.reduce((n, p2) => n + p2.length, 0));
-      const d = new DataView(out2.buffer);
-      out2.set([79, 103, 103, 83, 0, flags]);
-      d.setUint32(6, granule2 >>> 0, true);
-      d.setUint32(10, Math.floor(granule2 / 2 ** 32), true);
-      d.setUint32(14, serial, true);
-      d.setUint32(18, seq++, true);
-      out2[26] = lacing.length;
-      out2.set(lacing, 27);
-      let at2 = head;
-      for (const p2 of list3) {
-        out2.set(p2, at2);
-        at2 += p2.length;
-      }
-      let c = 0;
-      for (const b of out2) c = (c << 8 ^ CRC[(c >>> 24 ^ b) & 255]) >>> 0;
-      d.setUint32(22, c, true);
-      pages.push(out2);
-    };
-    const id = new Uint8Array(19);
-    const v = new DataView(id.buffer);
-    id.set(new TextEncoder().encode("OpusHead"));
-    id[8] = 1;
-    id[9] = channels;
-    v.setUint16(10, preSkip, true);
-    v.setUint32(12, RATE, true);
-    const tags = new Uint8Array(26);
-    tags.set(new TextEncoder().encode("OpusTags"));
-    tags[8] = 10;
-    tags.set(new TextEncoder().encode("Wizascript"), 12);
-    page([id], 0, 2);
-    page([tags], 0, 0);
-    let list2 = [], segments = 0, granule = 0;
-    packets.forEach((p2, i) => {
-      const s = Math.floor(p2.bytes.length / 255) + 1;
-      if (segments + s > 255 || list2.length >= 50) {
-        page(list2, granule, 0);
-        list2 = [];
-        segments = 0;
-      }
-      list2.push(p2.bytes);
-      segments += s;
-      granule += p2.frames;
-      if (i === packets.length - 1) page(list2, Math.min(granule, preSkip + frames), 4);
-    });
-    const out = new Uint8Array(pages.reduce((n, p2) => n + p2.length, 0));
-    let at = 0;
-    for (const p2 of pages) {
-      out.set(p2, at);
-      at += p2.length;
-    }
-    return out;
-  }
-  async function encodeOpus(buf) {
-    const Enc = window.AudioEncoder, Data = window.AudioData;
-    if (!Enc || !Data) return null;
-    const ch = buf.numberOfChannels;
-    const config = { codec: "opus", sampleRate: RATE, numberOfChannels: ch, bitrate: ch === 2 ? 128e3 : 8e4 };
-    if (!(await Enc.isConfigSupported(config)).supported) return null;
-    const packets = [];
-    let head = null, failed = null;
-    const enc = new Enc({ error: (e) => {
-      failed = e;
-    }, output: (c, meta) => {
-      const bytes2 = new Uint8Array(c.byteLength);
-      c.copyTo(bytes2);
-      packets.push({ bytes: bytes2, frames: Math.round((c.duration || 2e4) * RATE / 1e6) });
-      const d = meta && meta.decoderConfig && meta.decoderConfig.description;
-      if (d && !head) head = new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0));
-    } });
-    enc.configure(config);
-    const total = Math.ceil((buf.length + 1920) / 960) * 960;
-    for (let at = 0; at < total; at += 9600) {
-      const n = Math.min(9600, total - at);
-      const data2 = new Float32Array(n * ch);
-      for (let c = 0; c < ch; c++) data2.set(buf.getChannelData(c).subarray(at, Math.min(buf.length, at + n)), c * n);
-      const a = new Data({ format: "f32-planar", sampleRate: RATE, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(at / RATE * 1e6), data: data2 });
-      enc.encode(a);
-      a.close();
-    }
-    await enc.flush();
-    enc.close();
-    if (failed || !packets.length) return null;
-    const preSkip = head && head.length >= 12 ? head[10] | head[11] << 8 : 312;
-    return oggOpus(packets, ch, preSkip, buf.length);
-  }
-  function wav(buf) {
-    const n = buf.length, x = buf.getChannelData(0);
-    const out = new Uint8Array(44 + n * 2), d = new DataView(out.buffer);
-    const word = (o, s) => out.set(new TextEncoder().encode(s), o);
-    word(0, "RIFF");
-    d.setUint32(4, 36 + n * 2, true);
-    word(8, "WAVEfmt ");
-    d.setUint32(16, 16, true);
-    d.setUint16(20, 1, true);
-    d.setUint16(22, 1, true);
-    d.setUint32(24, buf.sampleRate, true);
-    d.setUint32(28, buf.sampleRate * 2, true);
-    d.setUint16(32, 2, true);
-    d.setUint16(34, 16, true);
-    word(36, "data");
-    d.setUint32(40, n * 2, true);
-    for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true);
-    return out;
-  }
-  async function piece(buf, start, seconds, rate3, channels) {
-    const c = new OfflineAudioContext(channels, Math.max(1, Math.round(seconds * rate3)), rate3);
-    const s = c.createBufferSource();
-    s.buffer = buf;
-    const g = c.createGain();
-    const out = start + seconds < buf.duration - 0.05 ? Math.min(0.35, seconds / 4) : 0.01;
-    g.gain.setValueAtTime(start > 0.05 ? 0 : 1, 0);
-    g.gain.linearRampToValueAtTime(1, 0.01);
-    g.gain.setValueAtTime(1, seconds - out);
-    g.gain.linearRampToValueAtTime(0, seconds);
-    s.connect(g);
-    g.connect(c.destination);
-    s.start(0, start, seconds);
-    return c.startRendering();
-  }
-  async function makeTheme(buf, start, seconds, name) {
-    seconds = Math.min(THEME_SECONDS, seconds, buf.duration - start);
-    let bytes2 = null;
-    try {
-      bytes2 = await encodeOpus(await piece(buf, start, seconds, RATE, Math.min(2, buf.numberOfChannels)));
-    } catch (e) {
-      console.warn("[Wizascript] No Opus here, the theme is saved as WAV.", e);
-    }
-    const type = bytes2 ? "audio/ogg" : "audio/wav";
-    if (!bytes2) bytes2 = wav(await piece(buf, start, seconds, 24e3, 1));
-    return { data: toData(bytes2, type), name: String(name || "theme").slice(0, 80), seconds: Math.round(seconds * 10) / 10 };
-  }
-  async function decode(file) {
-    if (file.size > MAX_FILE) throw new Error("That file is over 80 MB. Use a shorter one.");
-    const url = URL.createObjectURL(file);
-    const long = await new Promise((ok) => {
-      const a = document.createElement("video");
-      a.preload = "metadata";
-      a.onloadedmetadata = () => ok(a.duration);
-      a.onerror = () => ok(0);
-      setTimeout(() => ok(0), 5e3);
-      a.src = url;
-    });
-    URL.revokeObjectURL(url);
-    if (Number.isFinite(long) && long > MAX_SOURCE_SECONDS) throw new Error("That's over 20 minutes long. Use a shorter file.");
-    try {
-      return await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await file.arrayBuffer());
-    } catch (e) {
-      throw new Error("Your browser can't read the sound in that file. Try an MP3, OGG, WAV or MP4.");
-    }
-  }
-  var playing = null;
-  function stopTheme() {
-    const p2 = playing;
-    playing = null;
-    if (p2) {
-      p2.audio.pause();
-      URL.revokeObjectURL(p2.url);
-      if (p2.done) p2.done();
-    }
-  }
-  function playTheme(theme, key3, done) {
-    const again = playing && playing.key === key3;
-    stopTheme();
-    if (again || !isTheme(theme)) return false;
-    const url = URL.createObjectURL(themeBlob(theme));
-    const audio = new Audio(url);
-    audio.volume = previewVolume();
-    const me = { key: key3, audio, url, done };
-    playing = me;
-    const end = () => {
-      if (playing === me) stopTheme();
-    };
-    audio.addEventListener("ended", end);
-    audio.play().catch(end);
-    return true;
-  }
-  function previewVolume() {
-    const W2 = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-    try {
-      const v = W2.UCAudio && W2.UCAudio.getJingleVolume();
-      if (typeof v === "number" && v >= 0 && v <= 1) return v * 0.5;
-    } catch (e) {
-    }
-    return 0.3;
-  }
-  var CSS6 = `
-.wz-th-back { position: fixed; inset: 0; z-index: 2147482000; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; }
-.wz-th-box { width: min(680px, 94vw); background: #171923; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 12px; padding: 16px 18px; font: 14px/1.45 system-ui, sans-serif; text-align: left; box-shadow: 0 14px 50px rgba(0,0,0,.6); }
-.wz-th-box * { box-sizing: border-box; }
-.wz-th-box b.t { font-size: 17px; display: block; margin-bottom: 2px; }
-.wz-th-box .note { color: #b4b8c9; font-size: 13px; }
-.wz-th-wave { position: relative; height: 110px; margin: 12px 0 6px; background: #0b0c11; border: 1px solid #2a2d3a; border-radius: 8px; overflow: hidden; touch-action: none; cursor: pointer; user-select: none; }
-.wz-th-wave canvas { width: 100%; height: 100%; display: block; }
-.wz-th-win { position: absolute; top: 0; bottom: 0; background: rgba(255,204,51,.2); border: 2px solid #ffcc33; border-radius: 4px; cursor: grab; min-width: 6px; }
-.wz-th-win.drag { cursor: grabbing; }
-.wz-th-win i { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
-.wz-th-win i.l { left: -6px; } .wz-th-win i.r { right: -6px; }
-.wz-th-head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; display: none; }
-.wz-th-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; }
-.wz-th-row label { margin: 0; font-weight: 400; display: flex; gap: 6px; align-items: center; }
-.wz-th-row input { width: 76px; background: #0b0c11; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 6px; padding: 4px 6px; font: inherit; }
-.wz-th-box button { background: #23263a; color: #e9e9ef; border: 1px solid #3a3e50; border-radius: 8px; padding: 6px 12px; font: 700 14px system-ui, sans-serif; cursor: pointer; }
-.wz-th-box button:hover { border-color: #8a90ad; }
-.wz-th-box button.go { background: #ffcc33; border-color: #ffcc33; color: #1a1300; margin-left: auto; }
-.wz-th-box button:disabled { opacity: .5; cursor: default; }`;
-  var el4 = (tag, props, ...kids) => {
-    const e = Object.assign(document.createElement(tag), props);
-    e.append(...kids);
-    return e;
-  };
-  var clock2 = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
-  function pickTheme() {
-    return new Promise((ok) => {
-      const input = el4("input", { type: "file", accept: "audio/*,video/mp4,video/webm,.mp3,.ogg,.opus,.wav,.m4a,.flac" });
-      input.addEventListener("change", () => {
-        const f = input.files && input.files[0];
-        ok(f ? cropTheme(f) : null);
-      });
-      input.addEventListener("cancel", () => ok(null));
-      input.click();
-    });
-  }
-  async function cropTheme(file) {
-    if (!document.getElementById("wz-th-css")) document.head.append(el4("style", { id: "wz-th-css", textContent: CSS6 }));
-    stopTheme();
-    const box = el4("div", { className: "wz-th-box" }, el4("b", { className: "t", textContent: "Card theme" }), el4("div", { className: "note", textContent: "Reading the file\u2026" }));
-    const back = el4("div", { className: "wz-th-back", id: "wz-theme-crop" }, box);
-    document.body.append(back);
-    for (const ev of ["keydown", "keyup", "keypress"]) back.addEventListener(ev, (e) => e.stopPropagation());
-    let finish;
-    const result = new Promise((r) => {
-      finish = r;
-    });
-    let ctx = null, src = null, timer2 = 0;
-    const silence = () => {
-      clearInterval(timer2);
-      if (src) {
-        src.onended = null;
-        try {
-          src.stop();
-        } catch (e) {
-        }
-        src = null;
-      }
-    };
-    const close = (theme) => {
-      silence();
-      if (ctx) ctx.close().catch(() => {
-      });
-      back.remove();
-      finish(theme || null);
-    };
-    const esc5 = (e) => {
-      if (e.key !== "Escape") return;
-      if (!back.isConnected) {
-        window.removeEventListener("keydown", esc5, true);
-        return;
-      }
-      e.stopPropagation();
-      window.removeEventListener("keydown", esc5, true);
-      close(null);
-    };
-    window.addEventListener("keydown", esc5, true);
-    const fail = (text) => {
-      box.replaceChildren(el4("b", { className: "t", textContent: "Card theme" }), el4("div", { className: "note", id: "wz-th-error", textContent: text }), el4("div", { className: "wz-th-row" }, el4("button", { textContent: "Close", onclick: () => close(null) })));
-    };
-    let buf;
-    try {
-      buf = await decode(file);
-      if (buf.duration < MIN_SECONDS) throw new Error("That sound is too short.");
-    } catch (e) {
-      fail(e.message);
-      return result;
-    }
-    if (!back.isConnected) return result;
-    const D = buf.duration;
-    let start = 0, len = Math.min(THEME_SECONDS, D);
-    const canvas = el4("canvas", {});
-    const win2 = el4("div", { className: "wz-th-win", title: "Drag to move, or drag an edge" }, el4("i", { className: "l" }), el4("i", { className: "r" }));
-    const head = el4("div", { className: "wz-th-head" });
-    const wave = el4("div", { className: "wz-th-wave" }, canvas, win2, head);
-    const num = (id, label2) => el4("input", { id, type: "number", step: "0.1", min: "0", ariaLabel: label2 });
-    const from = num("wz-th-from", "Start in seconds"), size = num("wz-th-len", "Length in seconds");
-    const said = el4("span", { className: "note" });
-    const play = el4("button", { id: "wz-th-play", textContent: "\u25B6 Listen" });
-    const use = el4("button", { className: "go", id: "wz-th-use", textContent: "Use this part" });
-    box.replaceChildren(
-      el4("b", { className: "t", textContent: "Card theme" }),
-      el4("div", { className: "note", textContent: D > THEME_SECONDS ? `A theme can be up to ${THEME_SECONDS} seconds. Drag the yellow window over the part you want.` : "Drag the edges if you want it shorter." }),
-      wave,
-      el4("div", { className: "wz-th-row" }, el4("label", {}, "Start", from, "s"), el4("label", {}, "Length", size, "s"), said),
-      el4("div", { className: "wz-th-row" }, play, el4("button", { textContent: "Cancel", id: "wz-th-cancel", onclick: () => close(null) }), use)
-    );
-    const draw2 = () => {
-      win2.style.left = `${start / D * 100}%`;
-      win2.style.width = `${len / D * 100}%`;
-      said.textContent = `${clock2(start)} to ${clock2(start + len)} of ${clock2(D)}`;
-      if (document.activeElement !== from) from.value = start.toFixed(1);
-      if (document.activeElement !== size) size.value = len.toFixed(1);
-    };
-    const set2 = (s, l) => {
-      len = Math.max(Math.min(MIN_SECONDS, D), Math.min(THEME_SECONDS, D, l));
-      start = Math.max(0, Math.min(D - len, s));
-      draw2();
-    };
-    {
-      const w = canvas.width = 1280, hh = canvas.height = 220, g = canvas.getContext("2d"), x = buf.getChannelData(0), k = x.length / w;
-      g.fillStyle = "#7f88b8";
-      const tops = [];
-      for (let i = 0; i < w; i++) {
-        let m = 0;
-        const a = Math.floor(i * k), b = Math.floor((i + 1) * k), step = Math.max(1, Math.floor((b - a) / 60));
-        for (let j = a; j < b; j += step) m = Math.max(m, Math.abs(x[j]));
-        tops.push(m);
-      }
-      const max = Math.max(...tops) || 1;
-      tops.forEach((m, i) => {
-        const y = Math.max(2, m / max * hh * 0.92);
-        g.fillRect(i, (hh - y) / 2, 1, y);
-      });
-    }
-    const stop = () => {
-      silence();
-      play.textContent = "\u25B6 Listen";
-      head.style.display = "none";
-    };
-    const listen = async () => {
-      silence();
-      ctx = ctx || new AudioContext();
-      await ctx.resume();
-      const cut = await piece(buf, start, len, ctx.sampleRate, Math.min(2, buf.numberOfChannels));
-      if (!back.isConnected) return;
-      silence();
-      src = ctx.createBufferSource();
-      src.buffer = cut;
-      const g = ctx.createGain();
-      g.gain.value = previewVolume();
-      src.connect(g);
-      g.connect(ctx.destination);
-      src.onended = stop;
-      src.start();
-      const t0 = ctx.currentTime, s0 = start;
-      play.textContent = "\u25A0 Stop";
-      head.style.display = "block";
-      timer2 = setInterval(() => {
-        head.style.left = `${(s0 + ctx.currentTime - t0) / D * 100}%`;
-      }, 40);
-    };
-    play.addEventListener("click", () => {
-      if (src) stop();
-      else listen();
-    });
-    from.addEventListener("input", () => {
-      stop();
-      if (from.value !== "") set2(Number(from.value), len);
-    });
-    size.addEventListener("input", () => {
-      stop();
-      if (size.value !== "") set2(start, Number(size.value));
-    });
-    for (const i of [from, size]) i.addEventListener("blur", draw2);
-    wave.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      stop();
-      const r = wave.getBoundingClientRect();
-      const at = (ev) => (ev.clientX - r.left) / r.width * D;
-      const mode = e.target.className === "l" ? "l" : e.target.className === "r" ? "r" : "m";
-      if (e.target !== win2 && mode === "m") set2(at(e) - len / 2, len);
-      const p0 = at(e), s0 = start, l0 = len;
-      wave.setPointerCapture(e.pointerId);
-      win2.classList.add("drag");
-      const move = (ev) => {
-        const d = at(ev) - p0;
-        if (mode === "m") set2(s0 + d, l0);
-        else if (mode === "r") set2(s0, Math.min(l0 + d, D - s0));
-        else {
-          const s = Math.max(0, s0 + l0 - THEME_SECONDS, Math.min(s0 + l0 - MIN_SECONDS, s0 + d));
-          set2(s, s0 + l0 - s);
-        }
-      };
-      const up = () => {
-        wave.removeEventListener("pointermove", move);
-        win2.classList.remove("drag");
-      };
-      wave.addEventListener("pointermove", move);
-      wave.addEventListener("pointerup", up, { once: true });
-      wave.addEventListener("pointercancel", up, { once: true });
-    });
-    use.addEventListener("click", async () => {
-      stop();
-      use.disabled = true;
-      use.textContent = "Saving\u2026";
-      try {
-        close(await makeTheme(buf, start, len, String(file.name || "").replace(/\.[a-z0-9]+$/i, "")));
-      } catch (e) {
-        fail("That didn't work: " + (e.message || e));
-      }
-    });
-    draw2();
-    return result;
   }
 
   // packages/deltacards/editor/dc-editor.txt
@@ -45266,8 +45631,8 @@ ${dc_editor_default}
   }
   function defaultPlayer(players, self) {
     const list2 = players || [];
-    const me = self && list2.find((p2) => p2.name.toLowerCase() === self.toLowerCase());
-    return (me || list2.find((p2) => p2.main) || list2[0] || {}).name || "";
+    const me = self && list2.find((p) => p.name.toLowerCase() === self.toLowerCase());
+    return (me || list2.find((p) => p.main) || list2[0] || {}).name || "";
   }
   async function optOut() {
     const r = await authed("POST", "/v1/games/optout");
@@ -45287,12 +45652,12 @@ ${dc_editor_default}
   function getStats(w) {
     const hit = statsCache[w];
     if (hit && Date.now() - hit.at < 5 * 6e4) return hit.p;
-    const p2 = call("GET", `/v1/stats?w=${w}`).catch((e) => {
+    const p = call("GET", `/v1/stats?w=${w}`).catch((e) => {
       delete statsCache[w];
       throw e;
     });
-    statsCache[w] = { at: Date.now(), p: p2 };
-    return p2;
+    statsCache[w] = { at: Date.now(), p };
+    return p;
   }
 
   // packages/usage-stats/preview.js
@@ -45313,25 +45678,25 @@ ${dc_editor_default}
       const pg = players;
       const souls = SOULS7.map((s, i) => {
         const g = Math.round(games * [0.24, 0.18, 0.15, 0.14, 0.11, 0.1, 0.08][i]);
-        const p2 = Math.max(1, Math.round(pg * g / games));
+        const p = Math.max(1, Math.round(pg * g / games));
         const w = Math.round(g * (0.44 + r() * 0.12));
-        return [s, g, w, p2, p2, Math.round(p2 * w / Math.max(1, g) * 100) / 100];
+        return [s, g, w, p, p, Math.round(p * w / Math.max(1, g) * 100) / 100];
       });
       const soulBy = new Map(souls.map((x) => [x[0], x]));
       const cardsRows = pickC.map((c, i) => {
         const use = Math.max(0.02, Math.min(0.9, spread / (i + 3) + r() * 0.08));
         const so = Number(c.typeCard) === 1 && c.soul && soulBy.get(typeof c.soul === "object" ? c.soul.name : c.soul);
-        const g = Math.round((so ? so[1] : games) * use), p2 = so ? Math.min(so[3], Math.max(1, Math.round(so[3] * use))) : Math.max(1, Math.round(pg * use));
+        const g = Math.round((so ? so[1] : games) * use), p = so ? Math.min(so[3], Math.max(1, Math.round(so[3] * use))) : Math.max(1, Math.round(pg * use));
         const w = Math.round(g * (0.4 + r() * 0.22));
-        return [c.id, g, w, Math.round(g * (1.2 + r())), p2, p2, Math.round(p2 * (w / Math.max(1, g)) * 100) / 100, Math.round(p2 * 1.6 * 100) / 100];
+        return [c.id, g, w, Math.round(g * (1.2 + r())), p, p, Math.round(p * (w / Math.max(1, g)) * 100) / 100, Math.round(p * 1.6 * 100) / 100];
       }).filter((x) => x[1] > 0);
       const artRaw = pickA.map((_, i) => Math.max(0.03, 0.5 / (i + 1)));
       const artScale = 1.75 / (artRaw.reduce((n, x) => n + x, 0) || 1);
       const artRows = pickA.map((a, i) => {
         const g = Math.round(games * Math.min(0.9, artRaw[i] * artScale));
-        const p2 = Math.max(1, Math.round(pg * g / games));
+        const p = Math.max(1, Math.round(pg * g / games));
         const w = Math.round(g * (0.42 + r() * 0.16));
-        return [a.id, g, w, p2, p2, Math.round(p2 * w / Math.max(1, g) * 100) / 100];
+        return [a.id, g, w, p, p, Math.round(p * w / Math.max(1, g) * 100) / 100];
       });
       const combos = [];
       for (const so of souls.slice(0, 4)) {
@@ -45340,9 +45705,9 @@ ${dc_editor_default}
         const k = 1.75 / raw.reduce((n, x) => n + x, 0);
         const shares = raw.map((x) => Math.min(0.9, x * k));
         pickA.slice(0, 6).forEach((a, i) => {
-          const g = Math.round(sg * shares[i]), p2 = Math.min(sp, Math.max(1, Math.round(sp * shares[i]))), pgs = Math.round(spg * shares[i] * 100) / 100;
+          const g = Math.round(sg * shares[i]), p = Math.min(sp, Math.max(1, Math.round(sp * shares[i]))), pgs = Math.round(spg * shares[i] * 100) / 100;
           const w = Math.round(g * (0.4 + r() * 0.25));
-          if (g > 0) combos.push([soul, a.id, g, w, p2, pgs, Math.round(pgs * w / Math.max(1, g) * 100) / 100]);
+          if (g > 0) combos.push([soul, a.id, g, w, p, pgs, Math.round(pgs * w / Math.max(1, g) * 100) / 100]);
         });
       }
       return { games, players, souls, cards: cardsRows, arts: artRows, combos, hidden: { cards: 0, arts: 0 } };
@@ -45759,7 +46124,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const placed = [];
       for (const [text, e, cls] of labels) {
         const yy = y(e);
-        if (placed.some((p2) => Math.abs(p2 - yy) < 11)) continue;
+        if (placed.some((p) => Math.abs(p - yy) < 11)) continue;
         placed.push(yy);
         const l = document.createElement("div");
         l.className = "lbl " + cls;
@@ -45794,9 +46159,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     function render3() {
       const games = gamesOf(state4.season) || [];
       playerSel.style.display = state4.players.length > 1 ? "" : "none";
-      if (state4.players.length > 1 && playerSel.dataset.list !== JSON.stringify(state4.players.map((p2) => p2.name))) {
-        playerSel.dataset.list = JSON.stringify(state4.players.map((p2) => p2.name));
-        playerSel.innerHTML = state4.players.map((p2) => `<option value="${esc3(p2.name)}">${esc3(p2.name)}${p2.main ? " (main)" : " (alt)"}</option>`).join("");
+      if (state4.players.length > 1 && playerSel.dataset.list !== JSON.stringify(state4.players.map((p) => p.name))) {
+        playerSel.dataset.list = JSON.stringify(state4.players.map((p) => p.name));
+        playerSel.innerHTML = state4.players.map((p) => `<option value="${esc3(p.name)}">${esc3(p.name)}${p.main ? " (main)" : " (alt)"}</option>`).join("");
       }
       if (state4.player) playerSel.value = state4.player;
       const seen2 = new Set(games.flatMap(bucketsOf));
@@ -46025,8 +46390,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const site = !merging() && own() && page === 1;
       note.textContent = status || (merging() ? "With PvP games recorded by Wizascript" : !site ? own() ? "Older PvP games this season, recorded by Wizascript" : `${player}'s PvP games this season, recorded by Wizascript` : "");
     }
-    const go = (p2) => {
-      const n = Math.min(pages(), Math.max(1, p2));
+    const go = (p) => {
+      const n = Math.min(pages(), Math.max(1, p));
       if (n !== page) {
         page = n;
         render3();
@@ -46056,7 +46421,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         player = d.player || player;
         main = d.main !== false;
         players = d.players || players;
-        playerSel.innerHTML = players.map((p2) => `<option value="${esc3(p2.name)}">${esc3(p2.name)}${p2.main ? " (main)" : " (alt)"}</option>`).join("");
+        playerSel.innerHTML = players.map((p) => `<option value="${esc3(p.name)}">${esc3(p.name)}${p.main ? " (main)" : " (alt)"}</option>`).join("");
         if (player) playerSel.value = player;
         allGames = (d.games || []).slice().sort((a, b) => b.at - a.at);
         games = allGames.filter((g) => !own() || g.at < boundary);
@@ -46288,7 +46653,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     };
     function bar(rerender) {
       const e = ctx.esc;
-      const players = st.players.length > 1 ? `<label class="uw-adv">Account <select class="uw-sel uw-player">${st.players.map((p2) => `<option value="${e(p2.name)}"${p2.name === st.player ? " selected" : ""}>${e(p2.name)}${p2.main ? " (main)" : " (alt)"}</option>`).join("")}</select></label>` : st.player ? `<span class="uw-meta">${e(st.player)}</span>` : "";
+      const players = st.players.length > 1 ? `<label class="uw-adv">Account <select class="uw-sel uw-player">${st.players.map((p) => `<option value="${e(p.name)}"${p.name === st.player ? " selected" : ""}>${e(p.name)}${p.main ? " (main)" : " (alt)"}</option>`).join("")}</select></label>` : st.player ? `<span class="uw-meta">${e(st.player)}</span>` : "";
       const seasons = [.../* @__PURE__ */ new Set([ctx.current, ...st.seasons])].sort().reverse();
       const seasonSel = `<label class="uw-adv">Season <select class="uw-sel uw-season">${seasons.map((s) => `<option value="${s}"${s === st.season ? " selected" : ""}>${ctx.seasonLabel(s)}</option>`).join("")}</select></label>`;
       const views = [["OVERVIEW", "Overview"], ["DECKS", "Decks"], ["CARDS", "Cards"]].map(([k, t2]) => `<button type="button" class="uw-btn${st.view === k ? " on" : ""}" data-mv="${k}">${t2}</button>`).join("");
@@ -46735,9 +47100,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     else setOpen(true);
   };
   var toggleUsageWindow = () => toggleWindow();
-  var openUsageWindow = ({ preview: p2 = false } = {}) => {
-    if (p2 !== preview) {
-      preview = p2;
+  var openUsageWindow = ({ preview: p = false } = {}) => {
+    if (p !== preview) {
+      preview = p;
       for (const k of Object.keys(files)) delete files[k];
       mine2.reset();
     }
@@ -47024,9 +47389,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   }
   function trendOf(s, key3, id, use, pp) {
     if (state3.time !== "WEEK" || !s.prev) return null;
-    const p2 = s.prev;
-    const r = (p2[key3] || []).find((x) => x[0] === id);
-    const was = r ? pp ? r[2] / (p2.players || 1) : r[1] / (p2.games || 1) : 0;
+    const p = s.prev;
+    const r = (p[key3] || []).find((x) => x[0] === id);
+    const was = r ? pp ? r[2] / (p.players || 1) : r[1] / (p.games || 1) : 0;
     return { was, d: use - was, isNew: !r };
   }
   var trendHtml = (tr2) => !tr2 ? "" : tr2.isNew ? '<span class="uw-delta new" title="Not played the week before">new</span>' : Math.abs(tr2.d) < 5e-3 ? "" : `<span class="uw-delta ${tr2.d > 0 ? "up" : "down"}" title="Change since the week before">${tr2.d > 0 ? "\u25B2" : "\u25BC"}${(Math.abs(tr2.d) * 100).toFixed(1)}</span>`;
@@ -47204,10 +47569,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         }
       };
       let done = false;
-      const once = (p2) => {
+      const once = (p) => {
         if (!done) {
           done = true;
-          show2(p2);
+          show2(p);
         }
       };
       getStats("SEASON").then((f) => once(f && f.sel && f.sel.TOTAL ? f.sel.TOTAL.players : 0), () => once(0));
@@ -47386,8 +47751,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       log3(`${what}: no table found after 10 s (tables on the page: ${document.querySelectorAll("table").length})`);
     }, 1e4);
   }
-  function initUsageStats(p2) {
-    plugin = p2;
+  function initUsageStats(p) {
+    plugin = p;
     const settings6 = createFeatureSettings(plugin, "usageStats", {
       tab: "Usage Statistics",
       visible: () => isPluginEnabled(PLUGIN_ID)
@@ -49964,11 +50329,11 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   });
   function cached(path) {
     if (!memo.has(path)) {
-      const p2 = getJson2(BASE + path).catch((e) => {
+      const p = getJson2(BASE + path).catch((e) => {
         memo.delete(path);
         throw e;
       });
-      memo.set(path, p2);
+      memo.set(path, p);
     }
     return memo.get(path);
   }
@@ -50091,9 +50456,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const csNames = [...cs.keys()].sort((a, b) => b.length - a.length).map(escRe2);
     const csRe = new RegExp(`(^|[^\\p{L}\\p{N}_'])(${csNames.join("|")})(?![\\p{L}\\p{N}_])`, "gu");
     const statRe = /(^|[^\d/])([+-]?\d+)\/([+-]?\d+)(?:\/([+-]?\d+))?(?![\d/])/g;
-    const plain3 = (R.plainPhrases || []).map((p2) => {
+    const plain3 = (R.plainPhrases || []).map((p) => {
       try {
-        return new RegExp(p2, "g");
+        return new RegExp(p, "g");
       } catch (e) {
         return null;
       }
@@ -50491,9 +50856,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const list2 = load3().sort((a, b) => (a.sent ? 1 : 0) - (b.sent ? 1 : 0));
       wrap.replaceChildren();
       if (!list2.length) {
-        const p2 = el5("p");
-        p2.innerHTML = "No reports yet. Right-click a version that looks wrong and choose <b>Report as Bugged/Inaccurate</b>.";
-        wrap.append(p2);
+        const p = el5("p");
+        p.innerHTML = "No reports yet. Right-click a version that looks wrong and choose <b>Report as Bugged/Inaccurate</b>.";
+        wrap.append(p);
         return;
       }
       const table = el5("table", "wz-ch-myreports-list");
@@ -52406,7 +52771,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       if (!finalProps.size) return;
       const originalProps = Array.from(finalProps.keys()).map((prop) => [prop, el6.style.getPropertyValue(prop), el6.style.getPropertyPriority(prop)]);
       hoverStyleMap.set(el6, {
-        finalProps: Array.from(finalProps.entries()).map(([p2, [v, pr]]) => [p2, v, pr]),
+        finalProps: Array.from(finalProps.entries()).map(([p, [v, pr]]) => [p, v, pr]),
         originalProps
       });
     }

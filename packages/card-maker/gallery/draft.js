@@ -82,7 +82,7 @@ export function markUploaded(sent) {
   const d = getDraft();
   const gone = new Set();
   sent.forEach(({ id, kind, title, local }) => {
-    d.uploads[id] = { kind, title, postedAt: Date.now(), parts: local.parts.map(({ sel, group, id: _, ...p }) => p) };
+    d.uploads[id] = { kind, title, postedAt: Date.now(), parts: local.parts.map(({ sel, group, theme, id: _, ...p }) => p) };
     local.parts.forEach((p) => gone.add(p));
   });
   d.parts = d.parts.filter((p) => !gone.has(p));

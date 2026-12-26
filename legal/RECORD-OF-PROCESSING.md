@@ -1,10 +1,10 @@
 # Record of processing (GDPR art. 30)
 
-Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.19.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
+Last updated: 2026-12-25 (Wizascript 1.10.0, server 1.22.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
 
 **Controller:** the Wizascript maintainer, an individual hobby project (contact in PRIVACY.md). No employees. No EU establishment.
 
-**Systems:** the Wizascript userscript; the Wizascript server (Cloudflare Worker + D1 database, `wizascript-gallery-worker`, private repo); the public `gallery` branch of `theWiza2341/Wizascript` on GitHub; the gallery website (GitHub Pages, no server-side code).
+**Systems:** the Wizascript userscript; the Wizascript server (Cloudflare Worker + D1 database, `wizascript-gallery-worker`, private repo); the public `gallery` branch (and the `themes/` folder of the `sounds` branch) of `theWiza2341/Wizascript` on GitHub; the gallery website (GitHub Pages, no server-side code).
 
 ## Processing activities
 
@@ -53,11 +53,11 @@ Last updated: 2026-12-13 (Wizascript 1.9.2, server 1.19.0). Kept with the code s
 |---|---|
 | Purpose | A public gallery of fan-made cards: uploads, staff review, votes, contests |
 | People | Players who post or vote; staff (owner, reviewers, judges) |
-| Data | Post content and author name; status, decision, rejection reason; votes (voter group, account, value); staff names in the review log; judge scores. Since Worker 1.18 the owner can change a post before approving it (the author gets a post note saying what changed), and the review log shows the text already kept of rejected and removed posts (no new data) |
+| Data | Post content and author name; status, decision, rejection reason; votes (voter group, account, value); staff names in the review log; judge scores. Since Worker 1.18 the owner can change a post before approving it (the author gets a post note saying what changed), and the review log shows the text already kept of rejected and removed posts (no new data). Since Worker 1.22: card themes (a sound of up to 10 s, its file name, author, status, reason) |
 | Basis | Legitimate interest: the gallery the player chooses to post to; staff accountability |
 | Recipients | Cloudflare; **GitHub (public)**: approved posts with author name, and commit messages naming the author. Git history keeps earlier versions |
-| Retention | Approved: until the author deletes it or staff remove it. Rejected: pictures 30 days (`REJECT_KEEP`), text kept for review context. Deleted: text only, staff-visible. Review log: newest 1000 entries (`KEEP_LOG`). Votes: while the post exists |
-| Tables | `posts`, `votes`, `review_log`, `reviewers`, `scores`, `contests` |
+| Retention | Approved: until the author deletes it or staff remove it. Rejected: pictures 30 days (`REJECT_KEEP`), text kept for review context. Deleted: text only, staff-visible. Review log: newest 1000 entries (`KEEP_LOG`). Votes: while the post exists. Themes: a waiting sound is only in the database; an approved one is a public file until the author or staff remove it; a refused or replaced one's sound is deleted at once, its row after 30 days (`KEEP` in `themes.js`) |
+| Tables | `posts`, `themes`, `votes`, `review_log`, `reviewers`, `scores`, `contests` |
 
 ### 3. Post notes
 
@@ -104,7 +104,7 @@ Conclusion: the interests aren't overridden, given these safeguards.
 ## Requests
 
 - Access / portability: the player's Download My Data (`GET /v1/me/export`), or on request.
-- Erasure: Delete My Data (games), Browse → Delete (posts), or on request with `POST /v1/admin/forget { account }` (owner key). That deletes games, votes, notes, device links and non-public posts, and lists approved and pending posts to remove by hand. Removing a post from the gallery branch's **git history** needs a history rewrite of that branch.
+- Erasure: Delete My Data (games), Browse → Delete (posts), or on request with `POST /v1/admin/forget { account }` (owner key). That deletes games, votes, notes, device links, themes that aren't public, and non-public posts, and lists approved and pending posts to remove by hand. Removing a post from the gallery branch's **git history** needs a history rewrite of that branch.
 - Answer within one month (art. 12(3)).
 
 ## Security

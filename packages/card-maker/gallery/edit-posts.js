@@ -159,6 +159,7 @@ export function createEditPosts(ctx) {
       })) : null,
       h("div", { class: "wz-gl-bar" }, go, button("Cancel", () => { st.file = null; ctx.render(); })));
   }
+  const blankEdit = (post) => { st.edit[post.id] = { parts: post.parts.map(() => ({})), title: "" }; ctx.render(); };
   function postView(post) {
     const ed = st.edit[post.id];
     const parts = post.parts.map((c, i) => (ed ? ctx.editedPart(c, ed.parts[i]) : c));
@@ -167,7 +168,7 @@ export function createEditPosts(ctx) {
     return h("div", { class: "wz-gl-revpost" },
       h("div", { class: "wz-gl-revmeta" }, h("b", { text: post.title || "(no name)" }), h("span", { class: "dim", text: ` · by ${post.author} · #${post.id}` })),
       h("div", { class: "wz-gl-ep-cards" }, parts.map((c) => h("div", { class: "wz-gl-zoom" }, tile(c, parts)))),
-      ed ? ctx.editBox(ed, post, { artOnly: true, note: "Your changes show above. The author only gets a note if you write a reason." }) : null,
+      ed ? ctx.editBox(ed, post, { artOnly: true, reset: () => blankEdit(post), close: () => { delete st.edit[post.id]; ctx.render(); }, note: "Your changes show above. The author only gets a note if you write a reason." }) : null,
       h("div", { class: "wz-gl-bar wz-gl-revactions" },
         ed ? [saveBtn, button("Cancel", () => { delete st.edit[post.id]; ctx.render(); }),
           h("input", { type: "text", placeholder: "Reason (optional; sent to the author as a note)", maxLength: 300, value: st.reason[post.id] || "", oninput: (e) => { st.reason[post.id] = e.target.value; } })]

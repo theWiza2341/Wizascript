@@ -18,7 +18,8 @@ const MAX_FILE = 80 * 1024 * 1024;
 const MAX_SOURCE_SECONDS = 20 * 60;
 const RATE = 48000;
 
-export const canHaveTheme = (kind, rarity) => kind === "monster" && (rarity === "LEGENDARY" || rarity === "DETERMINATION");
+// (the editor says "monster" and "LEGENDARY", the gallery "Monster" and "BASE_LEGENDARY")
+export const canHaveTheme = (kind, rarity) => String(kind).toLowerCase() === "monster" && /(^|_)(LEGENDARY|DETERMINATION)$/.test(rarity || "");
 export const isTheme = (t) => !!(t && typeof t.data === "string" && t.data.length < 2400000 && /^data:audio\/(ogg|wav);base64,[A-Za-z0-9+/]+=*$/.test(t.data));
 
 export function themeBlob(theme) {
@@ -26,6 +27,19 @@ export function themeBlob(theme) {
   return new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(";")) });
 }
 const toData = (bytes, type) => { let t = ""; for (let i = 0; i < bytes.length; i += 8192) t += String.fromCharCode(...bytes.subarray(i, i + 8192)); return `data:${type};base64,${btoa(t)}`; };
+
+// ------------------------------------------------------------------ the gallery's themes
+// Approved ones are files on the `sounds` branch, listed in themes/index.json { format: 1, themes: { "<post>-<part>": { f, s } } }.
+export const THEMES_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/sounds/themes/";
+// -> { "<post>-<part>": { url, seconds } }; anything that isn't a name the Worker gives a file is left out.
+export const readThemes = (index) => Object.fromEntries(Object.entries((index && index.themes) || {}).filter(([k, t]) => /^[0-9a-z]{3,8}-\d{1,2}$/.test(k) && t && /^[0-9a-z-]{8,40}\.(ogg|wav)$/.test(t.f)).map(([k, t]) => [k, { url: THEMES_RAW + t.f, seconds: Number(t.s) || 0 }]));
+// One of them, downloaded once per page: a blob: address.
+const fetched = new Map();
+function hostedSound(url) {
+  if (!fetched.has(url)) fetched.set(url, fetch(url, { cache: "force-cache" }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); return URL.createObjectURL(await r.blob()); }).catch((e) => { fetched.delete(url); throw e; }));
+  return fetched.get(url);
+}
+const isHosted = (t) => !!(t && typeof t.url === "string" && t.url.startsWith(THEMES_RAW));
 
 // ------------------------------------------------------------------ files
 // Opus packets in an Ogg file, which every browser the game works in can play.
@@ -103,13 +117,16 @@ async function decode(file) {
 
 // ------------------------------------------------------------------ preview player: one theme at a time
 let playing = null;
-export function stopTheme() { const p = playing; playing = null; if (p) { p.audio.pause(); URL.revokeObjectURL(p.url); if (p.done) p.done(); } }
-// key: the same one again stops it. done: called when it stops, however that happens. Returns whether it now plays.
+export const playingTheme = () => (playing ? playing.key : null);
+export function stopTheme() { const p = playing; playing = null; if (p) { p.audio.pause(); if (p.url) URL.revokeObjectURL(p.url); if (p.done) p.done(); } }
+// theme: one with its sound, or one of the gallery's ({ url }). key: the same one again stops it. done: called when it stops, however that happens. Returns whether it now plays.
 export function playTheme(theme, key, done) {
-  const again = playing && playing.key === key; stopTheme(); if (again || !isTheme(theme)) return false;
-  const url = URL.createObjectURL(themeBlob(theme)); const audio = new Audio(url); audio.volume = previewVolume();
-  const me = { key, audio, url, done }; playing = me; const end = () => { if (playing === me) stopTheme(); };
-  audio.addEventListener("ended", end); audio.play().catch(end); return true;
+  const again = playing && playing.key === key; stopTheme(); if (again || !(isTheme(theme) || isHosted(theme))) return false;
+  const audio = new Audio(); audio.volume = previewVolume(); const me = { key, audio, done }; playing = me; const end = () => { if (playing === me) stopTheme(); };
+  audio.addEventListener("ended", end);
+  const start = (url) => { if (playing !== me) return; audio.src = url; audio.play().catch(end); };
+  if (isTheme(theme)) { me.url = URL.createObjectURL(themeBlob(theme)); start(me.url); } else hostedSound(theme.url).then(start, end);
+  return true;
 }
 // as loud as in a match: the game's 50%, times the player's own setting (UnderScript's page has none outside matches)
 function previewVolume() { const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window; try { const v = W.UCAudio && W.UCAudio.getJingleVolume(); if (typeof v === "number" && v >= 0 && v <= 1) return v * 0.5; } catch (e) { /* not on this page */ } return 0.3; }
@@ -210,4 +227,11 @@ export function playInMatch(W, orig, self, args, url) {
   const real = A.playTrack;
   A.playTrack = function (track, src, ...rest) { return real.call(this, track, /^\/?musics\/cards\//.test(String(src)) ? url : src, ...rest); };
   try { return orig.apply(self, args); } finally { A.playTrack = real; }
+}
+// The same for one of the gallery's: downloaded the first time it's needed (played straight from GitHub it's silent). If
+// that takes over 3 seconds the moment has passed: it stays quiet, and is ready for the next time.
+export async function playHosted(W, orig, self, args, theme) {
+  if (!isHosted(theme)) return;
+  const asked = Date.now();
+  try { const url = await hostedSound(theme.url); if (Date.now() - asked < 3000) playInMatch(W, orig, self, args, url); } catch (e) { /* not reachable: quiet */ }
 }

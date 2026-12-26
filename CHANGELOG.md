@@ -35,6 +35,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
 - **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes or nothing.
 - **Card themes:** a Legendary or DETERMINATION monster you make in the Deltacards Editor can have its own theme, played when the card is, like the game's. Pick a sound or video under the card and drag a window over the part you want (up to 10 seconds). It plays in your own matches and follows the game's jingle setting. Share codes and deck codes don't carry it.
+- **Card Gallery: themes.** Legendary and DETERMINATION monsters can have a theme there too. Add one under the card in Submit, or later with **♪** under your post in Browse. Every theme is listened to before it goes public. A card with a **♪** has one: click its art to hear it. It also plays in matches when that card is played. The gallery website has all of this too.
 - **The Switch soul:** Alphys now gives its Royal Invention, Royal Switch.
 
 ### Changes
@@ -48,6 +49,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Fixes
 - **Deltacards Editor:** the conditions of "After…" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
+- **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.
 - **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
 - **Custom enchantments:** the picture you upload now shows in matches.
 - **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention…) when you copy one from **Find a card**.

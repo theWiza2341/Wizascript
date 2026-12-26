@@ -5,6 +5,8 @@
 // (decks/page.js), deck codes (decks/codes.js) and matches (boss-mode/runtime.js).
 // (editor/dc-editor.txt runs as its own page script, so it has its own copy of cleanDef: keep them the same.)
 
+import { THEMES_RAW, readThemes } from './theme.js';
+
 export const DB = 'deltacards-browser-content';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -202,6 +204,15 @@ export function poolArt() {
     return { bytes, url: (k) => { if (!has(k)) return null; if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes(k)], { type: 'image/png' }))); return urls.get(k); } };
   })();
   return artGot;
+}
+// The gallery cards' themes: card id -> { url, seconds } (theme.js playHosted). Empty when there are none or GitHub can't be reached.
+export async function poolThemes() {
+  try {
+    const [view, r] = await Promise.all([readPool(), fetch(`${THEMES_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`)]);
+    if (!view || !r.ok) return new Map();
+    const themes = readThemes(await r.json()); const key = (c) => (/^[0-9a-z]{3,8}-\d{1,2}/.exec(c.art || '') || [])[0];
+    return new Map(view.cards.filter((c) => themes[key(c)]).map((c) => [c.id, themes[key(c)]]));
+  } catch (e) { return new Map(); }
 }
 // Souls that come with the gallery cards (view.json "souls"): in everyone's Deltacards soul list, like a custom soul of your own, but
 // nothing of them is in your browser. Their keys start with WZS7100000000.

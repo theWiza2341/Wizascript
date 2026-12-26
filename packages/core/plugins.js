@@ -280,6 +280,10 @@ export function registerPluginToggles(plugin) {
   });
 
   // 1.10.0, the Deltacards tab's one option of its own: what a custom enchantment without a picture looks like.
+  try {   // (a look that was taken out again: back to the default, or the list would be empty)
+    const at = "underscript.plugin.Wizascript." + ENCHANT_LOOK_KEY; const had = localStorage.getItem(at);
+    if (had && !ENCHANT_LOOKS.includes(had)) localStorage.removeItem(at);
+  } catch (e) { /* no storage */ }
   settingsApi.page("Deltacards").add({
     key: ENCHANT_LOOK_KEY,
     name: "Enchantments Without a Picture",

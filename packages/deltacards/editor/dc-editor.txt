@@ -1,6 +1,7 @@
-// Wizascript's Deltacards Editor 0.32.1 (the DC Editor), run in the page by packages/deltacards/index.js.
+// Wizascript's Deltacards Editor 0.32.2 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
 
+// 0.32.2: conditions of "After…" powers read as one line ("it is yours, has Tribe SNAIL and cost = 1"); a stale "no cards yet" note.
 // 0.32.1: a much fuller AI brief (tested line by line), "Copy this for the AI" when a check finds problems, pasted answers are tidied. Spells keep their tribes when they
 // become blocks (Find a card, Advanced mode).
 // 0.32.0: two advanced "Help me" lessons (your own keyword, your own soul and its spells). A new card is only stored once
@@ -879,6 +880,18 @@ function wzMakeMacros(W, I) {
       slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: 'selector.turn_player' }, attribute: 'id' }, operator: 'eq', right: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: 'id' } } },
     { type: 'dc_wz_q_turn_id2', hidden: true, kind: 'expr', like: 'dc_predicate_compare', msg: 'it\'s %WHO turn', tip: 'True while it\'s that player\'s turn.',
       slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: 'id' }, operator: 'eq', right: { node: 'value.attribute', selector: { node: 'selector.turn_player' }, attribute: 'id' } } },
+    // 0.32.2: "after …, when it is yours, has Tribe SNAIL and costs 1". The engine's code is one filter inside another per
+    // check, which read as "from from from … keep only those that". Flat here, for 1 to 5 checks.
+    ...[1, 2, 3, 4, 5].map((n) => {
+      const P = Array.from({ length: n }, (_, i) => 'P' + 'ABCDE'[i]);
+      return { type: 'dc_wz_q_it_' + n, hidden: n > 3, kind: 'expr', like: 'dc_selector_filter', msg: 'it ' + P.map((p, i) => (i ? (i === n - 1 ? 'and ' : ', ') : '') + '%' + p).join(' '),
+        tip: 'For "After…" powers: checks the card (or player) it happened to.', slots: Object.fromEntries(P.map((p) => [p, ['in', 'dc_selector_filter', 'PREDICATE']])),
+        ir: P.reduce((sel, p) => ({ node: 'selector.filter', selector: sel, predicate: '$' + p }), { node: 'selector.event_snapshot', role: 'subject' }) };
+    }),
+    { type: 'dc_wz_q_it_side', kind: 'expr', out: ['CandidatePredicate'], msg: 'is %SIDE', tip: 'Whose side the card it happened to is on.', slots: { SIDE: ['dd', [['yours', 'eq'], ['the enemy\'s', 'ne']]] },
+      ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: 'selector.event_snapshot', role: 'subject' }, attribute: 'controller' }, operator: '$SIDE', right: { node: 'value.attribute', selector: { node: 'selector.self' }, attribute: 'controller' } } },
+    { type: 'dc_wz_q_it_other', kind: 'expr', out: ['CandidatePredicate'], msg: 'is %IS', tip: 'Another card than this one, or this one itself.', slots: { IS: ['dd', [['another card', 'ne'], ['this card', 'eq']]] },
+      ir: { node: 'predicate.attribute_compare', attribute: 'id', operator: '$IS', value: { node: 'value.attribute', selector: { node: 'selector.self' }, attribute: 'id' } } },
   ];
   const BY = Object.fromEntries(MACROS.map((m) => [m.type, m]));
 
@@ -8004,7 +8017,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       return;
     }
     const h = ws.getBlockById(S.tab); if (!h) return;
-    const text = h.type === 'dc_ability' ? sentence(stackText(h.getNextBlock())) : sentence((() => { try { return h.toString(undefined, '___'); } catch (e) { return ''; } })());
+    const text = h.type === 'dc_ability' ? sentence(stackText(h.getNextBlock())) : sentence((() => { try { return h.toString(undefined, '___').replace(/ +([,.])/g, '$1'); } catch (e) { return ''; } })());
     // a Delay only happens when another power schedules it (as the engine's own cards do)
     const delayTip = h.type === 'dc_ability' && h.getFieldValue('ABILITY') === 'delay' && !ws.getAllBlocks(false).some((b) => b.type === 'dc_action_schedule_delay')
       ? el('div', { className: 'wz-ce-hint', id: 'wz-ce-delaytip', textContent: 'Tip: put "Trigger Delay of this at end of turn" in Magic, or it never runs.' }) : null;
@@ -8232,6 +8245,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const rec = draft ? draft.rec : recs.find((r) => r.contentId === contentId) || shown(recs)[0];
     if (!rec) { S.rec = null; S.dirty = false; await newCard('monster'); S.banner = 'You have no cards yet. Change anything on this one, or pick another kind above: it\'s saved from then on.'; await drawCard(); return; }
     S.rec = JSON.parse(JSON.stringify(rec)); S.kwEdit = null; S.sure = null;
+    if (/^You have no cards yet/.test(S.banner || '')) S.banner = '';   // (there is one now)
     if (S.rec.wzDescTemplate) { S.rec.definition.description = S.rec.wzDescTemplate; delete S.rec.wzDescTemplate; }  // 0.27.0
     S.rec.definition.wzExtension = S.rec.definition.wzExtension || 'BASE'; readSouls(recs);
     if (S.rec.definition.overlay) {  // 0.30.0: no custom quest meters
@@ -8244,6 +8258,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (S.ui.pop) { S.ui.pop.remove(); S.ui.pop = null; }
     await drawCard();
     injectWorkspace();
+    const pr = doc.getElementById('wz-ce-powersrow'); if (pr) pr.replaceWith(powersRow());   // (it was drawn with the last card's blocks)
     if (!S.autoText) { try { S.autoText = W.wzQol ? W.wzQol.textMatches(S.rec.definition.description) : S.rec.definition.description === powersText(); } catch (e) { /* keep */ } }  // 0.25.0, 0.29.0
     if (S.autoText) syncText();
     if (draft) draft.sig = signature();

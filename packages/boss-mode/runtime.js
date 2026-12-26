@@ -1376,10 +1376,12 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
   let artPublic = null;
   function serveCustomArt(built) {
     const blobs = {};
+    const empty = new Set(); // gallery pictures that don't exist: prepareGallery wrote a blank in their place
     const pub = {}; // asset URL → the same picture on the gallery branch (for viewers, watchContent)
     for (const [u, a] of Object.entries(built.assets || {})) {
       const bin = Uint8Array.from(atob(a.b64), (c) => c.charCodeAt(0));
       blobs[u] = URL.createObjectURL(new Blob([bin], { type: a.type || 'image/png' }));
+      if (a.b64 === BLANK_PNG) empty.add(u);
       const src = galleryArtByHash.get(hashBytes(bin));
       if (src) pub[blobs[u]] = src;
     }
@@ -1411,7 +1413,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, version }) {
     // Deltacards' own bridge). One without any picture gets the look picked on the Deltacards tab.
     const look = enchantLook();
     for (const en of v.enchantments || []) {
-      const ov = blobs[en.overlayUrl]; const bg = blobs[en.backgroundUrl] || (en.clientAssetId && editorArt[en.clientAssetId]) || (ov ? null : enchantPicture(en.name, look));
+      const real = (u) => (empty.has(u) ? null : blobs[u]);
+      const ov = real(en.overlayUrl); const bg = real(en.backgroundUrl) || (en.clientAssetId && editorArt[en.clientAssetId]) || (ov ? null : enchantPicture(en.name, look));
       registerArt(`/images/enchants/backgrounds/${en.name}.png`, bg || MISSING_GIF);
       registerArt(`/images/enchants/overlays/${en.name}.png`, ov || MISSING_GIF);
       registerArt(`/images/enchants/logs/${en.name}.png`, bg || ov || MISSING_GIF);

@@ -16,7 +16,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
 - **Deltacards Decks:** the Card Gallery cards and artifacts made for boss fights are in the same lists, for everyone, even if you never made a card. Hover one to see who made it.
 - **128 more Card Gallery cards** can go in decks (and Wiza can draw them), with the tokens, artifacts and enchantments they use. That makes 182.
-- **The Switch soul** (from the Card Gallery) is in the Decks page's soul list while the Deltacards deck is on, with its 11 spells. Its passive: every other turn, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
+- **The Switch soul** (from the Card Gallery) is in the Decks page's soul list while the Deltacards deck is on, with its 11 spells. Its passive: every 2 turns, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
 - **Spells of two souls** from the gallery (Squeme, Grand Meal, Harsh Rain…) fit decks of either soul.
 - **Deltacards Decks:** hover a custom card in your deck, or its name in a card's text, to see the full card, as with the game's own cards.
 - **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, `{Card name}` for a card, `_text_` to underline, `[[text]]` for Switch, and `\word` to leave a word alone. It works in decks, in matches and in the editor's preview.
@@ -33,7 +33,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Editor:** new blocks: when a turn ends, when a Program effect is paid, when Candy heals, take N less DMG, a random Magic, and four rules (keywords for your other monsters, paying Programs with HP, no card plays while…, working from the hand).
 - **Test my Card:** the Deltacards Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
-- **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes, a magic circle or nothing.
+- **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes or nothing.
 - **The Switch soul:** Alphys now gives its Royal Invention, Royal Switch.
 
 ### Changes
@@ -46,6 +46,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when … becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Deltacards Editor:** the conditions of "After…" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
 - **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
 - **Custom enchantments:** the picture you upload now shows in matches.
 - **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention…) when you copy one from **Find a card**.

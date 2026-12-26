@@ -10702,7 +10702,7 @@ WZ_EXT_VERSION = 21
 
   // packages/deltacards/enchant-look.js
   var ENCHANT_LOOK_KEY = "deltacards.enchantLook";
-  var ENCHANT_LOOKS = ["Soft Glow", "Colour Tint", "Grey Tile", "Outline", "Stripes", "Magic Circle", "Nothing"];
+  var ENCHANT_LOOKS = ["Soft Glow", "Colour Tint", "Grey Tile", "Outline", "Stripes", "Nothing"];
   var COLORS = ["#a47bff", "#35d0c0", "#ff9348", "#ff86c0", "#8fd0ff", "#a8e05f", "#ff6b6b", "#e6c86a"];
   var colorOf = (name) => {
     let h = 7;
@@ -10714,14 +10714,7 @@ WZ_EXT_VERSION = 21
     "Colour Tint": (c) => `<rect width="220" height="250" fill="${c}" fill-opacity=".3"/>`,
     "Grey Tile": () => '<rect width="220" height="250" fill="#9a9aa4" fill-opacity=".38"/><rect x="2" y="2" width="216" height="246" fill="none" stroke="#c9c9d2" stroke-opacity=".45" stroke-width="2"/>',
     Outline: (c) => `<rect width="220" height="250" fill="${c}" fill-opacity=".07"/><rect x="5" y="5" width="210" height="240" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="14 8"/>`,
-    Stripes: (c) => `<defs><pattern id="p" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="11" height="22" fill="${c}" fill-opacity=".34"/><rect x="11" width="11" height="22" fill="${c}" fill-opacity=".1"/></pattern></defs><rect width="220" height="250" fill="url(#p)"/>`,
-    "Magic Circle": (c) => {
-      const star = (n, k, r, off) => Array.from({ length: n }, (_, i) => {
-        const a = i * k % n / n * 2 * Math.PI + off;
-        return `${(110 + r * Math.sin(a)).toFixed(1)},${(125 - r * Math.cos(a)).toFixed(1)}`;
-      }).join(" ");
-      return `<rect width="220" height="250" fill="${c}" fill-opacity=".12"/><g fill="none" stroke="${c}" stroke-opacity=".85" stroke-width="2.5"><circle cx="110" cy="125" r="104"/><circle cx="110" cy="125" r="94" stroke-width="1.5"/><polygon points="${star(8, 3, 94, 0)}"/><circle cx="110" cy="125" r="35"/></g><path d="M8 34V8H34M186 8H212V34M212 216V242H186M34 242H8V216" fill="none" stroke="${c}" stroke-opacity=".85" stroke-width="4"/>`;
-    }
+    Stripes: (c) => `<defs><pattern id="p" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="11" height="22" fill="${c}" fill-opacity=".34"/><rect x="11" width="11" height="22" fill="${c}" fill-opacity=".1"/></pattern></defs><rect width="220" height="250" fill="url(#p)"/>`
   };
   function enchantPicture(name, look2) {
     const draw = DRAW[look2];
@@ -12318,10 +12311,12 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     let artPublic = null;
     function serveCustomArt(built) {
       const blobs = {};
+      const empty = /* @__PURE__ */ new Set();
       const pub = {};
       for (const [u, a] of Object.entries(built.assets || {})) {
         const bin = Uint8Array.from(atob(a.b64), (c) => c.charCodeAt(0));
         blobs[u] = URL.createObjectURL(new Blob([bin], { type: a.type || "image/png" }));
+        if (a.b64 === BLANK_PNG) empty.add(u);
         const src = galleryArtByHash.get(hashBytes(bin));
         if (src) pub[blobs[u]] = src;
       }
@@ -12348,8 +12343,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       const look2 = enchantLook();
       for (const en of v.enchantments || []) {
-        const ov = blobs[en.overlayUrl];
-        const bg = blobs[en.backgroundUrl] || en.clientAssetId && editorArt[en.clientAssetId] || (ov ? null : enchantPicture(en.name, look2));
+        const real = (u) => empty.has(u) ? null : blobs[u];
+        const ov = real(en.overlayUrl);
+        const bg = real(en.backgroundUrl) || en.clientAssetId && editorArt[en.clientAssetId] || (ov ? null : enchantPicture(en.name, look2));
         registerArt(`/images/enchants/backgrounds/${en.name}.png`, bg || MISSING_GIF);
         registerArt(`/images/enchants/overlays/${en.name}.png`, ov || MISSING_GIF);
         registerArt(`/images/enchants/logs/${en.name}.png`, bg || ov || MISSING_GIF);
@@ -13080,7 +13076,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
 
   // packages/deltacards/enchant-look.js
   var ENCHANT_LOOK_KEY = "deltacards.enchantLook";
-  var ENCHANT_LOOKS = ["Soft Glow", "Colour Tint", "Grey Tile", "Outline", "Stripes", "Magic Circle", "Nothing"];
+  var ENCHANT_LOOKS = ["Soft Glow", "Colour Tint", "Grey Tile", "Outline", "Stripes", "Nothing"];
   var COLORS = ["#a47bff", "#35d0c0", "#ff9348", "#ff86c0", "#8fd0ff", "#a8e05f", "#ff6b6b", "#e6c86a"];
   var colorOf = (name) => {
     let h2 = 7;
@@ -13092,14 +13088,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     "Colour Tint": (c) => `<rect width="220" height="250" fill="${c}" fill-opacity=".3"/>`,
     "Grey Tile": () => '<rect width="220" height="250" fill="#9a9aa4" fill-opacity=".38"/><rect x="2" y="2" width="216" height="246" fill="none" stroke="#c9c9d2" stroke-opacity=".45" stroke-width="2"/>',
     Outline: (c) => `<rect width="220" height="250" fill="${c}" fill-opacity=".07"/><rect x="5" y="5" width="210" height="240" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="14 8"/>`,
-    Stripes: (c) => `<defs><pattern id="p" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="11" height="22" fill="${c}" fill-opacity=".34"/><rect x="11" width="11" height="22" fill="${c}" fill-opacity=".1"/></pattern></defs><rect width="220" height="250" fill="url(#p)"/>`,
-    "Magic Circle": (c) => {
-      const star = (n, k, r, off) => Array.from({ length: n }, (_, i) => {
-        const a = i * k % n / n * 2 * Math.PI + off;
-        return `${(110 + r * Math.sin(a)).toFixed(1)},${(125 - r * Math.cos(a)).toFixed(1)}`;
-      }).join(" ");
-      return `<rect width="220" height="250" fill="${c}" fill-opacity=".12"/><g fill="none" stroke="${c}" stroke-opacity=".85" stroke-width="2.5"><circle cx="110" cy="125" r="104"/><circle cx="110" cy="125" r="94" stroke-width="1.5"/><polygon points="${star(8, 3, 94, 0)}"/><circle cx="110" cy="125" r="35"/></g><path d="M8 34V8H34M186 8H212V34M212 216V242H186M34 242H8V216" fill="none" stroke="${c}" stroke-opacity=".85" stroke-width="4"/>`;
-    }
+    Stripes: (c) => `<defs><pattern id="p" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="11" height="22" fill="${c}" fill-opacity=".34"/><rect x="11" width="11" height="22" fill="${c}" fill-opacity=".1"/></pattern></defs><rect width="220" height="250" fill="url(#p)"/>`
   };
   function enchantPicture(name, look) {
     const draw2 = DRAW[look];
@@ -13362,6 +13351,12 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         if (sub.key === "misc.notepadOpenOnLoad") notepadOpenOnLoad = subs[sub.key];
       });
     });
+    try {
+      const at = "underscript.plugin.Wizascript." + ENCHANT_LOOK_KEY;
+      const had = localStorage.getItem(at);
+      if (had && !ENCHANT_LOOKS.includes(had)) localStorage.removeItem(at);
+    } catch (e) {
+    }
     settingsApi.page("Deltacards").add({
       key: ENCHANT_LOOK_KEY,
       name: "Enchantments Without a Picture",
@@ -13891,7 +13886,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
 - **Deltacards Decks:** the Card Gallery cards and artifacts made for boss fights are in the same lists, for everyone, even if you never made a card. Hover one to see who made it.
 - **128 more Card Gallery cards** can go in decks (and Wiza can draw them), with the tokens, artifacts and enchantments they use. That makes 182.
-- **The Switch soul** (from the Card Gallery) is in the Decks page's soul list while the Deltacards deck is on, with its 11 spells. Its passive: every other turn, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
+- **The Switch soul** (from the Card Gallery) is in the Decks page's soul list while the Deltacards deck is on, with its 11 spells. Its passive: every 2 turns, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
 - **Spells of two souls** from the gallery (Squeme, Grand Meal, Harsh Rain\u2026) fit decks of either soul.
 - **Deltacards Decks:** hover a custom card in your deck, or its name in a card's text, to see the full card, as with the game's own cards.
 - **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, \`{Card name}\` for a card, \`_text_\` to underline, \`[[text]]\` for Switch, and \`\\word\` to leave a word alone. It works in decks, in matches and in the editor's preview.
@@ -13908,7 +13903,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Editor:** new blocks: when a turn ends, when a Program effect is paid, when Candy heals, take N less DMG, a random Magic, and four rules (keywords for your other monsters, paying Programs with HP, no card plays while\u2026, working from the hand).
 - **Test my Card:** the Deltacards Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
 - **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
-- **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes, a magic circle or nothing.
+- **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes or nothing.
 - **The Switch soul:** Alphys now gives its Royal Invention, Royal Switch.
 
 ### Changes
@@ -13921,6 +13916,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when \u2026 becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Deltacards Editor:** the conditions of "After\u2026" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
 - **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
 - **Custom enchantments:** the picture you upload now shows in matches.
 - **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention\u2026) when you copy one from **Find a card**.
@@ -35996,9 +35992,10 @@ ${main.outerHTML.slice(0, 6e4)}`);
   }
 
   // packages/deltacards/editor/dc-editor.txt
-  var dc_editor_default = `// Wizascript's Deltacards Editor 0.32.1 (the DC Editor), run in the page by packages/deltacards/index.js.
+  var dc_editor_default = `// Wizascript's Deltacards Editor 0.32.2 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
 
+// 0.32.2: conditions of "After\u2026" powers read as one line ("it is yours, has Tribe SNAIL and cost = 1"); a stale "no cards yet" note.
 // 0.32.1: a much fuller AI brief (tested line by line), "Copy this for the AI" when a check finds problems, pasted answers are tidied. Spells keep their tribes when they
 // become blocks (Find a card, Advanced mode).
 // 0.32.0: two advanced "Help me" lessons (your own keyword, your own soul and its spells). A new card is only stored once
@@ -36877,6 +36874,18 @@ function wzMakeMacros(W, I) {
       slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: 'selector.turn_player' }, attribute: 'id' }, operator: 'eq', right: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: 'id' } } },
     { type: 'dc_wz_q_turn_id2', hidden: true, kind: 'expr', like: 'dc_predicate_compare', msg: 'it\\'s %WHO turn', tip: 'True while it\\'s that player\\'s turn.',
       slots: { WHO: ['dd', WHO_TURN] }, ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: '$WHO' }, attribute: 'id' }, operator: 'eq', right: { node: 'value.attribute', selector: { node: 'selector.turn_player' }, attribute: 'id' } } },
+    // 0.32.2: "after \u2026, when it is yours, has Tribe SNAIL and costs 1". The engine's code is one filter inside another per
+    // check, which read as "from from from \u2026 keep only those that". Flat here, for 1 to 5 checks.
+    ...[1, 2, 3, 4, 5].map((n) => {
+      const P = Array.from({ length: n }, (_, i) => 'P' + 'ABCDE'[i]);
+      return { type: 'dc_wz_q_it_' + n, hidden: n > 3, kind: 'expr', like: 'dc_selector_filter', msg: 'it ' + P.map((p, i) => (i ? (i === n - 1 ? 'and ' : ', ') : '') + '%' + p).join(' '),
+        tip: 'For "After\u2026" powers: checks the card (or player) it happened to.', slots: Object.fromEntries(P.map((p) => [p, ['in', 'dc_selector_filter', 'PREDICATE']])),
+        ir: P.reduce((sel, p) => ({ node: 'selector.filter', selector: sel, predicate: '$' + p }), { node: 'selector.event_snapshot', role: 'subject' }) };
+    }),
+    { type: 'dc_wz_q_it_side', kind: 'expr', out: ['CandidatePredicate'], msg: 'is %SIDE', tip: 'Whose side the card it happened to is on.', slots: { SIDE: ['dd', [['yours', 'eq'], ['the enemy\\'s', 'ne']]] },
+      ir: { node: 'predicate.compare', left: { node: 'value.attribute', selector: { node: 'selector.event_snapshot', role: 'subject' }, attribute: 'controller' }, operator: '$SIDE', right: { node: 'value.attribute', selector: { node: 'selector.self' }, attribute: 'controller' } } },
+    { type: 'dc_wz_q_it_other', kind: 'expr', out: ['CandidatePredicate'], msg: 'is %IS', tip: 'Another card than this one, or this one itself.', slots: { IS: ['dd', [['another card', 'ne'], ['this card', 'eq']]] },
+      ir: { node: 'predicate.attribute_compare', attribute: 'id', operator: '$IS', value: { node: 'value.attribute', selector: { node: 'selector.self' }, attribute: 'id' } } },
   ];
   const BY = Object.fromEntries(MACROS.map((m) => [m.type, m]));
 
@@ -44002,7 +44011,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       return;
     }
     const h = ws.getBlockById(S.tab); if (!h) return;
-    const text = h.type === 'dc_ability' ? sentence(stackText(h.getNextBlock())) : sentence((() => { try { return h.toString(undefined, '___'); } catch (e) { return ''; } })());
+    const text = h.type === 'dc_ability' ? sentence(stackText(h.getNextBlock())) : sentence((() => { try { return h.toString(undefined, '___').replace(/ +([,.])/g, '$1'); } catch (e) { return ''; } })());
     // a Delay only happens when another power schedules it (as the engine's own cards do)
     const delayTip = h.type === 'dc_ability' && h.getFieldValue('ABILITY') === 'delay' && !ws.getAllBlocks(false).some((b) => b.type === 'dc_action_schedule_delay')
       ? el('div', { className: 'wz-ce-hint', id: 'wz-ce-delaytip', textContent: 'Tip: put "Trigger Delay of this at end of turn" in Magic, or it never runs.' }) : null;
@@ -44230,6 +44239,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const rec = draft ? draft.rec : recs.find((r) => r.contentId === contentId) || shown(recs)[0];
     if (!rec) { S.rec = null; S.dirty = false; await newCard('monster'); S.banner = 'You have no cards yet. Change anything on this one, or pick another kind above: it\\'s saved from then on.'; await drawCard(); return; }
     S.rec = JSON.parse(JSON.stringify(rec)); S.kwEdit = null; S.sure = null;
+    if (/^You have no cards yet/.test(S.banner || '')) S.banner = '';   // (there is one now)
     if (S.rec.wzDescTemplate) { S.rec.definition.description = S.rec.wzDescTemplate; delete S.rec.wzDescTemplate; }  // 0.27.0
     S.rec.definition.wzExtension = S.rec.definition.wzExtension || 'BASE'; readSouls(recs);
     if (S.rec.definition.overlay) {  // 0.30.0: no custom quest meters
@@ -44242,6 +44252,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (S.ui.pop) { S.ui.pop.remove(); S.ui.pop = null; }
     await drawCard();
     injectWorkspace();
+    const pr = doc.getElementById('wz-ce-powersrow'); if (pr) pr.replaceWith(powersRow());   // (it was drawn with the last card's blocks)
     if (!S.autoText) { try { S.autoText = W.wzQol ? W.wzQol.textMatches(S.rec.definition.description) : S.rec.definition.description === powersText(); } catch (e) { /* keep */ } }  // 0.25.0, 0.29.0
     if (S.autoText) syncText();
     if (draft) draft.sig = signature();

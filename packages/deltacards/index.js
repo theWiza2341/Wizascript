@@ -19,12 +19,19 @@ import { getPageWindow } from "../core/page-window.js";
 import { cardTextFormatter } from "./card-text.js";
 import { startDeckPages } from "./decks/page.js";
 import { canHaveTheme, isTheme, pickTheme, playTheme, stopTheme } from "./theme.js";
+import { startLobby } from "./duel/lobby.js";
 import EDITOR_SOURCE from "./editor/dc-editor.txt";
 
 // Deltacards Decks (decks/page.js): your cards on the Decks, Crafting and Artifacts pages.
 export function initDeltacardsDecks(plugin) {
   if (!isPluginEnabled("dcDecks") || !matchesPage(["/Decks", "/Crafting", "/Artifacts"]) || window.top !== window.self) return;
   startDeckPages(getPageWindow(), plugin);
+}
+
+// Deltacards game rooms on Undercards' Custom page (duel/lobby.js).
+export function initDeltacardsLobby() {
+  if (!isPluginEnabled("deltacards") || !matchesPage("/GamesList") || window.top !== window.self) return;
+  startLobby(getPageWindow());
 }
 
 export function initDeltacards() {

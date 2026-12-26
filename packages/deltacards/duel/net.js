@@ -5,12 +5,30 @@
 // adds the dice; nothing here goes to Undercards.
 import { authed, server } from '../../core/account.js';
 import { cleanDef, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, readDb, soulId, soulKey } from '../content.js';
-import { openDeck, parseRef, realDecks } from '../decks/store.js';
+import { listDecks, openDeck, parseRef, realDecks } from '../decks/store.js';
+import { readSelfLook } from '../../core/self-look.js';
 
 export const duelUrl = (room = 'new') => `${location.origin}/Spectate?wzDuel=${room}`;
 export const isRoom = (x) => /^[0-9a-f]{64}$/.test(String(x || ''));
 
 // ---- decks ---------------------------------------------------------------------------------------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const LAST = 'underscript.plugin.Wizascript.deltacards.duel.deck';
+// Fills a <select> with the decks you can play, Deltacards decks first, in their soul's colours, your last one picked. -> how many
+export async function fillDecks(W, sel) {
+  for (let i = 0; i < 100 && !(W.underscript && W.underscript.user && W.underscript.user.getDecks); i++) await sleep(100);
+  let dc = []; let uc = {}; try { dc = (await listDecks(W)).filter((d) => !d.problem); } catch (e) { console.warn('[Wizascript] Deltacards decks not read', e); }
+  try { uc = await realDecks(W); } catch (e) { console.warn('[Wizascript] decks not read', e); }
+  const group = (label, items) => { if (!items.length) return; const g = document.createElement('optgroup'); g.label = label; g.style.color = '#fff'; for (const [v, t, soul] of items) { const o = document.createElement('option'); o.value = v; o.className = soul; o.textContent = t; g.append(o); } sel.append(g); };
+  sel.replaceChildren(); const name = (d) => `${d.custom ? d.custom.name : d.soul}${d.slot ? ` ${d.slot}` : ''}${d.name ? `: ${d.name}` : ''}`;
+  group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul])); group('Undercards decks', Object.keys(uc).map((s) => [s, s, s]));
+  let last = null; try { last = localStorage.getItem(LAST); } catch (e) { /* no storage */ }
+  if ([...sel.options].some((o) => o.value === last)) sel.value = last;
+  return sel.options.length;
+}
+export function rememberDeck(ref) { try { localStorage.setItem(LAST, ref); } catch (e) { /* no storage */ } }
+export function myLook(W) { const me = readSelfLook(W); return { level: me.level, avatar: me.avatar && me.avatar.image, rarity: me.avatar && me.avatar.rarity, banner: me.banner && me.banner.image }; }
+export const NOT_LINKED = 'Link your Undercards account first (Wizascript settings, General tab).';
+export const errorText = (e) => ((e && e.code === 'not_linked') || /link your undercards account/i.test(String(e && e.message)) ? NOT_LINKED : String(e && e.message || e));
 // Pictures aren't sent (nobody has reviewed them), themes neither.
 const noPictures = (d) => ({ ...d, ...(d.wzCustomTribes ? { wzCustomTribes: d.wzCustomTribes.map((t) => ({ ...t, icon: null })) } : {}), ...(d.wzKeywords ? { wzKeywords: d.wzKeywords.map((k) => ({ ...k, icon: null })) } : {}) });
 // What the room gets for a deck: { deck: { soul, cards, artifacts }, entities: [the player's own cards in it, and those they mention] }.
@@ -71,8 +89,10 @@ async function take(path, body) {
   try { sessionStorage.setItem(KEY(r.room), r.token); } catch (e) { /* a refresh won't come back to the match */ }
   return r;
 }
-export const openMatch = (bundle, look, altgen) => take('/v1/duel/open', { bundle, look, altgen });
-export const joinMatch = (room, bundle, look) => take('/v1/duel/join', { room, bundle, look });
+// title (and password): a game room in everyone's list. Without: a match for whoever has the link.
+export const openMatch = (bundle, look, altgen, title, password) => take('/v1/duel/open', { bundle, look, altgen, title, password: password || undefined });
+export const joinMatch = (room, bundle, look, password) => take('/v1/duel/join', { room, bundle, look, password: password || undefined });
+export const forgetSeat = (room) => { try { sessionStorage.removeItem(KEY(room)); } catch (e) { /* nothing kept */ } };
 
 const WAITS = [500, 1500, 3000, 5000, 8000, 10000, 15000];
 // The socket to the room. `on(message)` gets its messages, plus { t: "line", up } when the connection drops or is back, and
@@ -96,7 +116,7 @@ export function connectRoom({ WebSocket, room, token, on }) {
     };
     mine.onclose = (ev) => {
       if (closed || ws !== mine) return; clearInterval(ping);
-      if (ev.code === 4404 || ev.code === 4503) { stop(); on({ t: 'stop', why: ev.code === 4503 ? 'paused' : 'gone' }); return; }
+      const why = { 4404: 'gone', 4403: 'banned', 4503: 'paused' }[ev.code]; if (why) { stop(); on({ t: 'stop', why }); return; }
       if (tries >= WAITS.length || ev.code === 4008) { stop(); on({ t: 'stop', why: 'offline' }); return; }
       on({ t: 'line', up: false }); setTimeout(connect, WAITS[tries++]);
     };

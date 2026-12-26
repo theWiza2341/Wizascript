@@ -1,0 +1,148 @@
+// packages/deltacards/duel/lobby.js (1.10.0)
+//
+// Deltacards game rooms on Undercards' own Custom page (/GamesList), next to the game's:
+//   - our rooms are rows in the game's table (type DELTACARDS), live from the Wizascript server (Worker src/duel.js);
+//   - Create game gets a Game Type: CUSTOM is the game's own dialog, untouched; DELTACARDS makes a room of ours;
+//   - the waiting room looks like the game's ("Your game" / "Game room"), plus Ready for the one who joined.
+// Nothing about our rooms goes to Undercards: a room made there would start a real match. When the host starts, both pages go
+// to the match (/Spectate?wzDuel=<room>, boss-mode/runtime.js). Names from other players only ever go in as text.
+import { hasInstall, server } from '../../core/account.js';
+import { NOT_LINKED, bundleFor, connectRoom, duelUrl, errorText, fillDecks, forgetSeat, joinMatch, myLook, openMatch, rememberDeck } from './net.js';
+
+const TYPE = 'DELTACARDS'; const TYPE_KEY = 'underscript.plugin.Wizascript.deltacards.duel.type'; const RETRY = [2000, 5000, 15000, 30000, 60000];
+const ALT = 'Random effects can make gallery cards'; const ALT_NOTE = 'Off: effects that make a random card only make the game\'s own';
+const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v); for (const c of kids) if (c != null) n.append(c); return n; };
+
+export function startLobby(W) {
+  const table = document.getElementById('games'); const lobby = document.getElementById('state1'); if (!table || !lobby) return;
+  // the game's own words, in the player's language
+  const t = (key, english) => { try { const x = W.jQuery.i18n(key); return x && x !== key ? String(x) : english; } catch (e) { return english; } };
+  let games = []; let mine = null;   // mine: the room you're in
+
+  // ---- the list ----
+  function row(g) {
+    const join = el('a', { href: '#' }, t('lobby-join-game', 'Join Game'));
+    join.addEventListener('click', (ev) => { ev.preventDefault(); askJoin(g); });
+    return el('tr', { class: 'wz-duel-row', 'data-room': g.id }, ...[g.title, TYPE, g.owner, `${g.n}/2`, g.locked ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'), join].map((x) => el('td', {}, x)));
+  }
+  // The page empties its table each time its own list changes, so our rows go back in (after the game's).
+  function draw() {
+    const rows = [...table.querySelectorAll('tr')]; const last = rows[rows.length - 1]; const ours = rows.filter((r) => r.classList.contains('wz-duel-row'));
+    const sign = JSON.stringify(games); if (ours.length === games.length && table.dataset.wzRooms === sign && (!ours.length || last === ours[ours.length - 1])) return;
+    for (const r of ours) r.remove(); table.dataset.wzRooms = sign;
+    const left = [...table.querySelectorAll('tr')]; if (left.length) left[left.length - 1].after(...games.map(row));
+  }
+  new MutationObserver(draw).observe(table, { childList: true, subtree: true });
+
+  let ws = null; let tries = 0;
+  async function listen() {
+    let base = ''; try { base = (await server()).replace(/\/+$/, '').replace(/^http/, 'ws'); } catch (e) { /* tried again below */ }
+    const again = () => { games = []; draw(); setTimeout(listen, RETRY[Math.min(tries++, RETRY.length - 1)]); };
+    if (!base) { again(); return; }
+    ws = new WebSocket(`${base}/v1/duel/lobby`); let paused = false; const ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 30000);
+    ws.onopen = () => { tries = 0; };
+    ws.onmessage = (ev) => { if (ev.data === 'pong') return; let m; try { m = JSON.parse(ev.data); } catch (e) { return; } if (m.t === 'games' && Array.isArray(m.games)) { games = m.games.filter((g) => g && /^[0-9a-f]{64}$/.test(g.id)); draw(); } };
+    ws.onclose = (ev) => { clearInterval(ping); paused = ev.code === 4503; if (paused) tries = RETRY.length; again(); };
+  }
+  listen();
+  // Refresh games: the page asks the game for its rooms; we ask for ours.
+  lobby.addEventListener('click', (ev) => { if (ev.target.closest && ev.target.closest('.btn, button, input[type=button]') && ws && ws.readyState === 1) ws.send('list'); });
+
+  // ---- dialogs ----
+  const primary = (label, action, id) => ({ id, label, cssClass: 'btn-primary', action });
+  const info = (text) => W.BootstrapDialog.show({ title: t('dialog-information', 'Information'), message: text, buttons: [primary(t('dialog-ok', 'Ok'), (d) => d.close())] });
+  const FIELD = 'background-color:#000;color:#fff'; const checkbox = (id, on) => { const c = el('input', { type: 'checkbox', id, style: 'margin:0 8px 0 0;vertical-align:-2px' }); c.checked = on; return c; };
+  function deckPicker(id) {
+    const sel = el('select', { id, class: 'form-control', style: FIELD }, el('option', {}, 'Reading your decks…')); sel.disabled = true;
+    const paint = () => { const o = sel.selectedOptions[0]; sel.className = `form-control ${o ? o.className : ''}`; };
+    sel.addEventListener('change', paint); const err = el('p', { class: 'wz-duel-err', style: 'color:#ff5b5b;margin:10px 0 0;min-height:1.4em' }, hasInstall() ? '' : NOT_LINKED);
+    fillDecks(W, sel).then((n) => { sel.disabled = !n; if (n) paint(); else { sel.append(el('option', {}, 'No finished deck')); err.textContent = 'You have no finished deck.'; } });
+    return { sel, err };
+  }
+  let busy = false;
+  // Runs one request at a time; an error stays in the open dialog. -> true when it worked
+  async function run(err, fn) {
+    if (busy) return false; busy = true; err.style.color = '#aaa'; err.textContent = 'Please wait…';
+    try { await fn(); err.textContent = ''; return true; } catch (e) { err.style.color = '#ff5b5b'; err.textContent = errorText(e); return false; } finally { busy = false; }
+  }
+
+  // Create game: the game's own dialog gets a Game Type. While that says CUSTOM, nothing about it changes.
+  function dress(modal) {
+    const name = modal.querySelector('#name'); const pass = modal.querySelector('#password'); const foot = modal.querySelector('.modal-footer');
+    if (!name || !pass || !foot || modal.querySelector('#wz-duel-type')) return !!name;
+    const type = el('select', { id: 'wz-duel-type', class: 'form-control', style: FIELD }, el('option', { value: 'CUSTOM' }, 'CUSTOM'), el('option', { value: TYPE }, TYPE));
+    try { if (localStorage.getItem(TYPE_KEY) === TYPE) type.value = TYPE; } catch (e) { /* no storage */ }
+    let deck = null; const alt = checkbox('wz-duel-alt', true); const more = el('div', { id: 'wz-duel-more' });
+    const show = () => {
+      if (type.value === TYPE && !deck) { deck = deckPicker('wz-duel-deck'); more.append(el('br'), el('p', {}, 'Deck : '), deck.sel, el('label', { style: 'font-weight:normal;margin:14px 0 0', title: ALT_NOTE }, alt, ALT), deck.err); }
+      more.style.display = type.value === TYPE ? '' : 'none';
+    };
+    type.addEventListener('change', () => { try { localStorage.setItem(TYPE_KEY, type.value); } catch (e) { /* no storage */ } show(); });
+    const first = name.previousElementSibling || name; first.before(el('p', {}, `${t('lobby-game-type', 'Game Type')} : `), type, el('br')); pass.after(more); show();
+    // The dialog's first button makes the room. Ours is caught before the game's own handler sees the click.
+    foot.addEventListener('click', async (ev) => {
+      const buttons = [...foot.querySelectorAll('button')]; if (type.value !== TYPE || !buttons[0] || !buttons[0].contains(ev.target)) return;
+      ev.preventDefault(); ev.stopImmediatePropagation(); const title = name.value.trim(); if (!title) { name.focus(); return; }
+      if (deck.sel.disabled) return;
+      const ok = await run(deck.err, async () => { const ref = deck.sel.value; const r = await openMatch(await bundleFor(W, ref), myLook(W), alt.checked, title, pass.value); rememberDeck(ref); enter(r.room, r.token, 0, deck.sel.selectedOptions[0]); });
+      if (ok && buttons[1]) buttons[1].click();
+    }, true);
+    return true;
+  }
+  new MutationObserver((list) => {
+    for (const r of list) for (const n of r.addedNodes) if (n.nodeType === 1 && n.classList.contains('modal')) { let k = 0; const look = () => { if (!dress(n) && n.isConnected && ++k < 20) setTimeout(look, 25); }; look(); }
+  }).observe(document.body, { childList: true });
+
+  function askJoin(g) {
+    if (mine) return; const deck = deckPicker('wz-duel-join-deck'); const pass = g.locked ? el('input', { type: 'password', id: 'wz-duel-pass', class: 'form-control', autocomplete: 'off', style: FIELD }) : null;
+    const box = el('div', {}, el('p', {}, 'Deck : '), deck.sel, pass && el('br'), pass && el('p', {}, `${t('lobby-game-password', 'Password')} : `), pass, deck.err);
+    W.BootstrapDialog.show({ title: t('lobby-join-game', 'Join Game'), message: () => W.jQuery(box), buttons: [
+      primary(t('lobby-join-game', 'Join Game'), async (d) => {
+        if (deck.sel.disabled) return; if (pass && !pass.value) { pass.focus(); return; }
+        if (await run(deck.err, async () => { const ref = deck.sel.value; const r = await joinMatch(g.id, await bundleFor(W, ref), myLook(W), pass && pass.value); rememberDeck(ref); enter(r.room, r.token, 1, deck.sel.selectedOptions[0]); })) d.close();
+      }, 'wz-duel-join'), primary(t('dialog-cancel', 'Cancel'), (d) => d.close())] });
+  }
+
+  // ---- the waiting room ----
+  const isFriend = (name) => { const low = String(name).toLowerCase(); return (Array.isArray(W.selfFriends) ? W.selfFriends : []).some((f) => f && [f.username, f.name].some((x) => String(x || '').toLowerCase() === low)); };
+  function enter(room, token, seat, deck) {
+    const line = (label, ...x) => el('p', {}, `${label} : `, ...x); const btn = (id, label) => el('button', { type: 'button', id, class: 'btn btn-primary', style: 'margin-right:8px' }, label);
+    const ui = { name: el('span', { class: 'gameName' }), alt: el('span'), opp: el('span', { class: 'opponent' }), note: el('p', { id: 'wz-duel-note', style: 'color:#aaa;min-height:1.4em' }) };
+    const start = btn('wz-duel-start', t('lobby-start-game', 'Start game')); const ready = btn('wz-duel-ready', 'Ready'); const cancel = btn('wz-duel-cancel', t('lobby-cancel', 'Cancel'));
+    const friends = checkbox('wz-duel-friends', false); try { friends.checked = /^(1|true)$/.test(localStorage.getItem('underscript.custom.friendsOnly') || ''); } catch (e) { /* no storage */ }
+    // the page's own heading, so it looks the same
+    const model = document.querySelector('#state2 h1, #state2 h2, #state2 h3'); const head = el(model ? model.tagName : 'h2', { class: model ? model.className : null }, seat ? t('lobby-game-room', 'Game room') : t('lobby-your-game', 'Your game'));
+    const box = el('div', { id: 'wz-duel-room' }, head, line(t('lobby-game-name', 'Game name'), ui.name), line(t('lobby-game-type', 'Game Type'), TYPE), line('Deck', el('span', { class: deck ? deck.className : null }, deck ? deck.textContent : '')),
+      el('p', { title: ALT_NOTE }, `${ALT} : `, ui.alt), line(t('lobby-opponent', 'Opponent'), ui.opp), seat ? null : el('p', {}, el('label', { style: 'font-weight:normal;margin:0' }, friends, 'Friends only')), ui.note, seat ? ready : start, cancel);
+    lobby.style.display = 'none'; lobby.after(box);
+    let now = null; let going = false; let blink = null; const title = document.title;
+    const calm = () => { clearInterval(blink); blink = null; document.title = title; };
+    // as on the game's own page: a sound and a blinking title when somebody comes in (or, for the host, is ready)
+    const call = (text) => { calm(); let on = false; blink = setInterval(() => { on = !on; document.title = on ? text : title; }, 500); try { new Audio('/sounds/playerJoined.wav').play().catch(() => {}); } catch (e) { /* no sound */ } };
+    const net = connectRoom({ WebSocket, room, token, on });
+    function leave(why) {
+      if (mine !== leave) return; mine = null; calm(); net.send({ t: 'leave' }); net.stop(); forgetSeat(room); box.remove(); lobby.style.display = ''; window.removeEventListener('pagehide', bye); if (why) info(why);
+    }
+    const bye = () => { if (!going) net.send({ t: 'leave' }); };   // closing or leaving the page leaves the room
+    mine = leave; window.addEventListener('pagehide', bye);
+    function fill(r) {
+      const had = now && now.names[1]; const was = now && now.ready; now = r; const other = r.names[1 - seat]; const ours = !!r.ready;
+      ui.name.textContent = r.title; ui.alt.textContent = r.altgen ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.opp.replaceChildren(other || '');
+      if (!seat && other) {
+        const x = el('span', { id: 'wz-duel-ban', class: 'glyphicon glyphicon-remove red pointer', style: 'vertical-align:middle;margin-left:8px', title: 'Ban from this room' }); x.addEventListener('click', () => net.send({ t: 'ban' })); ui.opp.append(x);
+        if (had !== other) { if (friends.checked && !isFriend(other)) { net.send({ t: 'ban' }); return; } call('PLAYER JOINED'); }
+        if (ours && !was) call('GAME READY');
+      }
+      if (!seat && !other) calm(); if (!seat && !ours && was) calm();
+      start.disabled = !ours; ready.textContent = ours ? 'Not ready' : 'Ready';
+      ui.note.textContent = seat ? (ours ? 'Waiting for the host to start.' : 'Press Ready when you want to play.') : !other ? 'Waiting for an opponent…' : ours ? `${other} is ready.` : `Waiting for ${other} to be ready…`;
+    }
+    function on(m) {
+      if (m.t === 'hi' && m.room) fill(m.room); else if (m.t === 'room') fill(m.room);
+      else if (m.t === 'start' || (m.t === 'hi' && !m.room)) { if (going) return; going = true; calm(); net.stop(); location.href = duelUrl(room); }   // (started while our connection was down: the seat is still ours)
+      else if (m.t === 'line') { if (!m.up) ui.note.textContent = 'Connection lost. Reconnecting…'; } else if (m.t === 'stop') leave(m.why === 'banned' ? t('lobby-banned', 'You have been banned from this game room.') : m.why === 'paused' ? 'Deltacards multiplayer is paused for now.' : m.why === 'closed' ? (seat ? 'The host closed this game room.' : 'This game room was closed.') : 'You are no longer in this game room.');
+    }
+    friends.addEventListener('change', () => { if (friends.checked && now && now.names[1] && !isFriend(now.names[1])) net.send({ t: 'ban' }); });
+    ready.addEventListener('click', () => net.send({ t: 'rdy', on: !(now && now.ready) })); start.addEventListener('click', () => net.send({ t: 'begin' })); cancel.addEventListener('click', () => leave()); start.disabled = true;
+  }
+}

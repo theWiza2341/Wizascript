@@ -36,8 +36,8 @@ import { createPacer } from './pace.js';
 import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, poolThemes, readDb, readPool, readSouls, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
 import { canHaveTheme, isTheme, playHosted, playInMatch, themeBlob } from '../deltacards/theme.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
-import { listDecks, openDeck, realDecks } from '../deltacards/decks/store.js';
-import { bundleFor, connectRoom, duelUrl, engineDeck, flip, isRoom, joinMatch, mergeBundles, openMatch, seatToken, usesPool } from '../deltacards/duel/net.js';
+import { openDeck } from '../deltacards/decks/store.js';
+import { NOT_LINKED, bundleFor, connectRoom, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
 import { hasInstall } from '../core/account.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
 import { createWatchHost } from './watch-host.js';
@@ -1552,17 +1552,6 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     const call = (name, ...a) => py.globals.get(name)(...a);
 
     // ---- before the match ----
-    async function fillDecks(sel) {
-      for (let i = 0; i < 100 && !(W.underscript && W.underscript.user && W.underscript.user.getDecks); i++) await sleep(100);
-      let dc = []; let uc = {}; try { dc = (await listDecks(W)).filter((d) => !d.problem); } catch (e) { note('Deltacards decks not read', String(e)); }
-      try { uc = await realDecks(W); } catch (e) { note('decks not read', String(e)); }
-      const group = (label, items) => { if (items.length) { const g = el('optgroup', { label }); for (const [v, t, soul] of items) g.append(el('option', { value: v, class: soul }, t)); sel.append(g); } };
-      sel.replaceChildren(); const name = (d) => `${d.custom ? d.custom.name : d.soul}${d.slot ? ` ${d.slot}` : ''}${d.name ? `: ${d.name}` : ''}`;
-      group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul])); group('Undercards decks', Object.keys(uc).map((s) => [s, s, s]));
-      let last = null; try { last = localStorage.getItem(`${LS}deltacards.duel.deck`); } catch (e) { /* no storage */ }
-      if ([...sel.options].some((o) => o.value === last)) sel.value = last;
-      part.go.disabled = !sel.options.length; if (!sel.options.length) showError('You have no finished deck.');
-    }
     function page(box, go) {
       go.remove();   // it starts by itself
       const sel = el('select', { id: 'wzd-deck', style: 'background:#000;color:#fff;border:1px solid #888;padding:4px;max-width:100%' }, el('option', {}, 'Reading your decks…'));
@@ -1582,19 +1571,18 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     async function begin(ref, altgen) {
       part.go.disabled = true; ui.err.textContent = '';
       try {
-        const bundle = await bundleFor(W, ref); const me = readSelfLook(W);
-        const look = { level: me.level, avatar: me.avatar && me.avatar.image, rarity: me.avatar && me.avatar.rarity, banner: me.banner && me.banner.image };
+        const bundle = await bundleFor(W, ref); const look = myLook(W);
         const r = room ? await joinMatch(room, bundle, look) : await openMatch(bundle, look, altgen);
-        try { localStorage.setItem(`${LS}deltacards.duel.deck`, ref); } catch (e) { /* no storage */ }
+        rememberDeck(ref);
         if (!room) { room = r.room; history.replaceState(null, '', `/Spectate?wzDuel=${room}`); share(); }
         part.form.style.display = 'none'; connect(r.token);
-      } catch (e) { part.go.disabled = false; showError(e && e.code === 'not_linked' || /link your undercards account/i.test(String(e && e.message)) ? 'Link your Undercards account first (Wizascript settings, General tab).' : String(e && e.message || e)); }
+      } catch (e) { part.go.disabled = false; showError(errorText(e)); }
     }
     function enter() {
       const token = room && seatToken(room);
       if (token) { connect(token); return; }
-      if (!hasInstall()) showError('Link your Undercards account first (Wizascript settings, General tab).');
-      part.form.style.display = ''; fillDecks(part.sel);
+      if (!hasInstall()) showError(NOT_LINKED);
+      part.form.style.display = ''; fillDecks(W, part.sel).then((n) => { part.go.disabled = !n; if (!n) showError('You have no finished deck.'); });
     }
 
     // ---- the room ----

@@ -20,7 +20,7 @@ import { initTierList } from "./packages/misc/tier-list/index.js";
 import { initCardMaker } from "./packages/card-maker/index.js";
 import { initFloweryMode } from "./packages/flowery-mode/index.js";
 import { initBossMode } from "./packages/boss-mode/index.js";
-import { initDeltacards, initDeltacardsDecks } from "./packages/deltacards/index.js";
+import { initDeltacards, initDeltacardsDecks, initDeltacardsLobby } from "./packages/deltacards/index.js";
 import { initUsageStats } from "./packages/usage-stats/index.js";
 import { initMisc } from "./packages/misc/index.js";
 import { initWishlist } from "./packages/misc/wishlist/index.js";
@@ -74,6 +74,7 @@ bootstrap(plugin => {
   initFloweryMode(plugin);
   initBossMode(plugin); // "Legacy Boss Mode" on the Deltacards tab (1.10.0)
   initDeltacards(); // the Deltacards Editor, when it's on (1.10.0)
+  initDeltacardsLobby(); // Deltacards rooms on the Custom page (1.10.0)
   initDeltacardsDecks(plugin); // your cards on the Decks, Crafting and Artifacts pages (1.10.0)
   initUsageStats(plugin);
   const miscSettings = initMisc(plugin);

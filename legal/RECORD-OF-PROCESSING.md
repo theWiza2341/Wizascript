@@ -47,18 +47,18 @@ Last updated: 2026-12-25 (Wizascript 1.10.0, server 1.22.0). Kept with the code 
 | Retention | Deleted when the match ends: the row at once, the room 5 minutes later (after 3 hours at most, or 1 minute after the player leaves). Per account, the times of the last hour's matches are kept for an hour (rate limit) |
 | Tables | None in D1: Durable Object storage only (`WatchRoom` `meta`, `WatchLobby` `state`) |
 
-### 1d. Deltacards matches between two players (Worker 1.23)
+### 1d. Deltacards matches between two players (Worker 1.23, game rooms 1.24)
 
 | | |
 |---|---|
 | Purpose | Letting two Wizascript players play a Deltacards match that runs in both their browsers: the server passes the moves on in one order and adds random numbers |
 | People | Players with a linked account who create or join such a match |
-| Data | While the match is open: both linked account names, LV, avatar and profile banner names, both decks (card and artifact ids, plus the definitions and blocks of the players' own cards in them; no pictures, no themes), the moves, a hashed room token per player, the start time |
+| Data | While the room or match is open: the room's name, a hash of its password, who was banned from it; both linked account names, LV, avatar and profile banner names, both decks (card and artifact ids, plus the definitions and blocks of the players' own cards in them; no pictures, no themes), the moves, a hashed room token per player, the start time |
 | Source | The players' browsers (`POST /v1/duel/open`, `/v1/duel/join` with their install credentials, then a WebSocket) |
 | Basis | Legitimate interest (6(1)(f)): only matches the player starts or joins themselves |
-| Recipients | Cloudflare (host, Durable Objects). The other player's browser gets all of it, as both browsers run the match |
-| Retention | Deleted 5 minutes after the match ends (after 3 hours at most, or 1 minute after both players left). Per account, a count of the last hour's matches (rate limit) |
-| Tables | Durable Object storage only (`DuelRoom`: `meta`, `deck0`, `deck1`, `x…` moves); the rate limit in D1 as for the other features |
+| Recipients | Cloudflare (host, Durable Objects). Once the host starts, the other player's browser gets the decks, looks and moves, as both browsers run the match. Shown to Wizascript players on the Custom page: the open rooms (room name, host's name, slots, password yes/no) |
+| Retention | The room's row: gone when the match starts or the room closes. The rest: deleted 5 minutes after the match ends or the room closes (after 3 hours at most, or 1 minute after both players left). Per account, a count of the last hour's matches (rate limit) |
+| Tables | Durable Object storage only (`DuelRoom`: `meta`, `deck0`, `deck1`, `x…` moves; `DuelLobby`: `games`); the rate limit in D1 as for the other features |
 
 ### 2. Card Gallery: posts, votes, review
 

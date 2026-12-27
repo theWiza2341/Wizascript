@@ -1,0 +1,19 @@
+{
+  "id": "1c1",
+  "kind": "single",
+  "title": "Pixel Rouxls",
+  "author": "Legacy_03",
+  "postedAt": 1798403232832,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Pixel Rouxls",
+      "desc": "Need: Your hand has 2 non-Generated duplicates. Magic: Enchant an enemy slot with _Purple Tile_.",
+      "cost": 6,
+      "atk": 4,
+      "hp": 6,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1c1-0.png"
+    }
+  ]
+}

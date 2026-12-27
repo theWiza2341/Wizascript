@@ -1,0 +1,18 @@
+{
+  "id": "1br",
+  "kind": "single",
+  "title": "White Mage",
+  "author": "strezah",
+  "postedAt": 1798386721377,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "White Mage",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1br-0-pic.png"
+    }
+  ]
+}

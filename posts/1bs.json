@@ -1,0 +1,18 @@
+{
+  "id": "1bs",
+  "kind": "single",
+  "title": "Samurai Guard",
+  "author": "strezah",
+  "postedAt": 1798386721377,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Samurai Guard",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1bs-0-pic.png"
+    }
+  ]
+}

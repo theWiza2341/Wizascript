@@ -1,0 +1,19 @@
+{
+  "id": "1by",
+  "kind": "single",
+  "title": "Server Kris",
+  "author": "Legacy_03",
+  "postedAt": 1798403232832,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Server Kris",
+      "desc": "Dodge (1). After this loses a Dodge and Magic: Enchant an empty and unenchanted enemy  slot with _The Flame_.",
+      "cost": 6,
+      "atk": 5,
+      "hp": 3,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1by-0.png"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards multiplayer:** play other Wizascript players with your Deltacards or real decks, custom cards included. On the **Custom** page, **Create game** has a new Game Type, **DELTACARDS**, and open rooms are in the same list as the game's. Both of you need a linked account. Matches are just for fun: no rank, gold or XP.
 - **Deltacards multiplayer:** before you press **Ready**, you can read the cards your opponent made. Their pictures stay hidden until you press **Show pictures**.
 - **Deltacards multiplayer:** turns last 1:30, as in the game. If you leave or refresh, you can come back while your opponent is still there.
+- **Deltacards multiplayer:** matches can be watched. They're on the home page with the live boss matches: click the player you want to watch. Only friends of that player see their hand. The host can turn this off with **Others can watch** in Create game, and **Show Live Deltacards Matches on Home** hides the rows.
 - **Deltacards (Custom UC Content):** a new switch on the General tab, **Enable Deltacards**. It adds a **Deltacards** tab with everything built on the Deltacards engine: **Legacy Boss Mode** (Boss Mode's new name), the **Deltacards Editor** and **Deltacards Decks**.
 - **Custom souls:** make your own soul in the Deltacards Editor (**New: Soul**): a sprite or a heart in the colour you pick, a passive made with blocks, and a counter that shows by your name. Turn on the Deltacards deck (DC) on the Decks page and it's in the soul list, with its own deck and save slots. Its decks work in boss matches, and deck codes carry it with its spells.
 - **Custom souls:** a soul can also let its decks use other souls' spells. Those still count as their own soul's spells for effects like "another soul's spell".
@@ -17,6 +18,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Decks:** your custom cards on the game's own pages. On **Decks** and **Crafting**, the card icon next to the filters shows only your custom cards. On **Artifacts**, the **Deltacards** button adds your custom artifacts and quests to the list.
 - **Deltacards Decks:** **DC**, next to your passive on the Decks page, switches to a **Deltacards deck** with its own save slots. Add custom cards and artifacts next to your own cards, with the usual limits. Your real decks are never changed.
 - **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
+- **Deltacards Decks:** the save slots, buttons and windows look and work like UnderScript's and the game's own.
 - **Deltacards Decks:** the Card Gallery cards and artifacts made for boss fights are in the same lists, for everyone, even if you never made a card. Hover one to see who made it.
 - **128 more Card Gallery cards** can go in decks (and Wiza can draw them), with the tokens, artifacts and enchantments they use. That makes 182.
 - **The Switch soul** (from the Card Gallery) is in the Decks page's soul list while the Deltacards deck is on, with its 11 spells. Its passive: every 2 turns, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
@@ -51,6 +53,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when … becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Live boss matches:** their rows on the home page no longer blink when the list refreshes.
+- **Live boss matches:** everything a watched match sends is checked before your page shows it.
 - **Deltacards Editor:** the conditions of "After…" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
 - **Card Gallery:** the **⚿** and **📱** buttons moved to the gallery's top row, so they no longer cover cards or buttons in a small window.
 - **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.

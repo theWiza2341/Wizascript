@@ -8,9 +8,16 @@
 //
 // The list comes from the server's lobby over one WebSocket per home page visit, and changes are pushed
 // as they happen. Names from the server only ever go in as text.
+//
+// 1.10.0: matches between two players (Deltacards multiplayer) are in the same list, above the boss matches; each cell watches
+// from that player's side (/Spectate?wzWatch=<room>&seat=0|1). And the rows no longer blink: UnderScript loads the list anew
+// every 10 seconds (and when you come back to the tab), which throws our rows out. They go back in the same moment, before
+// the browser draws, as the very same elements.
 
 import { server } from "../core/account.js";
 import { getPageWindow } from "../core/page-window.js";
+import { isPluginEnabled } from "../core/plugins.js";
+import { heart, poolArt, poolSouls, readPool, soulCss } from "../deltacards/content.js";
 import { bossById } from "./bosses.js";
 import { BOSS_LOOK, bossLevel } from "./look.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
@@ -41,7 +48,7 @@ function soulName(soul) {
   try { const $ = getPageWindow().jQuery; const t = $ && $.i18n ? $.i18n(`soul-${soul.toLowerCase()}`) : ""; return t && !/^soul-/.test(t) ? t : soul; } catch (e) { return soul; }
 }
 
-function cell({ banner, avatar, rarity, soul, soulText, name, level, extra, href, title }) {
+function cell({ banner, avatar, rarity, soul, soulText, soulPic, color, name, level, extra, href, title }) {
   const td = el("td", { class: "spectate-player", title });
   td.style.backgroundImage = `url('${banner}')`;
   td.style.cursor = "pointer";
@@ -49,19 +56,41 @@ function cell({ banner, avatar, rarity, soul, soulText, name, level, extra, href
   const group = el("div", { class: "avatarGroup" });
   if (avatar) group.append(el("img", { class: `avatar ${rarity || "COMMON"}`, src: avatar }));
   const nameSpan = el("span", { class: soul });
+  if (color) nameSpan.style.setProperty("color", color, "important");
   nameSpan.append(document.createTextNode(`${name} `));
   if (extra) nameSpan.append(extra, " ");
   nameSpan.append(el("span", { class: "blue" }, `LV ${level}`));
-  td.append(group, el("span", { class: "playerInfo" }, el("img", { src: `images/souls/${soulText}.png`, style: "margin-right:5px" }), nameSpan));
+  td.append(group, el("span", { class: "playerInfo" }, el("img", { src: soulPic || `images/souls/${soulText}.png`, style: "margin-right:5px" }), nameSpan));
   return td;
 }
 
+const image = (kind, n, fallback) => (NAME_RE.test(String(n || "")) ? `images/${kind}/${n}.png` : fallback);
+let shared = null; // the gallery's souls (Switch), read when a match with one is listed
+function sharedSouls() {
+  if (shared) return shared; shared = [];
+  Promise.all([readPool(), poolArt()]).then(([view, pack]) => { shared = poolSouls(view, pack); if (!shared.length) return; document.head.append(el("style", {}, soulCss(shared))); for (const [id, tr] of rows) if ((rooms.get(id) || {}).duel) { rows.delete(id); tr.remove(); } place(); }, () => {});
+  return shared;
+}
+function duelRow(r) {
+  const cells = r.players.slice(0, 2).map((p, seat) => {
+    const custom = /^WZS[0-9A-F]{32}$/.test(String(p.soul)); const color = custom && /^#[0-9a-f]{6}$/i.test(String(p.color)) ? p.color : null; const known = custom && !color ? sharedSouls().find((s) => s.key === p.soul) : null; const soul = SOULS.includes(p.soul) ? p.soul : known ? known.key : "DETERMINATION";
+    return cell({
+      banner: image("profiles", p.banner, "images/profiles/Base.png"), avatar: image("avatars", p.avatar, null), rarity: RARITIES.includes(p.rarity) ? p.rarity : "COMMON",
+      soul: color ? "" : soul, soulText: soul, soulPic: color ? heart(color) : known ? known.picture : null, color, name: String(p.name || "?").slice(0, 32), level: Number.isInteger(p.level) && p.level > 0 ? p.level : "?",
+      href: `/Spectate?wzWatch=${encodeURIComponent(r.id)}&seat=${seat}`, title: `Deltacards match: watch ${String(p.name || "?").slice(0, 32)}`,
+    });
+  });
+  const tr = el("tr", { class: "wz-boss-live", "data-room": r.id }, ...cells, el("td", { class: "home-match-time WZDUEL", style: `color:${RED}` }, clock(r.startedAt)));
+  tr.dataset.started = String(r.startedAt || Date.now()); return tr;
+}
+
 export function buildRow(r) {
+  if (r.duel) return duelRow(r);
   const b = bossById(r.boss);
   if (!b || b.test) return null;
   const look = BOSS_LOOK[r.boss] || {};
   const soul = SOULS.includes(r.soul) ? r.soul : "DETERMINATION";
-  const img = (kind, n, fallback) => (NAME_RE.test(String(n || "")) ? `images/${kind}/${n}.png` : fallback);
+  const img = image;
   const watch = (side) => `/Spectate?wzWatch=${encodeURIComponent(r.id)}&side=${side}`;
   const player = cell({
     banner: img("profiles", r.banner, "images/profiles/Base.png"),
@@ -94,11 +123,14 @@ function homeBody() {
 }
 
 // Our rows go right before the first Story row; with no Story rows, at the end of the list.
+const rows = new Map(); // id → its row, kept while the match runs
+const shows = (r) => (r.duel ? duelsOn && Array.isArray(r.players) && r.players.length === 2 : bossesOn && bossById(r.boss) && !bossById(r.boss).test);
+let bossesOn = true, duelsOn = true;
 function place() {
   const body = homeBody();
   if (!body) return;
-  const list = [...rooms.values()].filter((r) => { const b = bossById(r.boss); return b && !b.test; })
-    .sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+  const list = [...rooms.values()].filter(shows)
+    .sort((a, b) => !!b.duel - !!a.duel || (b.startedAt || 0) - (a.startedAt || 0));
   const want = list.map((r) => r.id);
   const have = [...body.querySelectorAll("tr.wz-boss-live")];
   const anchor = [...body.querySelectorAll("tr")].find((tr) => !tr.classList.contains("wz-boss-live") && tr.querySelector("td.home-match-time.STORY")) || null;
@@ -106,9 +138,10 @@ function place() {
     && tr.nextElementSibling === (i < have.length - 1 ? have[i + 1] : anchor));
   if (!inOrder) {
     have.forEach((tr) => tr.remove());
+    for (const id of rows.keys()) if (!rooms.has(id)) rows.delete(id);
     for (const r of list) {
-      const tr = buildRow(r);
-      if (tr) body.insertBefore(tr, anchor);
+      if (!rows.has(r.id)) rows.set(r.id, buildRow(r));
+      body.insertBefore(rows.get(r.id), anchor);
     }
   }
   for (const tr of body.querySelectorAll("tr.wz-boss-live")) {
@@ -144,9 +177,12 @@ function connect() {
 
 export function initWatchHome() {
   if (location.hostname !== "undercards.net" || !/^\/?$/.test(location.pathname)) return;
-  const v = localStorage.getItem("underscript.plugin.Wizascript.bossMode.showLive");
-  if (v === "0" || v === "false") return;
+  const on = (key) => { const v = localStorage.getItem(`underscript.plugin.Wizascript.${key}`); return v !== "0" && v !== "false"; };
+  bossesOn = isPluginEnabled("bossMode") && on("bossMode.showLive"); duelsOn = isPluginEnabled("deltacards") && on("deltacards.duel.showLive");
+  if (!bossesOn && !duelsOn) return;
   connect();
+  const body = homeBody(), list = body && (body.closest("table") || body.parentElement);
+  if (list) new MutationObserver(place).observe(list, { childList: true, subtree: true }); // UnderScript's refresh, or the page's own
   timer = setInterval(place, 1000); // timers, and our rows back after the page redraws its list
   window.addEventListener("pagehide", () => { clearInterval(timer); try { ws && ws.close(1000); } catch (e) { /* gone */ } });
 }

@@ -38,6 +38,7 @@ import { canHaveTheme, isTheme, playHosted, playInMatch, themeBlob } from '../de
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
 import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from '../deltacards/duel/pictures.js';
+import { createDuelWatch } from '../deltacards/duel/watch.js';
 import { NOT_LINKED, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
 import { hasInstall } from '../core/account.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
@@ -498,7 +499,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   }
 
   W.wzBossDeliver_ = (text) => {
-    if (duelRoom) duel.saw(actionOf(text));
+    if (duelRoom) { duel.saw(actionOf(text)); duel.own(text); }
     if (watch) watch.player(text); // spectating (1.9.2): the engine's own output, before the pacing below
     deliveryQueue.push(text);
     if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
@@ -518,6 +519,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   const snapWaiters = { player: [], boss: [] };
   W.wzSpectate_ = (side, payload) => {
     side = String(side);
+    if (side === 'pub') { if (duelRoom) { try { duel.pub(JSON.parse(String(payload))); } catch (e) { note('watch: view failed', String(e)); } } return; }
     if (side === 'boss') { if (watch) { try { watch.boss(JSON.parse(String(payload))); } catch (e) { note('watch: boss view failed', String(e)); } } return; }
     const m = /^snap:(player|boss)$/.exec(side);
     if (!m) return;
@@ -1590,6 +1592,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     let token = null; let eng = null; let from = 0; const at = new Map();   // eng: whose turn it is in the engine; at: when each move was made (the room's clock)
     function connect(tok) { token = tok; net = connectRoom({ WebSocket: RealWebSocket, room, token, on }); }
     function on(m) {
+      if (watching.on(m)) return;
       if (m.t === 'hi') { seat = m.seat; if (m.setup) haveSetup(m.setup); else if (!setup) { share(); part.sub.textContent = 'Waiting for your opponent…'; } if (m.started) { goNow = true; at.set(0, m.started); skew = Date.now() - (m.now || Date.now()); } peer(!!m.over || !m.setup || m.on[1 - m.seat]); if (started) { releaseChoiceHold(); call('wz_duel_again'); } else begun(); } else if (m.t === 'setup') { haveSetup(m.setup); playSoundOnce(); } else if (m.t === 'go') { goNow = true; begun(); } else if (m.t === 'm') { at.set(m.n, m.a); if (started) apply(m); else moves.push(m); } else if (m.t === 'peer') peer(m.on); else if (m.t === 'line') line(m.up); else if (m.t === 'stop') stopped(m.why);
     }
     function playSoundOnce() { try { new Audio('/sounds/playerJoined.wav').play().catch(() => {}); } catch (e) { /* no sound */ } }
@@ -1650,7 +1653,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       for (const d of got.entities) { const id = (st.ids || {})[d.contentId]; if (id != null) customIds.add(id); }
       const looks = {}; s.looks.forEach((l, i) => { const o = {}; if (l.level) o.level = l.level; if (l.avatar) o.avatar = { image: l.avatar, rarity: l.rarity }; if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, ' '), image: l.banner }; looks[i === seat ? 1 : 2] = o; });
       const files = [VERSION, DC_SHA, SETUP_PY, MATCH_PY, DUEL_PY, CARDS_LIVE_PY, WZ_IR_EXT_PY, shared].join('\n');
-      const r = JSON.parse(call('wz_duel_start', JSON.stringify({ seat, decks, names: s.names, seed: s.seed, altgen: s.altgen, waits: matchWaits('uc'), files })));
+      const r = JSON.parse(call('wz_duel_start', JSON.stringify({ seat, decks, names: s.names, seed: s.seed, altgen: s.altgen, watch: s.watch, waits: matchWaits('uc'), files })));
       call('wz_set_looks', JSON.stringify(looks)); mineAt.set(0, r.hash);
       engineReady = true; ready = true; stats.times.engineReady = Math.round(performance.now() - t0);
       setStage(goNow ? 'Going back to the match…' : `Ready. Waiting for ${s.names[1 - seat]}…`, 1); if (!goNow) net.send({ t: 'ready', fp: r.fp }); begun();
@@ -1680,7 +1683,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       started = true; stats.times.start = Math.round(performance.now() - t0); ui.ov.remove(); note('match started', { seat });
       if (!eng) turnIs({ from: 0, mine: false, setup: true, asked: true });
       const away = gone(); since -= away * 1000; call('wz_duel_show', from ? Math.min(85, Math.round(away)) : 0); if (fake) fake._open(); showBar();
-      if (!ended()) keepMatch({ room, token, seat, vs: setup.names[1 - seat] }); setInterval(clock, 250);
+      if (!ended()) keepMatch({ room, token, seat, vs: setup.names[1 - seat] }); setInterval(clock, 250); watching.start();
     }
     // An open choice of yours holds the page's messages back until you answer; when the time or the match runs out, nobody will.
     function apply(m) { if (m.c.action === 'timeout' || m.c.action === 'surrender') releaseChoiceHold(); after(m, JSON.parse(call('wz_duel_move', JSON.stringify({ ...m, c: seat ? flip(m.c) : m.c })))); }
@@ -1689,15 +1692,27 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       turnIs(r); if (r.hash) { mineAt.set(m.n, r.hash); mineAt.delete(m.n - 60); lastMine = m.n; }
       if (m.h && m.s !== seat && mineAt.has(m.h[0]) && mineAt.get(m.h[0]) !== m.h[1]) { note('the games differ', m.h); net.send({ t: 'bad', why: 'desync' }); return; }
       if (r.err) { net.send({ t: 'bad', why: 'crash' }); return; }
-      if (r.over && r.hash) { dropMatch(room); net.send({ t: 'over' }); if (bar) bar.style.display = 'none'; }
+      if (r.over && r.hash) { dropMatch(room); watching.flush(); net.send({ t: 'over' }); if (bar) bar.style.display = 'none'; }
     }
     function command(text) {
       if (over || !started) return; let c; try { c = JSON.parse(text); } catch (e) { return; }
       const n = lastMine === null ? 0 : lastMine;
       if (!net.send({ t: 'c', c: seat ? flip(c) : c, h: [n, mineAt.get(n)] })) call('wz_duel_again');
     }
-    api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended() });
-    return { page, enter, prepare, command, withMine, saw };
+    // ---- spectators (duel/watch.js) ----
+    // Everything a page without the engine needs to draw this match's own cards: texts, card data, souls, and which pictures
+    // are whose (`own`: they stay a "?" there too, until the spectator asks for them) or don't exist (`blank`).
+    let content = null;
+    function watchStuff() {
+      if (content) return content; const c = { ...watchContent(), boss: 'duel', mode: null }; c.translations = { ...c.translations, ...editorKeywords }; c.souls = editorSouls.map(({ key, color, color2 }) => ({ key, color, color2 })); c.own = {}; c.blank = []; const v = customView || {};
+      for (const [list, paths] of [[v.cards, ['cards/']], [v.artifacts, ['artifacts/', 'artifacts/overlays/']]]) for (const x of list || []) if (x.clientAssetId) for (const p of paths) c.own[`/images/${p}${x.image}.png`] = x.clientAssetId;
+      for (const x of v.enchantments || []) if (x.clientAssetId) for (const p of ['backgrounds', 'logs']) c.own[`/images/enchants/${p}/${x.name}.png`] = x.clientAssetId;
+      for (const [u, to] of artSwap.entries()) { const p = new URL(u).pathname; if (/^(data|blob):/.test(to) && !artUrls[p] && !c.own[p] && !/^\/images\/(souls|enchants|breakAnimations)\//.test(p)) c.blank.push(decodeURIComponent(p)); }
+      return (content = c);
+    }
+    const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call('wz_duel_snapshot', k, from ? Math.min(85, Math.round(gone())) : 0)) });
+    api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), watching: watching.counts() });
+    return { page, enter, prepare, command, withMine, saw, own: watching.own, pub: watching.pub };
   })() : null;
 
   // ---------- go ----------

@@ -7,6 +7,8 @@
 //              Custom souls are in its soul list while it's on, each with its own deck and slots
 //   Both also have the Card Gallery cards made for the Wiza fight (content.js, readPool), which everyone can use.
 //   Artifacts: a button that adds custom artifacts and quests to the list
+// It looks like the page it's on (the user's rule): Undercards' own dialogs, buttons and filter icons, and the saved decks and
+// their hover text exactly as UnderScript draws its own (0.65, deckStorage / hover).
 // How the page works was read from UC's own scripts (/js/decks.js, craft.js, card.js, helper.js, 2026-12-24).
 // Tested first as its own userscript (dc-custom-cards-test 0.1-0.2). It works through the page's own functions and
 // lists (deckCollections, applyFilters, addCard…). Nothing custom is sent to Undercards: guardNetwork() stops any
@@ -47,39 +49,21 @@ export function startDeckPages(W, plugin) {
     e.append(...kids.filter((x) => x != null));
     return e;
   }
-  let toastTimer = 0;
-  function toast(text) {
-    let t = doc.getElementById('wzdc-toast');
-    if (!t) { t = el('div', { id: 'wzdc-toast', aria: { live: 'polite' } }); doc.body.append(t); }
-    t.textContent = text; t.classList.add('on');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 4000);
+  // UnderScript's own messages; and the game's own red dialog when something isn't allowed
+  function toast(text) { if (plugin && typeof plugin.toast === 'function') plugin.toast({ title: 'Deltacards Decks', text: esc(text) }); }
+  const say = (key, english) => { const t = textOf(key); return t && t !== key ? el('div', { innerHTML: t }).textContent : english; };
+  let errorOpen = false;
+  function problem(text) {
+    if (errorOpen || !W.BootstrapDialog) return; errorOpen = true;
+    W.BootstrapDialog.show({ title: say('dialog-error', 'Error'), type: W.BootstrapDialog.TYPE_DANGER, message: () => W.jQuery(el('p', { id: 'wzdc-error', textContent: text })), onhidden: () => { errorOpen = false; }, buttons: [{ label: say('dialog-ok', 'Ok'), cssClass: 'btn-primary', action: (d) => d.close() }] });
   }
   function css() {
     doc.head.append(el('style', { id: 'wzdc-css', textContent: `
-      #wzdc-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 460px; padding: 10px 16px; background: #000; color: #fff; border: 2px solid #35d0e0; z-index: 2000; text-align: center; opacity: 0; visibility: hidden; transition: opacity .15s; }
-      #wzdc-toast.on { opacity: 1; visibility: visible; }
-      .wzdc-btn { background: #000; color: #9aa4ad; border: 2px solid #59636c; border-radius: 4px; cursor: pointer; font: inherit; line-height: 1; padding: 0; user-select: none; }
-      .wzdc-btn:hover, .wzdc-btn:focus-visible { color: #fff; border-color: #fff; outline: none; }
-      .wzdc-btn[aria-pressed="true"] { background: #0b5f69; color: #fff; border-color: #35d0e0; }
-      #wzdc-filter { position: absolute; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; z-index: 5; }
-      #wzdc-filter svg { width: 26px; height: 30px; }
-      #wzdc-deck { position: absolute; width: 44px; height: 22px; font-size: 13px; z-index: 5; }
-      #wzdc-arts { float: right; font-size: 16px; padding: 7px 12px; margin-top: 4px; }
-      #wzdc-slots { margin: 0 0 10px; }
-      #wzdc-slots .wzdc-slot { margin-top: 5px; margin-right: 6px; width: 30px; padding: 5px 0; color: #fff; background: #333c44; border: 1px solid #59636c; }
-      #wzdc-slots .wzdc-slot.full { background: #0b5f69; border-color: #35d0e0; }
-      #wzdc-slots .wzdc-label { color: #35d0e0; font-size: 13px; margin-top: 6px; }
-      #wzdc-tip { box-sizing: border-box; position: fixed; z-index: 1990; width: 250px; background: #000; color: #fff; border: 2px solid #35d0e0; padding: 8px 10px; font-size: 13px; line-height: 1.35; pointer-events: none; }
-      #wzdc-tip.edit { pointer-events: auto; }
-      #wzdc-tip input { width: 100%; box-sizing: border-box; background: #111; color: #fff; border: 1px solid #35d0e0; padding: 4px 6px; font: inherit; }
-      #wzdc-tip .n { font-size: 15px; margin-bottom: 4px; } #wzdc-tip .h { color: #b3b3b3; margin-top: 6px; }
-      #wzdc-win { position: fixed; inset: 0; z-index: 1980; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; }
-      #wzdc-win > div { box-sizing: border-box; width: min(520px, 94vw); max-height: 90vh; overflow: auto; background: #000; color: #fff; border: 2px solid #35d0e0; padding: 16px 18px; font-size: 15px; line-height: 1.4; }
-      #wzdc-win h4 { margin: 0 0 10px; font: inherit; font-size: 19px; } #wzdc-win p { margin: 8px 0; } #wzdc-win .err { color: #ff8a8a; } #wzdc-win .dim { color: #b3b3b3; }
-      #wzdc-win textarea { box-sizing: border-box; width: 100%; height: 96px; background: #111; color: #fff; border: 1px solid #59636c; padding: 6px 8px; font-size: 13px; resize: vertical; } #wzdc-win textarea::placeholder { color: #9aa4ad; }
-      #wzdc-win .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } #wzdc-win .wzdc-btn { padding: 8px 12px; color: #fff; } #wzdc-win .go { background: #0b5f69; border-color: #35d0e0; }
-      #wzdc-win ul { margin: 8px 0; padding-left: 20px; max-height: 170px; overflow: auto; } #wzdc-win img.pic { display: block; margin: 0 auto; max-width: 100%; max-height: 62vh; }
-      .wzdc-on { outline: 2px solid #35d0e0; outline-offset: 3px; }
+      #wzdc-filter { position: absolute; margin: 0; z-index: 5; cursor: pointer; }
+      #wzdc-deck { position: absolute; z-index: 5; }
+      #wzdc-arts { float: right; margin-top: 4px; }
+      .btn-storage.wzdc-slot { margin-top: 5px; margin-right: 6px; width: 30px; padding: 5px 0; }
+      #wzdc-win ul { margin: 8px 0; padding-left: 20px; max-height: 40vh; overflow: auto; } #wzdc-win img.pic { display: block; margin: 0 auto; max-width: 100%; max-height: 62vh; } #wzdc-win .err { min-height: 1.4em; margin: 10px 0 0; }
       .wzdc-tribe { height: 20px; }
       .wzdc-kw { display: inline-block; position: relative; } .wzdc-kw img { width: 20px; height: 20px; } .wzdc-kw b { position: absolute; right: 0; bottom: 0; font-size: 11px; }
       .wzdc-craft .cardQuantity, .wzdc-craft #quantity, .wzdc-craft .quantity { font-size: 0 !important; }
@@ -327,13 +311,18 @@ export function startDeckPages(W, plugin) {
   async function toggleFilter() {
     S.filter = !S.filter;
     if (S.filter && !S.deck) await loadContent();   // picks up cards made since the page opened
-    S.filterBtn.setAttribute('aria-pressed', S.filter);
+    S.filterBtn.querySelector('input').checked = S.filter;
     refreshGrid(0);
     if (S.filter && !S.cards.length) toast('No custom cards yet. Make one in the Deltacards Editor.');
   }
-  function filterIcon() {
-    const t = el('template'); t.innerHTML = '<svg viewBox="0 0 26 30" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 2h20v26H3z"/><path d="M3 16h20"/><path d="M13 4.5l1.4 2.9 3.1.4-2.3 2.1.6 3.1L13 11.500l-2.800 1.500.6-3.100-2.300-2.100 3.100-.4z" fill="currentColor" stroke="none"/><path d="M7 20h12M7 24h8"/></svg>';
-    return t.content.firstChild;
+  // One more of the page's own filter icons: a copy of one, so the page's styles draw it like the others, with our picture.
+  const FILTER_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 30" width="26" height="30" fill="none" stroke="#fff" stroke-width="2"><path d="M3 2h20v26H3z"/><path d="M3 16h20"/><path d="M13 4.500l1.400 2.900 3.100.4-2.300 2.100.6 3.100L13 11.500l-2.800 1.500.6-3.100-2.300-2.100 3.100-.4z" fill="#fff" stroke="none"/><path d="M7 20h12M7 24h8"/></svg>')}`;
+  function filterButton() {
+    const inputs = [...doc.querySelectorAll('input[onchange*="applyFilters"]')].filter((i) => i.type === 'checkbox'); const model = inputs.find((i) => !i.classList.contains('rarityInput')) || inputs[0]; const from = model && (model.closest('label') || model.parentElement);
+    const box = from && from.querySelector('img') ? from.cloneNode(true) : el('label', {}, el('input', { type: 'checkbox' }), el('img')); const input = box.querySelector('input'); const img = box.querySelector('img'); const size = from && from.querySelector('img') ? from.querySelector('img').getBoundingClientRect().height : 0;
+    for (const n of [box, ...box.querySelectorAll('*')]) for (const a of [...n.attributes]) if (/^(on|id$|for$|data-|rarity$|title$|alt$|name$)/.test(a.name)) n.removeAttribute(a.name);
+    box.id = 'wzdc-filter'; box.title = 'Only show custom cards'; input.id = 'wzdc-filter-input'; input.classList.remove('rarityInput'); input.checked = false; if (box.tagName === 'LABEL') box.htmlFor = input.id; img.src = FILTER_ICON; img.alt = 'Custom cards'; img.style.height = `${Math.round(size) || 24}px`; img.style.width = 'auto';
+    input.addEventListener('change', toggleFilter); return box;
   }
   function placeFilter() {
     const inputs = [...doc.querySelectorAll('input[onchange*="applyFilters"]')].filter((i) => i.type === 'checkbox' && i.parentElement);
@@ -342,9 +331,9 @@ export function startDeckPages(W, plugin) {
     if (!b.isConnected) inputs[0].parentElement.parentElement.append(b);
     const left = Math.min(...boxes.map((r) => r.left)); const top = Math.min(...boxes.map((r) => r.top)); const bottom = Math.max(...boxes.map((r) => r.bottom));
     const search = doc.getElementById('searchInput'); const s = search && search.getBoundingClientRect();
-    let x = left - 38 - 22;
-    if (s && s.right < left && x < s.right + 6) x = s.right + Math.max(4, (left - s.right - 38) / 2);
-    putAt(b, x, (top + bottom) / 2 - 19);
+    const me = b.getBoundingClientRect(); let x = left - me.width - 22;
+    if (s && s.right < left && x < s.right + 6) x = s.right + Math.max(4, (left - s.right - me.width) / 2);
+    putAt(b, x, (top + bottom) / 2 - me.height / 2);
     return true;
   }
   function putAt(b, x, y) {
@@ -413,7 +402,7 @@ export function startDeckPages(W, plugin) {
   }
   // UnderScript's own queue (the shuffle button) waits for the server's answer to each step: say it's done.
   function answer(action, ok) { if (S.events) setTimeout(() => S.events.emit('Deck:postChange', { action, data: { status: ok ? 'success' : 'error' } }), 0); }
-  function refuse(action, why) { toast(why); answer(action, false); }
+  function refuse(action, why) { problem(why); answer(action, false); }
 
   function hideHover() { if (typeof W.removeCardHover === 'function') { try { W.removeCardHover(); } catch (e) { /* no hover */ } } }
 
@@ -444,7 +433,7 @@ export function startDeckPages(W, plugin) {
       const real = W[name];
       W[name] = function (...a) {
         if (S.deck) return f(...a);
-        if (name === 'addCard' && isCustom(a[0])) { toast('Turn on the Deltacards deck (DC, next to your passive) to add custom cards.'); return undefined; }
+        if (name === 'addCard' && isCustom(a[0])) { problem('Turn on the Deltacards deck (DC, next to your passive) to add custom cards.'); return undefined; }
         return real.apply(this, a);
       };
     }
@@ -544,12 +533,13 @@ export function startDeckPages(W, plugin) {
     try { if (S.deck) leaveDeck(); else await enterDeck(); } catch (e) { warn('deck switch failed', e); if (S.deck) leaveDeck(); toast('Something went wrong, so your real deck is back.'); } finally { switching = false; }
   }
   function deckLook(on) {
-    S.deckBtn.setAttribute('aria-pressed', on);
-    const canvas = doc.getElementById('deckCardsCanvas'); if (canvas) canvas.classList.toggle('wzdc-on', on);
-    const theirs = doc.querySelector('.btn-storage'); const p = theirs && theirs.parentElement;
-    if (p && p.id !== 'wzdc-slots') p.style.display = on ? 'none' : '';
+    lit(S.deckBtn, on);
+    const theirs = doc.querySelector('.btn-storage:not(.wzdc-slot)'); const p = theirs && theirs.parentElement; const canvas = doc.getElementById('deckCardsCanvas');
+    if (p) p.style.display = on ? 'none' : '';
     if (on) { if (p) p.after(S.slots); else if (canvas) canvas.before(S.slots); } else S.slots.remove();
   }
+  // our switches are the game's buttons: blue when off, green when on
+  function lit(b, on) { b.setAttribute('aria-pressed', on); b.classList.toggle('btn-primary', !on); b.classList.toggle('btn-success', on); }
   // UC's picture, share and load-code buttons only know real cards: ours answer instead while the Deltacards deck is on.
   // They're found by the function they call, or as the three before the trash.
   const THEIRS = ['copyDeck', 'saveDeckDialog', 'importDeckDialog'];
@@ -568,21 +558,18 @@ export function startDeckPages(W, plugin) {
     THEIRS.forEach((name, i) => { const f = W[name]; if (typeof f === 'function') W[name] = function (...a) { return S.deck ? [pictureWindow, shareWindow, loadWindow][i]() : f.apply(this, a); }; });
   }
 
-  // ------------------------------------------------------------------ a small window
-  function win(title, ...kids) {
-    closeWin();
-    const box = el('div', { role: 'dialog' }, el('h4', { textContent: title }), ...kids);
-    const w = el('div', { id: 'wzdc-win', onmousedown: (e) => { if (e.target === w) closeWin(); } }, box);
-    doc.body.append(w); const f = box.querySelector('textarea, button'); if (f) f.focus(); return box;
+  // ------------------------------------------------------------------ the page's own dialog
+  // buttons: [text, action, 'btn-success' for the main one]. A dialog stays open until closeWin().
+  let dialog = null;
+  function win(title, kids, buttons, wide) {
+    closeWin(); const box = el('div', { id: 'wzdc-win' }, ...kids);
+    dialog = W.BootstrapDialog.show({ title, message: () => W.jQuery(box), size: wide ? W.BootstrapDialog.SIZE_WIDE : W.BootstrapDialog.SIZE_NORMAL, buttons: buttons.map(([label, action, main]) => ({ label, cssClass: main || 'btn-primary', action: (d) => action(d) })),
+      onshown: (d) => setTimeout(() => { const m = d.getModal()[0]; const f = box.querySelector('input:not([type=file])') || m; if (!f) return; if (f === m) m.tabIndex = -1; f.focus();   // (Esc only works from inside the dialog)
+      }, 0) });
+    return box;
   }
-  // while a window is open its keys stay in it; Esc closes it, and its key-up doesn't reach UnderScript's Esc menu
-  let escDown = false;
-  for (const type of ['keydown', 'keyup', 'keypress']) W.addEventListener(type, (e) => {
-    const open = doc.getElementById('wzdc-win');
-    if (e.key === 'Escape' && (open || escDown)) { e.preventDefault(); e.stopImmediatePropagation(); if (type === 'keydown') { escDown = true; closeWin(); } else if (type === 'keyup') escDown = false; } else if (open) e.stopImmediatePropagation();
-  }, true);
-  function closeWin() { const w = doc.getElementById('wzdc-win'); if (w) w.remove(); }
-  const button = (text, onclick, cls = '') => el('button', { type: 'button', className: `wzdc-btn ${cls}`, textContent: text, onclick });
+  function closeWin() { const d = dialog; dialog = null; if (d) d.close(); }
+  const relabel = (d, i, text, back) => { const b = d.getModalFooter().find('button')[i]; if (!b) return; b.textContent = text; setTimeout(() => { b.textContent = back; }, 1500); };
   function saveAs(blob, name) { const a = el('a', { href: W.URL.createObjectURL(blob), download: name }); doc.body.append(a); a.click(); a.remove(); setTimeout(() => W.URL.revokeObjectURL(a.href), 30000); }
   function soulName(soul) { return (soulBy(soul) || {}).name || (SOUL_KEY.test(soul) ? 'CUSTOM SOUL' : soul); }
   const fileName = () => soulName(W.soul).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'custom';
@@ -606,32 +593,32 @@ export function startDeckPages(W, plugin) {
     const gone = fill(W.soul, got); changed('wzdcLoad'); drawSlots(); closeWin();
     if (!gone.length) { toast('Deck loaded.'); return; }
     const count = new Map(); for (const id of gone) { const n = nameOf(id, got.artifacts.includes(id) && !got.cards.some((c) => c.id === id)); count.set(n, (count.get(n) || 0) + 1); }
-    win('Deck loaded, with some left out', el('p', { textContent: 'You don\'t own enough copies of these, or they don\'t fit the deck limits:' }), el('ul', {}, ...[...count].map(([n, k]) => el('li', { textContent: k > 1 ? `${n} x${k}` : n }))), el('div', { className: 'row' }, button('OK', closeWin, 'go')));
+    win('Deck loaded, with some left out', [el('p', { textContent: 'You don\'t own enough copies of these, or they don\'t fit the deck limits:' }), el('ul', {}, ...[...count].map(([n, k]) => el('li', { textContent: k > 1 ? `${n} x${k}` : n })))], [[say('dialog-ok', 'Ok'), closeWin]]);
   }
   function loadWindow() {
-    const area = el('textarea', { placeholder: 'Paste a deck code' }); const say = el('p', { className: 'err' });
+    const area = el('input', { id: 'deckCode', className: 'form-control', type: 'text', autocomplete: 'off', placeholder: 'Paste a deck code', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } } }); const err0 = el('p', { className: 'err red' });
     const file = el('input', { type: 'file', accept: '.txt,text/plain', style: 'display:none', onchange: async () => { if (file.files[0]) { area.value = await file.files[0].text(); go(); } } });
     async function go() {
-      say.textContent = '';
+      err0.textContent = '';
       try {
         const got = await readCode(W, area.value, S.records); const shown = got.records.filter((r) => !r.wzHelperOf);
         if (!got.records.length) { await useCode(got); return; }
-        const err = el('p', { className: 'err' });
-        win('This deck comes with custom cards', el('p', { textContent: `${plural(shown.length, 'card')} you don't have yet. They'll be added to your Deltacards Editor cards.` }),
-          el('ul', {}, ...shown.map((r) => el('li', { textContent: `${r.definition.name} (${isSoul(r) ? 'soul' : `${r.definition.rarity.toLowerCase()} ${r.definition.questGoal ? 'quest' : r.kind}`})` }))), err,
-          el('div', { className: 'row' }, button('Add them and load', async () => { try { await useCode(got); } catch (e) { warn(e); err.textContent = String((e && e.message) || e); } }, 'go'), button('Cancel', closeWin)));
-      } catch (e) { say.textContent = String((e && e.message) || e); }
+        const err = el('p', { className: 'err red' });
+        win('This deck comes with custom cards', [el('p', { textContent: `${plural(shown.length, 'card')} you don't have yet. They'll be added to your Deltacards Editor cards.` }),
+          el('ul', {}, ...shown.map((r) => el('li', { textContent: `${r.definition.name} (${isSoul(r) ? 'soul' : `${r.definition.rarity.toLowerCase()} ${r.definition.questGoal ? 'quest' : r.kind}`})` }))), err],
+          [['Add them and load', async () => { try { await useCode(got); } catch (e) { warn(e); err.textContent = String((e && e.message) || e); } }, 'btn-success'], [say('dialog-cancel', 'Cancel'), closeWin]]);
+      } catch (e) { err0.textContent = String((e && e.message) || e); }
     }
-    win('Load a deck code', el('p', { className: 'dim', textContent: 'Undercards codes work too. It replaces the Deltacards deck you\'re on.' }), area, file, say, el('div', { className: 'row' }, button('Load', go, 'go'), button('Open a file…', () => file.click()), button('Cancel', closeWin)));
+    win(say('decks-import', 'Import deck'), [el('p', { textContent: 'Undercards codes work too. It replaces the Deltacards deck you\'re on.' }), area, file, err0], [['Load', go, 'btn-success'], ['Open a file…', () => file.click()], [say('dialog-cancel', 'Cancel'), closeWin]]);
   }
   async function shareWindow() {
     if (!W.decks[W.soul].length) { toast('Your deck is empty.'); return; }
     let got; try { got = await deckCode(W, { soul: W.soul, deck: W.decks[W.soul], artifacts: W.decksArtifacts[W.soul], saved: pack(W.soul), records: S.records, blobs: S.blobs }); } catch (e) { warn(e); toast('The code couldn\'t be made.'); return; }
-    const area = el('textarea', { value: got.code, readOnly: true, onfocus: () => area.select() }); const long = got.code.length > 2000;
-    const copy = button('Copy code', async () => { try { await W.navigator.clipboard.writeText(got.code); } catch (e) { area.select(); doc.execCommand('copy'); } copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy code'; }, 1500); }, long ? '' : 'go');
-    win('Share this deck', el('p', { textContent: got.custom ? `${plural(got.custom, 'custom card')} travel${got.custom === 1 ? 's' : ''} inside this code. Players need the Deltacards deck on to load it.` : got.pool ? 'Players need the Deltacards deck on to load this code.' : 'No custom cards, so this is a normal Undercards code.' }), area,
-      long ? el('p', { className: 'dim', textContent: `Too long for one Discord message (${Math.ceil(got.code.length / 1000)} KB). Send the file instead.` }) : null,
-      el('div', { className: 'row' }, copy, button('Save as file', () => saveAs(new W.Blob([got.code], { type: 'text/plain' }), `deltacards-${fileName()}-deck.txt`), long ? 'go' : ''), button('Close', closeWin)));
+    const area = el('input', { id: 'deckCode', className: 'form-control', type: 'text', value: got.code, readOnly: true, onfocus: () => area.select() }); const long = got.code.length > 2000;
+    const copy = async (d) => { try { await W.navigator.clipboard.writeText(got.code); } catch (e) { area.select(); doc.execCommand('copy'); } relabel(d, 0, 'Copied', 'Copy code'); };
+    win(say('decks-export', 'Export deck'), [el('p', { textContent: got.custom ? `${plural(got.custom, 'custom card')} travel${got.custom === 1 ? 's' : ''} inside this code. Players need the Deltacards deck on to load it.` : got.pool ? 'Players need the Deltacards deck on to load this code.' : 'No custom cards, so this is a normal Undercards code.' }), area,
+      long ? el('p', { style: 'margin-top:10px', textContent: `Too long for one Discord message (${Math.ceil(got.code.length / 1000)} KB). Send the file instead.` }) : null],
+      [['Copy code', copy, long ? null : 'btn-success'], ['Save as file', () => saveAs(new W.Blob([got.code], { type: 'text/plain' }), `deltacards-${fileName()}-deck.txt`), long ? 'btn-success' : null], [say('dialog-close', 'Close'), closeWin]]);
   }
 
   // ------------------------------------------------------------------ the deck as a picture
@@ -662,51 +649,55 @@ export function startDeckPages(W, plugin) {
   async function pictureWindow() {
     if (!W.decks[W.soul].length) { toast('Your deck is empty.'); return; }
     let blob; try { blob = await drawPicture(); } catch (e) { warn(e); } if (!blob) { toast('The picture couldn\'t be made.'); return; }
-    const copy = button('Copy picture', async () => { try { await W.navigator.clipboard.write([new W.ClipboardItem({ 'image/png': blob })]); copy.textContent = 'Copied'; } catch (e) { copy.textContent = 'Can\'t copy here'; } setTimeout(() => { copy.textContent = 'Copy picture'; }, 1500); });
-    win('Deck picture', el('img', { className: 'pic', alt: 'Your deck', src: W.URL.createObjectURL(blob) }), el('div', { className: 'row' }, button('Save picture', () => saveAs(blob, `deltacards-${fileName()}-deck.png`), 'go'), copy, button('Close', closeWin)));
+    const text = [say('decks-image-copy', 'Copy picture'), say('decks-image-download', 'Save picture')];
+    const copy = async (d) => { let ok = true; try { await W.navigator.clipboard.write([new W.ClipboardItem({ 'image/png': blob })]); } catch (e) { ok = false; } relabel(d, 0, ok ? 'Copied' : 'Can\'t copy here', text[0]); };
+    win(say('decks-image-title', 'Deck picture'), [el('img', { className: 'pic', alt: 'Your deck', src: W.URL.createObjectURL(blob) })], [[text[0], copy], [text[1], () => saveAs(blob, `deltacards-${fileName()}-deck.png`)], [say('dialog-close', 'Close'), closeWin]]);
   }
 
   // ---- saved Deltacards decks: works like UnderScript's numbered buttons, kept apart from them
-  let tip = null;
+  // The hover text is UnderScript's too: the same box, following the mouse, with the same lines.
+  let tip = null; let mouse = [0, 0]; let naming = false;
+  const words = (key, english, n) => { try { const t = W.jQuery.i18n(`underscript.general.${key}`, ...(n === undefined ? [] : [n])); return t && !t.includes('underscript.general') && !/\$\d/.test(t) ? t : english; } catch (e) { return english; } };
   function hideTip() { const t = tip; tip = null; if (t) t.remove(); }
-  function showTip(b, ...kids) {
-    hideTip(); tip = el('div', { id: 'wzdc-tip' }, ...kids); doc.body.append(tip);
-    const r = b.getBoundingClientRect(); const h = tip.offsetHeight;
-    tip.style.left = `${Math.max(8, Math.min(r.left - tip.offsetWidth - 10, W.innerWidth - tip.offsetWidth - 8))}px`; tip.style.top = `${Math.max(8, Math.min(r.top, W.innerHeight - h - 8))}px`;
+  function moveTip() {
+    if (!tip) return; const [x, y] = mouse; const { clientWidth: vw, clientHeight: vh } = doc.documentElement; tip.style.left = tip.style.top = 0; const w = tip.offsetWidth; const h = tip.offsetHeight;
+    tip.style.left = `${Math.max(5, Math.min(x + 15 + w + 5 <= vw ? x + 15 : x - w - 10, vw - w - 5))}px`; tip.style.top = `${Math.max(5, Math.min(y + 18, vh - h - 5))}px`;
+  }
+  doc.addEventListener('mousemove', (e) => { mouse = [e.clientX, e.clientY]; moveTip(); });
+  function showTip(...kids) {
+    hideTip(); tip = el('div', { id: 'wzdc-tip', style: 'position:fixed;background-color:rgba(0,0,0,0.9);padding:2px;z-index:1220;max-width:calc(100vw - 10px);max-height:calc(100vh - 10px);overflow-y:hidden;pointer-events:none' }, ...kids); doc.body.append(tip); moveTip();
   }
   const slotOf = (s, i) => (mine(s).slots[W.soul] || {})[i];
-  function slotTip(b, i) {
-    const d = slotOf(store(), i); const base = `${soulName(W.soul)} ${i + 1}`;
-    if (!d) return showTip(b, el('div', { className: 'n', textContent: base }), el('div', { textContent: 'Empty. Click to save this deck here.' }));
-    const count = new Map();
-    for (const c of d.cards) { const f = W.deckCollections[W.soul].find((x) => sameId(x, c.id)); const n = f ? f.name : '(gone)'; count.set(n, (count.get(n) || 0) + 1); }
-    const arts = d.artifacts.map((id) => W.userArtifacts.find((x) => sameId(x, id))).map((a) => (a ? a.name : '(gone)'));
-    showTip(b, el('div', { className: 'n', textContent: d.name || base }), el('div', { textContent: `${d.cards.length} cards${arts.length ? ` · ${arts.join(', ')}` : ''}` }),
-      el('div', { style: 'color:#ccc', textContent: [...count].map(([n, k]) => (k > 1 ? `${n} x${k}` : n)).join(', ') }),
-      el('div', { className: 'h', textContent: 'Click: load. Shift: save over. Ctrl: delete. Right-click: rename.' }));
+  function slotTip(i) {
+    const d = slotOf(store(), i); const base = `${soulName(W.soul)}-${i + 1}`;
+    if (!d) return showTip(el('div', { textContent: base }), el('div', { innerHTML: esc(words('storage.save', 'Click to Save (Current Deck)')) }));
+    const cards = d.cards.map((c) => { const f = W.deckCollections[W.soul].find((x) => sameId(x, c.id)); return el('div', {}, '- ', c.shiny ? el('span', { style: 'color:yellow', textContent: 'S ' }) : null, f ? el('span', { className: f.rarity, textContent: f.name }) : el('span', { style: 'color:orange', textContent: `${nameOf(c.id)} (Missing)` })); });
+    const arts = d.artifacts.map((id) => W.userArtifacts.find((x) => sameId(x, id))).filter(Boolean).flatMap((a, k) => [k ? ', ' : null, el('span', { className: a.legendary ? 'yellow' : '' }, el('img', { style: 'height:16px', src: markOf(a.image) ? S.art.get(markOf(a.image)) || BLANK : `images/artifacts/${a.image}.png` }), ` ${a.name}`)]);
+    return showTip(el('div', { id: 'wzdc-name', textContent: d.name || base }),
+      el('div', {}, el('input', { id: 'wzdc-name-input', maxLength: 28, type: 'text', placeholder: base, value: d.name || '', style: 'border:0;border-bottom:2px solid #00617c;background:#000;width:100%;display:none' })),
+      el('div', { style: 'font-size:13px' }, ...arts), el('div', { innerHTML: esc(words('storage.load', `Click to Load (${d.cards.length})`, d.cards.length)) }), el('div', { style: 'font-size:13px' }, ...cards),
+      el('div', { style: 'font-style:italic;color:#b3b3b3' }, 'Right Click to name deck', el('br'), 'Shift Click to re-save deck', el('br'), 'CTRL Click to erase deck'));
   }
   function drawSlots() {
-    const n = doc.querySelectorAll('.btn-storage').length || 10; const s = store();
-    S.slots.replaceChildren(el('div', { className: 'wzdc-label', textContent: 'Deltacards decks' }));
+    const n = doc.querySelectorAll('.btn-storage:not(.wzdc-slot)').length || 10; const s = store(); S.slots.replaceChildren();
     for (let i = 0; i < n; i++) {
-      const b = el('button', { className: 'btn btn-sm wzdc-slot' + (slotOf(s, i) ? ' full' : ''), textContent: i + 1, type: 'button' });
-      const save = (name) => { const t = store(); const m = mine(t); (m.slots[W.soul] = m.slots[W.soul] || {})[i] = Object.assign(pack(W.soul), name ? { name } : {}); saveStore(t); b.classList.add('full'); slotTip(b, i); };
+      const b = el('button', { className: 'btn btn-sm btn-storage wzdc-slot', textContent: i + 1, type: 'button' }); const full = (on) => { b.classList.toggle('btn-danger', !on); b.classList.toggle('btn-primary', on); }; full(!!slotOf(s, i));
+      const save = (name) => { const t = store(); const m = mine(t); (m.slots[W.soul] = m.slots[W.soul] || {})[i] = Object.assign(pack(W.soul), name ? { name } : {}); saveStore(t); full(true); slotTip(i); };
       b.addEventListener('click', (e) => {
         const d = slotOf(store(), i); const ctrl = e.ctrlKey || e.metaKey;
         if (!d) { if (W.decks[W.soul].length || W.decksArtifacts[W.soul].length) save(); return; }
         if (ctrl && e.shiftKey) return;
-        if (ctrl) { const t = store(); delete mine(t).slots[W.soul][i]; saveStore(t); b.classList.remove('full'); slotTip(b, i); } else if (e.shiftKey) save(d.name);
+        if (ctrl) { const t = store(); delete mine(t).slots[W.soul][i]; saveStore(t); full(false); slotTip(i); } else if (e.shiftKey) save(d.name);
         else { const gone = fill(W.soul, d).length; changed('wzdcLoad'); if (gone) toast(`${gone} card${gone === 1 ? ' is' : 's are'} gone, so left out.`); }
       });
       b.addEventListener('contextmenu', (e) => {
-        e.preventDefault(); const d = slotOf(store(), i); if (!d) return;
-        const input = el('input', { value: d.name || '', maxLength: 28, placeholder: 'Deck name' });
-        let over = false; const done = (keep) => { if (over) return; over = true; if (keep) { const t = store(); slotOf(t, i).name = input.value.trim(); saveStore(t); } hideTip(); };
-        input.addEventListener('keydown', (k) => { k.stopPropagation(); if (k.key === 'Enter') done(true); else if (k.key === 'Escape') done(false); });
-        showTip(b, input); tip.classList.add('edit'); input.focus(); input.select(); input.addEventListener('blur', () => done(true));
+        e.preventDefault(); if (!slotOf(store(), i)) return; if (!doc.getElementById('wzdc-name-input')) slotTip(i);
+        const input = doc.getElementById('wzdc-name-input'); doc.getElementById('wzdc-name').style.display = 'none'; input.style.display = ''; naming = true; input.focus(); input.select();
+        let over = false; const done = () => { if (over) return; over = true; naming = false; const t = store(); if (slotOf(t, i)) slotOf(t, i).name = input.value.trim(); saveStore(t); if (b.matches(':hover')) slotTip(i); else hideTip(); };
+        input.addEventListener('keydown', (k) => { if (k.key === 'Enter' || k.key === 'Escape') { k.preventDefault(); done(); } }); input.addEventListener('blur', done);
       });
-      b.addEventListener('mouseenter', () => { if (!(tip && tip.classList.contains('edit'))) slotTip(b, i); });
-      b.addEventListener('mouseleave', () => { if (!(tip && tip.classList.contains('edit'))) hideTip(); });
+      b.addEventListener('mouseenter', (e) => { mouse = [e.clientX, e.clientY]; if (!naming) slotTip(i); });
+      b.addEventListener('mouseleave', () => { if (!naming) hideTip(); });
       S.slots.append(b);
     }
   }
@@ -714,8 +705,8 @@ export function startDeckPages(W, plugin) {
     const info = doc.getElementById('soulInfo'); const souls = doc.getElementById('selectSouls'); if (!info || !souls) return false;
     const b = S.deckBtn; if (!b.isConnected) info.parentElement.append(b);
     const range = doc.createRange(); range.selectNodeContents(info); const i = range.getBoundingClientRect(); const r = souls.getBoundingClientRect();
-    if (!i.width) putAt(b, r.right - 44, r.top - 28);   // the passive's text isn't there yet
-    else putAt(b, Math.max(r.right - 44, i.right + 5), (i.top + i.bottom) / 2 - 11);
+    if (!i.width) putAt(b, r.right - b.offsetWidth, r.top - b.offsetHeight - 6);   // the passive's text isn't there yet
+    else putAt(b, Math.max(r.right - b.offsetWidth, i.right + 5), (i.top + i.bottom) / 2 - b.offsetHeight / 2);
     return true;
   }
   function place() { if (S.soulList) S.soulList.refresh(); if (S.filterBtn) placeFilter(); if (S.deckBtn) placeDeckButton(); }
@@ -739,7 +730,7 @@ export function startDeckPages(W, plugin) {
     return tr;
   }
   async function toggleArtifacts() {
-    S.artToggle = !S.artToggle; S.artBtn.setAttribute('aria-pressed', S.artToggle);
+    S.artToggle = !S.artToggle; lit(S.artBtn, S.artToggle);
     doc.querySelectorAll('tr[data-wzdc]').forEach((r) => r.remove());
     if (!S.artToggle) return;
     await loadContent(); if (!S.artToggle) return;
@@ -787,23 +778,23 @@ export function startDeckPages(W, plugin) {
     doc.addEventListener('translationReady', loadTexts);
     S.events = plugin && plugin.events;   // UnderScript's own (deck changes)
     if (ARTS) {
-      S.artBtn = el('button', { id: 'wzdc-arts', className: 'wzdc-btn', type: 'button', textContent: 'Deltacards', title: 'Show your custom artifacts and quests', aria: { pressed: 'false' }, onclick: toggleArtifacts });
+      S.artBtn = el('button', { id: 'wzdc-arts', className: 'btn btn-primary', type: 'button', textContent: 'Deltacards', title: 'Show your custom artifacts and quests', aria: { pressed: 'false' }, onclick: toggleArtifacts });
       if (!placeArtifactButton()) warn('no place for the button');
       return;
     }
     wrapFilters();
-    S.filterBtn = el('button', { id: 'wzdc-filter', className: 'wzdc-btn', type: 'button', title: 'Only show custom cards', aria: { pressed: 'false', label: 'Only show custom cards' }, onclick: toggleFilter }, filterIcon());
+    S.filterBtn = filterButton();
     if (CRAFT) for (const name of ['action', 'craft', 'disenchant']) {
       const f = W[name]; if (typeof f !== 'function') continue;
-      W[name] = function (id, ...a) { if (isCustom(id)) { toast('Custom cards can\'t be crafted or disenchanted.'); return undefined; } return f.call(this, id, ...a); };
+      W[name] = function (id, ...a) { if (isCustom(id)) { problem('Custom cards can\'t be crafted or disenchanted.'); return undefined; } return f.call(this, id, ...a); };
     }
     if (DECKS) {
       const need = ['addCard', 'removeCard', 'removeAllCards', 'addArtifact', 'clearArtifacts', 'refreshDeckList', 'updateArtifactSlots', 'checkCompletion'].filter((n) => typeof W[n] !== 'function');
       for (const n of ['decks', 'decksArtifacts', 'userArtifacts']) if (!W[n]) need.push(n);
       if (need.length) { warn('missing on this page:', need); toast('The Deltacards deck can\'t start on this page: some of its code has changed.'); } else {
         S.lastSoul = W.soul; wrapDeck(); wrapSoulInfo(); takeButtons();
-        S.slots = el('div', { id: 'wzdc-slots' });
-        S.deckBtn = el('button', { id: 'wzdc-deck', className: 'wzdc-btn', type: 'button', textContent: 'DC', title: 'Deltacards deck: add custom cards. Your real deck stays as it is.', aria: { pressed: 'false', label: 'Deltacards deck' }, onclick: toggleDeck });
+        S.slots = el('p', { id: 'wzdc-slots' });
+        S.deckBtn = el('button', { id: 'wzdc-deck', className: 'btn btn-sm btn-primary', type: 'button', textContent: 'DC', title: 'Deltacards deck: add custom cards. Your real deck stays as it is.', aria: { pressed: 'false', label: 'Deltacards deck' }, onclick: toggleDeck });
       }
     }
     place(); setTimeout(place, 600); setTimeout(place, 2500);

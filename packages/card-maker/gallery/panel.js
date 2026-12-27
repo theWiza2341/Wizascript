@@ -695,7 +695,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       h("p", { class: "wz-gl-note", text: "Stop the server answering players, one area at a time. Your key keeps working, so you can switch it back from here. Browsing approved posts still works (they're on GitHub)." }),
       row("gallery", "Card Gallery", "Uploads, votes, totals, notes, contests, and review for every key but yours."),
       row("stats", "Usage Statistics", "Statistics, sending games, Profile and History extras. Games wait on players' devices; Download / Delete My Data still work."),
-      row("watch", "Live matches", "Watching Boss Mode matches: new rooms, watching, the home page list. Live ones are closed."),
+      row("watch", "Live matches", "Watching matches (Boss Mode and Deltacards): the home page list and watching. Boss rooms are closed; two-player matches go on."),
       row("duel", "Multiplayer", "Deltacards matches between players: new rooms, joining, the list. Open rooms and running matches are closed."),
       duelsView(),
       h("div", { class: "wz-gl-bar", style: { marginTop: "8px" } }, note),

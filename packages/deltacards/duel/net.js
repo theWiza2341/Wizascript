@@ -111,8 +111,9 @@ async function take(W, path, body) {
   return r;
 }
 // title (and password): a game room in everyone's list. Without: a match for whoever has the link.
-export const openMatch = (W, bundle, look, altgen, title, password) => take(W, '/v1/duel/open', { bundle, look, altgen, title, password: password || undefined });
+export const openMatch = (W, bundle, look, altgen, title, password, watch) => take(W, '/v1/duel/open', { bundle, look, altgen, watch, title, password: password || undefined });
 export const joinMatch = (W, room, bundle, look, password) => take(W, '/v1/duel/join', { room, bundle, look, password: password || undefined });
+export const takeSeat = (room, token) => { try { sessionStorage.setItem(KEY(room), token); } catch (e) { /* asked for a deck instead */ } };
 export const forgetSeat = (room) => { try { sessionStorage.removeItem(KEY(room)); } catch (e) { /* nothing kept */ } };
 
 const ENDS = ['owner', 'paused', 'left', 'long', 'versions', 'desync', 'crash'];   // how a match that's no longer there ended

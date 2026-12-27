@@ -8,10 +8,12 @@
 // to the match (/Spectate?wzDuel=<room>, boss-mode/runtime.js). Names from other players only ever go in as text.
 import { hasInstall, server } from '../../core/account.js';
 import { showCards } from './cards.js';
+import { noteFriends } from './watch.js';
 import { NOT_LINKED, bundleFor, connectRoom, deckLabel, duelUrl, errorText, fillDecks, forgetSeat, joinMatch, myLook, openMatch, rememberDeck } from './net.js';
 
-const TYPE = 'DELTACARDS'; const TYPE_KEY = 'underscript.plugin.Wizascript.deltacards.duel.type'; const RETRY = [2000, 5000, 15000, 30000, 60000];
+const TYPE = 'DELTACARDS'; const TYPE_KEY = 'underscript.plugin.Wizascript.deltacards.duel.type'; const WATCH_KEY = 'underscript.plugin.Wizascript.deltacards.duel.watch'; const RETRY = [2000, 5000, 15000, 30000, 60000];
 const ALT = 'Random effects can make gallery cards'; const ALT_NOTE = 'Off: effects that make a random card only make the game\'s own';
+const WATCH = 'Others can watch'; const WATCH_NOTE = 'Lists the match on the home page. Only your friends see your hand.';
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v); for (const c of kids) if (c != null) n.append(c); return n; };
 
 export function startLobby(W) {
@@ -72,9 +74,9 @@ export function startLobby(W) {
     if (!name || !pass || !foot || modal.querySelector('#wz-duel-type')) return !!name;
     const type = el('select', { id: 'wz-duel-type', class: 'form-control', style: FIELD }, el('option', { value: 'CUSTOM' }, 'CUSTOM'), el('option', { value: TYPE }, TYPE));
     try { if (localStorage.getItem(TYPE_KEY) === TYPE) type.value = TYPE; } catch (e) { /* no storage */ }
-    let deck = null; const alt = checkbox('wz-duel-alt', true); const more = el('div', { id: 'wz-duel-more' });
+    let deck = null; const alt = checkbox('wz-duel-alt', true); const watch = checkbox('wz-duel-watch', true); try { watch.checked = localStorage.getItem(WATCH_KEY) !== '0'; } catch (e) { /* no storage */ } const more = el('div', { id: 'wz-duel-more' });
     const show = () => {
-      if (type.value === TYPE && !deck) { deck = deckPicker('wz-duel-deck'); more.append(el('br'), el('p', {}, 'Deck : '), deck.sel, el('label', { style: 'font-weight:normal;margin:14px 0 0', title: ALT_NOTE }, alt, ALT), deck.err); }
+      if (type.value === TYPE && !deck) { deck = deckPicker('wz-duel-deck'); more.append(el('br'), el('p', {}, 'Deck : '), deck.sel, el('label', { style: 'font-weight:normal;margin:14px 0 0', title: ALT_NOTE }, alt, ALT), el('br'), el('label', { style: 'font-weight:normal;margin:8px 0 0', title: WATCH_NOTE }, watch, WATCH), deck.err); }
       more.style.display = type.value === TYPE ? '' : 'none';
     };
     type.addEventListener('change', () => { try { localStorage.setItem(TYPE_KEY, type.value); } catch (e) { /* no storage */ } show(); });
@@ -84,7 +86,7 @@ export function startLobby(W) {
       const buttons = [...foot.querySelectorAll('button')]; if (type.value !== TYPE || !buttons[0] || !buttons[0].contains(ev.target)) return;
       ev.preventDefault(); ev.stopImmediatePropagation(); const title = name.value.trim(); if (!title) { name.focus(); return; }
       if (deck.sel.disabled) return;
-      const ok = await run(deck.err, async () => { const ref = deck.sel.value; const r = await openMatch(W, await bundleFor(W, ref), myLook(W), alt.checked, title, pass.value); rememberDeck(ref); enter(r.room, r.token, 0, deckLabel(deck.sel)); });
+      const ok = await run(deck.err, async () => { const ref = deck.sel.value; const r = await openMatch(W, await bundleFor(W, ref), myLook(W), alt.checked, title, pass.value, watch.checked); rememberDeck(ref); try { localStorage.setItem(WATCH_KEY, watch.checked ? '1' : '0'); } catch (e) { /* no storage */ } enter(r.room, r.token, 0, deckLabel(deck.sel)); });
       if (ok && buttons[1]) buttons[1].click();
     }, true);
     return true;
@@ -106,14 +108,15 @@ export function startLobby(W) {
   // ---- the waiting room ----
   const isFriend = (name) => { const low = String(name).toLowerCase(); return (Array.isArray(W.selfFriends) ? W.selfFriends : []).some((f) => f && [f.username, f.name].some((x) => String(x || '').toLowerCase() === low)); };
   function enter(room, token, seat, deck) {
+    noteFriends(W);   // (who may see your hand, if the match can be watched)
     const line = (label, ...x) => el('p', {}, `${label} : `, ...x); const btn = (id, label) => el('button', { type: 'button', id, class: 'btn btn-primary', style: 'margin-right:8px' }, label);
-    const ui = { name: el('span', { class: 'gameName' }), alt: el('span'), opp: el('span', { class: 'opponent' }), cards: el('p', { style: 'display:none' }), note: el('p', { id: 'wz-duel-note', style: 'color:#aaa;min-height:1.4em' }) };
+    const ui = { name: el('span', { class: 'gameName' }), alt: el('span'), watch: el('span'), opp: el('span', { class: 'opponent' }), cards: el('p', { style: 'display:none' }), note: el('p', { id: 'wz-duel-note', style: 'color:#aaa;min-height:1.4em' }) };
     const start = btn('wz-duel-start', t('lobby-start-game', 'Start game')); const ready = btn('wz-duel-ready', 'Ready'); const cancel = btn('wz-duel-cancel', t('lobby-cancel', 'Cancel'));
     const friends = checkbox('wz-duel-friends', false); try { friends.checked = /^(1|true)$/.test(localStorage.getItem('underscript.custom.friendsOnly') || ''); } catch (e) { /* no storage */ }
     // the page's own heading, so it looks the same
     const model = document.querySelector('#state2 h1, #state2 h2, #state2 h3'); const head = el(model ? model.tagName : 'h2', { class: model ? model.className : null }, seat ? t('lobby-game-room', 'Game room') : t('lobby-your-game', 'Your game'));
     const box = el('div', { id: 'wz-duel-room' }, head, line(t('lobby-game-name', 'Game name'), ui.name), line(t('lobby-game-type', 'Game Type'), TYPE), line('Deck', deck),
-      el('p', { title: ALT_NOTE }, `${ALT} : `, ui.alt), line(t('lobby-opponent', 'Opponent'), ui.opp), ui.cards, seat ? null : el('p', {}, el('label', { style: 'font-weight:normal;margin:0' }, friends, 'Friends only')), ui.note, seat ? ready : start, cancel);
+      el('p', { title: ALT_NOTE }, `${ALT} : `, ui.alt), el('p', { title: WATCH_NOTE }, `${WATCH} : `, ui.watch), line(t('lobby-opponent', 'Opponent'), ui.opp), ui.cards, seat ? null : el('p', {}, el('label', { style: 'font-weight:normal;margin:0' }, friends, 'Friends only')), ui.note, seat ? ready : start, cancel);
     lobby.style.display = 'none'; lobby.after(box);
     // the opponent's own cards, to read before Ready
     const see = el('a', { href: '#', id: 'wz-duel-see', title: 'Cards they made themselves. Not their deck.' }); let shown = null; see.addEventListener('click', (ev) => { ev.preventDefault(); net.send({ t: 'cards' }); });
@@ -130,7 +133,7 @@ export function startLobby(W) {
     mine = leave; window.addEventListener('pagehide', bye);
     function fill(r) {
       const had = now && now.names[1]; const was = now && now.ready; now = r; const other = r.names[1 - seat]; const ours = !!r.ready;
-      ui.name.textContent = r.title; ui.alt.textContent = r.altgen ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.opp.replaceChildren(other || ''); const own = (other && r.own && r.own[1 - seat]) || 0; if (had !== r.names[1] && !seat) hideCards();
+      ui.name.textContent = r.title; ui.alt.textContent = r.altgen ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.watch.textContent = r.watch ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.opp.replaceChildren(other || ''); const own = (other && r.own && r.own[1 - seat]) || 0; if (had !== r.names[1] && !seat) hideCards();
       ui.cards.style.display = other ? '' : 'none'; see.textContent = `See ${own === 1 ? 'it' : 'them'} (${own})`; ui.cards.replaceChildren('Their own cards : ', own ? see : t('lobby-no', 'NO'));
       if (!seat && other) {
         const x = el('span', { id: 'wz-duel-ban', class: 'glyphicon glyphicon-remove red pointer', style: 'vertical-align:middle;margin-left:8px', title: 'Ban from this room' }); x.addEventListener('click', () => net.send({ t: 'ban' })); ui.opp.append(x);

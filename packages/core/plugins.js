@@ -285,6 +285,14 @@ export function registerPluginToggles(plugin) {
     if (had && !ENCHANT_LOOKS.includes(had)) localStorage.removeItem(at);
   } catch (e) { /* no storage */ }
   settingsApi.page("Deltacards").add({
+    key: "deltacards.duel.showLive",
+    name: "Show Live Deltacards Matches on Home",
+    note: "Matches between Wizascript players, in the home page's list of games.",
+    type: "boolean",
+    default: true,
+    hidden: () => !isPluginEnabled("deltacards")
+  });
+  settingsApi.page("Deltacards").add({
     key: ENCHANT_LOOK_KEY,
     name: "Enchantments Without a Picture",
     note: "What their slot looks like in matches. Counts from your next match.",

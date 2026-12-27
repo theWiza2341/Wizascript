@@ -82,6 +82,47 @@ def _wz_second_seat():
         return r
     A.playable_payload = playable_payload
 
+# What a spectator sees (1.10.0): this player's side without the hand, as on Undercards. The engine makes that view itself,
+# from its own rule for which cards a player can see, with the hand counted as seen by nobody. So no message, card update or
+# battle log line ever names a card in it.
+class _WzNoHand:
+    on = False
+    def __enter__(self):
+        _WzNoHand.on = True
+    def __exit__(self, *exc):
+        _WzNoHand.on = False
+        return False
+_wz_prev_visible = wz_ser.ViewSerializer.card_is_visible
+def _wz_visible(card, viewer_id):
+    if _WzNoHand.on and card.zone.name == 'HAND':
+        return False
+    return _wz_prev_visible(card, viewer_id)
+wz_ser.ViewSerializer.card_is_visible = staticmethod(_wz_visible)
+_wz_prev_hand_view = wz_ser.ViewSerializer.hand_view
+wz_ser.ViewSerializer.hand_view = lambda self, player: [] if _WzNoHand.on else _wz_prev_hand_view(self, player)
+
+def _wz_pub(events):
+    try:
+        js.wzSpectate_('pub', json.dumps(events, default=str))
+    except Exception as e:
+        js.console.warn('[wzDuel] spectators: ' + repr(e))
+
+def wz_duel_snapshot(kind, elapsed=0):
+    # The match as it stands, for someone who starts watching: 'h' with this player's hand (a friend), 'p' without.
+    h, me = WZ_DUEL['hosted'], WZ_DUEL['me']
+    def make(logs):
+        ev = dict(h.adapter.connect_event(viewer_id=me, battle_logs=list(logs)))
+        ev.update(_WZ_NOT_PLAYABLE)
+        ev['turnTime'] = elapsed
+        out = [ev] + list(h.adapter.synchronization_events(me, include_playability=False))
+        if h.game.game_over and not str(h.game.termination_reason or '').startswith('resource_limit:'):
+            out.append(h.adapter.game_result_event(me))
+        return out
+    if kind == 'h':
+        return json.dumps(make(h.battle_logs[me]), default=str)
+    with _WzNoHand():
+        return json.dumps(make(WZ_DUEL['publogs']), default=str)
+
 def _wz_run(coro):
     # The session's functions are coroutines, but nothing in them waits here (the page's socket takes everything at once).
     try:
@@ -109,13 +150,23 @@ class _WzDuelSession(WebSocketSession):
 
     def _advance_with_capture(self):
         me = WZ_DUEL['me']
-        box = {'cap': None}
+        box = {'cap': None, 'pub': None}
         try:
             if not WZ_DUEL['page'].quiet or WZ_DUEL['logs']:
                 box['cap'] = self.hosted.adapter.begin_update_capture(me)
+                if WZ_DUEL['watch']:
+                    with _WzNoHand():
+                        box['pub'] = self.hosted.adapter.begin_update_capture(me)
         except Exception as e:
             js.console.warn('[wzDuel] view: ' + repr(e))
         def listen(upd):
+            if box['pub'] is not None:
+                try:
+                    with _WzNoHand():
+                        box['pub'](upd)
+                except Exception as e:
+                    box['pub'] = None
+                    js.console.warn('[wzDuel] spectators: ' + repr(e))
             if box['cap'] is not None:
                 try:
                     box['cap'](upd)
@@ -157,6 +208,23 @@ class _WzDuelSession(WebSocketSession):
             js.console.warn('[wzDuel] view: ' + repr(e))
             events, logs = list(h.adapter.synchronization_events(me)), []
         h.append_battle_logs(me, logs)
+        if WZ_DUEL['watch']:
+            try:
+                pub, plogs = [], []
+                with _WzNoHand():
+                    if capture is not None and capture['pub'] is not None:
+                        pub, plogs = capture['pub'].render(update, synchronize=synchronize)
+                    elif capture is None and not page.quiet:
+                        pub, plogs = h.adapter.translate_update(update, viewer_id=me)
+                        if synchronize:
+                            pub = list(pub) + list(h.adapter.synchronization_events(me, include_playability=False))
+                for line in plogs:
+                    WZ_DUEL['publogs'].insert(0, line)
+                del WZ_DUEL['publogs'][h.config.battle_log_limit:]
+                if pub and not page.quiet:
+                    _wz_pub(list(pub))
+            except Exception as e:
+                js.console.warn('[wzDuel] spectators: ' + repr(e))
         for ev in events:
             await show(ev)
         request = self._current_request()
@@ -223,7 +291,7 @@ def wz_duel_start(spec_json):
         hosted.usernames[p] = str(name)
     page = _WzPage()
     WZ_HOSTED = hosted
-    WZ_DUEL.update(on=True, me=me, page=page, hosted=hosted, logs=False, err=None,
+    WZ_DUEL.update(on=True, me=me, page=page, hosted=hosted, logs=False, err=None, watch=bool(spec.get('watch')), publogs=[],
                    sessions=[_WzDuelSession(websocket=page, hosted=hosted, player_id=p) for p in seats])
     hosted.sessions = {me: WZ_DUEL['sessions'][spec['seat']]}     # (who gets to see emotes)
     update = hosted.advance()

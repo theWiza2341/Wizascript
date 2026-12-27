@@ -104,5 +104,5 @@ export function createArtSwap(W, note = () => {}) {
     swapElement(document.body);
   }
   const has = (path) => { try { return artMap.has(new URL(path, location.origin + '/').href); } catch { return false; } };
-  return { registerArt, has, hookArt, swapElement, size: () => artMap.size };
+  return { registerArt, has, entries: () => [...artMap], hookArt, swapElement, size: () => artMap.size };
 }

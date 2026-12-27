@@ -177,8 +177,10 @@ export function initBossMode(plugin) {
   initSecretBoss(plugin);
   if (isPluginEnabled("bossMode")) {
     initPlayButton(plugin);
-    initSelfLook();   // your avatar and banner for your boss matches (1.9.2)
-    initWatchHome();  // live boss matches on the home page (1.9.2)
+  }
+  if (isPluginEnabled("bossMode") || isPluginEnabled("deltacards")) {
+    initSelfLook();   // your avatar and banner for your boss matches (1.9.2) and Deltacards matches (1.10.0)
+    initWatchHome();  // live matches on the home page (1.9.2; two players: 1.10.0)
   }
   // 1.10.0: the DC Editor's "Test my Card" looks for this before opening the card test (early.js runs that page
   // with Legacy Boss Mode on, or with just the Deltacards Editor on)

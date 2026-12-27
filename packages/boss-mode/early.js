@@ -25,9 +25,10 @@ export function earlyBossMode() {
   // core/plugins.js turns Deltacards on for them anyway, on the next ordinary page.)
   const deltacards = stored("deltacards.enabled") || (localStorage.getItem(LS + "deltacards.enabled") === null && stored("bossMode.enabled"));
   const duel = duelPage();
-  if (!deltacards || !(stored("bossMode.enabled") || editorTest || duel)) return; // off: leave the page alone
+  const duelSeat = watching && /^[01]$/.test(params.get("seat") || "") ? Number(params.get("seat")) : null;   // a match between two players
+  if (!deltacards || !(stored("bossMode.enabled") || editorTest || duel || duelSeat !== null)) return; // off: leave the page alone
   if (watching) {
-    startWatchView(getPageWindow(), { room: params.get("wzWatch"), side: params.get("side") === "boss" ? "boss" : "player" });
+    startWatchView(getPageWindow(), { room: params.get("wzWatch"), side: params.get("side") === "boss" ? "boss" : "player", duelSeat });
     return;
   }
   if (duel) { startBossRuntime(getPageWindow(), { bossId: "duel", mode: "normal", deckRef: null, duelRoom: duel, version: __WIZASCRIPT_VERSION__ }); return; }

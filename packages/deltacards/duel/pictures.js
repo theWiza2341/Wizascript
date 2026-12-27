@@ -36,8 +36,11 @@ export async function sendPictures(W, room, token, entities) {
   } catch (e) { console.warn('[Wizascript] card pictures not sent', e); }
 }
 // The other player's: Map(picture id -> address). Only called once the player has asked to see them.
-export async function getPictures(room, token) {
-  const r = await post('/v1/duel/pictures/get', JSON.stringify({ room, token })); const out = new Map();
+export const getPictures = (room, token) => fetchPictures({ room, token });
+// For a spectator who asked: one player's.
+export const watchPictures = (room, seat) => fetchPictures({ room, watch: true, seat });
+async function fetchPictures(body) {
+  const r = await post('/v1/duel/pictures/get', JSON.stringify(body)); const out = new Map();
   if (!r.ok || /json/.test(r.headers.get('content-type') || '')) return out;
   const buf = await r.arrayBuffer(); const n = new DataView(buf).getUint32(0); let at = 4 + n;
   for (const x of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))).list) { if (TYPES.includes(x.type) && UUID.test(x.id)) out.set(x.id, URL.createObjectURL(new Blob([new Uint8Array(buf, at, x.size)], { type: x.type }))); at += x.size; }

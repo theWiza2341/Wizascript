@@ -1,0 +1,19 @@
+{
+  "id": "1bk",
+  "kind": "single",
+  "title": "Telephone",
+  "author": "gilzinPvP",
+  "postedAt": 1798308836621,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Telephone",
+      "desc": "Turn end: Erase a {Hyperlink Blocked} in the opponent's deck to draw a card with -1 cost.",
+      "cost": 2,
+      "atk": 3,
+      "hp": 2,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1bk-0.png"
+    }
+  ]
+}

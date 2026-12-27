@@ -1,0 +1,18 @@
+{
+  "id": "1bw",
+  "kind": "single",
+  "title": "Madjick Head",
+  "author": "strezah",
+  "postedAt": 1798400602175,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Madjick Head",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1bw-0-pic.png"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "1c0",
+  "kind": "single",
+  "title": "Chef Ralsei",
+  "author": "Legacy_03",
+  "postedAt": 1798403232832,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Chef Ralsei",
+      "desc": "Magic: Add a {Food Stack} to your hand. Support: If the attack has HP buffs, give it +1 Loop.",
+      "cost": 7,
+      "atk": 3,
+      "hp": 8,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1c0-0.png"
+    }
+  ]
+}

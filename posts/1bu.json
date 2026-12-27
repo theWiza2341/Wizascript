@@ -1,0 +1,19 @@
+{
+  "id": "1bu",
+  "kind": "single",
+  "title": "Chainsaw",
+  "author": "strezah",
+  "postedAt": 1798389630128,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Chainsaw",
+      "desc": "Need: you _Erased_ a card from your hand this turn. Magic: Erase target monster with 4 HP or less.",
+      "cost": 6,
+      "atk": 6,
+      "hp": 6,
+      "rarity": "BASE_RARE",
+      "art": "art/1bu-0.png"
+    }
+  ]
+}

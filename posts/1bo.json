@@ -1,0 +1,19 @@
+{
+  "id": "1bo",
+  "kind": "single",
+  "title": "Freak Heads",
+  "author": "strezah",
+  "postedAt": 1798336598919,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Freak Heads",
+      "desc": "Loop (1). Magic: Erase an Amalgamate from your hand to copy it buffs.",
+      "cost": 4,
+      "atk": 4,
+      "hp": 5,
+      "rarity": "BASE_COMMON",
+      "art": "art/1bo-0.png"
+    }
+  ]
+}

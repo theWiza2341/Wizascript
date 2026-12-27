@@ -1,0 +1,18 @@
+{
+  "id": "1bt",
+  "kind": "single",
+  "title": "Sporting Guard",
+  "author": "strezah",
+  "postedAt": 1798386721377,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Sporting Guard",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1bt-0-pic.png"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "1bz",
+  "kind": "single",
+  "title": "Chef Susie",
+  "author": "Legacy_03",
+  "postedAt": 1798403232832,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Chef Susie",
+      "desc": "Magic: Erase a card in your hand, enchant a random unenchanted  enemy slot with _The Flame_ for every 2 G it cost.",
+      "cost": 5,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1bz-0.png"
+    }
+  ]
+}

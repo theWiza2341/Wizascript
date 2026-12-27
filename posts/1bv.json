@@ -1,0 +1,19 @@
+{
+  "id": "1bv",
+  "kind": "single",
+  "title": "Goosic",
+  "author": "strezah",
+  "postedAt": 1798389630128,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Goosic",
+      "desc": "This has +1/+1 and Haste if you have 7 cards in hand.",
+      "cost": 5,
+      "atk": 5,
+      "hp": 6,
+      "rarity": "UTY_COMMON",
+      "art": "art/1bv-0.png"
+    }
+  ]
+}

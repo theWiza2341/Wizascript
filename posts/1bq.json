@@ -1,0 +1,18 @@
+{
+  "id": "1bq",
+  "kind": "single",
+  "title": "Golf Flag",
+  "author": "strezah",
+  "postedAt": 1798386721377,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Golf Flag",
+      "desc": "",
+      "cost": null,
+      "atk": null,
+      "hp": null,
+      "picture": "art/1bq-0-pic.png"
+    }
+  ]
+}

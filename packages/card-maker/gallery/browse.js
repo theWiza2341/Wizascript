@@ -69,7 +69,9 @@ export const BROWSE_CSS = `
 
 /* list bar */
 .wz-gl-listbar { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; flex: none; }
-.wz-gl-filters { display: flex; gap: 6px; }
+.wz-gl-filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.wz-gl-find { width: 190px; height: 32px; box-sizing: border-box; background: #000; color: #fff; border: 2px solid #777; border-radius: 0; padding: 0 8px; font: 13px ${DT}; }
+.wz-gl-find:focus { border-color: #fff; outline: none; }
 .wz-gl-filter { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; background: #000; border: 2px solid #777; color: #bbb; font: 13px ${DT}; cursor: pointer; }
 .wz-gl-filter:hover { border-color: #fff; color: #fff; }
 .wz-gl-filter .box { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; font-size: 10px; line-height: 9px; text-align: center; }
@@ -108,8 +110,19 @@ export function allEntries({ approved, own, totals, baseVotes, current, account 
 }
 
 // My posts / Liked: narrow any list, separately or together.
-export function filtered(entries, { mineOnly, likedOnly }) {
-  return entries.filter((e) => (!mineOnly || e.mine) && (!likedOnly || e.vote === 1));
+export function filtered(entries, { mineOnly, likedOnly, find }) {
+  const words = plainWords(find).split(" ").filter(Boolean);
+  return entries.filter((e) => (!mineOnly || e.mine) && (!likedOnly || e.vote === 1) && (!words.length || found(e, words)));
+}
+// Search: every word typed has to be somewhere in the post: a card's name or text, the set's name, a tribe, or the author.
+// The marks in a card's text don't count ("{Mine}", "{red;hot}", "[[left]]" are Mine, hot and left).
+const plainWords = (t) => String(t || "").replace(/\{\{stats:([^}]*)\}\}/gi, (m, a) => a.split("|").join("/")).replace(/\{#?[A-Za-z0-9]+[;|]([^{}]*)\}/g, "$1").replace(/[{}[\]_\\]/g, "")
+  .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+const texts = new WeakMap(); // a post's parts -> its searchable text
+function found(e, words) {
+  let t = texts.get(e.parts);
+  if (t === undefined) { t = plainWords([e.kind === "set" ? e.title : "", e.author, ...e.parts.flatMap((p) => [p.name, p.desc, ...(p.tribes || []).map((x) => x.name)])].join(" \n ")); texts.set(e.parts, t); }
+  return words.every((w) => t.includes(w));
 }
 
 export function listFor(entries, key) {
@@ -125,6 +138,8 @@ export function listFor(entries, key) {
 export function browseView(ctx) {
   const { state } = ctx;
   const list = listFor(filtered(ctx.entries, state), state.list);
+  // While searching, a post keeps its rank in the whole list.
+  const ranks = state.find && state.list !== "new" ? new Map(listFor(filtered(ctx.entries, { ...state, find: "" }), state.list).map((e, i) => [e.key, i + 1])) : null;
   const dir = state.dir; state.dir = null;
   const area = h("div", { class: "wz-gl-pagearea" });
   const count = h("span", { class: "n" });
@@ -139,11 +154,13 @@ export function browseView(ctx) {
     pagerEl);
   const el = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), area, foot);
 
-  const items = list.map((e, i) => item(ctx, e, i + 1, state.list));
+  const items = list.map((e, i) => item(ctx, e, ranks ? ranks.get(e.key) : i + 1, state.list));
   let pages = [[]];
   let animate = dir;
 
   function layout() {
+    // (typing in the search draws the list again: the box keeps the focus)
+    if (typeof state.finding === "number") { const b = el.querySelector(".wz-gl-find"), at = state.finding; state.finding = false; b.focus({ preventScroll: true }); b.setSelectionRange(at, at); }
     // Lay every item out once in the real width, read the rows, then cut
     // the rows into pages that fit the height.
     const H = area.clientHeight;
@@ -153,7 +170,7 @@ export function browseView(ctx) {
     const grid = h("div", { class: "wz-gl-grid" });
     area.replaceChildren(grid);
     if (!items.length) {
-      area.replaceChildren(h("div", { class: "wz-gl-empty wz-gl-dt", text: ctx.emptyText ? ctx.emptyText : state.mineOnly && !ctx.entries.some((e) => e.mine) ? "* You haven't uploaded anything yet." : state.likedOnly ? "* Nothing you've liked here yet." : "* Nothing here yet." }));
+      area.replaceChildren(h("div", { class: "wz-gl-empty wz-gl-dt", text: ctx.emptyText ? ctx.emptyText : state.find ? `* Nothing found for "${state.find}"${state.list === "week" || state.list === "month" ? " in this list. Try All Time" : ""}.` : state.mineOnly && !ctx.entries.some((e) => e.mine) ? "* You haven't uploaded anything yet." : state.likedOnly ? "* Nothing you've liked here yet." : "* Nothing here yet." }));
       pages = [[]];
       return show();
     }
@@ -223,7 +240,12 @@ function filterButtons(ctx) {
   const { state } = ctx;
   const toggle = (key, label, title) => h("button", { type: "button", class: `wz-gl-filter${state[key] ? " on" : ""}`, title, "aria-pressed": state[key] ? "true" : "false",
     onclick: () => { state[key] = !state[key]; state.page = 0; ctx.rerender(); } }, h("span", { class: "box", text: state[key] ? "✓" : "" }), label);
-  return h("div", { class: "wz-gl-filters" },
+  let timer = null;
+  const go = () => { clearTimeout(timer); if (!box.isConnected || box.value.trim() === (state.find || "").trim()) return; state.find = box.value; state.page = 0; state.finding = box.selectionStart ?? box.value.length; ctx.rerender(); };
+  const box = h("input", { type: "search", class: "wz-gl-find", placeholder: "Search", title: "Card names, set names, card text, tribes and authors", "aria-label": "Search the gallery", maxLength: 60, value: state.find || "",
+    oninput: (e) => { clearTimeout(timer); if (!e.isComposing) timer = setTimeout(go, 250); }, oncompositionend: () => { timer = setTimeout(go, 250); },
+    onkeydown: (e) => { e.stopPropagation(); if (e.key === "Enter") go(); if (e.key === "Escape") { box.value = ""; go(); } } });
+  return h("div", { class: "wz-gl-filters" }, box,
     toggle("mineOnly", "My posts", "Only what you've uploaded"),
     toggle("likedOnly", "Liked", "Only what you've liked"));
 }
@@ -286,6 +308,7 @@ function item(ctx, e, rank, listKey) {
       ctx.onRemove && e.status === "approved" ? removeButton(ctx, e) : null,
       noteButton(ctx, e),
       ctx.themeButton ? ctx.themeButton(e) : null,
+      ctx.editButton ? ctx.editButton(e) : null,
       ctx.onDelete && e.mine ? ownButton(ctx, e) : null));
 }
 

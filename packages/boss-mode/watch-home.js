@@ -58,10 +58,9 @@ function cell({ banner, avatar, rarity, soul, soulText, soulPic, color, name, le
   if (avatar) group.append(el("img", { class: `avatar ${rarity || "COMMON"}`, src: avatar }));
   const nameSpan = el("span", { class: soul });
   if (color) nameSpan.style.setProperty("color", color, "important");
-  nameSpan.append(document.createTextNode(`${name} `));
-  if (extra) nameSpan.append(extra, " ");
-  nameSpan.append(el("span", { class: "blue" }, `LV ${level}`));
-  td.append(group, " ", el("span", { class: "playerInfo" }, el("img", { src: soulPic || `images/souls/${soulText}.png` }), " ", nameSpan));   // (spaces as in UC's own rows)
+  // (the soul's colours are on the name alone: a two-colour soul changes at the middle of its box)
+  nameSpan.style.display = "inline-block"; nameSpan.append(String(name));
+  td.append(group, " ", el("span", { class: "playerInfo" }, el("img", { src: soulPic || `images/souls/${soulText}.png` }), " ", nameSpan, " ", extra, extra ? " " : null, el("span", { class: "blue" }, `LV ${level}`)));   // (spaces as in UC's own rows)
   return td;
 }
 

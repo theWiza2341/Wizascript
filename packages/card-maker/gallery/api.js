@@ -87,6 +87,12 @@ export const reviewPost = (key, id) => admin("GET", `/v1/admin/post?id=${encodeU
 export const reviewDecide = (key, id, approve, reason, edits) => admin("POST", "/v1/admin/decide", key, { id, approve: !!approve, reason: reason || "", ...(edits ? { edits } : {}) });
 // 1.10.0 (owner, Worker 1.21): change posts that are in the gallery: [{ id, edits, reason }], up to 10 at a time
 export const reviewEdit = (key, posts) => admin("POST", "/v1/admin/edit", key, { posts });
+// 1.10.0 (Worker 1.30): authors change their own posts, the owner accepts it
+export const ownEditGet = (id) => authed("GET", `/v1/posts/edit?id=${encodeURIComponent(id)}`);
+export const ownEditSend = (id, edits, note) => authed("POST", "/v1/posts/edit", { id, edits, note: note || "" });
+export const ownEditCancel = (id) => authed("POST", "/v1/posts/edit/cancel", { id });
+export const reviewChange = async (key, id) => { const r = await admin("GET", `/v1/admin/change?id=${encodeURIComponent(id)}`, key); return { ...r, post: withArt({ id, ...r.post }) }; };
+export const reviewChangeDecide = (key, id, approve, at, reason, edits) => admin("POST", "/v1/admin/change", key, { id, approve: !!approve, at, reason: reason || "", ...(edits ? { edits } : {}) });
 export const reviewRemove = (key, id) => admin("POST", "/v1/admin/remove", key, { id });
 // 1.9 post notes (Worker 1.9): staff side ...
 export const notesList = (key, closed) => admin("GET", "/v1/admin/threads" + (closed ? "?status=closed" : ""), key);

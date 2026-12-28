@@ -11,7 +11,7 @@
 // Nobody is told unless a reason is written.
 
 import { h, button } from "./dom.js";
-import { tile } from "./render.js";
+import { tile, fitText } from "./render.js";
 import { reviewEdit } from "./api.js";
 
 export const EDIT_POSTS_CSS = `
@@ -162,13 +162,18 @@ export function createEditPosts(ctx) {
   const blankEdit = (post) => { st.edit[post.id] = { parts: post.parts.map(() => ({})), title: "" }; ctx.render(); };
   function postView(post) {
     const ed = st.edit[post.id];
-    const parts = post.parts.map((c, i) => (ed ? ctx.editedPart(c, ed.parts[i]) : c));
     const saveBtn = ed ? button(st.busy || "Save changes", () => save(post), { primary: true }) : null;
-    if (saveBtn) saveBtn.disabled = !!st.busy || !ctx.editsFrom(ed, post);
+    const cards = h("div", { class: "wz-gl-ep-cards" });
+    const live = () => {
+      const now = post.parts.map((c, i) => (ed ? ctx.editedPart(c, ed.parts[i]) : c));
+      cards.replaceChildren(...now.map((c) => h("div", { class: "wz-gl-zoom" }, tile(c, now)))); requestAnimationFrame(() => fitText(cards));
+      if (saveBtn) saveBtn.disabled = !!st.busy || !ctx.editsFrom(ed, post);
+    };
+    live();
     return h("div", { class: "wz-gl-revpost" },
       h("div", { class: "wz-gl-revmeta" }, h("b", { text: post.title || "(no name)" }), h("span", { class: "dim", text: ` · by ${post.author} · #${post.id}` })),
-      h("div", { class: "wz-gl-ep-cards" }, parts.map((c) => h("div", { class: "wz-gl-zoom" }, tile(c, parts)))),
-      ed ? ctx.editBox(ed, post, { artOnly: true, reset: () => blankEdit(post), close: () => { delete st.edit[post.id]; ctx.render(); }, note: "Your changes show above. The author only gets a note if you write a reason." }) : null,
+      cards,
+      ed ? ctx.editBox(ed, post, { artOnly: true, live, reset: () => blankEdit(post), close: () => { delete st.edit[post.id]; ctx.render(); }, note: "Your changes show above. The author only gets a note if you write a reason." }) : null,
       h("div", { class: "wz-gl-bar wz-gl-revactions" },
         ed ? [saveBtn, button("Cancel", () => { delete st.edit[post.id]; ctx.render(); }),
           h("input", { type: "text", placeholder: "Reason (optional; sent to the author as a note)", maxLength: 300, value: st.reason[post.id] || "", oninput: (e) => { st.reason[post.id] = e.target.value; } })]
@@ -196,5 +201,5 @@ export function createEditPosts(ctx) {
       hit.length > SHOWN ? h("p", { class: "wz-gl-note", text: `…and ${hit.length - SHOWN} more. Search to narrow it down.` }) : null,
       (q || st.only) && !hit.length ? h("p", { class: "wz-gl-note", text: "Nothing found." }) : null);
   }
-  return { view, fresh };
+  return { view, fresh, keep };
 }

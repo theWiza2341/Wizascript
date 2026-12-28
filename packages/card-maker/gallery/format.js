@@ -17,7 +17,7 @@ import {
 } from "../../patch-maker/formatting.js";
 
 export const KEYWORDS = ["Flowery Power", "Turn start", "Turn end", "Turn Start", "Turn End", "Magic", "Dust", "Charge", "Haste", "Armor", "Disarmed", "Candy", "Fatigue", "Turbo", "Support", "Paralyze", "Silence", "Transparency", "Invulnerable", "Taunt", "Dodge", "Burn", "Synergy", "Shock", "Delay", "Generated", "Need", "Loop", "Program", "Switch", "Catch", "Bullseye", "Wanted", "Erase", "Darkspawn", "Goal", "Reward", "Quest", "Cycle", "Kill", "Overflow"];
-const TRIBES = ["Tem", "Temmie", "Dog", "Amalgamate", "G Follower", "Lost Soul", "Frog", "Mold", "Snail", "Bomb", "Plant", "Royal Guard", "Chaos Weapon", "Piece", "Arachnid", "Royal Invention", "Plug", "Thrashing Part", "Bargain", "Dance", "Giga Attack", "Round", "Pack"];
+export const TRIBES = ["Tem", "Temmie", "Dog", "Amalgamate", "G Follower", "Lost Soul", "Frog", "Mold", "Snail", "Bomb", "Plant", "Royal Guard", "Chaos Weapon", "Piece", "Arachnid", "Royal Invention", "Plug", "Thrashing Part", "Bargain", "Dance", "Giga Attack", "Round", "Pack"];
 const TRIBE_WORDS = TRIBES.concat(TRIBES.map((t) => t + "s"));
 const UNDERLINE = [...new Set(KEYWORDS.concat(TRIBE_WORDS))].sort((a, b) => b.length - a.length);
 const UNDERLINE_RE = new RegExp(`(^|[^\\p{L}\\p{N}_])(${UNDERLINE.map((w) => escapeRegExp(w).replace(/ /g, "\\s")).join("|")})(?=[^\\p{L}\\p{N}_]|$)`, "gu");
@@ -31,7 +31,7 @@ const U = (s) => `<span style="text-decoration:underline;">${s}</span>`;
 // The game's multi-word card names, when the page has its card list (one-word names
 // like "Mine" or "Ed" would match ordinary words, so they need {braces}).
 let gameNames = null, gameNamesFrom = null;
-function gameCardNames() {
+export function gameCardNames() {
   let list = null;
   try { list = (typeof unsafeWindow !== "undefined" ? unsafeWindow : globalThis).allCards; } catch (e) { list = null; }
   if (!Array.isArray(list) || !list.length) return [];

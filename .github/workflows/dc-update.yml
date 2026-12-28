@@ -1,0 +1,55 @@
+# dc-update branch: stacks the Deltacards updates in dc-update/updates/ over rashidsh/deltacards, checks that the result
+# loads, and writes dc-update/bundle.json, which Wizascript reads. Lives on the `dc-update` branch only.
+name: Deltacards updates
+
+on:
+  push:
+    branches: [dc-update]
+    paths:
+      - 'dc-update/updates/**'
+      - 'dc-update/tools/**'
+      - 'dc-update/base.txt'
+      - '.github/workflows/dc-update.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dc-update-branch
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dc-update
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: rashidsh's Deltacards
+        run: git clone -q https://github.com/rashidsh/deltacards /tmp/dc
+
+      - name: Stack and check the updates
+        id: build
+        continue-on-error: true
+        run: python dc-update/tools/build.py /tmp/dc
+
+      - name: Save the result
+        run: |
+          cat dc-update/REPORT.md >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A dc-update
+          if ! git diff --cached --quiet; then
+            git commit -q -m "Deltacards updates: ${{ steps.build.outcome == 'success' && 'rebuilt' || 'not updated, see REPORT.md' }}"
+            git push -q origin HEAD:dc-update
+          fi
+
+      - name: Not updated (see REPORT.md)
+        if: steps.build.outcome != 'success'
+        run: exit 1

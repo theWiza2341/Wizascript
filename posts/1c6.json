@@ -8,10 +8,10 @@
     {
       "type": "Monster",
       "name": "Mage Flowey",
-      "desc": "Transparency. After you cast a spell, if the difference in cost between it and the last spell you cast was greater than 4, earn 2 G.",
-      "cost": 8,
-      "atk": 6,
-      "hp": 6,
+      "desc": "Transparency. After you cast a spell, if the difference in cost between it and the last spell you cast was greater than 3, earn 2 G.",
+      "cost": 6,
+      "atk": 4,
+      "hp": 5,
       "rarity": "BASE_EPIC",
       "art": "art/1c6-0.png"
     }

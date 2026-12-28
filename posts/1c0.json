@@ -8,7 +8,7 @@
     {
       "type": "Monster",
       "name": "Chef Ralsei",
-      "desc": "Magic: Add a {Food Stack} to your hand. Support: If the attack has HP buffs, give it +1 Loop.",
+      "desc": "Magic: Add a {Food Stack} to your hand. Support: If the attacker has HP buffs, give it +1 Loop.",
       "cost": 7,
       "atk": 3,
       "hp": 8,

@@ -49,6 +49,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review → Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
+- **Deltacards updates:** boss matches, Deltacards matches and the Deltacards Editor now run the same, newest version of the game's cards (Mid Season 125). New card updates arrive by themselves, without a Wizascript update.
 - **Card Gallery: edit your posts.** Press **✎** under your own post in Browse, then click any part of the card and type right on it: name, cost, text, ATK, HP, rarity, soul or art. It works like sernon158's UC Editor. The edit is checked first. Until it's accepted the post stays as it is, and it keeps its votes.
 - **Card Gallery: card text.** While you type, a bubble next to the card shows the marks for card names, underline, Switch text and colours, and names you could mark with one click. In Submit, **Edit card** changes a card the same way.
 - **Card Gallery: search.** Find posts in Browse by card name, set name, card text, tribe or author.

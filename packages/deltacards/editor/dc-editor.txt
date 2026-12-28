@@ -71,8 +71,9 @@
   };
   const PREFS = { advanced: () => wzPref('deltacards.editor.advanced'), aiBrief: () => wzPref('deltacards.editor.advanced') && wzPref('deltacards.editor.aiBrief') };
 
-  // Deltacards at the user's Mid Season 125 pull request (#12, on top of main 44cfbf6, which already has what
-  // Boss Mode's cards_live.py patched). Move it to the merge commit once rashidsh merges.
+  // The block editor's own code (BRIDGE_PATH) always comes from this commit: this file changes it as text. Inside
+  // Wizascript the engine that checks cards is the one matches run (deltacards/engine.js, W.wzDeltacardsEngine: rashidsh's
+  // repo plus the dc-update branch). The dev script alone runs the engine at this commit too (pull request #12).
   const DC_SHA = '3f79412d417a1e27fad41082278fa8efbd0601ae';
   const DC_SOURCES = [
     (p) => `https://raw.githubusercontent.com/rashidsh/deltacards/${DC_SHA}/${p}`,
@@ -119,11 +120,11 @@
     if (ms) setTimeout(() => { if (pill.textContent === text) pill.style.display = 'none'; }, ms);
   }
 
-  async function fetchText(path) {
+  async function fetchText(path, sha = DC_SHA) {
     let last;
     for (const src of DC_SOURCES) {
       try {
-        const r = await fetch(src(path), { cache: 'force-cache' });
+        const r = await fetch(src(path).replace(DC_SHA, sha), { cache: 'force-cache' });
         if (r.ok) return await r.text();
         last = new Error(`${r.status} for ${path}`);
       } catch (e) { last = e; }
@@ -249,12 +250,13 @@
       }
       const pyP = W.loadPyodide(opts).catch(() => W.loadPyodide({ indexURL: PYODIDE_URL }));
       let done = 0;
-      const filesP = Promise.all(ENGINE_FILES.map(async (p) => {
-        const t = await fetchText(p);
+      const engineP = Promise.resolve(WZ_HOSTED && W.wzDeltacardsEngine ? W.wzDeltacardsEngine() : null).catch(() => null).then((e) => e || { id: DC_SHA.slice(0, 7), base: DC_SHA, list: ENGINE_FILES, files: {} });
+      const filesP = engineP.then((eng) => { note('engine', eng.id); return Promise.all(eng.list.map(async (p) => {
+        const t = eng.files[p] !== undefined ? eng.files[p] : await fetchText(p, eng.base);
         done++;
-        if (done % 10 === 0) status(`Loading the engine… ${Math.round(done / ENGINE_FILES.length * 100)}%`);
+        if (done % 10 === 0) status(`Loading the engine… ${Math.round(done / eng.list.length * 100)}%`);
         return [p, t];
-      }));
+      })); });
       const blocksP = blocks.layerFiles().catch(() => []);
       const [py, files, layer] = await Promise.all([pyP, filesP, blocksP]);
       status('Waiting for the card list…');

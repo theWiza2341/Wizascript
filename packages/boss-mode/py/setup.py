@@ -17,24 +17,80 @@ from deltacards.content.loader import load_standard_catalog, _import_standard_mo
 from deltacards.content.registration import registrations_from_module, registration_of
 from importlib import import_module
 
-# Deltacards fixes for the live game, in Deltacards' own style (py/cards_live.py, the same classes as
-# the pull request to rashidsh/deltacards), written to content/cards/ by runtime.js. Anything it redoes
-# loses its upstream class first: the catalog rejects duplicate ids. Runtime only; the engine's files
-# stay untouched. Skipped when the file is gone (e.g. after the pull request is merged upstream).
-import os as _os
-WZ_CARD_PATCHES = tuple(m for m in ('deltacards.content.cards.cards_live',)
-                        if _os.path.exists('/dc/' + m.replace('.', '/') + '.py'))
-def _wz_patch_cards():
-    patched = {(r.kind, r.content_id) for m in WZ_CARD_PATCHES for r in registrations_from_module(import_module(m))}
-    for name in _dc_loader.CONTENT_MODULES:
-        mod = import_module(name)
-        for attr, value in list(mod.__dict__.items()):
-            if isinstance(value, type) and value.__module__ == mod.__name__:
-                r = registration_of(value)
-                if r is not None and (r.kind, r.content_id) in patched:
-                    delattr(mod, attr)
-    _dc_loader.CONTENT_MODULES = tuple(_dc_loader.CONTENT_MODULES) + WZ_CARD_PATCHES
-_wz_patch_cards()
+# Engine changes that aren't in rashidsh's Deltacards (each skips itself once they are). Runtime only.
+# (Card changes don't belong here: they go on the dc-update branch, see packages/deltacards/engine.js.)
+from deltacards.model.enums import Ability
+# Runtime version of the TriggerAbility change.
+def _wz_patch_trigger_ability():
+    from deltacards.actions import standard
+    if getattr(standard.TriggerAbility, '_wz_dust_env', False):
+        return
+    original = standard.TriggerAbility.execute
+
+    def execute(self, target, ability, *, ctx, **kwargs):
+        outcome = original(self, target, ability, ctx=ctx, **kwargs)
+        if ability is Ability.DUST:
+            for call in outcome.action_calls or ():
+                call.env.setdefault('killer', ctx.env.get('killer'))
+                call.env.setdefault('death_slot', ctx.env.get('death_slot'))
+        return outcome
+
+    standard.TriggerAbility.execute = execute
+    standard.TriggerAbility._wz_dust_env = True
+
+
+_wz_patch_trigger_ability()
+
+
+# Runtime version of the action limit (upstream: deltacards/engine/runner.py).
+def _wz_patch_action_limit():
+    from collections import Counter
+    from deltacards.engine import runner
+    from deltacards.actions.standard import TriggerAbility, TriggerEventReaction
+    from deltacards.model.enums import PlayerId
+
+    GR = runner.GameRunner
+    if getattr(GR, 'ACTION_REPEAT_LIMIT', None) is not None:
+        return  # already in the engine (or already patched)
+    GR.ACTION_REPEAT_LIMIT = 50
+
+    def part(x):
+        entity_id = getattr(x, 'id', None)
+        return entity_id if isinstance(entity_id, (int, PlayerId)) else repr(x)
+
+    def over_action_limit(self, action):
+        if isinstance(action, TriggerAbility):
+            key = ('ability', part(action.target), repr(action.ability))
+        elif isinstance(action, TriggerEventReaction):
+            key = ('reaction', part(action.entity))
+        else:
+            return False
+        counts = self.__dict__.setdefault('_trigger_counts', Counter())
+        counts[key] += 1
+        return counts[key] > self.ACTION_REPEAT_LIMIT
+
+    original_resolve_one = GR._resolve_one
+    original_step = GR.step
+
+    def _resolve_one(self):
+        stack = self.game.resolution_stack
+        if stack and over_action_limit(self, stack[-1].action):
+            stack.pop()
+            return []
+        return original_resolve_one(self)
+
+    def step(self):
+        game = self.game
+        if game.setup_complete and not game.game_over and not game.pending_requests and not game.resolution_stack:
+            self.__dict__.setdefault('_trigger_counts', Counter()).clear()  # the last action finished
+        return original_step(self)
+
+    GR._resolve_one = _resolve_one
+    GR.step = step
+
+
+_wz_patch_action_limit()
+
 CATALOG = load_standard_catalog()
 WZ_STANDARD = CATALOG
 WZ_IMPLEMENTED = sorted({r.content_id for m in _import_standard_modules() for r in registrations_from_module(m) if r.kind == 'card'})

@@ -763,7 +763,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   }
 
   // packages/boss-mode/py/setup.py
-  var setup_default = "\nimport sys, types, asyncio, json\nsys.path.insert(0, '/dc')\nst = types.ModuleType('starlette'); stw = types.ModuleType('starlette.websockets')\nclass _WS: pass\nclass _WSD(Exception): pass\nstw.WebSocket = _WS; stw.WebSocketDisconnect = _WSD; st.websockets = stw\nsys.modules.setdefault('starlette', st); sys.modules.setdefault('starlette.websockets', stw)\n# Extra text for the page from boss/custom files (e.g. keywords UC doesn't have: kw-<id>, kw-<id>-desc).\nwz_text = types.ModuleType('wz_text'); wz_text.ENTRIES = {}; sys.modules['wz_text'] = wz_text\n# Boss AI (py/ai.py, written to /dc/wz_ai.py): turn simulation for bosses. Installed first, so boss files\n# that patch SimpleAI (Omega Flowey's Save/Load rule) run before it and fall through to it.\nimport wz_ai\nwz_ai.install()\nimport deltacards.content.loader as _dc_loader\nfrom deltacards.content.loader import load_standard_catalog, _import_standard_modules\nfrom deltacards.content.registration import registrations_from_module, registration_of\nfrom importlib import import_module\n\n# Deltacards fixes for the live game, in Deltacards' own style (py/cards_live.py, the same classes as\n# the pull request to rashidsh/deltacards), written to content/cards/ by runtime.js. Anything it redoes\n# loses its upstream class first: the catalog rejects duplicate ids. Runtime only; the engine's files\n# stay untouched. Skipped when the file is gone (e.g. after the pull request is merged upstream).\nimport os as _os\nWZ_CARD_PATCHES = tuple(m for m in ('deltacards.content.cards.cards_live',)\n                        if _os.path.exists('/dc/' + m.replace('.', '/') + '.py'))\ndef _wz_patch_cards():\n    patched = {(r.kind, r.content_id) for m in WZ_CARD_PATCHES for r in registrations_from_module(import_module(m))}\n    for name in _dc_loader.CONTENT_MODULES:\n        mod = import_module(name)\n        for attr, value in list(mod.__dict__.items()):\n            if isinstance(value, type) and value.__module__ == mod.__name__:\n                r = registration_of(value)\n                if r is not None and (r.kind, r.content_id) in patched:\n                    delattr(mod, attr)\n    _dc_loader.CONTENT_MODULES = tuple(_dc_loader.CONTENT_MODULES) + WZ_CARD_PATCHES\n_wz_patch_cards()\nCATALOG = load_standard_catalog()\nWZ_STANDARD = CATALOG\nWZ_IMPLEMENTED = sorted({r.content_id for m in _import_standard_modules() for r in registrations_from_module(m) if r.kind == 'card'})\n";
+  var setup_default = "\nimport sys, types, asyncio, json\nsys.path.insert(0, '/dc')\nst = types.ModuleType('starlette'); stw = types.ModuleType('starlette.websockets')\nclass _WS: pass\nclass _WSD(Exception): pass\nstw.WebSocket = _WS; stw.WebSocketDisconnect = _WSD; st.websockets = stw\nsys.modules.setdefault('starlette', st); sys.modules.setdefault('starlette.websockets', stw)\n# Extra text for the page from boss/custom files (e.g. keywords UC doesn't have: kw-<id>, kw-<id>-desc).\nwz_text = types.ModuleType('wz_text'); wz_text.ENTRIES = {}; sys.modules['wz_text'] = wz_text\n# Boss AI (py/ai.py, written to /dc/wz_ai.py): turn simulation for bosses. Installed first, so boss files\n# that patch SimpleAI (Omega Flowey's Save/Load rule) run before it and fall through to it.\nimport wz_ai\nwz_ai.install()\nimport deltacards.content.loader as _dc_loader\nfrom deltacards.content.loader import load_standard_catalog, _import_standard_modules\nfrom deltacards.content.registration import registrations_from_module, registration_of\nfrom importlib import import_module\n\n# Engine changes that aren't in rashidsh's Deltacards (each skips itself once they are). Runtime only.\n# (Card changes don't belong here: they go on the dc-update branch, see packages/deltacards/engine.js.)\nfrom deltacards.model.enums import Ability\n# Runtime version of the TriggerAbility change.\ndef _wz_patch_trigger_ability():\n    from deltacards.actions import standard\n    if getattr(standard.TriggerAbility, '_wz_dust_env', False):\n        return\n    original = standard.TriggerAbility.execute\n\n    def execute(self, target, ability, *, ctx, **kwargs):\n        outcome = original(self, target, ability, ctx=ctx, **kwargs)\n        if ability is Ability.DUST:\n            for call in outcome.action_calls or ():\n                call.env.setdefault('killer', ctx.env.get('killer'))\n                call.env.setdefault('death_slot', ctx.env.get('death_slot'))\n        return outcome\n\n    standard.TriggerAbility.execute = execute\n    standard.TriggerAbility._wz_dust_env = True\n\n\n_wz_patch_trigger_ability()\n\n\n# Runtime version of the action limit (upstream: deltacards/engine/runner.py).\ndef _wz_patch_action_limit():\n    from collections import Counter\n    from deltacards.engine import runner\n    from deltacards.actions.standard import TriggerAbility, TriggerEventReaction\n    from deltacards.model.enums import PlayerId\n\n    GR = runner.GameRunner\n    if getattr(GR, 'ACTION_REPEAT_LIMIT', None) is not None:\n        return  # already in the engine (or already patched)\n    GR.ACTION_REPEAT_LIMIT = 50\n\n    def part(x):\n        entity_id = getattr(x, 'id', None)\n        return entity_id if isinstance(entity_id, (int, PlayerId)) else repr(x)\n\n    def over_action_limit(self, action):\n        if isinstance(action, TriggerAbility):\n            key = ('ability', part(action.target), repr(action.ability))\n        elif isinstance(action, TriggerEventReaction):\n            key = ('reaction', part(action.entity))\n        else:\n            return False\n        counts = self.__dict__.setdefault('_trigger_counts', Counter())\n        counts[key] += 1\n        return counts[key] > self.ACTION_REPEAT_LIMIT\n\n    original_resolve_one = GR._resolve_one\n    original_step = GR.step\n\n    def _resolve_one(self):\n        stack = self.game.resolution_stack\n        if stack and over_action_limit(self, stack[-1].action):\n            stack.pop()\n            return []\n        return original_resolve_one(self)\n\n    def step(self):\n        game = self.game\n        if game.setup_complete and not game.game_over and not game.pending_requests and not game.resolution_stack:\n            self.__dict__.setdefault('_trigger_counts', Counter()).clear()  # the last action finished\n        return original_step(self)\n\n    GR._resolve_one = _resolve_one\n    GR.step = step\n\n\n_wz_patch_action_limit()\n\nCATALOG = load_standard_catalog()\nWZ_STANDARD = CATALOG\nWZ_IMPLEMENTED = sorted({r.content_id for m in _import_standard_modules() for r in registrations_from_module(m) if r.kind == 'card'})\n";
 
   // packages/boss-mode/py/match.py
   var match_default = `
@@ -1486,7 +1486,7 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         notes.append(f"boss {boss['name']} ({mode}), artifacts {arts}")
     waits = dict(WAIT_TIMES)
     waits.update({k: float(v) for k, v in json.loads(waits_json).items()})
-    # 10,000 steps per command (Deltacards: 1,000): Undercards' action limit (cards_live.py) stops an
+    # 10,000 steps per command (Deltacards: 1,000): Undercards' action limit (setup.py) stops an
     # endless combo after 50 repeats, which can take ~1,000 steps; this cap is only the last resort.
     config = ServerConfig(game_seed_base=int(seed), presentation=PresentationConfig(wait_times=waits),
                           max_resolution_steps_per_command=10_000)
@@ -2258,6 +2258,77 @@ def wz_duel_over():
 
   // packages/boss-mode/py/dc-files.json
   var dc_files_default = ["deltacards/__init__.py", "deltacards/actions/__init__.py", "deltacards/actions/base.py", "deltacards/actions/methods.py", "deltacards/actions/results.py", "deltacards/actions/standard.py", "deltacards/ai/__init__.py", "deltacards/ai/base.py", "deltacards/ai/simple.py", "deltacards/app/__init__.py", "deltacards/app/action_log.py", "deltacards/app/websocket/__init__.py", "deltacards/app/websocket/__main__.py", "deltacards/app/websocket/adapter.py", "deltacards/app/websocket/app.py", "deltacards/app/websocket/config.py", "deltacards/app/websocket/connection.py", "deltacards/app/websocket/errors.py", "deltacards/app/websocket/games.py", "deltacards/app/websocket/serializers.py", "deltacards/app/websocket/session.py", "deltacards/content/__init__.py", "deltacards/content/artifacts/__init__.py", "deltacards/content/artifacts/base.py", "deltacards/content/artifacts/common.py", "deltacards/content/artifacts/legendary.py", "deltacards/content/artifacts/quests.py", "deltacards/content/artifacts/token.py", "deltacards/content/card_data.py", "deltacards/content/cards/__init__.py", "deltacards/content/cards/expansions/__init__.py", "deltacards/content/cards/expansions/base/__init__.py", "deltacards/content/cards/expansions/base/base.py", "deltacards/content/cards/expansions/base/common.py", "deltacards/content/cards/expansions/base/determination.py", "deltacards/content/cards/expansions/base/epic.py", "deltacards/content/cards/expansions/base/legendary.py", "deltacards/content/cards/expansions/base/rare.py", "deltacards/content/cards/expansions/base/token.py", "deltacards/content/cards/expansions/deltarune/__init__.py", "deltacards/content/cards/expansions/deltarune/base.py", "deltacards/content/cards/expansions/deltarune/common.py", "deltacards/content/cards/expansions/deltarune/determination.py", "deltacards/content/cards/expansions/deltarune/epic.py", "deltacards/content/cards/expansions/deltarune/legendary.py", "deltacards/content/cards/expansions/deltarune/rare.py", "deltacards/content/cards/expansions/deltarune/token.py", "deltacards/content/cards/expansions/uty/all.py", "deltacards/content/cards/souls/__init__.py", "deltacards/content/cards/souls/bravery.py", "deltacards/content/cards/souls/determination.py", "deltacards/content/cards/souls/integrity.py", "deltacards/content/cards/souls/justice.py", "deltacards/content/cards/souls/kindness.py", "deltacards/content/cards/souls/patience.py", "deltacards/content/cards/souls/perseverance.py", "deltacards/content/cards/tribes/__init__.py", "deltacards/content/cards/tribes/amalgamates.py", "deltacards/content/cards/tribes/arachnids.py", "deltacards/content/cards/tribes/bargains.py", "deltacards/content/cards/tribes/chaos_weapons.py", "deltacards/content/cards/tribes/dances.py", "deltacards/content/cards/tribes/dogs.py", "deltacards/content/cards/tribes/froggits.py", "deltacards/content/cards/tribes/g_followers.py", "deltacards/content/cards/tribes/giga_attacks.py", "deltacards/content/cards/tribes/lost_souls.py", "deltacards/content/cards/tribes/molds.py", "deltacards/content/cards/tribes/packs.py", "deltacards/content/cards/tribes/pieces.py", "deltacards/content/cards/tribes/plants.py", "deltacards/content/cards/tribes/plugs.py", "deltacards/content/cards/tribes/rounds.py", "deltacards/content/cards/tribes/royal_guards.py", "deltacards/content/cards/tribes/snails.py", "deltacards/content/cards/tribes/temmies.py", "deltacards/content/cards/tribes/thrashing_parts.py", "deltacards/content/catalog.py", "deltacards/content/decorators.py", "deltacards/content/discovery.py", "deltacards/content/enchantments/__init__.py", "deltacards/content/enchantments/standard.py", "deltacards/content/frontend.py", "deltacards/content/library.py", "deltacards/content/loader.py", "deltacards/content/registration.py", "deltacards/content/registry.py", "deltacards/content/souls/__init__.py", "deltacards/content/souls/standard.py", "deltacards/dsl/__init__.py", "deltacards/dsl/aggregates.py", "deltacards/dsl/api.py", "deltacards/dsl/core.py", "deltacards/dsl/discovery.py", "deltacards/dsl/events.py", "deltacards/dsl/history.py", "deltacards/dsl/inspection.py", "deltacards/dsl/macros.py", "deltacards/dsl/predicates.py", "deltacards/dsl/selectors.py", "deltacards/dsl/transforms.py", "deltacards/dsl/values.py", "deltacards/dsl/vars.py", "deltacards/engine/__init__.py", "deltacards/engine/action_log.py", "deltacards/engine/constants.py", "deltacards/engine/effects.py", "deltacards/engine/game.py", "deltacards/engine/limits.py", "deltacards/engine/modifiers.py", "deltacards/engine/runner.py", "deltacards/engine/timing_windows.py", "deltacards/model/__init__.py", "deltacards/model/artifacts.py", "deltacards/model/cards.py", "deltacards/model/containers.py", "deltacards/model/enchantments.py", "deltacards/model/entity.py", "deltacards/model/enums.py", "deltacards/model/negative_effects.py", "deltacards/model/player.py", "deltacards/model/requests.py", "deltacards/model/slots.py", "deltacards/model/snapshots.py", "deltacards/model/souls.py", "deltacards/model/templates.py", "deltacards/model/types.py", "deltacards/scripted/__init__.py", "deltacards/scripted/builder.py", "deltacards/scripted/ir.py", "deltacards/scripted/limits.py", "deltacards/scripted/runtime.py", "deltacards/scripted/validation.py"];
+
+  // packages/deltacards/engine.js
+  var BUILT_IN = "44cfbf6a506891b536fb5f5665850ee006b59428";
+  var BUNDLE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/dc-update/dc-update/bundle.json";
+  var STORE = "wizascript-engine";
+  var KEEP = 3;
+  var KEY2 = (id) => `https://wz-engine.invalid/${encodeURIComponent(id)}`;
+  var FILE = /^deltacards\/(?:[\w-]+\/)*[\w-]+\.py$/;
+  var builtIn = () => ({ id: BUILT_IN.slice(0, 7), base: BUILT_IN, list: dc_files_default, files: {}, updates: [] });
+  function readBundle(b) {
+    if (!b || b.format !== 1 || typeof b.id !== "string" || !b.id || !/^[0-9a-f]{40}$/.test(b.base) || !Array.isArray(b.list) || b.list.length < 50 || !b.list.every((p) => FILE.test(p))) return null;
+    const files = b.files && typeof b.files === "object" ? b.files : {};
+    if (!Object.entries(files).every(([p, t]) => FILE.test(p) && typeof t === "string" && b.list.includes(p))) return null;
+    return { id: b.id, base: b.base, list: b.list, files, updates: Array.isArray(b.updates) ? b.updates.map(String) : [] };
+  }
+  async function saved(W, id) {
+    try {
+      const c = await W.caches.open(STORE);
+      const hit = await c.match(KEY2(id));
+      return hit ? readBundle(await hit.json()) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  async function save(W, text2, id) {
+    try {
+      const c = await W.caches.open(STORE);
+      await c.delete(KEY2(id));
+      await c.put(KEY2(id), new Response(text2));
+      await c.put(KEY2("last"), new Response(text2));
+      const old = (await c.keys()).filter((k) => k.url !== KEY2("last"));
+      for (const k of old.slice(0, Math.max(0, old.length - KEEP))) await c.delete(k);
+    } catch (e) {
+    }
+  }
+  async function findEngine(W, { want = null, note = () => {
+  } } = {}) {
+    if (want) {
+      const e = want === builtIn().id ? builtIn() : await saved(W, want);
+      if (e) return e;
+      note("the engine this match began with isn't here any more", want);
+    }
+    for (let i = 0; i < 3; i++) {
+      if (i) await new Promise((ok) => setTimeout(ok, 600 * i));
+      try {
+        const r = await W.fetch(BUNDLE, { cache: "no-cache" });
+        if (r.status === 404) {
+          note("engine: no dc-update branch");
+          try {
+            await (await W.caches.open(STORE)).delete(KEY2("last"));
+          } catch (e2) {
+          }
+          return builtIn();
+        }
+        if (!r.ok) continue;
+        const text2 = await r.text(), e = readBundle(JSON.parse(text2));
+        if (!e) {
+          note("engine: dc-update/bundle.json can't be used");
+          return builtIn();
+        }
+        await save(W, text2, e.id);
+        note("engine", e.id, e.updates);
+        return e;
+      } catch (e) {
+        note("engine: dc-update not reached", String(e));
+      }
+    }
+    const last = await saved(W, "last");
+    note("engine: the last one that was here", last && last.id);
+    return last || builtIn();
+  }
 
   // packages/boss-mode/py/sans.py
   var sans_default = `"""
@@ -4561,1338 +4632,6 @@ def _blueprint_choice(ctx):
         CHOICE_SELECTED.to_hand()
         >> YOU.earn_gold(CHOICE_SELECTED.cost)
         >> _script(_start_quest_for)
-    )
-`;
-
-  // packages/boss-mode/py/cards_live.py
-  var cards_live_default = `"""
-Deltacards fixes for Undercards' live game (2026-12-06), in Deltacards' own style. These are the same
-classes as the pull request to rashidsh/deltacards ("Bring card effects up to date with the live
-game"); each names the upstream file it belongs in (\`# upstream: \u2026\`).
-
-Sections:
- 1. Crash fixes and Undercards' action limit (an endless combo stops after 50 repeats).
- 2. Beta 123: 20 new cards, 2 enchantments, 25 reworks the Season 123 update missed.
- 3. Quests, artifacts and enchantments: The Dragon, the four Prophecy Murals, The Final Tragedy,
-    Gerson's Hammer, Purple Tile, with Susie and Ralsei.
- 4. Cards upstream left unfinished: Omega Flowey + Load (engine actions SaveBoard / LoadBoard),
-    Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue, The Manual.
-
-Wizascript loads this as one more content module (setup.py \`_wz_patch_cards\`): anything it redoes
-loses its upstream class first, so this version takes the id. Engine changes (TriggerAbility's Dust
-context, the action limit) are applied at runtime; nothing in the engine's files is edited.
-
-Once upstream has these: delete this file and its two lines in runtime.js (import + writeFile).
-setup.py skips the patch when the file isn't there. Keep match.py's 10,000-step cap.
-"""
-from deltacards.dsl.api import *
-from deltacards.dsl.history import HistorySelector
-from deltacards.actions.base import ActionOutcome
-from deltacards.actions.results import BoardSlotEnchantedResult, EnchantmentRemovedResult
-from deltacards.model.templates import MonsterTemplate
-
-
-# ##################################################################################################
-# 1. Crash fixes and the action limit (runtime patches first, so they are in place before anything runs)
-# ##################################################################################################
-# Runtime version of the TriggerAbility change (upstream: deltacards/actions/standard.py).
-def _wz_patch_trigger_ability():
-    from deltacards.actions import standard
-    if getattr(standard.TriggerAbility, '_wz_dust_env', False):
-        return
-    original = standard.TriggerAbility.execute
-
-    def execute(self, target, ability, *, ctx, **kwargs):
-        outcome = original(self, target, ability, ctx=ctx, **kwargs)
-        if ability is Ability.DUST:
-            for call in outcome.action_calls or ():
-                call.env.setdefault('killer', ctx.env.get('killer'))
-                call.env.setdefault('death_slot', ctx.env.get('death_slot'))
-        return outcome
-
-    standard.TriggerAbility.execute = execute
-    standard.TriggerAbility._wz_dust_env = True
-
-
-_wz_patch_trigger_ability()
-
-
-# Runtime version of the action limit (upstream: deltacards/engine/runner.py).
-def _wz_patch_action_limit():
-    from collections import Counter
-    from deltacards.engine import runner
-    from deltacards.actions.standard import TriggerAbility, TriggerEventReaction
-    from deltacards.model.enums import PlayerId
-
-    GR = runner.GameRunner
-    if getattr(GR, 'ACTION_REPEAT_LIMIT', None) is not None:
-        return  # already in the engine (or already patched)
-    GR.ACTION_REPEAT_LIMIT = 50
-
-    def part(x):
-        entity_id = getattr(x, 'id', None)
-        return entity_id if isinstance(entity_id, (int, PlayerId)) else repr(x)
-
-    def over_action_limit(self, action):
-        if isinstance(action, TriggerAbility):
-            key = ('ability', part(action.target), repr(action.ability))
-        elif isinstance(action, TriggerEventReaction):
-            key = ('reaction', part(action.entity))
-        else:
-            return False
-        counts = self.__dict__.setdefault('_trigger_counts', Counter())
-        counts[key] += 1
-        return counts[key] > self.ACTION_REPEAT_LIMIT
-
-    original_resolve_one = GR._resolve_one
-    original_step = GR.step
-
-    def _resolve_one(self):
-        stack = self.game.resolution_stack
-        if stack and over_action_limit(self, stack[-1].action):
-            stack.pop()
-            return []
-        return original_resolve_one(self)
-
-    def step(self):
-        game = self.game
-        if game.setup_complete and not game.game_over and not game.pending_requests and not game.resolution_stack:
-            self.__dict__.setdefault('_trigger_counts', Counter()).clear()  # the last action finished
-        return original_step(self)
-
-    GR._resolve_one = _resolve_one
-    GR.step = step
-
-
-_wz_patch_action_limit()
-
-
-# upstream: deltacards/content/cards/souls/perseverance.py
-@card(89)
-class PollutantGas(Spell):
-    magic = For(2, GENERATE_CARD("Toxic Spores").summon())
-
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/common.py
-@card(957)
-class PixelLizard(Monster):
-    # Only gold spent on cards: Program payments have no card (their rarity can't be read).
-    turn_end = Check(
-        (
-            GOLD_SPENT(player=YOU, scope=THIS_TURN, reason='play_monster')
-            | GOLD_SPENT(player=YOU, scope=THIS_TURN, reason='play_spell')
-        )
-        & TOKEN
-        & (TEMPLATE_NAME != "Lightning Bolt")
-    ).to(
-        GENERATE_CARD("Lightning Bolt").to_hand()
-    )
-
-
-# ##################################################################################################
-# 2. Beta 123: new cards, enchantments, and reworks the Season 123 update missed
-# ##################################################################################################
-# ================================================================== new cards (Beta 123)
-
-# upstream: deltacards/content/cards/expansions/base/rare.py
-@card(1005)
-class SteamVent(Monster):
-    dust = DEATH_SLOT.enchant(ENCHANTMENT_BY_NAME("Gathering Steam"))
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/common.py
-@card(1006)
-class Bibliox(Monster):
-    magic = YOU.choose(
-        DISCOVER(IS_SPELL, NON_TOKEN, COST == LEAST(YOU.gold, 12), n=4)
-    ).to(
-        CHOICE_SELECTED.to_hand()
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(1010)
-class Cakes(Monster):
-    generated_card: Var[Card] = Var(Card)
-    cake_id: StateVar[int] = StateVar(default=0)
-
-    magic = (
-        SetVar(var=generated_card, value=GENERATE_CARD("Cake"))
-        >> generated_card.set_stats(attack=2, hp=2)
-        >> generated_card.to_hand()
-        >> SetEntityState(state_var=cake_id, value=generated_card.id)
-    )
-
-    # The Cake this Cakes made, wherever it is now (none if its Magic never ran, e.g. when summoned).
-    support = Check(cake_id != 0).to(
-        RESOLVE_ENTITY(cake_id).buff(cost=-1, attack=+1, hp=+1)
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(1013)
-class Capn(Monster):
-    support = Check(EXISTS(ATTACKER & (TEMPLATE_NAME != "Cap'n"))).to(
-        SELF.add_keyword(HASTE)
-        >> SELF.refresh_attacks()
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(1009)
-class Sweet(Monster):
-    support = SELF.buff(attack=+1, hp=+1)
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/rare.py
-@card(1004)
-class Addison(Monster):
-    magic = (
-        For(
-            3,
-            Check(COUNT(HAND) < MAX_HAND_SIZE).to(
-                GENERATE_CARD("Hyperlink Blocked").to_hand(),
-                else_=GENERATE_CARD("Hyperlink Blocked").to_deck(pos='top'),
-            ),
-        )
-        >> SELF.schedule_delay_effect()
-    )
-
-    delay = Check(COUNT(CARDS_PLAYED(player=YOU, scope=THIS_TURN) & GENERATED_BY(SELF)) == 0).to(
-        Program(2).to(
-            ((HAND | DECK) & GENERATED_BY(SELF)).buff(cost=-1)
-        )
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(1007)
-class Shuttah(Monster):
-    magic = ALLY_SLOTS.enchant(ENCHANTMENT_BY_NAME("Photo Shoot"))
-
-
-# upstream: deltacards/content/cards/expansions/uty/all.py
-@card(1012)
-class Dina(Monster):
-    need = SUM(
-        HistorySelector(EntityDamagedResult, target=YOU)
-        | HistorySelector(EntityDamagedResult, target=OPPONENT),
-        AMOUNT,
-    ) >= 18
-
-    magic = ((HAND & IS_MONSTER) >> RANDOM(3)).buff(attack=+2, hp=+2)
-
-
-# upstream: deltacards/content/cards/expansions/uty/all.py
-@card(1003)
-class Sousborg(Monster):
-    def dust(self, ctx, **kwargs):
-        excess_damage = 0
-        for result in reversed(ctx.game.log):
-            if isinstance(result, EntityDamagedResult) and result.target_id == self.id and result.killed:
-                excess_damage = result.excess_damage
-                break
-
-        if excess_damage > 0:
-            yield ((HAND & IS_MONSTER) >> RANDOM(excess_damage)).buff(attack=+1, hp=+1)
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(1002)
-class TheTropical(Monster):
-    magic = (
-        Check(COUNT_DISTINCT(DUSTPILE, RARITY) >= 4).to(
-            SELF.add_keyword(HASTE)
-            >> SELF.add_keyword(TAUNT)
-        )
-        >> Check(COUNT_DISTINCT(DUSTPILE, RARITY) >= 6).to(
-            SELF.buff(attack=+1, hp=+1)
-            >> SELF.set_status(DODGE, value=SELF.status(DODGE) + 1)
-        )
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/rare.py
-@card(1008)
-class TitanMaw(Monster):
-    dust = GENERATE_CARD("Petrified Monster").summon()
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/rare.py
-@card(1001)
-class Balthizard(Monster):
-    magic = Check(EXISTS(HAND)).to(
-        YOU.choose(HAND).to(
-            CHOICE_SELECTED.erase()
-            >> (GENERATE_CARD("Toxic Spores").summon() * 3)
-        )
-    )
-
-
-# upstream: deltacards/content/cards/expansions/uty/all.py
-@card(1011)
-class Hermit(Monster):
-    def magic(self, ctx, **kwargs):
-        spells = (DECK & IS_SPELL & NON_TOKEN).eval(ctx=ctx)
-        if not spells:
-            return
-
-        top_cost = max(spell.cost for spell in spells)
-        spell = ctx.game.rng.choice([s for s in spells if s.cost == top_cost])
-
-        yield Cast(card=RESOLVE_ENTITY(spell.id) >> COPY(), controller=YOU, effect_target='random')
-        yield SELF.buff(attack=-top_cost)
-
-
-# ================================================================== Beta 123 changes to existing cards
-# Each replaces the class of the same id upstream (Wizascript removes the old one first).
-
-# upstream: deltacards/content/cards/expansions/base/common.py
-@card(21)
-class Tsunderplane(Monster):
-    magic = ENEMY_MONSTERS.hit(1) >> OPPONENT.hit(2)
-
-
-# upstream: deltacards/content/cards/tribes/arachnids.py
-@card(55)
-class Muffet(Monster):
-    magic = (
-        GENERATE_CARD("Spider Donut").to_hand()
-        >> GENERATE_CARD("Spider Croissant").to_deck()
-    )
-
-    turn_end = GENERATE_CARD("Spider Donut").to_hand()
-
-
-# upstream: deltacards/content/cards/expansions/base/rare.py
-@card(135)
-class BigMouth(Monster):
-    _effect = ((ENEMY_MONSTERS & (COST <= 2)) >> RANDOM(1)).kill().to(
-        YOU.heal(3)
-    )
-
-    magic = _effect
-    turn_start = _effect
-
-
-# upstream: deltacards/content/cards/expansions/base/rare.py
-@card(186)
-class TrashTornado(Monster):
-    magic = SELF.schedule_delay_effect()
-
-    delay = (
-        (LOOP_COPY & HAND).buff(attack=+1, hp=+1)
-        >> (LOOP_COPY & HAND).to_deck()
-    )
-
-
-# upstream: deltacards/content/cards/expansions/base/common.py
-@card(247)
-class DressLion(Monster):
-    turbo = SELF.buff(attack=+1)
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/determination.py
-@card(263)
-class Kris(Monster):
-    last_refresh_turn: StateVar[int | None] = StateVar(default=None)
-    drawn_monster: Var[Card] = Var(Card)
-
-    @on_event(AttackDeclaredResult)
-    def on_attack_declared(self, res: AttackDeclaredResult, game, **kwargs):
-        if res.attacker_id != self.id:
-            return None
-
-        defender = game.entity(res.defender_id)
-        if not isinstance(defender, Monster):
-            return None
-
-        return (
-            SELF.buff(attack=+1, hp=+1)
-            >> defender.actions.silence()
-            >> SetVar(var=Kris.drawn_monster, value=(DECK & IS_MONSTER).first())
-            >> YOU.draw(Kris.drawn_monster).to(
-                Kris.drawn_monster.buff(
-                    attack=SELF.buffs.attack,
-                    hp=SELF.buffs.max_hp
-                )
-            )
-        )
-
-    # This can attack twice per turn.
-    @on_event(AttackResolvedResult)
-    def on_attack_resolved(self, res: AttackResolvedResult, game, **kwargs):
-        if res.attacker_id != self.id or res.attacker_dead:
-            return None
-
-        # On the turn it's played it only had Haste (lost when attacking), so it keeps that limit.
-        refresh = SELF.refresh_attacks()
-        if self.age == 0:
-            refresh = refresh >> SELF.add_keyword(HASTE)
-
-        return OncePerTurn(Kris.last_refresh_turn, refresh)
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(266)
-class CloverHydra(Monster):
-    targets = ALLIES | ENEMIES
-
-    drawn_card: Var[StepResult] = Var(StepResult)
-
-    magic = (
-        TARGET.hit(3)
-        >> YOU.heal(3)
-        >> For(
-            3,
-            YOU.draw_next().store_result(drawn_card).to(
-                Buff(target=drawn_card.card_id, cost=-1)
-            )
-        )
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/determination.py
-@card(518)
-class TheVessel(Monster):
-    copied_card: Var[Card] = Var(Card)
-
-    _last_card_played = (
-        (
-            CARDS_PLAYED(player=YOU)
-            & NON_TOKEN
-            & (TEMPLATE_ID != SELF.template_id)
-        ).last()
-        >> AS_CARDS()
-    )
-
-    magic = (
-        SELF.turn_into(GENERATE_CARD("True Vessel"))
-        >> (LOOP_COPY & HAND).to_deck()
-        >> SetVar(var=copied_card, value=_last_card_played >> COPY())
-        >> copied_card.to_hand()
-    )
-
-
-# upstream: deltacards/content/cards/expansions/base/common.py
-@card(563)
-class IcedButterfly(Monster):
-    generated_card: Var[Card] = Var(Card)
-
-    magic = (
-        SetVar(var=generated_card, value=GENERATE_CARD("Iced Butterfly"))
-        >> generated_card.buff(hp=+1)
-        >> generated_card.summon()
-    )
-
-
-# upstream: deltacards/content/cards/expansions/base/token.py
-@card(615)
-class ToxicCloud(Monster):
-    dust = Check(KILLER & IS_MONSTER).to(
-        KILLER.set_status(MOLD_SPORE, value=KILLER.status(MOLD_SPORE) + 1)
-        >> KILLER.add_keyword(KR)
-        >> KILLER.buff(attack=-1, hp=-1)
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(635)
-class SusieStatue(Monster):
-    magic = (
-        (ALLY_MONSTERS & ~SELF)
-        | FRONT(SELF)
-    ).set_stats(attack=3, hp=3)
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/rare.py
-@card(639)
-class Alterman(Monster):
-    targets = ALLY_MONSTERS & ~SELF
-
-    magic = TARGET.silence() >> TARGET.kill().to(
-        Switch(
-            left=SELF.buff(hp=+3) >> SELF.add_keyword(TAUNT),
-            right=SELF.buff(attack=+2) >> SELF.add_keyword(HASTE),
-        )
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/token.py
-@card(725)
-class ShadowCrystal(Spell):
-    magic = YOU.choose(
-        (
-            CARD_LIBRARY
-            & IS_MONSTER
-            & (RARITY == LEGENDARY)
-            & (TEMPLATE_NAME != "Seam")
-        ) >> GENERATE_CARD()
-    ).to(
-        CHOICE_SELECTED.to_hand()
-    )
-
-
-# upstream: deltacards/content/cards/expansions/base/common.py
-@card(805)
-class Yandereplane(Monster):
-    magic = SELF.schedule_delay_effect()
-
-    delay = Check(~SELF.has_attacked).to(
-        SELF.kill()
-        >> ENEMY_MONSTERS.hit(3)
-    )
-
-
-# upstream: deltacards/content/cards/tribes/rounds.py
-@card(818)
-class TheFirstRound(Spell):
-    targets = ALLIES | ENEMIES
-
-    magic = TARGET.hit(1)
-
-    bullseye = GENERATE_CARD("The Second Round").to_hand()
-
-
-# upstream: deltacards/content/cards/tribes/rounds.py
-@card(819)
-class TheSecondRound(Spell):
-    targets = ALLIES | ENEMIES
-
-    magic = TARGET.hit(2)
-
-    bullseye = GENERATE_CARD("The Third Round").to_hand()
-
-
-# upstream: deltacards/content/cards/tribes/rounds.py
-@card(820)
-class TheThirdRound(Spell):
-    targets = ALLIES | ENEMIES
-
-    magic = TARGET.hit(3)
-
-    bullseye = GENERATE_CARD("The Fourth Round").to_hand()
-
-
-# upstream: deltacards/content/cards/tribes/rounds.py
-@card(821)
-class TheFourthRound(Spell):
-    targets = ALLIES | ENEMIES
-
-    magic = TARGET.hit(4)
-
-    bullseye = GENERATE_CARD("The Fifth Round").to_hand()
-
-
-# upstream: deltacards/content/cards/tribes/rounds.py
-@card(822)
-class TheFifthRound(Spell):
-    targets = ALLIES | ENEMIES
-
-    magic = TARGET.hit(5)
-
-    bullseye = GENERATE_CARD("The Final Round").to_hand()
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/token.py
-@card(936)
-class BlackKnife(Spell):
-    damage_not_dealt: Var[int] = Var(int, default=0)
-
-    turbo = (
-        SELF.erase()
-        >> YOU.draw_next()
-        >> For(
-            4,
-            effect=Check(COUNT(ALLY_MONSTERS) > 0).to(
-                (ALLY_MONSTERS >> RANDOM(1)).hit(1),
-                else_=SetVar(
-                    var=damage_not_dealt,
-                    value=damage_not_dealt + 1
-                )
-            )
-        )
-        >> Check(damage_not_dealt > 0).to(
-            YOU.hit(damage_not_dealt)
-        )
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(946)
-class TallBloxer(Monster):
-    dustpile_cards: Var[TargetSelector] = Var(TargetSelector)
-    copied_cards: Var[TargetSelector] = Var(TargetSelector)
-
-    magic = (
-        SetVar(
-            var=dustpile_cards,
-            value=(
-                (
-                        DUSTPILE
-                        & IS_MONSTER
-                        & NON_TOKEN
-                        & (COST <= 3)
-                )
-                >> RANDOM(999)
-                >> DISTINCT(TEMPLATE_ID)
-                >> RANDOM(3)
-           )
-        )
-        >> SetVar(var=copied_cards, value=dustpile_cards >> COPY())
-        >> dustpile_cards.erase()
-        >> copied_cards.add_keyword(HASTE)
-        >> copied_cards.summon()
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/legendary.py
-@card(965)
-class Blue(Monster):
-    blue_rose: Var[Card] = Var(Card)
-
-    need = (
-        SPENT_GOLD_AMOUNT(
-            player=YOU,
-            scope=THIS_TURN,
-            reason='play_monster'
-        )
-        + SPENT_GOLD_AMOUNT(
-            player=YOU,
-            scope=THIS_TURN,
-            reason='play_spell'
-        )
-    ) >= 8
-
-    magic = For(
-        3,
-        SetVar(var=blue_rose, value=GENERATE_CARD("Blue Rose"))
-        >> Check(EMPTY_SLOTS(BOARD) > 0).to(
-            blue_rose.summon(),
-            else_=(
-                blue_rose.buff(attack=+1, hp=+1)
-                >> blue_rose.add_keyword(HASTE)
-                >> blue_rose.to_hand()
-            )
-        )
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/token.py
-@card(983)
-class OurOMEGA(Spell):
-    chosen_card: Var[Card] = Var(Card)
-
-    magic = YOU.choose(
-        (
-            CARD_BY_NAME("Aqua")
-            | CARD_BY_NAME("Seth")
-            | CARD_BY_NAME("Green")
-            | CARD_BY_NAME("Yellow")
-            | CARD_BY_NAME("Blue")
-            | CARD_BY_NAME("Orange")
-        ) >> GENERATE_CARD()
-    ).to(
-        SetVar(var=chosen_card, value=CHOICE_SELECTED)
-        >> chosen_card.buff(cost=-1, attack=+1, hp=+1)
-        >> chosen_card.to_hand()
-        >> SELF.schedule_delay_effect()
-    )
-
-    delay = (chosen_card & HAND).to_deck()
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(992)
-class IceEBanner(Monster):
-    targets = ALL_MONSTERS
-
-    magic = (
-        TARGET.silence()
-        >> TARGET.paralyze()
-        >> TARGET.add_keyword(KR)
-        >> TARGET.set_status(MOLD_SPORE, value=TARGET.status(MOLD_SPORE) + 1)
-        >> TARGET.add_keyword(WANTED)
-    )
-
-
-# ================================================================== new enchantments (Beta 123)
-
-# --- New in Beta 123 (not in the engine's card snapshot) ---
-
-# upstream: deltacards/content/cards/expansions/deltarune/rare.py
-@card(1025)
-class RedWisp(Monster):
-    turn_end = ((ALLY_MONSTERS & ~SELF) >> RANDOM(1)).buff(attack=+1)
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/common.py
-@card(1027)
-class PixelMonster(Monster):
-    targets = ALL_MONSTERS
-
-    magic = TARGET.buff(attack=+1, hp=+1)
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(1028)
-class BattleBall(Monster):
-    buffed_monsters: Var[TargetSelector] = Var(TargetSelector)
-
-    magic = (
-        SetVar(var=buffed_monsters, value=ADJACENT(SELF) & ALLY_MONSTERS)
-        >> buffed_monsters.buff(attack=+2, hp=+2)
-        >> buffed_monsters.add_keyword(HASTE)
-        >> SELF.schedule_delay_effect()
-    )
-
-    delay = (buffed_monsters & ALLY_MONSTERS).silence()
-
-
-# upstream: deltacards/content/cards/expansions/uty/all.py
-@card(1029)
-class TheShufflers(Monster):
-    copied_card: Var[Card] = Var(Card)
-
-    targets = HAND & IS_MONSTER & NON_DT
-
-    magic = (
-        SetVar(var=copied_card, value=TARGET >> COPY())
-        >> copied_card.set_stats(attack=3, hp=3)
-        >> copied_card.summon()
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/epic.py
-@card(1026)
-class TitanHand(Monster):
-    erased_count: Var[int] = Var(int)
-
-    # Oldest first; one hit of (erased // 3) DMG, not separate 1-DMG hits.
-    magic = (
-        SetVar(var=erased_count, value=COUNT((DUSTPILE & IS_MONSTER)[:18]))
-        >> (DUSTPILE & IS_MONSTER)[:18].erase()
-        >> Check(erased_count >= 3).to(ENEMIES.hit(erased_count // 3))
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/token.py
-@card(1030)
-class RudeBuster(Spell):
-    magic = (
-        Check(EXISTS(DECK)).to(
-            YOU.choose(DECK).to(CHOICE_SELECTED.erase())
-        )
-        >> ((ENEMY_MONSTERS & (HP == MAXVAL(ENEMY_MONSTERS, HP))) >> RANDOM(1)).hit(4)
-        >> Check(~EXISTS(DECK)).to(
-            LOOP_COPY.turn_into(GENERATE_CARD("Red Buster"))
-        )
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/token.py
-@card(1031)
-class RedBuster(Spell):
-    targets = ALLIES | ENEMIES
-
-    magic = TARGET.hit(10)
-
-
-# upstream: deltacards/content/enchantments/standard.py
-@enchantment('gathering-steam')
-class GatheringSteam(Enchantment):
-    name = "Gathering Steam"
-
-    turn_end = SELF.update_enchantment_counter(+1)
-
-    @on_event(MonsterSummonedResult)
-    def on_monster_summoned(self, res: MonsterSummonedResult, game, **kwargs):
-        if not res.is_played:
-            return None
-
-        if res.monster.slot_id != self.slot_id:
-            return None
-
-        return (
-            RESOLVE_ENTITY(res.monster_id).add_keyword(HASTE)
-            >> RESOLVE_ENTITY(res.monster_id).buff(attack=SELF.counter // 2)
-            >> SELF.expire_enchantment()
-        )
-
-
-# upstream: deltacards/content/enchantments/standard.py
-@enchantment('photo-shoot')
-class PhotoShoot(Enchantment):
-    name = "Photo Shoot"
-
-    copied_card: Var[Card] = Var(Card)
-
-    def turn_end(self, ctx, **kwargs):
-        game = ctx.game
-        player = game.player(self.controller_id)
-        photo_shoots = [
-            enchantment
-            for pos in range(player.board.MAX_CARDS)
-            if (enchantment := game.enchantment_on_slot(game.board_slot(player, pos))) is not None
-            and enchantment.name == self.name
-        ]
-
-        def monster_on(enchantment):
-            monster_id = game.entity(enchantment.slot_id).monster_id
-            return game.entity(monster_id) if monster_id is not None else None
-
-        monsters = [monster_on(e) for e in photo_shoots]
-        if not all(m is not None and m.template.rarity is not CardRarity.DETERMINATION for m in monsters):
-            return
-
-        here = monster_on(self)
-        if here.template_name != "Shuttah":
-            yield (
-                SetVar(var=PhotoShoot.copied_card, value=THIS_SLOT_MONSTER >> COPY())
-                >> PhotoShoot.copied_card.buff(cost=-1)
-                >> PhotoShoot.copied_card.to_hand()
-            )
-
-        yield SELF.expire_enchantment()
-
-
-# ##################################################################################################
-# 3. Quests, artifacts and enchantments (The Dragon, the Prophecy Murals, Gerson's Hammer, Purple Tile) and the cards that use them
-# ##################################################################################################
-# ================================================================== cards
-
-# upstream: deltacards/content/cards/expansions/deltarune/legendary.py
-@card(264)
-class Ralsei(Monster):
-    game_start = (
-        YOU.add_artifact(ARTIFACT_BY_NAME("Blade Prophecy"))
-        >> YOU.add_artifact(ARTIFACT_BY_NAME("Roots Prophecy"))
-        >> YOU.add_artifact(ARTIFACT_BY_NAME("Lancer Prophecy"))
-        >> YOU.add_artifact(ARTIFACT_BY_NAME("Heroes Prophecy"))
-    )
-
-    @on_event(EntityDamagedResult)
-    def on_entity_damaged(self, res: EntityDamagedResult, game, **kwargs):
-        if res.source_id != self.id:
-            return None
-
-        return YOU.heal(res.amount)
-
-    def magic(self, ctx, **kwargs):
-        if not (YOU & HAS_ARTIFACT("The Final Tragedy")).eval(ctx=ctx):
-            yield YOU.add_artifact(ARTIFACT_BY_NAME("The Final Tragedy"))
-
-        completed_quests = [
-            artifact
-            for artifact in ctx.game.player(self.controller_id).artifacts
-            if artifact.is_quest and artifact.counter >= type(artifact).quest_goal
-        ]
-        yield For(1 + len(completed_quests), ENEMY_MONSTERS.hit(2))
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/legendary.py
-@card(280)
-class Susie(Monster):
-    targets = HAND
-
-    erased_cards: Var[TargetSelector] = Var(TargetSelector)
-
-    game_start = YOU.add_artifact(ARTIFACT_BY_NAME("The Dragon"))
-
-    magic = (
-        SetVar(var=erased_cards, value=ADJACENT_IN_HAND(TARGET))
-        >> SELF.buff(
-            attack=COUNT(erased_cards) * 2,
-            hp=COUNT(erased_cards) * 2,
-        )
-        >> erased_cards.erase()
-    )
-
-
-# ================================================================== quests
-
-# upstream: deltacards/content/artifacts/quests.py
-@artifact(91)
-class BladeProphecy(QuestArtifact):
-    name = "Blade Prophecy"
-    rarity = ArtifactRarity.TOKEN
-
-    quest_goal = 30
-
-    reward_cards: Var[TargetSelector] = Var(TargetSelector)
-
-    @on_event(AttackDeclaredResult)
-    def on_attack_declared(self, res: AttackDeclaredResult, game, **kwargs):
-        attacker = game.entity(res.attacker_id)
-        if not isinstance(attacker, Monster) or attacker.controller_id != self.controller_id:
-            return None
-
-        return (
-            SELF.update_artifact_counter(+1)
-            >> Check(SELF.counter >= SELF.quest_goal).to(
-                SetVar(
-                    var=BladeProphecy.reward_cards,
-                    value=(CARD_LIBRARY & IS_SPELL & NON_TOKEN) >> RANDOM(3) >> GENERATE_CARD(),
-                )
-                >> BladeProphecy.reward_cards.buff(cost=-2)
-                >> BladeProphecy.reward_cards.to_hand()
-                >> SELF.toggle_artifact(False)
-            )
-        )
-
-
-# upstream: deltacards/content/artifacts/quests.py
-@artifact(92)
-class RootsProphecy(QuestArtifact):
-    name = "Roots Prophecy"
-    rarity = ArtifactRarity.TOKEN
-
-    quest_goal = 99
-
-    @on_event(EntityDamagedResult)
-    def on_entity_damaged(self, res: EntityDamagedResult, game, **kwargs):
-        source = game.entity(res.source_id)
-        if not isinstance(source, Monster) or source.controller_id != self.controller_id:
-            return None
-
-        dealt = res.amount - res.excess_damage
-        if dealt <= 0:
-            return None
-
-        return (
-            SELF.update_artifact_counter(LEAST(dealt, SELF.quest_goal - SELF.counter))
-            >> Check(SELF.counter >= SELF.quest_goal).to(
-                (HAND & IS_MONSTER).add_keyword(HASTE)
-                >> SELF.toggle_artifact(False)
-            )
-        )
-
-
-# upstream: deltacards/content/artifacts/quests.py
-@artifact(93)
-class LancerProphecy(QuestArtifact):
-    name = "Lancer Prophecy"
-    rarity = ArtifactRarity.TOKEN
-
-    quest_goal = 6
-
-    @on_event(SpellCastResult)
-    def on_spell_cast(self, res: SpellCastResult, game, **kwargs):
-        if res.player_id != self.controller_id:
-            return None
-
-        if res.card.template.cost < 1:
-            return None
-
-        # Unique: the first time you cast this spell this game.
-        earlier = [
-            r for r in game.log
-            if isinstance(r, SpellCastResult)
-            and r is not res
-            and r.player_id == self.controller_id
-            and r.card.template.id == res.card.template.id
-        ]
-        if earlier:
-            return None
-
-        return (
-            SELF.update_artifact_counter(+1)
-            >> Check(SELF.counter >= SELF.quest_goal).to(
-                ((HAND & (COST == MAXVAL(HAND, COST))) >> RANDOM(1)).buff(cost=-6)
-                >> SELF.toggle_artifact(False)
-            )
-        )
-
-
-# upstream: deltacards/content/artifacts/quests.py
-@artifact(94)
-class HeroesProphecy(QuestArtifact):
-    name = "Heroes Prophecy"
-    rarity = ArtifactRarity.TOKEN
-
-    quest_goal = 5
-
-    @on_event(CardPlayedResult)
-    def on_card_played(self, res: CardPlayedResult, game, **kwargs):
-        if res.player_id != self.controller_id:
-            return None
-
-        played_card = game.entity(res.card_id)
-        if not isinstance(played_card, Monster) or played_card.template.cost < 9:
-            return None
-
-        return (
-            SELF.update_artifact_counter(+1)
-            >> Check(SELF.counter >= SELF.quest_goal).to(
-                ((ENEMY_MONSTERS & (HP == MAXVAL(ENEMY_MONSTERS, HP))) >> RANDOM(1)).hit(10)
-                >> SELF.toggle_artifact(False)
-            )
-        )
-
-
-# upstream: deltacards/content/artifacts/quests.py
-@artifact(95)
-class TheDragon(QuestArtifact):
-    name = "The Dragon"
-    rarity = ArtifactRarity.TOKEN
-
-    quest_goal = 7
-
-    def turn_end(self, ctx, **kwargs):
-        player = ctx.game.player(self.controller_id)
-        to_draw = min(3 - len(player.hand), len(player.deck))
-        if to_draw <= 0:
-            return
-
-        yield For(to_draw, YOU.draw_next())
-        yield (
-            SELF.update_artifact_counter(LEAST(to_draw, SELF.quest_goal - SELF.counter))
-            >> Check(SELF.counter >= SELF.quest_goal).to(
-                GENERATE_CARD("Rude Buster").to_hand()
-                >> SELF.toggle_artifact(False)
-            )
-        )
-
-
-# ================================================================== artifacts
-
-# upstream: deltacards/content/artifacts/token.py
-@artifact(90)
-class TheFinalTragedy(Artifact):
-    name = "The Final Tragedy"
-    rarity = ArtifactRarity.TOKEN
-
-    _murals = ("Blade Prophecy", "Roots Prophecy", "Lancer Prophecy", "Heroes Prophecy")
-
-    def turn_start(self, ctx, **kwargs):
-        completed_quests = {
-            artifact.name
-            for artifact in ctx.game.player(self.controller_id).artifacts
-            if artifact.is_quest and artifact.counter >= type(artifact).quest_goal
-        }
-        if all(name in completed_quests for name in self._murals):
-            yield OPPONENT.kill()
-
-
-# ================================================================== enchantments
-
-# upstream: deltacards/content/enchantments/standard.py
-@enchantment('purple-tile')
-class PurpleTile(Enchantment):
-    name = "Purple Tile"
-
-    @on_event(MonsterSummonedResult)
-    def on_monster_summoned(self, res: MonsterSummonedResult, game, **kwargs):
-        if not res.is_played:
-            return None
-
-        if res.monster.slot_id != self.slot_id:
-            return None
-
-        return (
-            RESOLVE_ENTITY(res.monster_id).summon(controller=OPPONENT)
-            >> SELF.expire_enchantment()
-        )
-
-
-# upstream: deltacards/content/enchantments/standard.py before 'soil'
-@enchantment('gersons-hammer')
-class GersonsHammer(Enchantment):
-    name = "Gerson's Hammer"
-
-    last_refresh_turn: StateVar[int | None] = StateVar(default=None)
-
-    def iter_modifiers(self, game):
-        slot = game.entity(self.slot_id)
-
-        def applies(q: DamageQuery) -> bool:
-            return (
-                isinstance(q.source, Monster)
-                and q.source.id == slot.monster_id
-                and isinstance(q.target, Monster)
-            )
-
-        yield IntModifier(
-            kind=ModKind.DAMAGE,
-            layer=DamageLayer.ADD,
-            source=self,
-            description="The monster here deals 1 more DMG to monsters",
-            applies=applies,
-            apply=lambda damage, q: damage + 1,
-        )
-
-    @on_event(AttackResolvedResult)
-    def on_attack_resolved(self, res: AttackResolvedResult, game, **kwargs):
-        if res.attacker.slot_id != self.slot_id or res.attacker_dead:
-            return None
-
-        attacker = RESOLVE_ENTITY(res.attacker_id)
-        return OncePerTurn(
-            GersonsHammer.last_refresh_turn,
-            attacker.add_keyword(HASTE) >> attacker.refresh_attacks(),
-        )
-
-    @on_event(MonsterKilledResult)
-    def on_monster_killed(self, res: MonsterKilledResult, game, **kwargs):
-        if res.monster.slot_id != self.slot_id:
-            return None
-
-        slot = game.entity(self.slot_id)
-        return (
-            (RESOLVE_ENTITY(res.monster_id) >> EXACT_COPY()).summon(
-                controller=YOU,
-                pos=slot.pos,
-                hp=res.monster.max_hp,
-            )
-            >> SELF.expire_enchantment()
-        )
-
-
-# ##################################################################################################
-# 4. Unfinished upstream cards (Omega Flowey + Load and their engine actions, Hyper Goner, Fire Trap, Glyde, Seam, Ponman Statue, The Manual)
-# ##################################################################################################
-PIECE = HAS_TRIBE(Tribe.PIECE)  # as in upstream tribes/pieces.py
-
-
-# ================================================================== engine actions
-
-# upstream: deltacards/actions/standard.py
-class SaveBoard(Action):
-    """Remember both boards as they are now (Omega Flowey). One save per game, shared by both players."""
-
-    def execute(self, *, ctx, **kwargs):
-        from dataclasses import replace
-
-        game = ctx.game
-        saved = []
-        for player in game.players.values():
-            for pos in range(player.board.MAX_CARDS):
-                card = player.board[pos]
-                if card is None:
-                    continue
-                saved.append(dict(
-                    template_id=card.template.id,
-                    controller_id=card.controller_id,
-                    owner_id=card.owner_id,
-                    pos=pos,
-                    base=replace(card.base),
-                    buffs=replace(card.buffs),
-                    keywords=card.keywords,
-                    statuses=dict(card.statuses),
-                    active_abilities=set(card.active_abilities),
-                    caught_card=card.caught_card,
-                    hp_missing=card.hp_missing,
-                    age=card.age,
-                    has_attacked=card.has_attacked,
-                    creator_id=card.creator_id,
-                    creator_base_identity=card.creator_base_identity,
-                    state=dict(card.state),
-                ))
-
-        saved_enchantments = []
-        for player in game.players.values():
-            for pos in range(player.board.MAX_CARDS):
-                enchantment = game.enchantment_on_slot(game.board_slot(player, pos))
-                if enchantment is None:
-                    continue
-                saved_enchantments.append(dict(
-                    type=type(enchantment),
-                    controller_id=player.id,
-                    pos=pos,
-                    counter=enchantment.counter,
-                    active=enchantment.active,
-                    creator_id=enchantment.creator_id,
-                    creator_base_identity=enchantment.creator_base_identity,
-                    state=dict(enchantment.state),
-                ))
-
-        game.saved_board = (saved, saved_enchantments)
-        return ActionOutcome(success=True)
-
-
-# upstream: deltacards/actions/standard.py
-class LoadBoard(Action):
-    """Replace both boards with the last SaveBoard (Load). Removed monsters don't die; nothing replays."""
-
-    def execute(self, *, ctx, **kwargs):
-        from dataclasses import replace
-
-        game = ctx.game
-        if getattr(game, 'saved_board', None) is None:
-            return ActionOutcome(success=False)
-        saved, saved_enchantments = game.saved_board
-
-        for player in game.players.values():
-            for pos in range(player.board.MAX_CARDS):
-                card = player.board[pos]
-                if card is not None:
-                    game.move_card(card, card.controller_id, CardZone.ERASED)
-
-        for s in saved:
-            card = game.create_card(
-                s['template_id'],
-                controller_id=s['controller_id'],
-                creator_id=s['creator_id'],
-                creator_base_identity=s['creator_base_identity'],
-            )
-            game.move_card(card, s['controller_id'], CardZone.BOARD, pos=s['pos'])
-            card.owner_id = s['owner_id']
-            card.base = replace(s['base'])
-            card.buffs = replace(s['buffs'])
-            card.keywords = s['keywords']
-            card.statuses = dict(s['statuses'])
-            card.active_abilities = set(s['active_abilities'])
-            card.caught_card = s['caught_card']
-            card.hp_missing = s['hp_missing']
-            card.age = s['age']
-            card.has_attacked = s['has_attacked']
-            card.state = dict(s['state'])
-
-        results = []
-        for player in game.players.values():
-            for pos in range(player.board.MAX_CARDS):
-                slot = game.board_slot(player, pos)
-                enchantment = game.enchantment_on_slot(slot)
-                if enchantment is None:
-                    continue
-                snapshot = enchantment.to_snapshot()
-                game.remove_enchantment(enchantment)
-                results.append(EnchantmentRemovedResult(
-                    source_id=ctx.source.id, player_id=player.id, slot_id=slot.id,
-                    slot=slot.to_snapshot(), enchantment_id=enchantment.id, enchantment=snapshot,
-                    reason='replaced',
-                ))
-
-        for s in saved_enchantments:
-            slot = game.board_slot(s['controller_id'], s['pos'])
-            enchantment = game.create_enchantment(
-                s['type'],
-                slot,
-                creator_id=s['creator_id'],
-                creator_base_identity=s['creator_base_identity'],
-            )
-            enchantment.counter = s['counter']
-            enchantment.active = s['active']
-            enchantment.state = dict(s['state'])
-            results.append(BoardSlotEnchantedResult(
-                source_id=ctx.source.id, player_id=slot.controller_id, slot_id=slot.id,
-                slot=slot.to_snapshot(), enchantment_id=enchantment.id,
-                enchantment=enchantment.to_snapshot(), replaced_enchantment=None,
-            ))
-
-        game.rules.invalidate()
-        return ActionOutcome(success=True, results=results)
-
-
-# ================================================================== cards
-
-# upstream: deltacards/content/cards/tribes/plants.py
-@card(117)
-class OmegaFlowey(Monster):
-    magic = SaveBoard() >> GENERATE_CARD("Load").to_hand()
-
-
-# upstream: deltacards/content/cards/expansions/base/token.py
-@card(358)
-class Load(Spell):
-    magic = LoadBoard()
-
-
-# upstream: deltacards/content/cards/tribes/pieces.py
-@card(313)
-class PonmanStatue(Monster):
-    need = COUNT(DUSTPILE & PIECE & NON_TOKEN) >= 18
-
-    magic = GENERATE_CARD("Ponqueen").to_hand()
-
-
-# upstream: deltacards/content/cards/souls/determination.py
-@card(70)
-class HyperGoner(Spell):
-    targets = ENEMY_MONSTERS
-
-    # Kill order (Undercards): the enemy side left to right, then your side left to right.
-    magic = ((ENEMY_MONSTERS & ~TARGET) | ALLY_MONSTERS).kill()
-
-
-# upstream: deltacards/content/cards/expansions/base/rare.py
-@card(216)
-class FireTrap(Monster):
-    # Any enemy slot, occupied or not; an enchantment already there is replaced.
-    turn_end = (ENEMY_SLOTS >> RANDOM(1)).enchant(
-        ENCHANTMENT_BY_NAME("The Flame")
-    )
-
-
-# upstream: deltacards/content/cards/expansions/base/rare.py
-@card(49)
-class Glyde(Monster):
-    each: Var[Card] = Var(Card)
-
-    def _steal_from(hand, each=each):
-        # 1 ATK and 1 HP from each monster, only what it can give (min. 1 HP); Glyde gains what it took.
-        return ForEach(
-            hand & IS_MONSTER,
-            var=each,
-            effect=(
-                Check(each.attack >= 1).to(
-                    each.buff(attack=-1) >> SELF.buff(attack=+1)
-                )
-                >> Check(each.hp >= 2).to(
-                    each.buff(hp=-1) >> SELF.buff(hp=+1)
-                )
-            ),
-        )
-
-    # Program (4) is paid whenever it can do something: 4+ G left and a monster in the enemy hand.
-    magic = Check(EXISTS(OPPONENT_HAND & IS_MONSTER)).to(
-        Program(4).to(
-            _steal_from(OPPONENT_HAND),
-            else_=_steal_from(HAND),
-        ),
-        else_=_steal_from(HAND),
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/legendary.py
-@card(472)
-class Seam(Monster):
-    def need(self, ctx, **kwargs):
-        # Your starting deck has no LEGENDARY monster other than Seam.
-        cards = ctx.game.content.cards
-        return not any(
-            template_id != self.template_id
-            and isinstance(cards.get(template_id), MonsterTemplate)
-            and cards.get(template_id).rarity is CardRarity.LEGENDARY
-            for template_id in ctx.game.player(self.controller_id).starting_deck_card_ids
-        )
-
-    # Only the first Seam you play in a game (any copy, Generated ones too, or a Seam played again).
-    # (This play isn't in the history yet while its Magic resolves.)
-    magic = Check(
-        COUNT(CARDS_PLAYED(player=YOU) & (TEMPLATE_ID == SELF.template_id)) == 0
-    ).to(
-        GENERATE_CARD("Shadow Crystal").to_hand() * 2
-    )
-
-
-# upstream: deltacards/content/cards/expansions/deltarune/rare.py
-@card(730)
-class TheManual(Monster):
-    # Beta 123 dropped "different": the 3 choices can repeat (a spell cast more often is more likely).
-    magic = YOU.choose(
-        (
-            SPELLS_CAST(player=YOU)
-            & (CARD_SOUL != None)
-            & (CARD_SOUL != PLAYER_SOUL(player=YOU))
-        )
-        >> AS_TEMPLATES()
-        >> RANDOM(3)
-        >> GENERATE_CARD()
-    ).to(
-        CHOICE_SELECTED.buff(cost=-2)
-        >> CHOICE_SELECTED.to_hand()
     )
 `;
 
@@ -11251,14 +9990,14 @@ WZ_EXT_VERSION = 21
   }
 
   // packages/deltacards/duel/watch.js
-  var KEY2 = "wzDuel.friends";
+  var KEY3 = "wzDuel.friends";
   var GAP = 250;
   var MAX2 = 2e5;
   function isFriend(W, name) {
     const low = String(name).toLowerCase();
     if (Array.isArray(W.selfFriends) && W.selfFriends.some((f) => f && [f.username, f.name].some((x) => String(x || "").toLowerCase() === low))) return true;
     try {
-      return JSON.parse(localStorage.getItem(KEY2) || "[]").includes(low);
+      return JSON.parse(localStorage.getItem(KEY3) || "[]").includes(low);
     } catch (e) {
       return false;
     }
@@ -11365,10 +10104,10 @@ WZ_EXT_VERSION = 21
   }
 
   // packages/core/self-look.js
-  var KEY3 = "wizascript.self";
+  var KEY4 = "wizascript.self";
   function read() {
     try {
-      const v = JSON.parse(GM_getValue(KEY3, "null"));
+      const v = JSON.parse(GM_getValue(KEY4, "null"));
       return v && typeof v === "object" ? v : null;
     } catch (e) {
       return null;
@@ -11878,19 +10617,19 @@ WZ_EXT_VERSION = 21
       if (!d) throw new Error(`No finished ${ref.soul} deck. Pick another one.`);
       return { deck: { soul: ref.soul, cards: d.cards, artifacts: d.artifacts }, entities: [] };
     }
-    const saved = openDeck(W, ref);
+    const saved2 = openDeck(W, ref);
     let entities = [];
-    if (saved.custom.length) {
+    if (saved2.custom.length) {
       const records = (await readDb(W) || {}).entities || [];
       const name = (id) => {
         const r = records.find((x) => x.contentId === id);
         return r ? r.definition.name : "A card that isn't there any more";
       };
-      const bad = saved.custom.filter((id) => !isReady(records.find((r) => r.contentId === id)));
+      const bad = saved2.custom.filter((id) => !isReady(records.find((r) => r.contentId === id)));
       if (bad.length) throw new Error(`Not finished in the Deltacards Editor: ${bad.map(name).join(", ")}.`);
-      entities = neededRecords(records, saved.custom).filter(isReady).map((r) => ({ contentId: r.contentId, kind: r.kind, definition: noPictures(cleanDef(r.definition)), implementation: r.implementation }));
+      entities = neededRecords(records, saved2.custom).filter(isReady).map((r) => ({ contentId: r.contentId, kind: r.kind, definition: noPictures(cleanDef(r.definition)), implementation: r.implementation }));
     }
-    return { deck: { soul: saved.soul, cards: saved.cards, artifacts: saved.artifacts }, entities };
+    return { deck: { soul: saved2.soul, cards: saved2.cards, artifacts: saved2.artifacts }, entities };
   }
   var undash = (id) => id.replace(/-/g, "");
   var otherId = (id) => (parseInt(id.slice(0, 8), 16) ^ 4294967295) >>> 0;
@@ -11935,11 +10674,11 @@ WZ_EXT_VERSION = 21
     };
     return c && "idTarget" in c ? { ...c, idTarget: turn(c.idTarget) } : c;
   }
-  var KEY4 = (room) => `wzDuel.${room}`;
+  var KEY5 = (room) => `wzDuel.${room}`;
   var seatToken = (room) => {
     try {
       const m = runningMatch();
-      return sessionStorage.getItem(KEY4(room)) || (m && m.room === room ? m.token : null);
+      return sessionStorage.getItem(KEY5(room)) || (m && m.room === room ? m.token : null);
     } catch (e) {
       return null;
     }
@@ -11971,7 +10710,7 @@ WZ_EXT_VERSION = 21
     const r = await authed("POST", path, body);
     sendPictures(W, r.room, r.token, body.bundle.entities);
     try {
-      sessionStorage.setItem(KEY4(r.room), r.token);
+      sessionStorage.setItem(KEY5(r.room), r.token);
     } catch (e) {
     }
     return r;
@@ -11980,7 +10719,7 @@ WZ_EXT_VERSION = 21
   var joinMatch = (W, room, bundle, look2, password) => take(W, "/v1/duel/join", { room, bundle, look: look2, password: password || void 0 });
   var takeSeat = (room, token) => {
     try {
-      sessionStorage.setItem(KEY4(room), token);
+      sessionStorage.setItem(KEY5(room), token);
     } catch (e) {
     }
   };
@@ -12256,15 +10995,15 @@ WZ_EXT_VERSION = 21
     const VERSION2 = version;
     const PYODIDE_CDNJS = "https://cdnjs.cloudflare.com/ajax/libs/pyodide/314.0.8/";
     const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
-    const DC_SHA = "88ecd0902f6386578403b070bbbde9e758a20425";
+    let engineId = "";
     const DC_SOURCES = [
-      (p) => `https://raw.githubusercontent.com/rashidsh/deltacards/${DC_SHA}/${p}`,
-      (p) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${DC_SHA}/${p}`
+      (p, sha) => `https://raw.githubusercontent.com/rashidsh/deltacards/${sha}/${p}`,
+      (p, sha) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${sha}/${p}`
     ];
     const BOSS_FILES = { sans: sans_default, asgore: asgore_default, toriel: toriel_default, jevil: jevil_default, muffet: muffet_default, omega: omega_default, gallery: gallery_default, gallerytest: gallery_default };
     const GALLERY_SRC = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/";
     const GALLERY_ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
-    const STORE = "wzBossDev.";
+    const STORE2 = "wzBossDev.";
     const boss = duelRoom ? { id: "duel", name: "Deltacards Match" } : bossById(bossId);
     const bossName2 = boss ? boss.name : "Boss";
     const isGallery = bossId === "gallery" || bossId === "gallerytest";
@@ -12284,7 +11023,7 @@ WZ_EXT_VERSION = 21
       version: VERSION2,
       log,
       debug: false,
-      status: () => ({ stage, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
+      status: () => ({ stage, engine: engineId, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
       // Console/dev only: run Python in this match's engine (e.g. to try a boss dialogue line).
       python: (code2) => py ? py.runPython(String(code2)) : void 0
     };
@@ -12890,7 +11629,9 @@ WZ_EXT_VERSION = 21
           "div",
           { id: "wzb-foot" },
           duelRoom ? "Not an Undercards match: no rank, gold or XP. " : "Boss Mode runs on your computer; nothing is sent to Undercards. ",
-          "Engine: Deltacards by rashidsh (GPL-3.0). ",
+          "Engine: Deltacards by rashidsh (GPL-3.0) ",
+          el("span", { id: "wzb-engine", title: "Its version; after the +, updates from Wizascript" }, engineId),
+          ". ",
           el("a", { id: "wzb-back", href: "/" }, "Leave")
         )
       );
@@ -13017,12 +11758,12 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         (document.head || document.documentElement).append(s);
       });
     }
-    async function fetchText(path) {
+    async function fetchText(path, sha) {
       return retry(async () => {
         let last;
         for (const src of DC_SOURCES) {
           try {
-            return await askText(src(path), { cache: "force-cache" });
+            return await askText(src(path, sha), { cache: "force-cache" });
           } catch (e) {
             last = e;
           }
@@ -13034,13 +11775,20 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       });
     }
     async function fetchEngineFiles(onProgress) {
+      const match = duelRoom && runningMatch();
+      const engine = await findEngine(W, { note, want: match && match.room === duelRoom ? match.engine : null });
+      engineId = engine.id;
+      stats.engine = engine.id;
+      const shown = document.getElementById("wzb-engine");
+      if (shown) shown.textContent = engineId;
       const out = /* @__PURE__ */ new Map();
+      const { list, files, base } = engine;
       let i = 0, done = 0;
       const worker2 = async () => {
-        while (i < dc_files_default.length) {
-          const p = dc_files_default[i++];
-          out.set(p, await fetchText(p));
-          onProgress(++done / dc_files_default.length);
+        while (i < list.length) {
+          const p = list[i++];
+          out.set(p, files[p] !== void 0 ? files[p] : await fetchText(p, base));
+          onProgress(++done / list.length);
         }
       };
       await Promise.all(Array.from({ length: 12 }, worker2));
@@ -13097,7 +11845,6 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         }
         py.FS.writeFile("/dc/AllCards.json", JSON.stringify(cards));
         py.FS.mkdirTree("/dc/custom_content");
-        py.FS.writeFile("/dc/deltacards/content/cards/cards_live.py", cards_live_default);
         py.FS.writeFile("/dc/wz_ai.py", ai_default);
         py.FS.writeFile("/dc/wz_ir_ext.py", wz_ir_ext_default);
         await sleep2(30);
@@ -13232,7 +11979,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       const out = {};
       for (const [k, v] of Object.entries(base)) out[k] = Math.round(v * scale * 100) / 100;
       try {
-        Object.assign(out, JSON.parse(localStorage.getItem(STORE + "waits") || "{}"));
+        Object.assign(out, JSON.parse(localStorage.getItem(STORE2 + "waits") || "{}"));
       } catch {
       }
       return out;
@@ -14275,7 +13022,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, " "), image: l.banner };
           looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o;
         });
-        const files = [VERSION2, DC_SHA, setup_default, match_default, duel_default, cards_live_default, wz_ir_ext_default, shared, ...files_].join("\n");
+        const files = [VERSION2, engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
         const r = JSON.parse(call2("wz_duel_start", JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, altgen: s.altgen, watch: s.watch, waits: matchWaits("uc"), files })));
         call2("wz_set_looks", JSON.stringify(looks));
         mineAt.set(0, r.hash);
@@ -14358,7 +13105,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         if (fake) fake._open();
         showBar();
         if (duelBosses[seat] && eng.setup && eng.asked) command('{"action":"mulligan","ids":[]}');
-        if (!ended()) keepMatch({ room, token, seat, vs: setup.names[1 - seat] });
+        if (!ended()) keepMatch({ room, token, seat, engine: engineId, vs: setup.names[1 - seat] });
         setInterval(clock, 250);
         watching.start();
       }
@@ -16063,6 +14810,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review \u2192 Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
+- **Deltacards updates:** boss matches, Deltacards matches and the Deltacards Editor now run the same, newest version of the game's cards (Mid Season 125). New card updates arrive by themselves, without a Wizascript update.
 - **Card Gallery: edit your posts.** Press **\u270E** under your own post in Browse, then click any part of the card and type right on it: name, cost, text, ATK, HP, rarity, soul or art. It works like sernon158's UC Editor. The edit is checked first. Until it's accepted the post stays as it is, and it keeps its votes.
 - **Card Gallery: card text.** While you type, a bubble next to the card shows the marks for card names, underline, Switch text and colours, and names you could mark with one click. In Submit, **Edit card** changes a card the same way.
 - **Card Gallery: search.** Find posts in Browse by card name, set name, card text, tribe or author.
@@ -20446,10 +19194,10 @@ Version: v${version}`;
         return;
       }
       try {
-        const saved = JSON.parse(text);
-        if (saved && saved.sections) {
-          restoreState(saved);
-          logger4.log("load", "State restored.", { sections: saved.sections.length });
+        const saved2 = JSON.parse(text);
+        if (saved2 && saved2.sections) {
+          restoreState(saved2);
+          logger4.log("load", "State restored.", { sections: saved2.sections.length });
         }
       } catch (e) {
         logger4.error("load", "Failed to parse saved state", e);
@@ -20870,16 +19618,16 @@ Version: v${version}`;
       });
       return state4;
     }
-    function restoreState(saved) {
+    function restoreState(saved2) {
       const h2 = container.querySelector("h2");
-      if (h2 && saved.title) h2.textContent = saved.title;
-      newCards.restoreState(container, saved.newCards);
+      if (h2 && saved2.title) h2.textContent = saved2.title;
+      newCards.restoreState(container, saved2.newCards);
       getSectionPairs().forEach((pair) => {
         pair.ul.remove();
         pair.p.remove();
       });
       const addSectionRow = container.querySelector(".uc-add-section-row");
-      saved.sections.forEach((sec) => {
+      saved2.sections.forEach((sec) => {
         const { p, ul } = appendSection(sec.label, !!sec.custom, false, addSectionRow);
         const btn = p.querySelector(".uc-collapse-btn");
         ul.style.display = sec.collapsed ? "none" : "";
@@ -25839,11 +24587,11 @@ Version: v${version}`;
     return { left: Math.round((vp.w - width) / 2), top: Math.round((vp.h - height) / 2), width, height };
   }
   function buildWindow({ signal, getPreferredTile, onTitleChange }) {
-    const saved = loadWindowState() || {};
+    const saved2 = loadWindowState() || {};
     const ui = {
-      geometry: clampGeometry(saved.geometry || defaultGeometry()),
-      maximised: !!saved.maximised,
-      pickerOpen: saved.pickerOpen !== false
+      geometry: clampGeometry(saved2.geometry || defaultGeometry()),
+      maximised: !!saved2.maximised,
+      pickerOpen: saved2.pickerOpen !== false
     };
     const root = document.createElement("div");
     root.className = "wz-tl";
@@ -27509,10 +26257,10 @@ Version: v${version}`;
       input.focus();
       input.select();
       let done = false;
-      const commit = (save2) => {
+      const commit = (save3) => {
         if (done) return;
         done = true;
-        if (save2 && input.value.trim() && input.value.trim() !== current) renameText(textId, input.value);
+        if (save3 && input.value.trim() && input.value.trim() !== current) renameText(textId, input.value);
         else renderAll();
       };
       input.addEventListener("keydown", (ev) => {
@@ -27773,8 +26521,8 @@ Version: v${version}`;
     return b;
   }
   function buildWindow2({ signal, icon, editors, onPick, onAction }) {
-    const saved = loadWindowState2() || {};
-    const ui = { geometry: null, maximised: !!saved.maximised, minimised: !!saved.minimised };
+    const saved2 = loadWindowState2() || {};
+    const ui = { geometry: null, maximised: !!saved2.maximised, minimised: !!saved2.minimised };
     const clamp = (g) => {
       const vp = viewport3();
       const width = Math.max(Math.min(MIN_W2, vp.w), Math.min(g.width, vp.w));
@@ -27793,7 +26541,7 @@ Version: v${version}`;
       const height = Math.min(DEFAULT_H2, vp.h - 16);
       return { left: vp.w - width - 8, top: 8, width, height };
     };
-    ui.geometry = clamp(saved.geometry || defaults());
+    ui.geometry = clamp(saved2.geometry || defaults());
     const root = document.createElement("div");
     root.className = "wz-cm";
     const header = document.createElement("div");
@@ -31372,12 +30120,12 @@ Version: v${version}`;
       const cur = active();
       const out = [];
       if (cur) {
-        const save2 = button2(cf.busy ? "Saving\u2026" : "Save changes", () => {
+        const save3 = button2(cf.busy ? "Saving\u2026" : "Save changes", () => {
           const f = fields();
           if (!f.title || !f.closesAt) return ctx.say("Fill in a title and a deadline.");
           run({ action: "edit", id: cur.id, ...f }, () => "Contest updated.");
         }, { primary: true });
-        save2.disabled = cf.busy;
+        save3.disabled = cf.busy;
         const publish = removeButton({ rerender: ctx.render }, cur, { label: "Publish results", confirm: "Publish? This is final.", title: "Archive the contest: places are frozen, entries join the gallery, judge keys stop working", run: () => run({ action: "archive", id: cur.id }, () => `Results of "${cur.title}" published.`) });
         publish.disabled = cur.status === "open";
         if (cur.status === "open") publish.title = "Available once the deadline has passed";
@@ -31389,7 +30137,7 @@ Version: v${version}`;
           h(
             "div",
             { class: "wz-gl-bar" },
-            save2,
+            save3,
             publish,
             h("span", { class: "wz-gl-grow" }),
             removeButton({ rerender: ctx.render }, cur, { label: "Delete contest", confirm: "Delete it and its entries?", title: "For mistakes and tests: removes the contest and everything entered in it", run: () => run({ action: "delete", id: cur.id }, () => "Contest deleted.") })
@@ -32230,7 +30978,7 @@ Version: v${version}`;
       if (done) ctx.changedGallery();
       ctx.render();
     }
-    async function save2(post2) {
+    async function save3(post2) {
       const edits = ctx.editsFrom(st.edit[post2.id], post2);
       if (!edits || st.busy) return;
       st.busy = "Saving\u2026";
@@ -32289,7 +31037,7 @@ Version: v${version}`;
     };
     function postView(post2) {
       const ed = st.edit[post2.id];
-      const saveBtn = ed ? button2(st.busy || "Save changes", () => save2(post2), { primary: true }) : null;
+      const saveBtn = ed ? button2(st.busy || "Save changes", () => save3(post2), { primary: true }) : null;
       const cards2 = h("div", { class: "wz-gl-ep-cards" });
       const live = () => {
         if (ed) {
@@ -38934,7 +37682,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       if (list.length >= 2) return "You already have 2 artifacts.";
       return null;
     }
-    function fill(soul, saved) {
+    function fill(soul, saved2) {
       const missing = [];
       for (const c of W2.decks[soul]) {
         const e = W2.deckCollections[soul].find((x) => x.id === c.id && x.shiny === c.shiny);
@@ -38942,7 +37690,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       }
       const deck = W2.decks[soul] = [];
       const arts = W2.decksArtifacts[soul] = [];
-      for (const { id, shiny } of saved.cards || []) {
+      for (const { id, shiny } of saved2.cards || []) {
         const own = W2.deckCollections[soul].filter((x) => sameId(x, id)).sort((a, b) => (!!b.shiny === !!shiny) - (!!a.shiny === !!shiny));
         const e = own.find((x) => !cardProblem(deck, x));
         if (!e) {
@@ -38952,7 +37700,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         e.quantity--;
         deck.push(Object.assign({}, e));
       }
-      for (const id of saved.artifacts || []) {
+      for (const id of saved2.artifacts || []) {
         const a = W2.userArtifacts.find((x) => sameId(x, id));
         if (!a || artProblem(arts, a)) missing.push(id);
         else arts.push(a);
@@ -39113,7 +37861,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         return W2.BootstrapDialog.show({ title: name, message, buttons: [{ label: /^dialog-/.test(ok) ? "Ok" : ok, cssClass: "btn-primary", action: (d) => d.close() }] });
       };
     }
-    function addSoul(s, saved) {
+    function addSoul(s, saved2) {
       const own = S.real.owned;
       const std = Object.keys(own);
       const first = own[std[0]] || [];
@@ -39121,7 +37869,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       W2.decks[s.key] = [];
       W2.decksArtifacts[s.key] = [];
       S.real.added.push(s.key);
-      fill(s.key, saved || {});
+      fill(s.key, saved2 || {});
       const sel = doc.getElementById("selectSouls");
       if (sel) sel.append(el8("option", { className: s.key, value: s.key, textContent: s.name }));
       if (sel && s.color2 && !S.soulList) S.soulList = dressSoulSelect(sel, (o) => {
@@ -39152,7 +37900,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       await loadContent();
       const souls = Object.keys(W2.decks);
       const real = S.real = { decks: {}, arts: {}, colls: {}, rows: {}, nb: {}, owned: {}, added: [], userArtifacts: W2.userArtifacts };
-      const saved = mine3(store()).working;
+      const saved2 = mine3(store()).working;
       let missing = 0;
       S.deck = true;
       W2.userArtifacts = withCustomArtifacts(real.userArtifacts);
@@ -39177,13 +37925,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
         W2.deckCollections[soul] = [...coll, ...S.cards.filter((c) => playable(c) && fitsSoul(c, soul)).map(copyOf)];
         W2.decks[soul] = [];
         W2.decksArtifacts[soul] = [];
-        const w = saved[soul];
+        const w = saved2[soul];
         const has = w && ((w.cards || []).length || (w.artifacts || []).length);
         const m = fill(soul, has ? w : startEmpty() ? {} : { cards: real.decks[soul].map(cardKey2), artifacts: real.arts[soul].map((a) => a.id) });
         if (soul === W2.soul) missing = m.length;
         if (nb) nb.textContent = W2.decks[soul].length;
       }
-      for (const s of S.souls) if (s.ready) addSoul(s, saved[s.key]);
+      for (const s of S.souls) if (s.ready) addSoul(s, saved2[s.key]);
       deckLook(true);
       draw2();
       drawSlots();
@@ -39624,7 +38372,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           b.classList.toggle("btn-primary", on);
         };
         full(!!slotOf(s, i));
-        const save2 = (name) => {
+        const save3 = (name) => {
           const t2 = store();
           const m = mine3(t2);
           (m.slots[W2.soul] = m.slots[W2.soul] || {})[i] = Object.assign(pack(W2.soul), name ? { name } : {});
@@ -39636,7 +38384,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           const d = slotOf(store(), i);
           const ctrl = e.ctrlKey || e.metaKey;
           if (!d) {
-            if (W2.decks[W2.soul].length || W2.decksArtifacts[W2.soul].length) save2();
+            if (W2.decks[W2.soul].length || W2.decksArtifacts[W2.soul].length) save3();
             return;
           }
           if (ctrl && e.shiftKey) return;
@@ -39646,7 +38394,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
             saveStore(t2);
             full(false);
             slotTip(i);
-          } else if (e.shiftKey) save2(d.name);
+          } else if (e.shiftKey) save3(d.name);
           else {
             const gone = fill(W2.soul, d).length;
             changed5("wzdcLoad");
@@ -40203,19 +38951,19 @@ ${main.outerHTML.slice(0, 6e4)}`);
       if (!d) throw new Error(`No finished ${ref.soul} deck. Pick another one.`);
       return { deck: { soul: ref.soul, cards: d.cards, artifacts: d.artifacts }, entities: [] };
     }
-    const saved = openDeck(W2, ref);
+    const saved2 = openDeck(W2, ref);
     let entities = [];
-    if (saved.custom.length) {
+    if (saved2.custom.length) {
       const records = (await readDb(W2) || {}).entities || [];
       const name = (id) => {
         const r = records.find((x) => x.contentId === id);
         return r ? r.definition.name : "A card that isn't there any more";
       };
-      const bad = saved.custom.filter((id) => !isReady(records.find((r) => r.contentId === id)));
+      const bad = saved2.custom.filter((id) => !isReady(records.find((r) => r.contentId === id)));
       if (bad.length) throw new Error(`Not finished in the Deltacards Editor: ${bad.map(name).join(", ")}.`);
-      entities = neededRecords(records, saved.custom).filter(isReady).map((r) => ({ contentId: r.contentId, kind: r.kind, definition: noPictures(cleanDef(r.definition)), implementation: r.implementation }));
+      entities = neededRecords(records, saved2.custom).filter(isReady).map((r) => ({ contentId: r.contentId, kind: r.kind, definition: noPictures(cleanDef(r.definition)), implementation: r.implementation }));
     }
-    return { deck: { soul: saved.soul, cards: saved.cards, artifacts: saved.artifacts }, entities };
+    return { deck: { soul: saved2.soul, cards: saved2.cards, artifacts: saved2.artifacts }, entities };
   }
   var KEY7 = (room) => `wzDuel.${room}`;
   var MATCH = "underscript.plugin.Wizascript.deltacards.duel.match";
@@ -40749,6 +39497,80 @@ ${main.outerHTML.slice(0, 6e4)}`);
     }
   }
 
+  // packages/boss-mode/py/dc-files.json
+  var dc_files_default = ["deltacards/__init__.py", "deltacards/actions/__init__.py", "deltacards/actions/base.py", "deltacards/actions/methods.py", "deltacards/actions/results.py", "deltacards/actions/standard.py", "deltacards/ai/__init__.py", "deltacards/ai/base.py", "deltacards/ai/simple.py", "deltacards/app/__init__.py", "deltacards/app/action_log.py", "deltacards/app/websocket/__init__.py", "deltacards/app/websocket/__main__.py", "deltacards/app/websocket/adapter.py", "deltacards/app/websocket/app.py", "deltacards/app/websocket/config.py", "deltacards/app/websocket/connection.py", "deltacards/app/websocket/errors.py", "deltacards/app/websocket/games.py", "deltacards/app/websocket/serializers.py", "deltacards/app/websocket/session.py", "deltacards/content/__init__.py", "deltacards/content/artifacts/__init__.py", "deltacards/content/artifacts/base.py", "deltacards/content/artifacts/common.py", "deltacards/content/artifacts/legendary.py", "deltacards/content/artifacts/quests.py", "deltacards/content/artifacts/token.py", "deltacards/content/card_data.py", "deltacards/content/cards/__init__.py", "deltacards/content/cards/expansions/__init__.py", "deltacards/content/cards/expansions/base/__init__.py", "deltacards/content/cards/expansions/base/base.py", "deltacards/content/cards/expansions/base/common.py", "deltacards/content/cards/expansions/base/determination.py", "deltacards/content/cards/expansions/base/epic.py", "deltacards/content/cards/expansions/base/legendary.py", "deltacards/content/cards/expansions/base/rare.py", "deltacards/content/cards/expansions/base/token.py", "deltacards/content/cards/expansions/deltarune/__init__.py", "deltacards/content/cards/expansions/deltarune/base.py", "deltacards/content/cards/expansions/deltarune/common.py", "deltacards/content/cards/expansions/deltarune/determination.py", "deltacards/content/cards/expansions/deltarune/epic.py", "deltacards/content/cards/expansions/deltarune/legendary.py", "deltacards/content/cards/expansions/deltarune/rare.py", "deltacards/content/cards/expansions/deltarune/token.py", "deltacards/content/cards/expansions/uty/all.py", "deltacards/content/cards/souls/__init__.py", "deltacards/content/cards/souls/bravery.py", "deltacards/content/cards/souls/determination.py", "deltacards/content/cards/souls/integrity.py", "deltacards/content/cards/souls/justice.py", "deltacards/content/cards/souls/kindness.py", "deltacards/content/cards/souls/patience.py", "deltacards/content/cards/souls/perseverance.py", "deltacards/content/cards/tribes/__init__.py", "deltacards/content/cards/tribes/amalgamates.py", "deltacards/content/cards/tribes/arachnids.py", "deltacards/content/cards/tribes/bargains.py", "deltacards/content/cards/tribes/chaos_weapons.py", "deltacards/content/cards/tribes/dances.py", "deltacards/content/cards/tribes/dogs.py", "deltacards/content/cards/tribes/froggits.py", "deltacards/content/cards/tribes/g_followers.py", "deltacards/content/cards/tribes/giga_attacks.py", "deltacards/content/cards/tribes/lost_souls.py", "deltacards/content/cards/tribes/molds.py", "deltacards/content/cards/tribes/packs.py", "deltacards/content/cards/tribes/pieces.py", "deltacards/content/cards/tribes/plants.py", "deltacards/content/cards/tribes/plugs.py", "deltacards/content/cards/tribes/rounds.py", "deltacards/content/cards/tribes/royal_guards.py", "deltacards/content/cards/tribes/snails.py", "deltacards/content/cards/tribes/temmies.py", "deltacards/content/cards/tribes/thrashing_parts.py", "deltacards/content/catalog.py", "deltacards/content/decorators.py", "deltacards/content/discovery.py", "deltacards/content/enchantments/__init__.py", "deltacards/content/enchantments/standard.py", "deltacards/content/frontend.py", "deltacards/content/library.py", "deltacards/content/loader.py", "deltacards/content/registration.py", "deltacards/content/registry.py", "deltacards/content/souls/__init__.py", "deltacards/content/souls/standard.py", "deltacards/dsl/__init__.py", "deltacards/dsl/aggregates.py", "deltacards/dsl/api.py", "deltacards/dsl/core.py", "deltacards/dsl/discovery.py", "deltacards/dsl/events.py", "deltacards/dsl/history.py", "deltacards/dsl/inspection.py", "deltacards/dsl/macros.py", "deltacards/dsl/predicates.py", "deltacards/dsl/selectors.py", "deltacards/dsl/transforms.py", "deltacards/dsl/values.py", "deltacards/dsl/vars.py", "deltacards/engine/__init__.py", "deltacards/engine/action_log.py", "deltacards/engine/constants.py", "deltacards/engine/effects.py", "deltacards/engine/game.py", "deltacards/engine/limits.py", "deltacards/engine/modifiers.py", "deltacards/engine/runner.py", "deltacards/engine/timing_windows.py", "deltacards/model/__init__.py", "deltacards/model/artifacts.py", "deltacards/model/cards.py", "deltacards/model/containers.py", "deltacards/model/enchantments.py", "deltacards/model/entity.py", "deltacards/model/enums.py", "deltacards/model/negative_effects.py", "deltacards/model/player.py", "deltacards/model/requests.py", "deltacards/model/slots.py", "deltacards/model/snapshots.py", "deltacards/model/souls.py", "deltacards/model/templates.py", "deltacards/model/types.py", "deltacards/scripted/__init__.py", "deltacards/scripted/builder.py", "deltacards/scripted/ir.py", "deltacards/scripted/limits.py", "deltacards/scripted/runtime.py", "deltacards/scripted/validation.py"];
+
+  // packages/deltacards/engine.js
+  var BUILT_IN = "44cfbf6a506891b536fb5f5665850ee006b59428";
+  var BUNDLE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/dc-update/dc-update/bundle.json";
+  var STORE = "wizascript-engine";
+  var KEEP = 3;
+  var KEY8 = (id) => `https://wz-engine.invalid/${encodeURIComponent(id)}`;
+  var FILE = /^deltacards\/(?:[\w-]+\/)*[\w-]+\.py$/;
+  var builtIn = () => ({ id: BUILT_IN.slice(0, 7), base: BUILT_IN, list: dc_files_default, files: {}, updates: [] });
+  function readBundle(b) {
+    if (!b || b.format !== 1 || typeof b.id !== "string" || !b.id || !/^[0-9a-f]{40}$/.test(b.base) || !Array.isArray(b.list) || b.list.length < 50 || !b.list.every((p) => FILE.test(p))) return null;
+    const files2 = b.files && typeof b.files === "object" ? b.files : {};
+    if (!Object.entries(files2).every(([p, t2]) => FILE.test(p) && typeof t2 === "string" && b.list.includes(p))) return null;
+    return { id: b.id, base: b.base, list: b.list, files: files2, updates: Array.isArray(b.updates) ? b.updates.map(String) : [] };
+  }
+  async function saved(W2, id) {
+    try {
+      const c = await W2.caches.open(STORE);
+      const hit = await c.match(KEY8(id));
+      return hit ? readBundle(await hit.json()) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  async function save(W2, text, id) {
+    try {
+      const c = await W2.caches.open(STORE);
+      await c.delete(KEY8(id));
+      await c.put(KEY8(id), new Response(text));
+      await c.put(KEY8("last"), new Response(text));
+      const old = (await c.keys()).filter((k) => k.url !== KEY8("last"));
+      for (const k of old.slice(0, Math.max(0, old.length - KEEP))) await c.delete(k);
+    } catch (e) {
+    }
+  }
+  async function findEngine(W2, { want = null, note = () => {
+  } } = {}) {
+    if (want) {
+      const e = want === builtIn().id ? builtIn() : await saved(W2, want);
+      if (e) return e;
+      note("the engine this match began with isn't here any more", want);
+    }
+    for (let i = 0; i < 3; i++) {
+      if (i) await new Promise((ok) => setTimeout(ok, 600 * i));
+      try {
+        const r = await W2.fetch(BUNDLE, { cache: "no-cache" });
+        if (r.status === 404) {
+          note("engine: no dc-update branch");
+          try {
+            await (await W2.caches.open(STORE)).delete(KEY8("last"));
+          } catch (e2) {
+          }
+          return builtIn();
+        }
+        if (!r.ok) continue;
+        const text = await r.text(), e = readBundle(JSON.parse(text));
+        if (!e) {
+          note("engine: dc-update/bundle.json can't be used");
+          return builtIn();
+        }
+        await save(W2, text, e.id);
+        note("engine", e.id, e.updates);
+        return e;
+      } catch (e) {
+        note("engine: dc-update not reached", String(e));
+      }
+    }
+    const last = await saved(W2, "last");
+    note("engine: the last one that was here", last && last.id);
+    return last || builtIn();
+  }
+
   // packages/deltacards/editor/dc-editor.txt
   var dc_editor_default = `// Wizascript's Deltacards Editor 0.33.0 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
@@ -40823,8 +39645,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
   };
   const PREFS = { advanced: () => wzPref('deltacards.editor.advanced'), aiBrief: () => wzPref('deltacards.editor.advanced') && wzPref('deltacards.editor.aiBrief') };
 
-  // Deltacards at the user's Mid Season 125 pull request (#12, on top of main 44cfbf6, which already has what
-  // Boss Mode's cards_live.py patched). Move it to the merge commit once rashidsh merges.
+  // The block editor's own code (BRIDGE_PATH) always comes from this commit: this file changes it as text. Inside
+  // Wizascript the engine that checks cards is the one matches run (deltacards/engine.js, W.wzDeltacardsEngine: rashidsh's
+  // repo plus the dc-update branch). The dev script alone runs the engine at this commit too (pull request #12).
   const DC_SHA = '3f79412d417a1e27fad41082278fa8efbd0601ae';
   const DC_SOURCES = [
     (p) => \`https://raw.githubusercontent.com/rashidsh/deltacards/\${DC_SHA}/\${p}\`,
@@ -40871,11 +39694,11 @@ ${main.outerHTML.slice(0, 6e4)}`);
     if (ms) setTimeout(() => { if (pill.textContent === text) pill.style.display = 'none'; }, ms);
   }
 
-  async function fetchText(path) {
+  async function fetchText(path, sha = DC_SHA) {
     let last;
     for (const src of DC_SOURCES) {
       try {
-        const r = await fetch(src(path), { cache: 'force-cache' });
+        const r = await fetch(src(path).replace(DC_SHA, sha), { cache: 'force-cache' });
         if (r.ok) return await r.text();
         last = new Error(\`\${r.status} for \${path}\`);
       } catch (e) { last = e; }
@@ -41001,12 +39824,13 @@ ${main.outerHTML.slice(0, 6e4)}`);
       }
       const pyP = W.loadPyodide(opts).catch(() => W.loadPyodide({ indexURL: PYODIDE_URL }));
       let done = 0;
-      const filesP = Promise.all(ENGINE_FILES.map(async (p) => {
-        const t = await fetchText(p);
+      const engineP = Promise.resolve(WZ_HOSTED && W.wzDeltacardsEngine ? W.wzDeltacardsEngine() : null).catch(() => null).then((e) => e || { id: DC_SHA.slice(0, 7), base: DC_SHA, list: ENGINE_FILES, files: {} });
+      const filesP = engineP.then((eng) => { note('engine', eng.id); return Promise.all(eng.list.map(async (p) => {
+        const t = eng.files[p] !== undefined ? eng.files[p] : await fetchText(p, eng.base);
         done++;
-        if (done % 10 === 0) status(\`Loading the engine\u2026 \${Math.round(done / ENGINE_FILES.length * 100)}%\`);
+        if (done % 10 === 0) status(\`Loading the engine\u2026 \${Math.round(done / eng.list.length * 100)}%\`);
         return [p, t];
-      }));
+      })); });
       const blocksP = blocks.layerFiles().catch(() => []);
       const [py, files, layer] = await Promise.all([pyP, filesP, blocksP]);
       status('Waiting for the card list\u2026');
@@ -49334,6 +48158,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (W2.wzDcEditor) return;
     W2.wzCardText = (text, d) => cardTextFormatter(W2, { keywords: (d && d.wzKeywords || []).map((k) => k.name), tribes: (d && d.wzCustomTribes || []).map((t2) => t2.name) })(String(text || ""));
     W2.wzCardTheme = { can: canHaveTheme, is: isTheme, pick: pickTheme, play: playTheme, stop: stopTheme };
+    W2.wzDeltacardsEngine = () => findEngine(W2);
     const script = document.createElement("script");
     script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${"1.10.0"}`)};
 ${dc_editor_default}
@@ -49889,7 +48714,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       rect2.y = Math.max(m, Math.min(rect2.y, innerHeight - rect2.h - m));
       Object.assign(win2.style, { left: rect2.x + "px", top: rect2.y + "px", width: rect2.w + "px", height: rect2.h + "px" });
     };
-    function setOpen2(open, save2 = true) {
+    function setOpen2(open, save3 = true) {
       if (open && rect2.x === null) {
         const b = bar.getBoundingClientRect();
         rect2.x = b.right - rect2.w;
@@ -49898,7 +48723,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       win2.style.display = open ? "flex" : "none";
       graphBtn.classList.toggle("on", open);
       rect2.open = open;
-      if (save2) saveRect2();
+      if (save3) saveRect2();
       if (open) {
         keepOnScreen3();
         drawChart();
@@ -52105,14 +50930,14 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       });
     }
     function loadInitial() {
-      const saved = getSavedDrawing();
-      paintBackground((saved == null ? void 0 : saved.backgroundColor) || DEFAULT_BACKGROUND);
-      const savedLayerUrls = (saved == null ? void 0 : saved.layers) || ((saved == null ? void 0 : saved.strokesDataUrl) ? [saved.strokesDataUrl] : [null]);
+      const saved2 = getSavedDrawing();
+      paintBackground((saved2 == null ? void 0 : saved2.backgroundColor) || DEFAULT_BACKGROUND);
+      const savedLayerUrls = (saved2 == null ? void 0 : saved2.layers) || ((saved2 == null ? void 0 : saved2.strokesDataUrl) ? [saved2.strokesDataUrl] : [null]);
       const count = Math.max(1, Math.min(MAX_LAYERS, savedLayerUrls.length));
       for (let i = 0; i < count; i++) {
         addLayerInternal();
       }
-      activeLayerIndex = Math.min((saved == null ? void 0 : saved.activeLayerIndex) || 1, layers.length);
+      activeLayerIndex = Math.min((saved2 == null ? void 0 : saved2.activeLayerIndex) || 1, layers.length);
       return Promise.all(layers.map((l, i) => loadLayerContent(l.ctx, savedLayerUrls[i])));
     }
     const initialLoad = loadInitial();
@@ -54578,17 +53403,17 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   };
 
   // packages/misc/card-history/reports.js
-  var STORE = "wizascript.cardHistory.reports";
+  var STORE2 = "wizascript.cardHistory.reports";
   function load3() {
     try {
-      const v = JSON.parse(GM_getValue(STORE, "[]"));
+      const v = JSON.parse(GM_getValue(STORE2, "[]"));
       return Array.isArray(v) ? v : [];
     } catch (e) {
       return [];
     }
   }
-  function save(list) {
-    GM_setValue(STORE, JSON.stringify(list));
+  function save2(list) {
+    GM_setValue(STORE2, JSON.stringify(list));
     changed4();
   }
   var listeners7 = /* @__PURE__ */ new Set();
@@ -54613,11 +53438,11 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const i = list.findIndex((r) => r.key === key3);
     if (i >= 0) list.splice(i, 1);
     else list.push({ key: key3, kind: t2.kind, id: String(t2.id), name: t2.name, label: t2.label, shown: String(t2.shown || "").slice(0, 140), built: t2.built || "", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) });
-    save(list);
+    save2(list);
     return i < 0;
   }
   function removeReport(key3) {
-    save(load3().filter((r) => r.key !== key3));
+    save2(load3().filter((r) => r.key !== key3));
   }
   var remote = null;
   async function remoteReports() {
@@ -54761,7 +53586,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return b;
   };
   function markSent(keys) {
-    save(load3().map((r) => keys.has(r.key) ? { ...r, sent: true } : r));
+    save2(load3().map((r) => keys.has(r.key) ? { ...r, sent: true } : r));
   }
   async function openMyReports() {
     const api = dialogApi();

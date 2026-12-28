@@ -9,14 +9,14 @@
 // socket has to be our FakeSocket. Wizascript's main bundle waits for DOMContentLoaded; this part is
 // started early by early.js (build.js runs Wizascript at document-start since 1.9.0).
 //
-// Engine: Deltacards by rashidsh (GPL-3.0, https://github.com/rashidsh/deltacards), loaded at a pinned
+// Engine: Deltacards by rashidsh (GPL-3.0, https://github.com/rashidsh/deltacards), loaded at one
 // commit from rashidsh's own repo into Pyodide (Python in WebAssembly, from jsDelivr). Nothing of it is
 // bundled in Wizascript; the boss rules (py/*.py) are Deltacards content files run as runtime patches.
 
 import SETUP_PY from './py/setup.py';
 import MATCH_PY from './py/match.py';
 import DUEL_PY from './py/duel.py'; // 1.10.0: matches between two players
-import DC_FILES from './py/dc-files.json';
+import { findEngine } from '../deltacards/engine.js';
 import SANS_PY from './py/sans.py';
 import ASGORE_PY from './py/asgore.py';
 import TORIEL_PY from './py/toriel.py';
@@ -24,7 +24,6 @@ import JEVIL_PY from './py/jevil.py';
 import MUFFET_PY from './py/muffet.py';
 import OMEGA_PY from './py/omega.py';
 import GALLERY_PY from './py/gallery.py';
-import CARDS_LIVE_PY from './py/cards_live.py';
 import AI_PY from './py/ai.py';
 import WZ_IR_EXT_PY from './py/wz_ir_ext.py';
 import WIZA_AVATAR from './assets/wiza-avatar.png';
@@ -39,7 +38,7 @@ import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
 import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from '../deltacards/duel/pictures.js';
 import { createDuelWatch } from '../deltacards/duel/watch.js';
-import { NOT_LINKED, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
+import { NOT_LINKED, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, runningMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
 import { bossDress } from '../deltacards/duel/bosses.js';
 import { hasInstall } from '../core/account.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, spectateLink, stripBossArtifacts } from './look.js';
@@ -60,10 +59,10 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   // from jsDelivr's copy of the same version. If cdnjs can't be reached, everything comes from jsDelivr.
   const PYODIDE_CDNJS = 'https://cdnjs.cloudflare.com/ajax/libs/pyodide/314.0.8/';
   const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
-  const DC_SHA = '88ecd0902f6386578403b070bbbde9e758a20425';
+  let engineId = '';   // which engine this page runs (deltacards/engine.js)
   const DC_SOURCES = [
-    (p) => `https://raw.githubusercontent.com/rashidsh/deltacards/${DC_SHA}/${p}`,
-    (p) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${DC_SHA}/${p}`,
+    (p, sha) => `https://raw.githubusercontent.com/rashidsh/deltacards/${sha}/${p}`,
+    (p, sha) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${sha}/${p}`,
   ];
   const BOSS_FILES = { sans: SANS_PY, asgore: ASGORE_PY, toriel: TORIEL_PY, jevil: JEVIL_PY, muffet: MUFFET_PY, omega: OMEGA_PY, gallery: GALLERY_PY, gallerytest: GALLERY_PY };
   // The Gallery boss's cards live on the repo (boss branch, gallery-boss/), their art on the gallery branch.
@@ -91,7 +90,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
 
   const api = {
     version: VERSION, log, debug: false,
-    status: () => ({ stage, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
+    status: () => ({ stage, engine: engineId, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
     // Console/dev only: run Python in this match's engine (e.g. to try a boss dialogue line).
     python: (code) => (py ? py.runPython(String(code)) : undefined),
   };
@@ -373,7 +372,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   // ---------- Save / Load (Omega Flowey) ----------
   // UC still has the "FILE SAVED" / "FILE LOADED" animations and the load sound; the engine doesn't send
   // them, so they are slipped in right after one of Omega Flowey's Save / Load spells is shown, or the
-  // Omega Flowey card (117, its Magic saves) / Load (358) from the Deltacards fixes (py/cards_live.py).
+  // Omega Flowey card (117, its Magic saves) / Load (358) .
   const SAVE_LOAD = { 6500001: 'SAVE', 6500002: 'LOAD', 117: 'SAVE', 358: 'LOAD' };
   function saveLoadAfter(text) {
     const a = actionOf(text);
@@ -613,7 +612,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       el('div', { id: 'wzb-warn' }),
       el('div', { id: 'wzb-err' }),
       el('div', { id: 'wzb-foot' }, duelRoom ? 'Not an Undercards match: no rank, gold or XP. ' : 'Boss Mode runs on your computer; nothing is sent to Undercards. ',
-        'Engine: Deltacards by rashidsh (GPL-3.0). ', el('a', { id: 'wzb-back', href: '/' }, 'Leave')));
+        'Engine: Deltacards by rashidsh (GPL-3.0) ', el('span', { id: 'wzb-engine', title: 'Its version; after the +, updates from Wizascript' }, engineId), '. ', el('a', { id: 'wzb-back', href: '/' }, 'Leave')));
     const ov = el('div', { id: 'wzb-ov' }, el('style', {}, css), box);
     document.body.append(ov);
     ui = { ov, go, stage: box.querySelector('#wzb-stage'), bar: box.querySelector('#wzb-bar>div'), warn: box.querySelector('#wzb-warn'), err: box.querySelector('#wzb-err') };
@@ -740,22 +739,25 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     });
   }
 
-  async function fetchText(path) {
+  async function fetchText(path, sha) {
     return retry(async () => {
       let last;
-      for (const src of DC_SOURCES) { try { return await askText(src(path), { cache: 'force-cache' }); } catch (e) { last = e; } }
+      for (const src of DC_SOURCES) { try { return await askText(src(path, sha), { cache: 'force-cache' }); } catch (e) { last = e; } }
       throw last;
     }).catch((e) => { note('engine file failed', String(e)); throw new Error(DOWNLOAD_ERROR); });
   }
 
   async function fetchEngineFiles(onProgress) {
-    const out = new Map();
+    // A match you come back to goes on with the engine it began with.
+    const match = duelRoom && runningMatch(); const engine = await findEngine(W, { note, want: match && match.room === duelRoom ? match.engine : null });
+    engineId = engine.id; stats.engine = engine.id; const shown = document.getElementById('wzb-engine'); if (shown) shown.textContent = engineId;
+    const out = new Map(); const { list, files, base } = engine;
     let i = 0, done = 0;
     const worker = async () => {
-      while (i < DC_FILES.length) {
-        const p = DC_FILES[i++];
-        out.set(p, await fetchText(p));
-        onProgress(++done / DC_FILES.length);
+      while (i < list.length) {
+        const p = list[i++];
+        out.set(p, files[p] !== undefined ? files[p] : await fetchText(p, base));
+        onProgress(++done / list.length);
       }
     };
     await Promise.all(Array.from({ length: 12 }, worker));
@@ -799,7 +801,6 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       }
       py.FS.writeFile('/dc/AllCards.json', JSON.stringify(cards));
       py.FS.mkdirTree('/dc/custom_content');
-      py.FS.writeFile('/dc/deltacards/content/cards/cards_live.py', CARDS_LIVE_PY);
       py.FS.writeFile('/dc/wz_ai.py', AI_PY);   // boss AI (turn simulation), installed by setup.py
       py.FS.writeFile('/dc/wz_ir_ext.py', WZ_IR_EXT_PY);   // the DC Editor's blocks (card test only)
       await sleep(30);
@@ -1654,7 +1655,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const st = JSON.parse(String(call('wz_editor_state'))); const decks = got.decks.map((d) => engineDeck(d, st.ids || {}, got.entities, st.skipped));
       for (const d of got.entities) { const id = (st.ids || {})[d.contentId]; if (id != null) customIds.add(id); }
       const looks = {}; s.looks.forEach((l, i) => { const o = {}; if (l.level) o.level = l.level; if (l.avatar) o.avatar = { image: l.avatar, rarity: l.rarity }; if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, ' '), image: l.banner }; looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o; });
-      const files = [VERSION, DC_SHA, SETUP_PY, MATCH_PY, DUEL_PY, CARDS_LIVE_PY, WZ_IR_EXT_PY, shared, ...files_].join('\n');
+      const files = [VERSION, engineId, SETUP_PY, MATCH_PY, DUEL_PY, WZ_IR_EXT_PY, shared, ...files_].join('\n');
       const r = JSON.parse(call('wz_duel_start', JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, altgen: s.altgen, watch: s.watch, waits: matchWaits('uc'), files })));
       call('wz_set_looks', JSON.stringify(looks)); mineAt.set(0, r.hash);
       engineReady = true; ready = true; stats.times.engineReady = Math.round(performance.now() - t0);
@@ -1692,7 +1693,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       if (!eng) turnIs({ from: 0, mine: false, setup: true, asked: true });
       const away = gone(); since -= away * 1000; call('wz_duel_show', spent()); if (fake) fake._open(); showBar();
       if (duelBosses[seat] && eng.setup && eng.asked) command('{"action":"mulligan","ids":[]}');   // (a boss's real deck comes in after the mulligan: nothing to pick)
-      if (!ended()) keepMatch({ room, token, seat, vs: setup.names[1 - seat] }); setInterval(clock, 250); watching.start();
+      if (!ended()) keepMatch({ room, token, seat, engine: engineId, vs: setup.names[1 - seat] }); setInterval(clock, 250); watching.start();
     }
     // An open choice of yours holds the page's messages back until you answer; when the time or the match runs out, nobody will.
     function apply(m) { if (m.c.action === 'timeout' || m.c.action === 'surrender') releaseChoiceHold(); after(m, JSON.parse(call('wz_duel_move', JSON.stringify({ ...m, c: seat ? flip(m.c) : m.c })))); }

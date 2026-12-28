@@ -31,7 +31,9 @@ export async function deckCode(W, d) {
   const pool = [...deck, ...arts].some((x) => x.wzPool) || isPoolSoul(soul);
   const own = isPoolSoul(soul) ? null : soulId(soul);
   if (!custom.length && !pool && !own) return { code: btoa(JSON.stringify({ soul, cardIds: deck.map((c) => c.id), artifactIds: arts.map((a) => a.id) })), custom: 0 };
-  const recs = neededRecords(d.records, [...new Set([...custom.map((c) => c.wzCustom), own].filter(Boolean))]); const pics = {}; const entities = [];
+  const needed = neededRecords(d.records, [...new Set([...custom.map((c) => c.wzCustom), own].filter(Boolean))]); const pics = {}; const entities = [];
+  // (added gallery cards stay linked: the code only says which posts)
+  const recs = needed.filter((r) => !r.wzPost); const gal = [...new Set(needed.map((r) => r.wzPost).filter(Boolean))];
   for (const r of recs) {
     const img = r.definition.image;
     if (img && img.source === 'client' && !pics[img.assetId] && d.blobs.has(img.assetId)) pics[img.assetId] = await dataOf(W, await lighter(W, d.blobs.get(img.assetId)));
@@ -39,9 +41,9 @@ export async function deckCode(W, d) {
     if (r.wzOwnImplementation) e.own = r.wzOwnImplementation; if (r.workspace) e.ws = r.workspace; if (r.wzHelperOf) e.of = r.wzHelperOf;
     entities.push(e);
   }
-  const p = d.saved; const json = JSON.stringify({ v: 1, t: 'deck', soul, cards: p.cards.map((c) => (c.shiny ? [c.id, 1] : c.id)), artifacts: p.artifacts, entities, pics });
+  const p = d.saved; const json = JSON.stringify({ v: 1, t: 'deck', soul, cards: p.cards.map((c) => (c.shiny ? [c.id, 1] : c.id)), artifacts: p.artifacts, entities, pics, ...(gal.length ? { gal } : {}) });
   const packed = await new W.Response(new W.Blob([json]).stream().pipeThrough(new W.CompressionStream('deflate-raw'))).arrayBuffer();
-  return { code: 'WZD1.' + b64(packed), custom: new Set(custom.map((c) => c.wzCustom)).size + (own ? 1 : 0), pool };
+  return { code: 'WZD1.' + b64(packed), custom: recs.filter((r) => !r.wzHelperOf).length, pool: pool || gal.length > 0 };
 }
 const NOT_A_CODE = 'That isn\'t a deck code.';
 // What a code holds; its cards that aren't in `mine` (your records) yet come back ready to add.
@@ -52,7 +54,7 @@ export async function readCode(W, text, mine) {
   if (!t.startsWith('WZD1.')) {
     try { o = JSON.parse(atob(t)); } catch (e) { throw new Error(NOT_A_CODE); }
     if (!o || !Array.isArray(o.cardIds) || !SOULS.includes(o.soul)) throw new Error(NOT_A_CODE);
-    return { soul: o.soul, cards: o.cardIds.slice(0, DECK_SIZE).map((id) => ({ id: Number(id) })), artifacts: (Array.isArray(o.artifactIds) ? o.artifactIds : []).slice(0, 2).map(Number), records: [], assets: [] };
+    return { soul: o.soul, cards: o.cardIds.slice(0, DECK_SIZE).map((id) => ({ id: Number(id) })), artifacts: (Array.isArray(o.artifactIds) ? o.artifactIds : []).slice(0, 2).map(Number), records: [], assets: [], posts: [] };
   }
   try { o = JSON.parse(await inflate(W, unb64(t.slice(5).replace(/\s+/g, '')), 24000000)); } catch (e) { throw new Error(/too big/.test(e.message) ? e.message : 'That deck code is damaged. Copy the whole code, or use the file.'); }
   if (!o || o.v !== 1 || o.t !== 'deck' || !isSoulName(o.soul) || !Array.isArray(o.cards) || !Array.isArray(o.entities)) throw new Error('That deck code is damaged, or from a newer version.');
@@ -72,6 +74,7 @@ export async function readCode(W, text, mine) {
     if (e.own && typeof e.own === 'object') rec.wzOwnImplementation = e.own; if (UUID.test(e.of || '')) rec.wzHelperOf = e.of;
     records.push(rec);
   }
-  if (SOUL_KEY.test(o.soul) && !isPoolSoul(o.soul) && ![...mine, ...records].some((r) => isSoul(r) && r.contentId === soulId(o.soul))) throw new Error('That deck code is damaged: its soul is missing.');
-  return { soul: o.soul, cards: o.cards.slice(0, DECK_SIZE).map((c) => (Array.isArray(c) ? { id: idOf(c[0]), shiny: true } : { id: idOf(c) })).filter((c) => c.id != null), artifacts: (Array.isArray(o.artifacts) ? o.artifacts : []).slice(0, 2).map(idOf).filter((x) => x != null), records, assets };
+  const posts = (Array.isArray(o.gal) ? o.gal : []).filter((id) => /^[0-9a-z]{3,8}$/.test(id)).slice(0, 60);
+  if (SOUL_KEY.test(o.soul) && !isPoolSoul(o.soul) && !posts.length && ![...mine, ...records].some((r) => isSoul(r) && r.contentId === soulId(o.soul))) throw new Error('That deck code is damaged: its soul is missing.');
+  return { soul: o.soul, cards: o.cards.slice(0, DECK_SIZE).map((c) => (Array.isArray(c) ? { id: idOf(c[0]), shiny: true } : { id: idOf(c) })).filter((c) => c.id != null), artifacts: (Array.isArray(o.artifacts) ? o.artifacts : []).slice(0, 2).map(idOf).filter((x) => x != null), records, assets, posts };
 }

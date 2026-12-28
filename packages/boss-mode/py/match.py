@@ -480,6 +480,31 @@ def wz_editor_state():
     # contentId -> engine id (Test my Card picks cards by content id).
     return json.dumps({'loaded': len(WZ_EDITOR['ids']), 'skipped': WZ_EDITOR['skipped'], 'ids': WZ_EDITOR['ids']})
 
+# "A random card of the whole game" has one source in the engine. game.wz_library says which cards it gives (None: all that are
+# loaded): ('only', ids) = the game's own and these; ('not', ids) = everything but these. The gallery cards in question are the
+# ones a player added whose owner's mark allows it (deltacards/collection.js).
+from deltacards.dsl import selectors as _wz_selectors
+_wz_orig_library = _wz_selectors.CardLibrarySelector.eval
+def _wz_card_library(self, ctx, **kw):
+    rule = getattr(ctx.game, 'wz_library', None)
+    if rule is None:
+        return _wz_orig_library(self, ctx, **kw)
+    kind, ids = rule
+    if kind == 'only':
+        return [t for t in ctx.game.content.cards.ordered_templates if t.id < 1_500_000 or t.id in ids]
+    return [t for t in _wz_orig_library(self, ctx, **kw) if t.id not in ids]
+_wz_selectors.CardLibrarySelector.eval = _wz_card_library
+WZ_RANDOM = {'rule': None}
+
+def wz_allow_random(text):
+    # A boss match (not the Wiza fight): {pool: [ids that are allowed], hold: [content ids that aren't]}
+    d = json.loads(text)
+    allowed = set(d.get('pool') or [])
+    hold = {t.id for t in CATALOG.cards.ordered_templates if 7_100_000 < t.id < 7_100_900 and t.id not in allowed}
+    hold |= {i for i in (WZ_EDITOR['ids'].get(c) for c in d.get('hold') or []) if isinstance(i, int)}
+    WZ_RANDOM['rule'] = ('not', frozenset(hold)) if hold else None
+    return len(hold)
+
 def wz_build(with_custom):
     # Rebuild the catalog with /dc/custom_content (the user's cards + debug.py). Returns what the
     # page needs to show them: Deltacards' frontend view + translations.
@@ -727,6 +752,7 @@ def wz_start(human_json, bot_spec, human_name, seed, waits_json='{}', mix_custom
         human_deck_spec=human_json, bot_deck_spec=(bot_spec or None),
     )
     WZ_HOSTED = hosted
+    hosted.game.wz_library = WZ_RANDOM['rule']
     hosted.usernames[PlayerId.P1] = human_name
     hosted.usernames[PlayerId.P2] = boss['name'] if boss else 'CPU'
     if boss:

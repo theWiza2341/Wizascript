@@ -199,6 +199,7 @@ const GUIDES = {
       'The <b>card icon</b> left of the filters (Decks, Crafting) shows only your custom cards. Search and the other filters work with it.',
       '<b>DC</b>, next to your passive on Decks, switches to a <b>Deltacards deck</b>. Add custom and real cards (the usual limits), pick artifacts, and use the numbered slots: click saves or loads, Shift saves over, Ctrl deletes, right-click renames.',
       'With DC on, <b>share</b> gives a code that carries your custom cards, so other players can load the deck. <b>Load</b> asks before adding cards to yours.',
+      'Cards from the <b>Card Gallery</b> can join yours: press <b>+ Add</b> under a post in Browse (Card Maker), or <b>Add ALL</b>.',
       'Souls you made in the editor are in the soul list while DC is on, each with its own deck and slots. Click the passive to read it.',
       'Play them in <b>Legacy Boss Mode</b>: Deltacards decks come first in its deck list. If a card can\'t be loaded, the match tells you which one.',
       'On Artifacts, the <b>Deltacards</b> button adds your custom artifacts and quests to the list.'

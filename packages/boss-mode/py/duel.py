@@ -24,16 +24,8 @@ from deltacards.app.websocket.errors import FatalProtocolError
 WZ_DUEL = {'on': False}
 _WZ_DUEL_ACTIONS = {'playMonster', 'playSpell', 'attack', 'endTurn', 'effectTarget', 'cancelWaitingTarget', 'mulligan', 'emote', 'surrender'}
 
-# "A random card of the whole game" has one source in the engine. In a match between two players it never gives a player's
-# own cards, only the game's and (unless the host turned them off) the shared gallery cards.
-_wz_orig_library = _selectors.CardLibrarySelector.eval
-def _wz_duel_library(self, ctx, **kw):
-    rule = getattr(ctx.game, 'wz_library', None)
-    if rule is None:
-        return _wz_orig_library(self, ctx, **kw)
-    return [t for t in ctx.game.content.cards.ordered_templates if t.id < 1_500_000 or (rule == 'gallery' and 7_100_000 < t.id < 7_100_900)]
-_selectors.CardLibrarySelector.eval = _wz_duel_library
-
+# Random effects never give a player's own cards, only the game's and (unless the host turned them off) the gallery cards either
+# player added that may be made by them (match.py, game.wz_library).
 def _wz_second_seat():
     P1, P2 = PlayerId.P1, PlayerId.P2
     P1._value_, P2._value_ = 2, 1
@@ -337,7 +329,8 @@ def wz_duel_start(spec_json):
         human_deck_spec=json.dumps(spec['decks'][spec['seat']]), bot_deck_spec=json.dumps(spec['decks'][1 - spec['seat']]),
     )
     hosted.controller.agents.clear()     # nobody plays by themselves
-    hosted.game.wz_library = 'gallery' if spec.get('altgen') else 'game'
+    _rnd = spec.get('random') or {}
+    hosted.game.wz_library = ('only', frozenset([*(_rnd.get('pool') or []), *(i for i in (WZ_EDITOR['ids'].get(c) for c in _rnd.get('ids') or []) if isinstance(i, int))]))
     for p, name in zip(seats, spec['names']):
         hosted.usernames[p] = str(name)
     if any(bosses):

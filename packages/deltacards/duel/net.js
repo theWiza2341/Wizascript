@@ -4,8 +4,9 @@
 // The match itself runs in both browsers (boss-mode/runtime.js, py/duel.py). The room puts the moves in one order and
 // adds the dice; nothing here goes to Undercards.
 import { authed, server } from '../../core/account.js';
-import { cleanDef, eachNamed, half, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, readDb, soulId, soulKey } from '../content.js';
-import { listDecks, openDeck, parseRef, realDecks } from '../decks/store.js';
+import { cleanDef, eachNamed, half, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, soulId, soulKey } from '../content.js';
+import { deckCheck, randomList, settleNames } from '../collection.js';
+import { listDecks, openDeck, parseRef, readMine, realDecks } from '../decks/store.js';
 import { readSelfLook } from '../../core/self-look.js';
 import { BASE_WORD_COLORS } from '../../patch-maker/formatting.js';
 import { dressSoulSelect } from '../soul-select.js';
@@ -50,7 +51,9 @@ export const errorText = (e) => ((e && e.code === 'not_linked') || /link your un
 // Card pictures go to the room by themselves (pictures.js: nobody has reviewed them); the small ones and themes aren't sent.
 const noPictures = (d) => ({ ...d, ...(d.wzCustomTribes ? { wzCustomTribes: d.wzCustomTribes.map((t) => ({ ...t, icon: null })) } : {}), ...(d.wzKeywords ? { wzKeywords: d.wzKeywords.map((k) => ({ ...k, icon: null })) } : {}) });
 // What the room gets for a deck: { deck: { soul, cards, artifacts }, entities: [the player's own cards in it, and those they mention] }.
-export async function bundleFor(W, refText) {
+// random: the gallery cards you added that random effects may make.
+export async function bundleFor(W, refText) { const [b, random] = await Promise.all([bundleOf(W, refText), randomList().catch(() => [])]); return random.length ? { ...b, random } : b; }
+async function bundleOf(W, refText) {
   const boss = bossOf(refText); if (boss) return { boss, entities: [] };   // (the room and both browsers know what a boss brings)
   const ref = parseRef(refText); if (!ref) throw new Error('Pick a deck first.');
   if (!ref.dc) {
@@ -58,11 +61,13 @@ export async function bundleFor(W, refText) {
     return { deck: { soul: ref.soul, cards: d.cards, artifacts: d.artifacts }, entities: [] };
   }
   const saved = openDeck(W, ref); let entities = [];
+  const all = saved.custom.length || saved.pool.length || saved.poolSoul ? await readMine(W) : null; const may = all && deckCheck(all); const off = all ? [...new Set([...saved.cards, ...saved.artifacts, saved.poolSoul ? saved.soul : null])].filter((id) => id && !may(id)) : [];
+  if (off.length) throw new Error(`${off.length === 1 ? 'A gallery card' : `${off.length} gallery cards`} in this deck can't be used any more. Open it on the Decks page to see what's left out.`);
   if (saved.custom.length) {
-    const records = ((await readDb(W)) || {}).entities || []; const name = (id) => { const r = records.find((x) => x.contentId === id); return r ? r.definition.name : 'A card that isn\'t there any more'; };
+    const { records } = all; const name = (id) => { const r = records.find((x) => x.contentId === id); return r ? r.definition.name : 'A card that isn\'t there any more'; };
     const bad = saved.custom.filter((id) => !isReady(records.find((r) => r.contentId === id)));
     if (bad.length) throw new Error(`Not finished in the Deltacards Editor: ${bad.map(name).join(', ')}.`);
-    entities = neededRecords(records, saved.custom).filter(isReady).map((r) => ({ contentId: r.contentId, kind: r.kind, definition: noPictures(cleanDef(r.definition)), implementation: r.implementation }));
+    entities = settleNames(neededRecords(records, saved.custom).filter(isReady)).map((r) => ({ contentId: r.contentId, kind: r.kind, definition: noPictures(cleanDef(r.definition)), implementation: r.implementation }));
   }
   return { deck: { soul: saved.soul, cards: saved.cards, artifacts: saved.artifacts }, entities };
 }
@@ -86,7 +91,7 @@ export function mergeBundles(bundles, seat) {
   for (const e of second.entities) { const n = String(e.definition.name || ''); if (taken.has(key(n)) && taken.get(key(n)) !== e.contentId) marked.set(key(n), `${n.trim()}\u200b`); }
   if (marked.size) { second = JSON.parse(JSON.stringify(second)); for (const e of second.entities) { const to = marked.get(key(e.definition.name)); if (to && taken.get(key(e.definition.name)) !== e.contentId) e.definition.name = to; eachNamed(e.implementation, (node, n) => marked.get(key(n))); } }
   const all = new Map([...a.entities, ...second.entities].map((e) => [e.contentId, { ...e, definition: noPictures(cleanDef(e.definition)) }]));
-  return { decks: [a.deck, second.deck], bosses: bundles.map((x) => (x.boss && bossOf(`boss:${x.boss.id}:${x.boss.bad ? 'badtime' : 'normal'}`)) || null), entities: [...all.values()].sort((x, y) => (x.contentId < y.contentId ? -1 : 1)), mine: seat === 0 ? new Map(a.entities.map((e) => [e.contentId, e.contentId])) : was };
+  return { decks: [a.deck, second.deck], random: [...new Set(bundles.flatMap((x) => x.random || []))].sort(), bosses: bundles.map((x) => (x.boss && bossOf(`boss:${x.boss.id}:${x.boss.bad ? 'badtime' : 'normal'}`)) || null), entities: [...all.values()].sort((x, y) => (x.contentId < y.contentId ? -1 : 1)), mine: seat === 0 ? new Map(a.entities.map((e) => [e.contentId, e.contentId])) : was };
 }
 export const usesPool = (decks) => decks.some((d) => [...d.cards, ...d.artifacts].some(isPoolId) || isPoolSoul(d.soul));
 // A deck with the engine's own numbers (ids: contentId -> number, from match.py). Throws the names of cards that didn't load.

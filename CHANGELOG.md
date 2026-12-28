@@ -20,9 +20,10 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Decks:** **DC**, next to your passive on the Decks page, switches to a **Deltacards deck** with its own save slots. Add custom cards and artifacts next to your own cards, with the usual limits. Your real decks are never changed.
 - **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
 - **Deltacards Decks:** the save slots, buttons and windows look and work like UnderScript's and the game's own.
-- **Deltacards Decks:** the Card Gallery cards and artifacts made for boss fights are in the same lists, for everyone, even if you never made a card. Hover one to see who made it.
+- **Gallery cards as your own custom cards:** press **+ Add** under a post in the Card Gallery's Browse (Card Maker) and its cards join your custom cards, artifacts and souls on the Decks page. **Playable** shows only posts you can add. **Add ALL as New Custom Cards** adds every one, also those approved later. Cards already in one of your decks are added by themselves. Added cards stay linked: when a post is changed, yours changes too. Hover one to see who made it.
+- **Random card effects** in Deltacards matches only make gallery cards that you or your opponent added.
 - **128 more Card Gallery cards** can go in decks (and Wiza can draw them), with the tokens, artifacts and enchantments they use. That makes 182.
-- **The Switch soul** (from the Card Gallery) is in the Decks page's soul list while the Deltacards deck is on, with its 11 spells. Its passive: every 2 turns, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
+- **The Switch soul** (from the Card Gallery) joins the Decks page's soul list once you add its post, with its 11 spells. Its passive: every 2 turns, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
 - **Spells of two souls** from the gallery (Squeme, Grand Meal, Harsh Rain…) fit decks of either soul.
 - **Deltacards Decks:** hover a custom card in your deck, or its name in a card's text, to see the full card, as with the game's own cards.
 - **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, `{Card name}` for a card, `_text_` to underline, `[[text]]` for Switch, and `\word` to leave a word alone. It works in decks, in matches and in the editor's preview.
@@ -56,6 +57,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Card Gallery: search.** Find posts in Browse by card name, set name, card text, tribe or author.
 - **Card Gallery (owner):** **Review → Post edits** shows each edit next to the card as it is now, to accept, adjust or refuse. It says when the card has block code to check.
 - **Card Gallery (owner):** uploads with blocks have **▶ Try it**, a match with that post's cards. Once the engine takes them, tick what each card may be used for. It can be changed later in Edit cards.
+- **Card Gallery (owner):** built cards in **Review → Boss pool** have the same three ticks. None ticked: only for the Wiza fight. Posts their author deleted stay usable for players who added them; take one down for good in **Edit cards**.
 - **Boss Mode** is now **Legacy Boss Mode**, on the Deltacards tab. If you had it on, Enable Deltacards is turned on for you.
 - **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the Deltacards Editor (marked "yours", with your pictures). Click the empty search box to list them.
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when … becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
@@ -72,6 +74,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.
 - **Home page matches:** the name of a player with a two-colour soul (like Switch) is half and half again, whatever their level.
 - **Deltacards decks:** your cards that another card adds or summons now come along in matches and deck codes.
+- **Deck codes:** gallery cards in a code are only named, not copied, so loading one adds them to your cards.
 - **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
 - **Custom enchantments:** the picture you upload now shows in matches.
 - **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention…) when you copy one from **Find a card**.

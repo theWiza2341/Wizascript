@@ -4,6 +4,7 @@
 // every name and text going in as text. Not their deck: neither how many of each nor which other cards are in it.
 import { fitText, tile, checkFrameImages, whenFontsReady, TILE_CSS } from '../../card-maker/gallery/render.js';
 import { cleanDef, heart, isSoul, numericId, soulId, STANDARD_SOULS } from '../content.js';
+import { galleryPictures } from '../collection.js';
 import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from './pictures.js';
 
 const words = (c) => c.toLowerCase().replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
@@ -24,7 +25,7 @@ export function plainCodes(text, nameOf = () => null) {
 // cards: what the room gave ([{ contentId, kind, definition }]). artOf(picture id) -> address, or null.
 function part(W, card, cards, artOf) {
   const d = cleanDef(card.definition || {}); const known = new Map(cards.map((c) => [numericId(c.contentId), cleanDef(c.definition || {}).name]));
-  const name = (id) => known.get(id) || ((Array.isArray(W.allCards) ? W.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null; const soul = card.kind === 'artifact' && d.wzSoul; const pic = pictureOf(d);
+  const name = (id) => known.get(id) || ((Array.isArray(W.allCards) ? W.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null; const soul = card.kind === 'artifact' && d.wzSoul; const pic = d.wzGallery ? d.image && d.image.assetId : pictureOf(d);
   const colorOf = (s) => (STANDARD_SOULS.includes(s) ? s : ((cards.find((c) => c.contentId === s && isSoul(c)) || {}).definition || { wzSoul: {} }).wzSoul.color); const souls = card.kind === 'spell' ? (d.wzSouls || [d.soulId]).filter(Boolean).map((s) => colorOf(soulId(s) || s)) : [];
   return { type: { monster: 'Monster', spell: 'Spell', enchantment: 'Enchantment' }[card.kind] || 'Artifact', name: d.name, desc: plainCodes(d.description, name), rarity: soul ? 'SOUL' : d.rarity, cost: d.cost, atk: d.attack, hp: d.hp, soul: souls[0], souls,
     art: pic ? artOf(pic) || HIDDEN_ART : soul ? heart(d.wzSoul.color) : d.image && d.image.source === 'existing' ? `/images/${card.kind === 'artifact' ? 'artifacts' : 'cards'}/${encodeURIComponent(d.image.name)}.png` : HIDDEN_ART,
@@ -38,9 +39,9 @@ const CSS = `${TILE_CSS}
 export function showCards(W, { room, token, name, cards }) {
   if (!document.getElementById('wz-duel-css')) { const s = document.createElement('style'); s.id = 'wz-duel-css'; s.textContent = CSS; (document.head || document.documentElement).append(s); }
   const box = document.createElement('div'); const grid = document.createElement('div'); grid.className = 'wz-duel-cards'; box.append(grid);
-  let art = new Map(); let open = true; const hasPictures = cards.some((c) => pictureOf(c.definition));
+  let art = new Map(); let shared = new Map(); let open = true; galleryPictures(cards).then((x) => { shared = x; if (x.size) draw(); }); const hasPictures = cards.some((c) => pictureOf(c.definition));
   function draw() {
-    if (!open) return; const parts = cards.map((c) => part(W, c, cards, (id) => art.get(id)));
+    if (!open) return; const parts = cards.map((c) => part(W, c, cards, (id) => shared.get(id) || art.get(id)));
     grid.replaceChildren(...parts.map((p) => {
       const n = document.createElement('div'); n.className = 'wz-duel-card'; const t = tile(p, parts); n.append(t);
       if (p.souls.length > 1) { const s = t.querySelector('.wz-gl-name span'); if (s) { const at = 100 / p.souls.length; s.style.cssText += `;background:linear-gradient(90deg, ${p.souls.map((c, i) => `${COLOR[c] || c || '#fff'} ${i * at}% ${(i + 1) * at}%`).join(', ')});-webkit-background-clip:text;background-clip:text;color:transparent`; } }

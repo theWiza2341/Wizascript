@@ -17,7 +17,7 @@ export const PLAY_CSS = `
 .wz-gl-play select { background: #000; color: #fff; border: 1px solid #777; }
 .wz-gl-play .ok { color: #9cff9c; } .wz-gl-play .no { color: #ff9c9c; }
 `;
-const MARKS = [["add", "Players can add it"], ["random", "Random effects can make it"], ["queue", "Allowed in the queue"]];
+export const MARKS = [["add", "Players can add it"], ["random", "Random effects can make it"], ["queue", "Allowed in the queue"]];
 const SOULS = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"], DECK = "wizascript.tryDeck";
 const HERE = /(^|\.)undercards\.net$/.test(location.hostname);
 export const startMarks = (p) => ({ add: !/(^|_)(TOKEN|SOUL)$/.test(p.rarity || ""), random: !/(^|_)(TOKEN|SOUL|LEGENDARY|DETERMINATION)$/.test(p.rarity || "") && p.type !== "Artifact" && p.type !== "Enchantment", queue: false });
@@ -28,7 +28,7 @@ export function createPlay(ctx) {
   // The other tab says how it went: show it here at once.
   window.addEventListener("storage", (e) => { if (e.key === "wizascript.tryResults") ctx.render(); });
   const has = (post) => !!(post && post.blocks);
-  const idsOf = (post) => (typeof post.blocks === "string" ? post.parts.map((p) => (p.dc ? p.dc.id : null)) : post.blocks.cards);
+  const idsOf = (post) => (typeof post.blocks === "string" ? post.parts.map((p) => (p.dc && p.dc.id) || null) : post.blocks.cards);
   // (what was tried: an approved post's blocks have their own address, a waiting one's can't change)
   const keyOf = (post) => (typeof post.blocks === "string" ? post.blocks : post.id);
   const marksOf = (post) => {
@@ -55,7 +55,7 @@ export function createPlay(ctx) {
     const live = typeof post.blocks === "string", ids = idsOf(post), res = tryResults()[keyOf(post)], ok = !!(res && res.ok), now = marksOf(post);
     const more = live ? [] : post.blocks.entities.filter((e) => !ids.includes(e.contentId)).map((e) => `${(e.definition || {}).name || "?"}${(e.definition || {}).wzSoul ? " (soul)" : ""}`);
     const can = ctx.isOwner() && (ok || live);
-    const changed = live && post.parts.some((p, i) => p.dc && MARKS.some(([k]) => !!p.dc[k] !== !!now[i][k]));
+    const changed = live && post.parts.some((p, i) => p.dc && p.dc.id && MARKS.some(([k]) => !!p.dc[k] !== !!now[i][k]));
     return h("div", { class: "wz-gl-play" },
       h("div", { class: "wz-gl-bar" }, h("b", { text: "Has block code" }), more.length ? h("span", { class: "dim", text: `Also comes with: ${more.join(", ")}` }) : null, h("span", { class: "wz-gl-grow" }),
         HERE ? ["Your deck", h("select", { title: "One of your saved Undercards decks", onchange: (e) => { deck = e.target.value; try { localStorage.setItem(DECK, deck); } catch (x) { /* no storage */ } } }, SOULS.map((s) => h("option", { value: s, selected: s === deck, text: s[0] + s.slice(1).toLowerCase() }))),

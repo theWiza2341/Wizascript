@@ -33,6 +33,7 @@ import { createThemes, THEMES_CSS } from "./themes.js";
 import { createEditPosts, EDIT_POSTS_CSS } from "./edit-posts.js";
 import { createOwnEdits, OWN_EDITS_CSS } from "./own-edits.js";
 import { createPlay, PLAY_CSS } from "./play.js";
+import { createCollect, COLLECT_CSS } from "./collect.js";
 import { getPageWindow } from "../../core/page-window.js";
 import { cardEditors, setTitle, CARD_EDITOR_CSS } from "./card-editor.js";
 
@@ -188,7 +189,7 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
-${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS + PLAY_CSS}
+${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS + PLAY_CSS + COLLECT_CSS}
 ${NOTES_CSS}
 `;
 
@@ -215,13 +216,13 @@ const sameCard = (p, source, group, raw) => p.source === source && p.editorGroup
 const privacyLine = (text) => h("div", { class: "dim wz-gl-privacy", style: { margin: "4px 0 0", fontSize: "12px" } }, text + " ",
   h("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener", text: "Privacy" }));
 
-export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, reviewerKey = () => "", onKeyRejected = () => {}, linkSteps = null, watchLink = false, submitNote = null, tools = [] }) {
+export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, reviewerKey = () => "", onKeyRejected = () => {}, linkSteps = null, watchLink = false, submitNote = null, tools = [], canCollect = false }) {
   injectStyle();
   const draft = getDraft();
   let tab = draft.parts.length ? "browse" : "submit";
   let open = false;
   if (draft.browseProto) { delete draft.browseProto; saveDraft(); } // the old sample-entries switch
-  const browse = { list: "new", page: 0, dir: null, mineOnly: false, likedOnly: false, find: "" };
+  const browse = { list: "new", page: 0, dir: null, mineOnly: false, likedOnly: false, playOnly: false, find: "" };
   if (draft.proto) { delete draft.proto; saveDraft(); } // dev16/17's layout prototypes
   // Posts deleted here (by their author or a reviewer), hidden until GitHub's copy catches up.
   draft.gone = Object.fromEntries(Object.entries(draft.gone || {}).filter(([, at]) => Date.now() - at < 30 * 60e3));
@@ -246,7 +247,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
   });
   const author = () => acct.account || "";
   // Review → Boss pool (owner only, 1.9.0)
-  const bossPool = createBossPool({ adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, render: () => render(), say: (t) => say(t), errText: (e) => errText(e) });
+  const bossPool = createBossPool({ keep: (id, parts) => editPosts.keep(id, parts), changedGallery: () => refreshGallery(true), adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, render: () => render(), say: (t) => say(t), errText: (e) => errText(e) });
 
   // Review → Edit cards (owner only, 1.10.0)
   const editPosts = createEditPosts({ play: { row: (p) => play.row(p) }, adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, changedGallery: () => refreshGallery(true),
@@ -258,6 +259,9 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
 
   // Cards with block code (1.10.0): try them, and say what they may be used for
   const play = createPlay({ key: () => reviewerKey(), isOwner: () => isOwner(), render: () => { if (open && tab === "review") render(); }, say: (t) => say(t), errText: (e) => errText(e), page: () => getPageWindow(), changed: () => refreshGallery(true) });
+
+  // Gallery cards as custom cards of your own (1.10.0)
+  const collect = createCollect({ on: !!canCollect, render: () => { if (open && tab === "browse") render(); }, say: (t) => say(t), page: () => getPageWindow() });
 
   // Card themes (1.10.0): Submit, your posts, and Review → Themes
   const themes = createThemes({ adminKey: () => reviewerKey(), isOwner: () => isOwner(), acct, render: () => render(), say: (t) => say(t), errText: (e) => errText(e), changed: () => { gal.at = 0; notify(); } });
@@ -1314,7 +1318,8 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       emptyText: gal.loading && !gal.at ? "* Loading the gallery…" : gal.error && !gal.at ? "* Couldn't load the gallery. Try again in a moment." : "",
       hoverable,
       rerender: render,
-      onRefresh: () => { voteQueue.flush(); refreshMe(true); refreshGallery(true); },
+      onRefresh: () => { voteQueue.flush(); refreshMe(true); refreshGallery(true); collect.refresh(); },
+      collect,
       onRemove: reviewerKey() && (role() === "owner" || role() === "reviewer") ? removePost : null,
       onDelete: deleteMine,
       themeButton: (e) => themes.ownButton(e),

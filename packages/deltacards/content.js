@@ -136,11 +136,12 @@ export function eachNamed(x, f) {
 export function neededRecords(records, ids) {
   const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r])); const out = new Map(); const todo = [...ids];
   for (const id of ids) if (isSoul(all.get(id))) for (const r of all.values()) if (r.kind === 'spell' && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo.push(r.contentId);
-  const key = (n) => String(n || '').trim().toLowerCase(); const byName = new Map([...all.values()].map((r) => [key(r.definition.name), r.contentId])), byNumber = new Map([...all.keys()].map((id) => [String(numericId(id)), id]));
+  // (a gallery post's cards mean the post's own cards: collection.js, wzPost)
+  const key = (r, n) => `${r.wzPost || ''}|${String(n || '').trim().toLowerCase()}`; const byName = new Map([...all.values()].map((r) => [key(r, r.definition.name), r.contentId])), byNumber = new Map([...all.keys()].map((id) => [String(numericId(id)), id]));
   while (todo.length) {
     const id = todo.pop(); const r = all.get(id); if (!r || out.has(id)) continue; out.set(id, r);
     const text = JSON.stringify([r.definition, r.implementation]);
-    eachNamed(r.implementation, (node, n) => { const o = byName.get(key(n)); if (o) todo.push(o); });
+    eachNamed(r.implementation, (node, n) => { const o = byName.get(key(r, n)); if (o) todo.push(o); });
     for (const [, n] of text.matchAll(/\{\{(?:CARD|ARTIFACT):(\d+)/g)) if (byNumber.has(n)) todo.push(byNumber.get(n));
     for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text.includes(other) || (isSoul(o) && text.includes(soulKey(other))))) todo.push(other);
   }
@@ -168,6 +169,7 @@ export function cleanDef(d) {
   if (d.soulId != null) o.soulId = souls([d.soulId])[0] || null;
   if ('wzSouls' in d) { const l = souls(d.wzSouls); if (l.length > 1) { o.wzSouls = l; o.soulId = l[0]; if (o.description) o.description = dropSoulNames(o.description); } else { delete o.wzSouls; o.soulId = l[0] || o.soulId || null; } }
   if ('wzSoul' in d) { if (d.wzSoul && typeof d.wzSoul === 'object') o.wzSoul = { color: hex(d.wzSoul.color), spells: souls(d.wzSoul.spells) }; else delete o.wzSoul; }
+  if ('wzGallery' in d && !/^[0-9a-z]{3,8}-\d{1,2}$/.test(String(d.wzGallery))) delete o.wzGallery;   // which gallery card it is (collection.js)
   if (d.wzExtension != null) { if (CODE.test(d.wzExtension)) o.wzExtension = d.wzExtension; else delete o.wzExtension; }
   if ('wzCustomTribes' in d) o.wzCustomTribes = (Array.isArray(d.wzCustomTribes) ? d.wzCustomTribes : []).slice(0, 8).filter(Boolean).map((t) => ({ name: cleanName(t.name, 24), icon: isIcon(t.icon) ? t.icon : null }));
   if ('wzKeywords' in d) o.wzKeywords = (Array.isArray(d.wzKeywords) ? d.wzKeywords : []).slice(0, 8).filter(Boolean).map((k) => Object.assign({}, k, { name: cleanName(k.name, 40), text: cleanText(k.text).replace(/[<>]/g, ''), icon: isIcon(k.icon) ? k.icon : null, x: Number.isInteger(k.x) ? whole(k.x, 0, 99) : null }));
@@ -232,11 +234,11 @@ export function poolArt() {
   return artGot;
 }
 // The gallery cards' themes: card id -> { url, seconds } (theme.js playHosted). Empty when there are none or GitHub can't be reached.
+// post-n -> theme, for any gallery card
+export async function galleryThemes() { try { const r = await fetch(`${THEMES_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`); return r.ok ? readThemes(await r.json()) : {}; } catch (e) { return {}; } }
 export async function poolThemes() {
   try {
-    const [view, r] = await Promise.all([readPool(), fetch(`${THEMES_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`)]);
-    if (!view || !r.ok) return new Map();
-    const themes = readThemes(await r.json()); const key = (c) => (/^[0-9a-z]{3,8}-\d{1,2}/.exec(c.art || '') || [])[0];
+    const [view, themes] = await Promise.all([readPool(), galleryThemes()]); if (!view) return new Map(); const key = (c) => (/^[0-9a-z]{3,8}-\d{1,2}/.exec(c.art || '') || [])[0];
     return new Map(view.cards.filter((c) => themes[key(c)]).map((c) => [c.id, themes[key(c)]]));
   } catch (e) { return new Map(); }
 }

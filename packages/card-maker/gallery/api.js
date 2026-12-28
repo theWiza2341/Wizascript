@@ -88,6 +88,7 @@ export const reviewPost = (key, id) => admin("GET", `/v1/admin/post?id=${encodeU
 // edits (owner, Worker 1.18): { title?, parts: [null | { name, desc, cost, atk, hp, rarity, soul, art, picture }] }
 // 1.10.0 (Worker 1.31): cards with block code: their file on the gallery branch, and what they may be used for (owner)
 export const postBlocks = (path) => request("GET", GALLERY_RAW + path);
+export const reviewPlayMany = (key, posts) => admin("POST", "/v1/admin/play", key, { posts });
 export const reviewPlay = (key, id, play) => admin("POST", "/v1/admin/play", key, { id, play });
 export const reviewDecide = (key, id, approve, reason, edits, play) => admin("POST", "/v1/admin/decide", key, { id, approve: !!approve, reason: reason || "", ...(edits ? { edits } : {}), ...(play ? { play } : {}) });
 // 1.10.0 (owner, Worker 1.21): change posts that are in the gallery: [{ id, edits, reason }], up to 10 at a time
@@ -142,6 +143,9 @@ export async function getIndex() {
   const [idx, themes] = await Promise.all([request("GET", `${GALLERY_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`), getThemes()]);
   return (idx && Array.isArray(idx.posts) ? idx.posts : []).filter(validId).map(withArt).map(withThemes(themes));
 }
+
+// Posts their author deleted whose cards players may still have (Worker 1.32), for Review.
+export async function getKept() { const x = await request("GET", `${GALLERY_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`); return (x && Array.isArray(x.kept) ? x.kept : []).filter(validId).map(withArt); }
 
 // contests.json (gallery branch): each contest's approved entries, and the
 // results of archived ones.

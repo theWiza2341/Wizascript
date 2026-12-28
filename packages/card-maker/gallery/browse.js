@@ -101,7 +101,7 @@ export function allEntries({ approved, own, totals, baseVotes, current, account 
   const server = approved.map((p) => {
     const t = totals[p.id] || [0, 0];
     const vote = current[p.id] || 0;
-    return { key: p.id, id: p.id, kind: p.kind, title: p.title, parts: p.parts, author: p.author, status: "approved", ...(p.contest ? { contest: p.contest } : {}),
+    return { key: p.id, id: p.id, kind: p.kind, title: p.title, parts: p.parts, author: p.author, status: "approved", ...(p.contest ? { contest: p.contest } : {}), ...(p.blocks ? { blocks: p.blocks } : {}),
       mine: !!account && p.author === account, days: days(p.approvedAt || p.postedAt), vote, score: t[0] - t[1] - (baseVotes[p.id] || 0) + vote };
   });
   const waiting = own.map((p) => ({ key: p.id, id: p.id, kind: p.kind, title: p.title, parts: p.parts, author: account, status: p.status, reason: p.reason,
@@ -110,9 +110,9 @@ export function allEntries({ approved, own, totals, baseVotes, current, account 
 }
 
 // My posts / Liked: narrow any list, separately or together.
-export function filtered(entries, { mineOnly, likedOnly, find }) {
+export function filtered(entries, { mineOnly, likedOnly, playOnly, find }, can) {
   const words = plainWords(find).split(" ").filter(Boolean);
-  return entries.filter((e) => (!mineOnly || e.mine) && (!likedOnly || e.vote === 1) && (!words.length || found(e, words)));
+  return entries.filter((e) => (!mineOnly || e.mine) && (!likedOnly || e.vote === 1) && (!playOnly || !can || can(e)) && (!words.length || found(e, words)));
 }
 // Search: every word typed has to be somewhere in the post: a card's name or text, the set's name, a tribe, or the author.
 // The marks in a card's text don't count ("{Mine}", "{red;hot}", "[[left]]" are Mine, hot and left).
@@ -137,9 +137,10 @@ export function listFor(entries, key) {
 // when the window is resized.
 export function browseView(ctx) {
   const { state } = ctx;
-  const list = listFor(filtered(ctx.entries, state), state.list);
+  const can = ctx.collect && ctx.collect.on ? ctx.collect.can : null;
+  const list = listFor(filtered(ctx.entries, state, can), state.list);
   // While searching, a post keeps its rank in the whole list.
-  const ranks = state.find && state.list !== "new" ? new Map(listFor(filtered(ctx.entries, { ...state, find: "" }), state.list).map((e, i) => [e.key, i + 1])) : null;
+  const ranks = state.find && state.list !== "new" ? new Map(listFor(filtered(ctx.entries, { ...state, find: "" }, can), state.list).map((e, i) => [e.key, i + 1])) : null;
   const dir = state.dir; state.dir = null;
   const area = h("div", { class: "wz-gl-pagearea" });
   const count = h("span", { class: "n" });
@@ -152,7 +153,7 @@ export function browseView(ctx) {
     h("span", { class: "grow" }),
     ctx.onRefresh ? h("button", { type: "button", class: "wz-gl-refresh", title: "Load the latest posts and votes", text: "↻", onclick: () => ctx.onRefresh() }) : null,
     pagerEl);
-  const el = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), area, foot);
+  const el = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), ctx.collect ? ctx.collect.sure() : null, area, foot);
 
   const items = list.map((e, i) => item(ctx, e, ranks ? ranks.get(e.key) : i + 1, state.list));
   let pages = [[]];
@@ -247,7 +248,8 @@ function filterButtons(ctx) {
     onkeydown: (e) => { e.stopPropagation(); if (e.key === "Enter") go(); if (e.key === "Escape") { box.value = ""; go(); } } });
   return h("div", { class: "wz-gl-filters" }, box,
     toggle("mineOnly", "My posts", "Only what you've uploaded"),
-    toggle("likedOnly", "Liked", "Only what you've liked"));
+    toggle("likedOnly", "Liked", "Only what you've liked"),
+    ctx.collect && ctx.collect.on ? [toggle("playOnly", "Playable", "Only cards you can add to your custom cards"), ctx.collect.allButton()] : null);
 }
 
 function segBar(ctx, dir) {
@@ -305,6 +307,7 @@ function item(ctx, e, rank, listKey) {
         h("span", { class: `wz-gl-score${e.score > 0 ? " pos" : e.score < 0 ? " neg" : ""}`, text: String(e.score) }),
         h("button", { type: "button", class: `wz-gl-vote down${e.vote === -1 ? " on" : ""}`, title: "Dislike", text: "▼", onclick: () => vote(-1) })
       ] : null,
+      ctx.collect ? ctx.collect.addButton(e) : null,
       ctx.onRemove && e.status === "approved" ? removeButton(ctx, e) : null,
       noteButton(ctx, e),
       ctx.themeButton ? ctx.themeButton(e) : null,
@@ -327,7 +330,7 @@ function noteButton(ctx, e) {
 function ownButton(ctx, e) {
   const run = ctx.onDelete;
   if (e.status === "pending") return removeButton(ctx, e, { label: "Cancel", confirm: "Cancel upload?", title: "Take this upload back before it's reviewed", run });
-  if (e.status === "approved" && !e.contest) return removeButton(ctx, e, { label: "Delete", confirm: "Delete for everyone?", title: "Take your post out of the gallery (its votes go with it)", run });
+  if (e.status === "approved" && !e.contest) return removeButton(ctx, e, { label: "Delete", confirm: "Delete for everyone?", title: e.blocks ? "Take it out of the gallery. Players who added its cards keep them" : "Take your post out of the gallery (its votes go with it)", run });
   if (e.status === "rejected") return removeButton(ctx, e, { label: "Delete", confirm: "Delete for good?", title: "Delete this post: it wasn't approved, so it's only taking up space", run });
   return null;
 }

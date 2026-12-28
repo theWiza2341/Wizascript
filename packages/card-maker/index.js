@@ -186,6 +186,7 @@ function mount() {
         return null;
       },
       editorLabel: (key) => EDITORS[key || currentEditor()].label,
+      canCollect: isPluginEnabled("dcDecks"), // + Add in Browse: gallery cards for Deltacards decks
       wheelPages: () => !wheelSetting || !!wheelSetting.value(),
       // ⚿ and 📱, in the gallery's top row
       tools: [

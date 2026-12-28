@@ -7,9 +7,11 @@
 import { server } from '../../core/account.js';
 import { UUID, readDb } from '../content.js';
 
+// (an added gallery card's picture has been reviewed: it comes from the gallery, collection.js galleryPictures)
+
 export const HIDDEN_ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="0 0 160 90"><rect width="160" height="90" fill="#1c1c22"/><text x="80" y="60" font-family="monospace" font-size="44" font-weight="bold" fill="#666" text-anchor="middle">?</text></svg>')}`;
 const MAX = 1_400_000; const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-export const pictureOf = (d) => (d && d.image && d.image.source === 'client' && UUID.test(d.image.assetId) ? d.image.assetId : null);
+export const pictureOf = (d) => (d && !d.wzGallery && d.image && d.image.source === 'client' && UUID.test(d.image.assetId) ? d.image.assetId : null);
 
 const CHOICE = (room) => `wzDuel.pics.${room}`;
 export const picturesShown = (room) => { try { return sessionStorage.getItem(CHOICE(room)) === '1'; } catch (e) { return false; } };

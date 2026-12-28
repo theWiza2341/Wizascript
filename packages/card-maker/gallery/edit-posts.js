@@ -12,7 +12,8 @@
 
 import { h, button } from "./dom.js";
 import { tile, fitText } from "./render.js";
-import { reviewEdit } from "./api.js";
+import { getKept, reviewEdit, reviewRemove } from "./api.js";
+import { removeButton } from "./browse.js";
 
 export const EDIT_POSTS_CSS = `
 .wz-gl-ep { display: flex; flex-direction: column; gap: 10px; }
@@ -77,7 +78,7 @@ export function batches(posts) {
 export function createEditPosts(ctx) {
   // ctx: { adminKey(), approved(), ensureGallery(), changedGallery(), render(), say(text), errText(e),
   //        editBox(ed, post, opts), editsFrom(ed, post), editedPart(card, edit) }
-  const st = { find: "", only: false, file: null, busy: "", edit: {}, reason: {} };
+  const st = { find: "", only: false, file: null, busy: "", edit: {}, reason: {}, kept: null };
   // What was just changed: GitHub hands out the old list for a few minutes, so it's put on top of it until then.
   const sent = new Map(); // post id -> { parts, at }
   const keep = (id, parts) => sent.set(id, { at: Date.now(), parts: parts.map((e, i) => (e ? { ...((sent.get(id) || { parts: [] }).parts[i] || {}), ...e } : (sent.get(id) || { parts: [] }).parts[i] || null)) });
@@ -159,6 +160,14 @@ export function createEditPosts(ctx) {
       })) : null,
       h("div", { class: "wz-gl-bar" }, go, button("Cancel", () => { st.file = null; ctx.render(); })));
   }
+  // Posts their author deleted, whose cards players may have added (Worker 1.32): only the owner can end that.
+  function keptView() {
+    if (!st.kept) { st.kept = []; getKept().then((x) => { st.kept = x; if (x.length) ctx.render(); }, () => {}); }
+    if (!st.kept.length) return null;
+    const gone = async (post) => { try { await reviewRemove(ctx.adminKey(), post.id); st.kept = st.kept.filter((p) => p !== post); ctx.say(`Nobody can use "${post.title}" any more.`); } catch (e) { ctx.say(`Couldn't remove it: ${why(e)}.`); } ctx.render(); };
+    return h("div", {}, h("p", { class: "wz-gl-note", text: "Deleted by their author. Players who added them can still use them:" }), st.kept.map((p) => h("div", { class: "wz-gl-bar" }, h("b", { text: p.title }), h("span", { class: "dim", text: `#${p.id} · ${p.parts.map((c) => c.name).join(", ")}` }),
+      removeButton({}, p, { label: "Take down", confirm: "For everyone?", title: "Nobody can use these cards any more", run: gone }))));
+  }
   const blankEdit = (post) => { st.edit[post.id] = { parts: post.parts.map(() => ({})), title: "" }; ctx.render(); };
   function postView(post) {
     const ed = st.edit[post.id];
@@ -198,6 +207,7 @@ export function createEditPosts(ctx) {
         button(`Picture only (${flat})`, () => { st.only = !st.only; st.find = find.value; ctx.render(); }, { primary: st.only }),
         h("span", { class: "wz-gl-grow" }), pick, button("Load a changes file…", () => pick.click(), { title: "Change many cards at once from a file" })),
       fileView(),
+      keptView(),
       hit.slice(0, SHOWN).map(postView),
       hit.length > SHOWN ? h("p", { class: "wz-gl-note", text: `…and ${hit.length - SHOWN} more. Search to narrow it down.` }) : null,
       (q || st.only) && !hit.length ? h("p", { class: "wz-gl-note", text: "Nothing found." }) : null);

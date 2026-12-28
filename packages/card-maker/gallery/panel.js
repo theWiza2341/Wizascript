@@ -32,7 +32,7 @@ import { createBossPool, BOSS_POOL_CSS } from "./boss-pool.js";
 import { createThemes, THEMES_CSS } from "./themes.js";
 import { createEditPosts, EDIT_POSTS_CSS } from "./edit-posts.js";
 import { createOwnEdits, OWN_EDITS_CSS } from "./own-edits.js";
-import { markupBox, MARKUP_CSS } from "./markup.js";
+import { cardEditors, setTitle, CARD_EDITOR_CSS } from "./card-editor.js";
 
 const STYLE_ID = "wizascript-cardgallery-style";
 const TYPES = ["Monster", "Spell", "Enchantment", "Artifact"];
@@ -132,12 +132,6 @@ const CSS = `
 .wz-gl-revactions { margin: 8px 0 0; }
 .wz-gl-revactions input { flex: 1 1 240px; }
 .wz-gl-edit { margin-top: 8px; padding: 8px; border: 1px dashed #666; display: flex; flex-direction: column; gap: 8px; }
-.wz-gl-edcard { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid #333; }
-.wz-gl-edrow { display: flex; flex-wrap: wrap; gap: 8px; }
-.wz-gl-edf { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #bbb; }
-.wz-gl-edf input[type=number] { width: 56px; }
-.wz-gl-edpair { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; border-top: 1px solid #333; padding-top: 8px; }
-.wz-gl-edpair > .wz-gl-edcard { flex: 1 1 320px; border-top: 0; padding-top: 0; }
 .wz-gl-was { margin: 4px 0 6px 14px; padding-left: 8px; border-left: 2px solid #555; font-size: 13px; }
 .wz-gl-wastext { color: #ccc; white-space: pre-wrap; }
 .wz-gl-hreason { color: #ffb4b4; }
@@ -192,7 +186,7 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
-${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + MARKUP_CSS + OWN_EDITS_CSS}
+${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS}
 ${NOTES_CSS}
 `;
 
@@ -257,8 +251,8 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     render: () => render(), say: (t) => say(t), errText: (e) => errText(e), editBox: (...a) => editBox(...a), editsFrom: (...a) => editsFrom(...a), editedPart: (...a) => editedPart(...a) });
 
   // Edit post (1.10.0): your own posts, Submit's text, and Review → Post edits
-  const ownEdits = createOwnEdits({ acct, adminKey: () => reviewerKey(), render: () => render(), say: (t) => say(t), errText: (e) => errText(e), editBox: (...a) => editBox(...a), editsFrom: (...a) => editsFrom(...a), editedPart: (...a) => editedPart(...a),
-    names: () => galleryNames(), changedGallery: () => refreshGallery(true), accepted: (id, parts) => editPosts.keep(id, parts), noteOn: (p) => noteOn(p) });
+  const ownEdits = createOwnEdits({ acct, adminKey: () => reviewerKey(), render: () => render(), say: (t) => say(t), errText: (e) => errText(e), editBox: (...a) => editBox(...a), onCards: (...a) => onCards(...a), editsFrom: (...a) => editsFrom(...a), editedPart: (...a) => editedPart(...a),
+    changedGallery: () => refreshGallery(true), accepted: (id, parts) => editPosts.keep(id, parts), noteOn: (p) => noteOn(p) });
 
   // Card themes (1.10.0): Submit, your posts, and Review → Themes
   const themes = createThemes({ adminKey: () => reviewerKey(), isOwner: () => isOwner(), acct, render: () => render(), say: (t) => say(t), errText: (e) => errText(e), changed: () => { gal.at = 0; notify(); } });
@@ -333,6 +327,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     const out = { ...c, ...e };
     if (e.art) delete out.picture;
     if (e.picture) delete out.art;
+    if (e.rarity) delete out.rarityIcon;
     return out;
   };
   const editsFor = (id) => editsFrom(rev.edit[id], rev.posts[id]);
@@ -346,61 +341,16 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     const title = post.kind === "set" && ed.title && ed.title !== post.title ? ed.title : "";
     return parts.some(Boolean) || title ? { parts, ...(title ? { title } : {}) } : null;
   }
-  const readPng = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
-  const RARITIES = ["COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"];
-  // Cards: "<set>_<rarity>" (BASE_LEGENDARY), keeping the card's own set; artifacts: the rarity alone.
-  const rarityList = (c) => {
-    if (c.type === "Artifact") return RARITIES.filter((r) => r !== "TOKEN" && r !== "DETERMINATION");
-    const set = /^([A-Z0-9]+)_/.exec(c.rarity || "");
-    return RARITIES.map((r) => `${set ? set[1] : "BASE"}_${r}`);
-  };
-  const SOULS = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE", "SWITCH"];
   // Names a card's text may mention, for the text box's hints: the gallery's one-word names and its artifacts.
   const galleryNames = () => { if (!gal.at && !gal.loading && !gal.error) refreshGallery(); return gal.approved.flatMap((p) => (p.parts || []).filter((c) => c.name).map((c) => ({ name: c.name, underline: c.type === "Artifact" }))); };
-  // opts: live() (something changed: update what's drawn outside this form), note (what the top line says), artOnly (a
-  // picture-only card gets art, not a new picture), tiles (show each card next to its fields), reset, resetLabel, close (false: no button)
+  // A post's cards, changed on the cards themselves (card-editor.js). opts: live() (something changed: update what's drawn
+  // around it), note, artOnly (a picture-only card gets art, not a new picture), reset, resetLabel, close (false: no button), zoom
+  const onCards = (ed, post, opts = {}) => cardEditors(ed, post, { editedPart, names: galleryNames, artOnly: opts.artOnly, live: opts.live, zoom: opts.zoom });
   function editBox(ed, post, opts = {}) {
-    const cur = (i) => editedPart(post.parts[i], ed.parts[i]);
-    const tiles = post.parts.map(() => (opts.tiles ? h("div", { class: "wz-gl-zoom" }) : null));
-    const show = () => { const all = post.parts.map((_, i) => cur(i)); tiles.forEach((t, i) => { if (t) { t.replaceChildren(tile(all[i], all)); requestAnimationFrame(() => fitText(t)); } }); };
-    const changedNow = () => { show(); if (opts.live) opts.live(); };
-    const set = (i, k, v) => { const e = ed.parts[i]; if (v === undefined || v === post.parts[i][k] || (v === "" && !post.parts[i][k])) delete e[k]; else e[k] = v; changedNow(); };
-    const field = (label, input) => h("label", { class: "wz-gl-edf" }, h("span", { text: label }), input);
-    const text = (i, k, max) => h("input", { type: "text", maxLength: max, value: cur(i)[k] || "", oninput: (ev) => set(i, k, ev.target.value.trim() || undefined) });
-    const num = (i, k) => h("input", { type: "number", min: 0, max: 99, step: 1, value: cur(i)[k] ?? "", oninput: (ev) => { const n = parseInt(ev.target.value, 10); set(i, k, Number.isInteger(n) ? Math.max(0, Math.min(99, n)) : undefined); } });
-    const pick = (i, k, list) => h("select", { onchange: (ev) => set(i, k, ev.target.value || undefined) },
-      [...new Set(["", ...list, cur(i)[k] || ""])].map((v) => h("option", { value: v, text: v || "(none)", selected: (cur(i)[k] || "") === v })));
-    const cards = post.parts.map((c, i) => {
-      const stats = c.type === "Monster" || c.type === "Spell";
-      const flat = c.picture && !opts.artOnly;
-      const pic = h("input", { type: "file", accept: "image/png", onchange: async (ev) => {
-        const f = ev.target.files[0];
-        if (!f) return;
-        if (f.type !== "image/png") return say("The picture must be a PNG.");
-        if (f.size > 150 * 1024) return say("That picture is over 150 KB.");
-        const e = ed.parts[i], data = await readPng(f);
-        delete e.art; delete e.picture;
-        e[flat ? "picture" : "art"] = data;
-        changedNow();
-      } });
-      const box = h("div", { class: "wz-gl-edcard" },
-        h("b", { text: `${post.parts.length > 1 ? `Card ${i + 1}: ` : ""}${c.type}` }),
-        c.picture && opts.artOnly ? h("div", { class: "wz-gl-note", text: "This one is only a picture. Add its art, and it's drawn as a card with the text and stats you give it here." }) : null,
-        h("div", { class: "wz-gl-edrow" },
-          field("Name", text(i, "name", 40)),
-          stats ? field("Cost", num(i, "cost")) : null,
-          c.type === "Monster" ? [field("ATK", num(i, "atk")), field("HP", num(i, "hp"))] : null,
-          field("Rarity", pick(i, "rarity", rarityList(c))),
-          field("Soul", pick(i, "soul", SOULS))),
-        h("div", { class: "wz-gl-edf" }, h("span", { text: "Text" }), markupBox({ value: cur(i).desc, names: galleryNames, auto: () => post.parts.filter((x) => x !== c).map((x) => x.name), onInput: (t) => set(i, "desc", t.trim()) })),
-        field(flat ? "Picture (full card PNG)" : "Art (PNG)", pic));
-      return tiles[i] ? h("div", { class: "wz-gl-edpair" }, tiles[i], box) : box;
-    });
-    show();
     return h("div", { class: "wz-gl-edit" },
-      h("div", { class: "wz-gl-note", text: opts.note || "Your changes show above. Approving sends the author a note saying what changed (and your reason, if you wrote one)." }),
-      post.kind === "set" ? field("Set name", h("input", { type: "text", maxLength: 40, value: ed.title || post.title, oninput: (ev) => { ed.title = ev.target.value.trim(); changedNow(); } })) : null,
-      cards,
+      h("div", { class: "wz-gl-note", text: opts.note || "Click any part of a card to change it. Approving sends the author a note saying what changed (and your reason, if you wrote one)." }),
+      post.kind === "set" ? setTitle(ed, post, opts.live) : null,
+      opts.cards === false ? null : h("div", { class: "wz-gl-oncards" }, onCards(ed, post, opts)),
       h("div", { class: "wz-gl-bar" },
         button(opts.resetLabel || "Undo my changes", opts.reset || (() => { rev.edit[post.id] = { parts: post.parts.map(() => ({})), title: "" }; render(); })),
         opts.close === false ? null : button("Close", opts.close || (() => { delete rev.edit[post.id]; render(); }), { title: "Stop changing it (your changes are dropped)" })));
@@ -428,7 +378,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       const live = () => {
         const x = asEdited();
         approveBtn.textContent = rev.busy[p.id] || (editsFor(p.id) ? "Approve with changes" : "Approve");
-        if (!shown) return;
+        if (!shown || ed) return; // (being changed: the cards are in the form)
         shown.replaceChildren(...[p.kind === "set" ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: x.title })) : null,
           h("div", { class: "wz-gl-row" }, x.parts.map((c) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(c, x.parts)), c, null)))].filter(Boolean));
         requestAnimationFrame(() => fitText(shown));
@@ -440,12 +390,11 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
           p.contest ? h("span", { class: "wz-gl-ctag", text: `Contest: ${p.contestTitle || p.contest}`, title: "Entered in this contest: check it follows the theme and rules" }) : null,
           h("span", { class: "dim", text: ` ${p.kind === "set" ? `set of ${post ? post.parts.length : "?"}` : post ? post.parts[0].type : ""} · by ` }), h("b", { text: p.author }),
           h("span", { class: "dim", text: ` · ${new Date(p.postedAt).toLocaleString()} · #${p.id}` })),
-        shown || h("p", { class: "wz-gl-note", text: "Loading its cards…" }),
+        shown ? (ed && isOwner() ? editBox(ed, raw, { live }) : shown) : h("p", { class: "wz-gl-note", text: "Loading its cards…" }),
         h("div", { class: "wz-gl-bar wz-gl-revactions" }, approveBtn, rejectBtn, reason,
           button("Note…", () => noteOn({ id: p.id, title: p.title }), { title: "Ask the author something before deciding (they can answer)" }),
           isOwner() && raw && !ed ? button("Change…", () => { rev.edit[p.id] = { parts: raw.parts.map(() => ({})), title: "" }; render(); }, { title: "Change its name, text, picture or stats before approving" }) : null),
         themes.uploadRows(p.id, post),
-        isOwner() && raw && ed ? editBox(ed, raw, { live }) : null,
         contextBox(p, post));
     };
     const note = h("p", { class: "wz-gl-note", text: "Each upload is shown exactly as it will look in Browse. Approving adds it to the gallery for everyone (contest entries: to the contest)." });
@@ -993,7 +942,12 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
         [["owner", "Owner"], ["reviewer", "Reviewer"], ["judge", "Judge"], ["player", "Player"]].map(([v, l]) => h("option", { value: v, text: l, selected: (viewAs || "owner") === v }))));
   }
   const viewAsBadge = () => (viewAs ? h("span", { class: "wz-gl-preview-as" }, `Viewing as ${viewAs} `, button("Stop", () => setViewAs("owner"), { cls: "wz-gl-small", title: "Back to your own view" })) : null);
+  // Something finished loading while a card is being typed on: drawing it all again waits until the field is left.
+  const typing = () => { const a = document.activeElement; return !!a && a.matches(".wz-gl-in, .wz-gl-settitle input") && panel.contains(a); };
+  let late = null;
   function render() {
+    clearTimeout(late); late = null;
+    if (typing()) { const again = () => { late = typing() ? setTimeout(again, 400) : setTimeout(render, 400); }; late = setTimeout(again, 400); return; }
     hideHover();
     browseCtl = null;
     if (!open) return;
@@ -1188,7 +1142,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       return h("div", { class: `wz-gl-part${p.sel ? " sel" : ""}` },
         set ? h("span", { class: "wz-gl-badge", text: set.letter, style: { background: setColor(set) } }) : null,
         button("×", () => { draft.parts.splice(draft.parts.indexOf(p), 1); changed(); }, { title: "Remove this part", cls: "wz-gl-x" }),
-        zoom, type, name, p.picture ? null : button("Edit text", () => ownEdits.draftText(p, sameSet(), changed), { title: "Change its text, with colours and card names" }), themes.draftRow(p, changed),
+        zoom, type, name, p.picture ? null : button("Edit card", () => ownEdits.draftCard(p, sameSet(), changed), { title: "Change its text, stats, rarity or art" }), themes.draftRow(p, changed),
         h("small", { class: "wz-gl-from", text: `${SOURCE_LABEL[p.source] || p.source} · ${p.editorGroup}${p.note ? " · " + p.note : ""}`, title: `${p.from} · ${p.editorGroup}${p.artFrom ? " · art from " + p.artFrom : ""}${p.note ? " · " + p.note : ""}` }));
     }));
   }

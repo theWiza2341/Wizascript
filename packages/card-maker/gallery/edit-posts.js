@@ -165,15 +165,15 @@ export function createEditPosts(ctx) {
     const saveBtn = ed ? button(st.busy || "Save changes", () => save(post), { primary: true }) : null;
     const cards = h("div", { class: "wz-gl-ep-cards" });
     const live = () => {
-      const now = post.parts.map((c, i) => (ed ? ctx.editedPart(c, ed.parts[i]) : c));
+      if (ed) { saveBtn.disabled = !!st.busy || !ctx.editsFrom(ed, post); return; }
+      const now = post.parts;
       cards.replaceChildren(...now.map((c) => h("div", { class: "wz-gl-zoom" }, tile(c, now)))); requestAnimationFrame(() => fitText(cards));
-      if (saveBtn) saveBtn.disabled = !!st.busy || !ctx.editsFrom(ed, post);
     };
     live();
     return h("div", { class: "wz-gl-revpost" },
       h("div", { class: "wz-gl-revmeta" }, h("b", { text: post.title || "(no name)" }), h("span", { class: "dim", text: ` · by ${post.author} · #${post.id}` })),
-      cards,
-      ed ? ctx.editBox(ed, post, { artOnly: true, live, reset: () => blankEdit(post), close: () => { delete st.edit[post.id]; ctx.render(); }, note: "Your changes show above. The author only gets a note if you write a reason." }) : null,
+      ed ? null : cards,
+      ed ? ctx.editBox(ed, post, { artOnly: true, live, reset: () => blankEdit(post), close: () => { delete st.edit[post.id]; ctx.render(); }, note: "Click any part of a card to change it. The author only gets a note if you write a reason." }) : null,
       h("div", { class: "wz-gl-bar wz-gl-revactions" },
         ed ? [saveBtn, button("Cancel", () => { delete st.edit[post.id]; ctx.render(); }),
           h("input", { type: "text", placeholder: "Reason (optional; sent to the author as a note)", maxLength: 300, value: st.reason[post.id] || "", oninput: (e) => { st.reason[post.id] = e.target.value; } })]

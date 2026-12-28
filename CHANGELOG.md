@@ -49,8 +49,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review → Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
-- **Card Gallery: edit your posts.** Press **✎** under your own post in Browse to change its name, text, stats or art, and see the card change as you type. The edit is checked first. Until it's accepted the post stays as it is, and it keeps its votes.
-- **Card Gallery: formatting buttons** for card text: card names in blue, underline, Switch text and colours. Names that could be marked are listed under the text, one click each. In Submit, press **Edit text** on a card.
+- **Card Gallery: edit your posts.** Press **✎** under your own post in Browse, then click any part of the card and type right on it: name, cost, text, ATK, HP, rarity, soul or art. It works like sernon158's UC Editor. The edit is checked first. Until it's accepted the post stays as it is, and it keeps its votes.
+- **Card Gallery: card text.** While you type, a bubble next to the card shows the marks for card names, underline, Switch text and colours, and names you could mark with one click. In Submit, **Edit card** changes a card the same way.
 - **Card Gallery: search.** Find posts in Browse by card name, set name, card text, tribe or author.
 - **Card Gallery (owner):** **Review → Post edits** shows each edit next to the card as it is now, to accept, adjust or refuse. It says when the card has block code to check.
 - **Boss Mode** is now **Legacy Boss Mode**, on the Deltacards tab. If you had it on, Enable Deltacards is turned on for you.

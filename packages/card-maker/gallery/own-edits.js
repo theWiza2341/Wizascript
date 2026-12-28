@@ -1,18 +1,21 @@
 // packages/card-maker/gallery/own-edits.js
 //
 // Edit post (1.10.0, Worker 1.30 src/changes.js): authors change their own posts, the owner accepts it or not.
-//   - Browse: ✎ on your own posts opens the same form Review uses, with a live picture of each card.
+//   - Browse: ✎ on your own posts opens its cards, to change on the cards themselves (card-editor.js).
 //   - Review → Post edits (owner): the card now and the card after, side by side, to accept, adjust or refuse.
-//   - Submit: "Edit text" on a card opens its text with the formatting buttons.
+//   - Submit: "Edit card" does the same for a card in the draft.
 // Until it's accepted the post stays as it is, with its votes.
 
 import { h, button } from "./dom.js";
-import { tile, fitText } from "./render.js";
-import { markupBox } from "./markup.js";
+import { tile, fitText, CARD_FONT } from "./render.js";
+import { canHaveTheme } from "../../deltacards/theme.js";
 import { ownEditGet, ownEditSend, ownEditCancel, reviewChange, reviewChangeDecide, getBossRegistry, bossSig } from "./api.js";
 
 export const OWN_EDITS_CSS = `
-.wz-gl-thbox.wide { --wz-gl-z: .85; width: min(860px, 94vw); }
+.wz-gl-thbox.wide { --wz-gl-z: .85; width: max-content; min-width: min(480px, 94vw); max-width: min(900px, 94vw); box-sizing: border-box; font-family: ${CARD_FONT}; }
+.wz-gl-thbox.wide .wz-gl-edit { border: 0; margin: 0; padding: 6px 0 0; text-align: center; }
+.wz-gl-thbox.wide .wz-gl-revactions { display: flex; gap: 6px; }
+.wz-gl-thbox.wide .wz-gl-revactions input { background: #000; color: #fff; border: 1px solid #777; padding: 0 6px; font: 12px ${CARD_FONT}; min-width: 0; }
 .wz-gl-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #333; }
 .wz-gl-pair .side { display: flex; flex-direction: column; gap: 3px; align-items: center; font-size: 12px; color: #aaa; }
 .wz-gl-pair .arrow { font-size: 22px; color: #888; }
@@ -26,21 +29,22 @@ const LABEL = { name: "Name", desc: "Text", cost: "Cost", atk: "ATK", hp: "HP", 
 const blank = (post) => ({ parts: post.parts.map(() => ({})), title: "" });
 const toForm = (post, edits) => ({ parts: post.parts.map((_, i) => ({ ...((edits.parts || [])[i] || {}) })), title: edits.title || "" });
 
-function dialog(title, onClose) {
+// keep(): there's something to lose, so only its own buttons close it (a click next to a card just ends the typing)
+function dialog(title, onClose, keep = () => false) {
   const box = h("div", { class: "wz-gl-thbox wide", role: "dialog", "aria-label": title });
   const back = h("div", { class: "wz-gl-thback" }, box); let from = null;
-  const esc = (e) => { if (e.key === "Escape") close(); };
+  const esc = (e) => { if (e.key === "Escape" && !keep()) close(); };
   const close = () => { document.removeEventListener("keydown", esc); back.remove(); if (onClose) onClose(); };
   document.addEventListener("keydown", esc); // (when nothing in it has the focus)
   // (only a press that starts and ends outside closes it: selecting text can end outside)
-  back.addEventListener("mousedown", (e) => { from = e.target; }); back.addEventListener("click", (e) => { if (e.target === back && from === back) close(); });
-  for (const ev of ["keydown", "keyup", "keypress"]) back.addEventListener(ev, (x) => { if (ev === "keydown" && x.key === "Escape") close(); x.stopPropagation(); });
+  back.addEventListener("mousedown", (e) => { from = e.target; }); back.addEventListener("click", (e) => { if (e.target === back && from === back && !keep()) close(); });
+  for (const ev of ["keydown", "keyup", "keypress"]) back.addEventListener(ev, (x) => { if (ev === "keydown") esc(x); x.stopPropagation(); });
   document.body.appendChild(back);
   return { box, close };
 }
 
 export function createOwnEdits(ctx) {
-  // ctx: { acct, adminKey(), isOwner(), render(), say(text), errText(e), editBox, editsFrom, editedPart, names(), changedGallery(), accepted(id, parts), noteOn(post) }
+  // ctx: { acct, adminKey(), isOwner(), render(), say(text), errText(e), editBox, editsFrom, editedPart, onCards, changedGallery(), accepted(id, parts), noteOn(post) }
   const mine = (id) => (ctx.acct.changes || []).find((c) => c.post === id) || null;
 
   // ---- Browse: your own post ----
@@ -51,7 +55,7 @@ export function createOwnEdits(ctx) {
       title: !c ? "Edit this post" : c.status === "pending" ? "Your edit is waiting for approval" : "Your edit wasn't accepted", onclick: () => ownBox(e) });
   }
   async function ownBox(e) {
-    const { box, close } = dialog("Edit post"); const post = { ...e, title: e.title || e.parts[0].name };
+    const { box, close } = dialog("Edit post", null, () => !!ctx.editsFrom(ed, post)); const post = { ...e, title: e.title || e.parts[0].name };
     let ed = blank(post), note = "", problem = "", working = "";
     const run = async (text, f) => { working = text; problem = ""; draw(); try { await f(); } catch (err) { problem = ctx.errText(err); } working = ""; if (box.isConnected) draw(); };
     const got = (r) => { if (r && r.changes) ctx.acct.changes = r.changes; ctx.render(); };
@@ -66,7 +70,7 @@ export function createOwnEdits(ctx) {
         c ? h("div", { class: "wz-gl-bar" }, waiting ? h("span", { class: "wait", text: `Waiting for approval: ${c.what}` }) : null,
           button(waiting ? "Take it back" : "Clear", () => run("Removing…", async () => { got(await ownEditCancel(e.id)); ed = blank(post); note = ""; }), { title: waiting ? "Keep the post as it is" : "Clear this message" })) : null,
         problem ? h("div", { class: "wz-gl-issues", text: problem }) : null,
-        ctx.editBox(ed, post, { artOnly: true, tiles: true, live, note: "Your edit is checked first. Until then the post stays as it is, and it keeps its votes.", reset: () => { ed = blank(post); draw(); }, close: false }),
+        ctx.editBox(ed, post, { artOnly: true, live, zoom: e.parts.length > 3 ? 1.15 : 1.5, note: "Click any part of a card to change it. Your edit is checked first: until then the post stays as it is, and it keeps its votes.", reset: () => { ed = blank(post); draw(); }, close: false }),
         h("div", { class: "wz-gl-bar wz-gl-revactions", style: { marginTop: "8px" } }, send,
           h("input", { type: "text", maxLength: 300, placeholder: "What did you change, and why? (optional)", value: note, oninput: (x) => { note = x.target.value; } }))].filter(Boolean));
       if (working) box.querySelectorAll("button, input, textarea, select").forEach((b) => { b.disabled = true; });
@@ -77,13 +81,13 @@ export function createOwnEdits(ctx) {
     if (c && c.status === "pending") run("Loading…", async () => { const r = await ownEditGet(e.id); ed = toForm(post, r.edits); note = r.note; });
   }
 
-  // ---- Submit: a card's text ----
-  function draftText(p, parts, done) {
-    const { box, close } = dialog("Edit text", done); const holder = h("div", { class: "wz-gl-zoom" });
-    const show = () => { holder.replaceChildren(tile(p, parts)); requestAnimationFrame(() => fitText(holder)); };
-    box.append(h("div", { class: "wz-gl-bar" }, h("b", { text: `Text: ${p.name || "(no name)"}` }), h("span", { class: "wz-gl-grow" }), button("Done", close, { primary: true })),
-      h("div", { class: "wz-gl-pair" }, holder, h("div", { class: "what" }, markupBox({ value: p.desc, rows: 6, names: ctx.names, auto: () => parts.filter((x) => x !== p).map((x) => x.name), onInput: (t) => { p.desc = t; show(); } }))));
-    show(); box.querySelector("textarea").focus();
+  // ---- Submit: a card in the draft ----
+  function draftCard(p, parts, done) {
+    const { box, close } = dialog("Edit card", done), was = { ...p }, i = parts.indexOf(p), post = { parts: parts.map((x) => (x === p ? was : x)) }, ed = blank(post);
+    const live = () => { for (const k of ["name", "desc", "cost", "atk", "hp", "rarity", "soul", "art"]) p[k] = k in ed.parts[i] ? ed.parts[i][k] : was[k]; p.rarityIcon = ed.parts[i].rarity ? null : was.rarityIcon; if (was.theme) p.theme = canHaveTheme(p.type, p.rarity) ? was.theme : null; };
+    box.append(h("div", { class: "wz-gl-bar" }, h("b", { text: "Edit card" }), h("span", { class: "wz-gl-grow" }), button("Done", close, { primary: true })),
+      h("div", { class: "wz-gl-edit" }, h("div", { class: "wz-gl-note", text: "Click any part of the card to change it." }), h("div", { class: "wz-gl-oncards" }, ctx.onCards(ed, post, { artOnly: true, live, zoom: 1.5 })[i])));
+    box.querySelector("button").focus();
   }
 
   // ---- Review → Post edits ----
@@ -116,20 +120,26 @@ export function createOwnEdits(ctx) {
     const ed = adjust[x.id];
     const pairs = h("div", {});
     const accept = button("", () => act(x, true), { primary: true }), refuse = button("Don't accept", () => act(x, false), { title: "The post stays as it was" });
+    accept.textContent = busy[x.id] || (ed ? "Accept my version" : "Accept");
+    const edits = () => (ed ? ctx.editsFrom(ed, r.post) || { parts: [] } : r.edits), title = h("div", {}), whats = r.post.parts.map(() => h("div", { class: "what" }));
+    // While you adjust it, "After" is the card itself, to change; only what's written next to it is drawn again.
+    const live = () => {
+      const now = edits();
+      title.replaceChildren(...(now.title && now.title !== r.post.title && r.post.kind === "set" ? [h("div", { class: "wz-gl-pair" }, h("div", { class: "what" }, h("b", { text: "Set name: " }), h("del", { text: r.post.title }), " → ", h("ins", { text: now.title })))] : []));
+      r.post.parts.forEach((c, i) => whats[i].replaceChildren(...(!now.parts[i] ? [h("span", { class: "dim", text: "No change" })] : [...diff(c, ctx.editedPart(c, now.parts[i])), now.parts[i].art ? h("div", {}, h("b", { text: "New art" })) : null,
+        blocks && blocks.has(`${x.id}:${i}`) && (ed || (g.sigs && g.sigs[i])) ? h("div", { class: "wz-gl-blockwarn", text: "⚠ This card has block code, written for how it is now. If you accept, check its blocks." }) : null].filter(Boolean))));
+    };
     const draw = () => {
-      const now = ed ? ctx.editsFrom(ed, r.post) || { parts: [] } : r.edits; const after = r.post.parts.map((c, i) => ctx.editedPart(c, now.parts[i]));
-      pairs.replaceChildren(...[now.title && now.title !== r.post.title && r.post.kind === "set" ? h("div", { class: "wz-gl-pair" }, h("div", { class: "what" }, h("b", { text: "Set name: " }), h("del", { text: r.post.title }), " → ", h("ins", { text: now.title }))) : null,
-        ...r.post.parts.map((c, i) => (!now.parts[i] ? null : h("div", { class: "wz-gl-pair" },
-          h("div", { class: "side" }, h("div", { class: "wz-gl-zoom" }, tile(c, r.post.parts)), "Now"), h("span", { class: "arrow", text: "→" }),
-          h("div", { class: "side" }, h("div", { class: "wz-gl-zoom" }, tile(after[i], after)), "After"),
-          h("div", { class: "what" }, diff(c, after[i]), now.parts[i].art ? h("div", {}, h("b", { text: "New art" })) : null,
-            blocks && blocks.has(`${x.id}:${i}`) && g.sigs && g.sigs[i] ? h("div", { class: "wz-gl-blockwarn", text: "⚠ This card has block code, written for how it is now. If you accept, check its blocks." }) : null))))].filter(Boolean));
-      accept.textContent = busy[x.id] || (ed ? "Accept my version" : "Accept"); requestAnimationFrame(() => fitText(pairs));
+      const now = edits(), after = r.post.parts.map((c, i) => ctx.editedPart(c, now.parts[i])), cards = ed ? ctx.onCards(ed, r.post, { artOnly: true, live, zoom: 1.1 }) : after.map((c) => h("div", { class: "wz-gl-zoom" }, tile(c, after)));
+      pairs.replaceChildren(title, ...r.post.parts.map((c, i) => (!ed && !now.parts[i] ? null : h("div", { class: "wz-gl-pair" },
+        h("div", { class: "side" }, h("div", { class: "wz-gl-zoom" }, tile(c, r.post.parts)), "Now"), h("span", { class: "arrow", text: "→" }),
+        h("div", { class: "side" }, cards[i], ed ? "After (click it to change it)" : "After"), whats[i]))).filter(Boolean));
+      live(); requestAnimationFrame(() => fitText(pairs));
     };
     draw(); accept.disabled = refuse.disabled = !!busy[x.id];
     return h("div", { class: "wz-gl-revpost" }, head, r.note ? h("p", { class: "wz-gl-note", text: `${x.author} says: ${r.note}` }) : null,
       r.stale ? h("p", { class: "wz-gl-note", text: "You changed this post after they sent this. Only what they changed is replaced." }) : null, pairs,
-      ed ? ctx.editBox(ed, r.post, { artOnly: true, live: draw, note: "Your version of their edit. They get a note saying what changed.", reset: () => { adjust[x.id] = toForm(r.post, r.edits); ctx.render(); }, resetLabel: "Back to theirs", close: () => { delete adjust[x.id]; ctx.render(); } }) : null,
+      ed ? ctx.editBox(ed, r.post, { cards: false, live, note: "Your version of their edit. They get a note saying what changed.", reset: () => { adjust[x.id] = toForm(r.post, r.edits); ctx.render(); }, resetLabel: "Back to theirs", close: () => { delete adjust[x.id]; ctx.render(); } }) : null,
       h("div", { class: "wz-gl-bar wz-gl-revactions" }, accept, refuse,
         h("input", { type: "text", maxLength: 300, placeholder: "Reason (optional; sent to them as a note)", value: reason[x.id] || "", oninput: (e) => { reason[x.id] = e.target.value; } }),
         button("Note…", () => ctx.noteOn({ id: x.id, title: x.title }), { title: "Ask the author something before deciding" }),
@@ -141,5 +151,5 @@ export function createOwnEdits(ctx) {
       h("p", { class: "wz-gl-note", text: "Edits authors want on posts that are in the gallery. Nothing changes until you accept." }),
       h("div", { class: "wz-gl-revposts" }, list.map(one)));
   }
-  return { ownButton, draftText, view, count: () => list.length, setWaiting(l) { list = Array.isArray(l) ? l : []; } };
+  return { ownButton, draftCard, view, count: () => list.length, setWaiting(l) { list = Array.isArray(l) ? l : []; } };
 }

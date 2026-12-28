@@ -32,13 +32,15 @@ import { createBossPool, BOSS_POOL_CSS } from "./boss-pool.js";
 import { createThemes, THEMES_CSS } from "./themes.js";
 import { createEditPosts, EDIT_POSTS_CSS } from "./edit-posts.js";
 import { createOwnEdits, OWN_EDITS_CSS } from "./own-edits.js";
+import { createPlay, PLAY_CSS } from "./play.js";
+import { getPageWindow } from "../../core/page-window.js";
 import { cardEditors, setTitle, CARD_EDITOR_CSS } from "./card-editor.js";
 
 const STYLE_ID = "wizascript-cardgallery-style";
 const TYPES = ["Monster", "Spell", "Enchantment", "Artifact"];
 const COLORS = ["#e6b422", "#4aa3df", "#e05a5a", "#5cc46a", "#b07de0", "#e08a3c", "#3cc8c0", "#d65ca8"];
 const TYPE_COLOR = { Monster: "#f0003c", Spell: "#41fcff", Enchantment: "#fca500", Artifact: "gold" };
-const SOURCE_LABEL = { feildmaster: "feildmaster's editor", sernon: "UC Editor", picture: "picture" };
+const SOURCE_LABEL = { feildmaster: "feildmaster's editor", sernon: "UC Editor", picture: "picture", deltacards: "Deltacards Editor" };
 // Card sizes. Large picks how many cards fit at full size, then stretches
 // them so each row reaches the panel's edge.
 const SIZES = [["small", "Small", .75, "Small cards"], ["medium", "Medium", 1, "Full-size cards"], ["large", "Large", 0, "Zoom cards to fill the width"]];
@@ -186,7 +188,7 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
-${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS}
+${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS + PLAY_CSS}
 ${NOTES_CSS}
 `;
 
@@ -247,12 +249,15 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
   const bossPool = createBossPool({ adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, render: () => render(), say: (t) => say(t), errText: (e) => errText(e) });
 
   // Review → Edit cards (owner only, 1.10.0)
-  const editPosts = createEditPosts({ adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, changedGallery: () => refreshGallery(true),
+  const editPosts = createEditPosts({ play: { row: (p) => play.row(p) }, adminKey: () => reviewerKey(), approved: () => gal.approved, ensureGallery: () => { if (!gal.at && !gal.loading) refreshGallery(); }, changedGallery: () => refreshGallery(true),
     render: () => render(), say: (t) => say(t), errText: (e) => errText(e), editBox: (...a) => editBox(...a), editsFrom: (...a) => editsFrom(...a), editedPart: (...a) => editedPart(...a) });
 
   // Edit post (1.10.0): your own posts, Submit's text, and Review → Post edits
   const ownEdits = createOwnEdits({ acct, adminKey: () => reviewerKey(), render: () => render(), say: (t) => say(t), errText: (e) => errText(e), editBox: (...a) => editBox(...a), onCards: (...a) => onCards(...a), editsFrom: (...a) => editsFrom(...a), editedPart: (...a) => editedPart(...a),
     changedGallery: () => refreshGallery(true), accepted: (id, parts) => editPosts.keep(id, parts), noteOn: (p) => noteOn(p) });
+
+  // Cards with block code (1.10.0): try them, and say what they may be used for
+  const play = createPlay({ key: () => reviewerKey(), isOwner: () => isOwner(), render: () => { if (open && tab === "review") render(); }, say: (t) => say(t), errText: (e) => errText(e), page: () => getPageWindow(), changed: () => refreshGallery(true) });
 
   // Card themes (1.10.0): Submit, your posts, and Review → Themes
   const themes = createThemes({ adminKey: () => reviewerKey(), isOwner: () => isOwner(), acct, render: () => render(), say: (t) => say(t), errText: (e) => errText(e), changed: () => { gal.at = 0; notify(); } });
@@ -304,7 +309,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     rev.busy[id] = approve ? "Approving…" : "Rejecting…";
     render();
     try {
-      const r = await reviewDecide(reviewerKey(), id, approve, rev.reasons[id], edits);
+      const r = await reviewDecide(reviewerKey(), id, approve, rev.reasons[id], edits, approve ? play.chosen(rev.posts[id]) : null);
       rev.list = rev.list.filter((p) => p.id !== id);
       delete rev.posts[id];
       delete rev.edit[id];
@@ -394,6 +399,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
         h("div", { class: "wz-gl-bar wz-gl-revactions" }, approveBtn, rejectBtn, reason,
           button("Note…", () => noteOn({ id: p.id, title: p.title }), { title: "Ask the author something before deciding (they can answer)" }),
           isOwner() && raw && !ed ? button("Change…", () => { rev.edit[p.id] = { parts: raw.parts.map(() => ({})), title: "" }; render(); }, { title: "Change its name, text, picture or stats before approving" }) : null),
+        ed ? null : play.row(raw),
         themes.uploadRows(p.id, post),
         contextBox(p, post));
     };
@@ -526,7 +532,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
   }
   const ACTIONS = { approve: "approved", edit: "changed", reject: "rejected", remove: "removed", add_reviewer: "added reviewer", add_judge: "added judge", revoke_reviewer: "revoked key of", close_room: "closed",
     contest_create: "started contest", contest_edit: "edited contest", contest_archive: "published the results of", contest_delete: "deleted contest",
-    undo: "undid", undo_score: "undid a score on", theme_approve: "approved a theme on", theme_reject: "refused a theme on", theme_remove: "took down a theme on", change_accept: "accepted an edit of", change_reject: "didn't accept an edit of", score: "scored", note_open: "started a note on", note_close: "closed the note on", pause: "set" };
+    undo: "undid", undo_score: "undid a score on", theme_approve: "approved a theme on", theme_reject: "refused a theme on", theme_remove: "took down a theme on", change_accept: "accepted an edit of", play: "set what may be used of", change_reject: "didn't accept an edit of", score: "scored", note_open: "started a note on", note_close: "closed the note on", pause: "set" };
   // One log line. A score reads "Judy scored "X" #10j 4.5 (was 3)"; a cleared one "cleared their score on".
   // 1.18: what a rejected or removed post was (text only), under its log line.
   const statLine = (c) => [c.type, c.cost !== undefined ? `${c.cost} cost` : "", c.atk !== undefined ? `${c.atk}/${c.hp}` : "", c.rarity || "", c.soul || ""].filter(Boolean).join(" · ");
@@ -1143,7 +1149,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
         set ? h("span", { class: "wz-gl-badge", text: set.letter, style: { background: setColor(set) } }) : null,
         button("×", () => { draft.parts.splice(draft.parts.indexOf(p), 1); changed(); }, { title: "Remove this part", cls: "wz-gl-x" }),
         zoom, type, name, p.picture ? null : button("Edit card", () => ownEdits.draftCard(p, sameSet(), changed), { title: "Change its text, stats, rarity or art" }), themes.draftRow(p, changed),
-        h("small", { class: "wz-gl-from", text: `${SOURCE_LABEL[p.source] || p.source} · ${p.editorGroup}${p.note ? " · " + p.note : ""}`, title: `${p.from} · ${p.editorGroup}${p.artFrom ? " · art from " + p.artFrom : ""}${p.note ? " · " + p.note : ""}` }));
+        h("small", { class: "wz-gl-from", text: p.blocks ? "Deltacards Editor · with its blocks" : `${SOURCE_LABEL[p.source] || p.source} · ${p.editorGroup}${p.note ? " · " + p.note : ""}`, title: `${p.from} · ${p.editorGroup}${p.artFrom ? " · art from " + p.artFrom : ""}${p.note ? " · " + p.note : ""}` }));
     }));
   }
 
@@ -1346,6 +1352,13 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     setOpen(on) { setView(on ? tab : "editor"); },
     view: () => (open ? tab : "editor"),
     setView,
+    // Cards sent from the Deltacards Editor (deltacards/submit.js). One that's in the draft already is replaced where it is.
+    addOwn({ title, parts }) {
+      const added = parts.map((p) => { const was = draft.parts.find((x) => x.blocks && x.blocks.id === p.blocks.id); if (was) { const { id, group } = was; Object.keys(was).forEach((k) => delete was[k]); return Object.assign(was, p, { id, group }); } p.id = nextId(); draft.parts.push(p); return p; });
+      if (added.length > 1 && added.every((p) => !p.group)) makeSet(added, title);
+      read = null; reviewing = false; lastUpload = null; saveDraft(); setView("submit");
+      say(added.length > 1 ? `Added "${title}" and the cards it needs, as a set.` : `Added "${title}" with its blocks.`);
+    },
     onChange(f) { listeners.push(f); },
     // Send queued votes now (the Card Maker is closing or being minimised).
     flush: () => voteQueue.flush(),

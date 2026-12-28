@@ -50,10 +50,12 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review → Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
 - **Deltacards updates:** boss matches, Deltacards matches and the Deltacards Editor now run the same, newest version of the game's cards (Mid Season 125). New card updates arrive by themselves, without a Wizascript update.
+- **Submit to Gallery** in the Deltacards Editor: shares a card with its blocks. The engine checks it, then the Card Gallery's Submit opens with the card and any of your cards it uses, as a set. Look it over there and press Upload.
 - **Card Gallery: edit your posts.** Press **✎** under your own post in Browse, then click any part of the card and type right on it: name, cost, text, ATK, HP, rarity, soul or art. It works like sernon158's UC Editor. The edit is checked first. Until it's accepted the post stays as it is, and it keeps its votes.
 - **Card Gallery: card text.** While you type, a bubble next to the card shows the marks for card names, underline, Switch text and colours, and names you could mark with one click. In Submit, **Edit card** changes a card the same way.
 - **Card Gallery: search.** Find posts in Browse by card name, set name, card text, tribe or author.
 - **Card Gallery (owner):** **Review → Post edits** shows each edit next to the card as it is now, to accept, adjust or refuse. It says when the card has block code to check.
+- **Card Gallery (owner):** uploads with blocks have **▶ Try it**, a match with that post's cards. Once the engine takes them, tick what each card may be used for. It can be changed later in Edit cards.
 - **Boss Mode** is now **Legacy Boss Mode**, on the Deltacards tab. If you had it on, Enable Deltacards is turned on for you.
 - **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the Deltacards Editor (marked "yours", with your pictures). Click the empty search box to list them.
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when … becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
@@ -69,6 +71,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Card Gallery:** the **⚿** and **📱** buttons moved to the gallery's top row, so they no longer cover cards or buttons in a small window.
 - **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.
 - **Home page matches:** the name of a player with a two-colour soul (like Switch) is half and half again, whatever their level.
+- **Deltacards decks:** your cards that another card adds or summons now come along in matches and deck codes.
 - **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
 - **Custom enchantments:** the picture you upload now shows in matches.
 - **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention…) when you copy one from **Find a card**.

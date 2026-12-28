@@ -418,15 +418,15 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
     try {
       const bmp = await createImageBitmap(blob);
       if (bmp.width === 16 && bmp.height === 16) return URL.createObjectURL(blob);
-      const draw = (from, w, h, smooth) => {
+      const draw = (from, w, h2, smooth) => {
         const c = document.createElement("canvas");
         c.width = w;
-        c.height = h;
+        c.height = h2;
         const g = c.getContext("2d", { willReadFrequently: true });
         g.imageSmoothingEnabled = smooth;
         g.imageSmoothingQuality = "high";
-        const k = Math.min(w / from.width, h / from.height);
-        g.drawImage(from, (w - from.width * k) / 2, (h - from.height * k) / 2, from.width * k, from.height * k);
+        const k = Math.min(w / from.width, h2 / from.height);
+        g.drawImage(from, (w - from.width * k) / 2, (h2 - from.height * k) / 2, from.width * k, from.height * k);
         return c;
       };
       const data = (c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
@@ -492,6 +492,22 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   }
   var soulColor = (s) => SOUL_COLORS[s] || null;
   var half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
+  var BY_NAME = /_by_name$|card_name|has_artifact$|artifact_of_player$|slot_has_enchantment$/;
+  function eachNamed(x, f) {
+    if (Array.isArray(x)) {
+      for (const v of x) eachNamed(v, f);
+      return;
+    }
+    if (!x || typeof x !== "object") return;
+    if (BY_NAME.test(x.node || "")) for (const o of [x, x.name]) {
+      const k = o === x ? "name" : "value";
+      if (o && typeof o === "object" && typeof o[k] === "string") {
+        const to = f(x, o[k]);
+        if (typeof to === "string") o[k] = to;
+      }
+    }
+    for (const v of Object.values(x)) eachNamed(v, f);
+  }
   function neededRecords(records, ids) {
     const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r]));
     const out = /* @__PURE__ */ new Map();
@@ -499,16 +515,24 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     for (const id of ids) if (isSoul(all.get(id))) {
       for (const r of all.values()) if (r.kind === "spell" && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo.push(r.contentId);
     }
+    const key = (n) => String(n || "").trim().toLowerCase();
+    const byName = new Map([...all.values()].map((r) => [key(r.definition.name), r.contentId])), byNumber = new Map([...all.keys()].map((id) => [String(numericId(id)), id]));
     while (todo.length) {
       const id = todo.pop();
       const r = all.get(id);
       if (!r || out.has(id)) continue;
       out.set(id, r);
       const text2 = JSON.stringify([r.definition, r.implementation]);
+      eachNamed(r.implementation, (node, n) => {
+        const o = byName.get(key(n));
+        if (o) todo.push(o);
+      });
+      for (const [, n] of text2.matchAll(/\{\{(?:CARD|ARTIFACT):(\d+)/g)) if (byNumber.has(n)) todo.push(byNumber.get(n));
       for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text2.includes(other) || isSoul(o) && text2.includes(soulKey(other)))) todo.push(other);
     }
     return [...out.values()];
   }
+  var numericId = (uuid) => 1e9 + [...String(uuid).replace(/-/g, "")].reduce((n, d) => (n * 16 + parseInt(d, 16)) % 1e9, 0);
   var isIcon = (u) => /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || ""));
   var CODE = /^[A-Z][A-Z0-9_]*$/;
   var cleanText = (t) => String(t != null ? t : "").slice(0, 2e3).replace(/{{([^{}]*)}}/g, (m, c) => /^SWITCH_/.test(c) ? m.replace(/["`\\]/g, "") : `{{${c.replace(/['"`\\()=;&<>]/g, "")}}}`);
@@ -2328,6 +2352,420 @@ def wz_duel_over():
     const last = await saved(W, "last");
     note("engine: the last one that was here", last && last.id);
     return last || builtIn();
+  }
+
+  // packages/patch-maker/formatting.js
+  var BASE_WORD_COLORS = {
+    ATK: "#f0003c",
+    HP: "#0dd000",
+    cost: "#00d0ff",
+    DMG: "#ffcc00",
+    DETERMINATION: "red",
+    PATIENCE: "#41fcff",
+    BRAVERY: "#fca500",
+    INTEGRITY: "#0064ff",
+    PERSEVERANCE: "#d535d9",
+    KINDNESS: "#00c000",
+    JUSTICE: "#ffff00",
+    MONSTER: "#ffffff",
+    TOKEN: "#00c800",
+    BASE: "gray",
+    COMMON: "#fff",
+    RARE: "#00b8ff",
+    EPIC: "#d535d9",
+    LEGENDARY: "gold",
+    DT: "red",
+    COST: "#00d0ff",
+    G: "gold",
+    KR: "#d535d9"
+  };
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  // packages/card-maker/gallery/format.js
+  var KEYWORDS = ["Flowery Power", "Turn start", "Turn end", "Turn Start", "Turn End", "Magic", "Dust", "Charge", "Haste", "Armor", "Disarmed", "Candy", "Fatigue", "Turbo", "Support", "Paralyze", "Silence", "Transparency", "Invulnerable", "Taunt", "Dodge", "Burn", "Synergy", "Shock", "Delay", "Generated", "Need", "Loop", "Program", "Switch", "Catch", "Bullseye", "Wanted", "Erase", "Darkspawn", "Goal", "Reward", "Quest", "Cycle", "Kill", "Overflow"];
+  var TRIBES = ["Tem", "Temmie", "Dog", "Amalgamate", "G Follower", "Lost Soul", "Frog", "Mold", "Snail", "Bomb", "Plant", "Royal Guard", "Chaos Weapon", "Piece", "Arachnid", "Royal Invention", "Plug", "Thrashing Part", "Bargain", "Dance", "Giga Attack", "Round", "Pack"];
+  var TRIBE_WORDS = TRIBES.concat(TRIBES.map((t) => t + "s"));
+  var UNDERLINE = [...new Set(KEYWORDS.concat(TRIBE_WORDS))].sort((a, b) => b.length - a.length);
+  var UNDERLINE_RE = new RegExp(`(^|[^\\p{L}\\p{N}_])(${UNDERLINE.map((w) => escapeRegExp(w).replace(/ /g, "\\s")).join("|")})(?=[^\\p{L}\\p{N}_]|$)`, "gu");
+  var COLORS = { ...BASE_WORD_COLORS };
+  var REF = COLORS.PATIENCE || "#41fcff";
+  var SWITCH_NAME = `<span style="color:transparent;background:linear-gradient(90deg,${COLORS.PATIENCE} 50%,${COLORS.DETERMINATION} 50%);-webkit-background-clip:text;background-clip:text;">SWITCH</span>`;
+
+  // packages/card-maker/gallery/powers.js
+  var POWERS = [
+    { word: "Charge", icon: "charge" },
+    { word: "Haste", icon: "haste" },
+    { word: "Armor", icon: "armor" },
+    { word: "Disarmed", icon: "disarmed", game: "Disarmed" },
+    { word: "Candy", icon: "candy" },
+    { word: "Transparency", icon: "transparency" },
+    { word: "Invulnerable", icon: "invulnerable" },
+    { word: "Taunt", icon: "taunt" },
+    { word: "Dodge", icon: "dodge", counter: true },
+    { word: "Loop", icon: "loop", counter: true },
+    { word: "Program", icon: "program", counter: true },
+    { word: "Wanted", icon: "wanted" },
+    { word: "Darkspawn", icon: "darkspawn" },
+    { word: "KR", icon: "kr", game: "KR" }
+  ];
+  var BY_WORD = new Map(POWERS.map((p) => [p.word.toLowerCase(), p]));
+
+  // packages/card-maker/gallery/artpic.js
+  var TWO = 176 * 2 + 3;
+
+  // packages/card-maker/gallery/render.js
+  var CARD_W = 176;
+  var CARD_H = 246;
+  var UCE = "https://sernon158.github.io/uc-editor/";
+  var UC = typeof globalThis !== "undefined" && typeof globalThis.WZ_ASSET_ORIGIN === "string" ? globalThis.WZ_ASSET_ORIGIN : "";
+  var ASSET_BASES = [`${UC}/images/`, `${UCE}images/`];
+  var SPECIAL = { cost: "#00d0ff", ATK: "#f0003c", HP: "#0dd000", DMG: "gold", G: "gold", KR: "#d535d9", KINDNESS: "#00c000", DETERMINATION: "red", DT: "red", PATIENCE: "#41fcff", BRAVERY: "#fca500", INTEGRITY: "#0064ff", PERSEVERANCE: "#d535d9", JUSTICE: "#ffff00", TOKEN: "#00c800", BASE: "gray", COMMON: "#fff", RARE: "#00b8ff", EPIC: "#d535d9", LEGENDARY: "gold" };
+  var fitCache = /* @__PURE__ */ new Map();
+  var fontListeners = [];
+  if (typeof document !== "undefined" && document.fonts) {
+    document.fonts.addEventListener("loadingdone", () => {
+      fitCache.clear();
+      fontListeners.forEach((f) => f());
+    });
+  }
+  var CARD_FONT = `"DTM-Mono", "DTM Mono", "WZ DTM Mono", monospace`;
+  var TILE_CSS = `
+@font-face { font-family: "WZ DTM Mono"; src: ${UC ? "" : `url("/fonts/DTM-Mono.otf") format("opentype"), `}url("${UCE}images/fonts/DTM-Mono.otf") format("opentype"); font-display: swap; }
+.wz-gl-card, .wz-gl-artifact { font-family: ${CARD_FONT}; }
+/* Like the game (Bootstrap): sizes include padding and borders, inside or outside the window. */
+.wz-gl-card, .wz-gl-card *, .wz-gl-artifact, .wz-gl-artifact * { box-sizing: border-box; }
+.wz-gl-card { position: relative; width: ${CARD_W}px; height: ${CARD_H}px; color: #fff; font-size: 12px; line-height: 1.42857; text-align: center; overflow: hidden; flex: none; }
+.wz-gl-card > * { position: absolute; }
+.wz-gl-bg { left: 8px; top: 8px; width: 160px; height: 230px; background: #000; }
+.wz-gl-art { left: 8px; top: 36px; width: 160px; height: 90px; image-rendering: pixelated; }
+.t-enchant .wz-gl-art { top: 54px; height: 183px; }
+.wz-gl-shade { left: 8px; top: 54px; width: 160px; height: 183px; background: rgba(0,0,0,.6); display: none; }
+.t-enchant .wz-gl-shade { display: block; }
+.wz-gl-frame { left: 0; top: 0; width: 176px; height: 246px; background-repeat: no-repeat; z-index: 3; }
+.wz-gl-card:not(.framed) .wz-gl-frame { left: 6px; top: 6px; width: 164px; height: 234px; border: 2px solid #fff; }
+.wz-gl-card i { background: #fff; z-index: 3; display: none; }
+.wz-gl-card:not(.framed) i { display: block; }
+.wz-gl-card .l1 { left: 6px; top: 34px; width: 164px; height: 2px; }
+.t-monster .l2, .t-spell .l2 { left: 6px; top: 126px; width: 164px; height: 2px; }
+.t-monster .l3, .t-spell .l3 { left: 6px; top: 210px; width: 164px; height: 2px; }
+.t-monster .v1, .t-spell .v1 { left: 125px; top: 6px; width: 2px; height: 30px; }
+.t-monster .v2 { left: 49px; top: 210px; width: 2px; height: 30px; }
+.t-monster .v3 { left: 125px; top: 210px; width: 2px; height: 30px; }
+.t-enchant .l2 { left: 6px; top: 52px; width: 164px; height: 2px; }
+.wz-gl-name { left: 8px; top: 9px; width: 116px; height: 24px; line-height: 24px; font-size: 14px; padding: 0 5px; overflow: hidden; text-align: left; z-index: 5; }
+.wz-gl-name > span { display: block; min-height: 100%; overflow-wrap: normal; }
+.wz-gl-switch { font-weight: inherit; color: transparent; text-shadow: none; background: linear-gradient(90deg, ${SPECIAL.PATIENCE} 50%, ${SPECIAL.DETERMINATION} 50%); -webkit-background-clip: text; background-clip: text; }
+.t-enchant .wz-gl-name { width: 160px; }
+.wz-gl-cost { left: 128px; top: 9px; width: 40px; height: 24px; line-height: 24px; font-size: 20px; color: #00d0ff; z-index: 5; }
+.wz-gl-tribes { right: 12px; top: 106px; height: 16px; width: 80px; z-index: 6; }
+.wz-gl-tribes img { position: absolute; top: 0; max-width: 16px; max-height: 16px; }
+.wz-gl-theme { left: 8px; top: 36px; width: 160px; height: 90px; z-index: 5; cursor: pointer; }
+.wz-gl-theme span { position: absolute; left: 3px; bottom: 3px; width: 18px; height: 18px; border-radius: 9px; background: rgba(0, 0, 0, .7); color: #ffd84a; font: 13px/18px "Segoe UI", Arial, sans-serif; }
+.wz-gl-theme:hover span, .wz-gl-theme.on span { background: #ffd84a; color: #000; }
+.wz-gl-theme.on { box-shadow: inset 0 0 0 2px #ffd84a; }
+.shot .wz-gl-theme { display: none; }
+.wz-gl-powers { left: 164px; top: 40px; width: 0; height: 16px; z-index: 6; }
+.wz-gl-powers > span { position: absolute; top: 0; width: 16px; height: 16px; }
+.wz-gl-powers img { position: absolute; top: 0; right: 0; max-width: 16px; max-height: 16px; image-rendering: pixelated; }
+.wz-gl-powers b { position: absolute; right: -3px; top: 8px; width: 10px; height: 10px; font: 10px/10px "Segoe UI", sans-serif; text-align: center; background: rgba(0, 0, 0, .5); border-radius: 5px; color: #fff; }
+.wz-gl-text { left: 8px; top: 129px; width: 160px; height: 80px; display: table; z-index: 5; font-size: 12px; }
+.t-enchant .wz-gl-text { top: 54px; height: 183px; }
+.wz-gl-text > div { display: table-cell; vertical-align: middle; }
+.wz-gl-atk, .wz-gl-hp { top: 213px; width: 40px; height: 24px; line-height: 24px; font-size: 20px; z-index: 5; }
+.wz-gl-atk { left: 8px; color: #f0003c; } .wz-gl-hp { left: 128px; color: #0dd000; }
+.wz-gl-rar { left: 76px; top: 213px; width: 24px; height: 24px; z-index: 5; image-rendering: pixelated; }
+.wz-gl-pic img { left: 0; top: 0; width: 176px; height: 246px; }
+.wz-gl-artpic { display: block; width: 176px; height: auto; flex: none; }
+.wz-gl-restacked { image-rendering: pixelated; }
+.wz-gl-artifact { width: ${CARD_W}px; height: ${CARD_H}px; border: 2px solid #fff; background: #000; padding: 8px; color: #fff; font-size: 12px; line-height: 1.42857; text-align: left; flex: none; display: flex; flex-direction: column; overflow: hidden; }
+.wz-gl-artifact.wz-gl-wide { width: ${CARD_W * 2 + 3}px; }
+.t-enchant i { display: none !important; }
+.wz-gl-arthead { display: flex; align-items: center; gap: 8px; flex: none; }
+.wz-gl-icon { width: 32px; height: 32px; image-rendering: pixelated; border: 1px solid #fff; flex: none; }
+.wz-gl-artname { flex: 1 1 auto; min-width: 0; height: 40px; font-size: 14px; line-height: 1.25; overflow: hidden; display: flex; align-items: center; overflow-wrap: anywhere; }
+.wz-gl-artname > span { max-height: 100%; }
+.wz-gl-rarity { font-size: 10px; margin: 3px 0; }
+.wz-gl-rarity { flex: none; padding-bottom: 4px; margin-bottom: 5px; border-bottom: 2px solid currentColor; }
+.wz-gl-arttext { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+`;
+
+  // packages/core/uc-report.js
+  var TAG = "WZ";
+  var VERSION = 1;
+  var HEADER = `#${TAG}${VERSION} `;
+
+  // packages/core/http.js
+  function gmRequest() {
+    if (typeof GM_xmlhttpRequest === "function") return GM_xmlhttpRequest;
+    if (typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function") return GM.xmlHttpRequest.bind(GM);
+    return null;
+  }
+  var failure = (kind, message) => Object.assign(new Error(message), { kind });
+  function http(method, url, { headers = {}, body, timeout = 2e4 } = {}) {
+    const h2 = { ...headers };
+    if (body === void 0 || body === null) Object.keys(h2).forEach((k) => {
+      if (k.toLowerCase() === "content-type") delete h2[k];
+    });
+    const gm = gmRequest();
+    if (gm) {
+      return new Promise((resolve, reject) => {
+        try {
+          gm({
+            method,
+            url,
+            headers: h2,
+            data: body,
+            timeout,
+            onload: (r) => resolve({ status: r.status, text: r.responseText || "" }),
+            onerror: () => reject(failure("network", "network error")),
+            ontimeout: () => reject(failure("timeout", "timed out"))
+          });
+        } catch (e) {
+          reject(failure("network", e && e.message || "network error"));
+        }
+      });
+    }
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    let timedOut = false;
+    const timer = ctl && timeout ? setTimeout(() => {
+      timedOut = true;
+      ctl.abort();
+    }, timeout) : null;
+    return fetch(url, { method, headers: h2, body: body === null ? void 0 : body, signal: ctl ? ctl.signal : void 0, credentials: "omit" }).then(async (r) => ({ status: r.status, text: await r.text() })).catch(() => {
+      throw timedOut ? failure("timeout", "timed out") : failure("network", "network error");
+    }).finally(() => clearTimeout(timer));
+  }
+
+  // packages/core/account.js
+  var DEFAULT_WORKER = "https://wizascript-gallery.thewiza2341.workers.dev";
+  var WORKER_HOSTS = ["wizascript-gallery.thewiza2341.workers.dev"];
+  var SERVER_FILE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/sounds/server.json";
+  var SERVER_KEY = "wizascript.account.server";
+  var SERVER_TTL = 30 * 60 * 1e3;
+  var WORKER_RE = /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/i;
+  var isWorkerUrl = (u) => {
+    if (typeof u !== "string") return false;
+    const v = u.replace(/\/+$/, "");
+    return WORKER_RE.test(v) && WORKER_HOSTS.includes(v.slice("https://".length).toLowerCase());
+  };
+  function cachedServer() {
+    try {
+      const c = JSON.parse(GM_getValue(SERVER_KEY, "null"));
+      return c && isWorkerUrl(c.url) ? c : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  var worker = (cachedServer() || {}).url || DEFAULT_WORKER;
+  var checking = null;
+  function fetchServer() {
+    return http("GET", SERVER_FILE + "?t=" + Math.floor(Date.now() / 6e4), { timeout: 6e3 }).then((r) => {
+      try {
+        const u = r.status === 200 ? String(JSON.parse(r.text).worker || "").replace(/\/+$/, "") : "";
+        if (isWorkerUrl(u)) {
+          worker = u;
+          GM_setValue(SERVER_KEY, JSON.stringify({ at: Date.now(), url: u }));
+        }
+      } catch (e) {
+      }
+      return worker;
+    }, () => worker);
+  }
+  function server() {
+    const c = cachedServer();
+    if (c && Date.now() - c.at < SERVER_TTL) return Promise.resolve(c.url);
+    if (!checking) checking = fetchServer().finally(() => {
+      checking = null;
+    });
+    return c ? Promise.resolve(c.url) : checking;
+  }
+  var call = (method, path, opts) => server().then((base) => request(method, base + path, opts));
+  var AUTH_KEY = "wizascript.cardMaker.galleryAuth";
+  var ApiError = class extends Error {
+    constructor(status, code2, message, extra) {
+      super(message);
+      this.status = status;
+      this.code = code2;
+      this.extra = extra || {};
+    }
+  };
+  function request(method, url, { body, auth: auth2, adminKey } = {}) {
+    const headers = {};
+    if (body) headers["Content-Type"] = "application/json";
+    if (auth2) {
+      headers["X-WZ-Install"] = auth2.install;
+      headers["X-WZ-Secret"] = auth2.secret;
+    }
+    if (adminKey) headers["X-WZ-Admin"] = adminKey;
+    return http(method, url, { headers, body: body ? JSON.stringify(body) : void 0, timeout: 3e4 }).then((r) => {
+      let data = null;
+      try {
+        data = r.text ? JSON.parse(r.text) : null;
+      } catch (e) {
+      }
+      if (r.status >= 200 && r.status < 300) return data;
+      if (r.status === 404 && !data) return null;
+      throw new ApiError(r.status, data && data.error || "http", data && data.message || `The gallery server answered ${r.status}.`, data);
+    }, (e) => {
+      throw e && e.kind === "timeout" ? new ApiError(0, "timeout", "The gallery server took too long to answer.") : new ApiError(0, "network", "Couldn't reach the gallery server.");
+    });
+  }
+  function loadAuth() {
+    try {
+      const a = JSON.parse(GM_getValue(AUTH_KEY, "null"));
+      return a && a.install && a.secret ? a : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  var auth = null;
+  var making = null;
+  async function getAuth() {
+    if (auth) return auth;
+    auth = loadAuth();
+    if (auth) return auth;
+    if (!making) {
+      making = call("POST", "/v1/install").then((a) => {
+        GM_setValue(AUTH_KEY, JSON.stringify({ install: a.install, secret: a.secret }));
+        auth = a;
+        return a;
+      }).finally(() => {
+        making = null;
+      });
+    }
+    return making;
+  }
+  async function authed(method, path, body, extra = {}) {
+    const a = await getAuth();
+    try {
+      return await call(method, path, { body, auth: a, ...extra });
+    } catch (e) {
+      if (e.code === "bad_install" || e.code === "no_install") {
+        GM_deleteValue(AUTH_KEY);
+        auth = null;
+        return call(method, path, { body, auth: await getAuth(), ...extra });
+      }
+      throw e;
+    }
+  }
+  var hasInstall = () => !!loadAuth();
+
+  // packages/deltacards/duel/pictures.js
+  var HIDDEN_ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="0 0 160 90"><rect width="160" height="90" fill="#1c1c22"/><text x="80" y="60" font-family="monospace" font-size="44" font-weight="bold" fill="#666" text-anchor="middle">?</text></svg>')}`;
+  var MAX = 14e5;
+  var TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+  var pictureOf = (d) => d && d.image && d.image.source === "client" && UUID.test(d.image.assetId) ? d.image.assetId : null;
+  var CHOICE = (room) => `wzDuel.pics.${room}`;
+  var picturesShown = (room) => {
+    try {
+      return sessionStorage.getItem(CHOICE(room)) === "1";
+    } catch (e) {
+      return false;
+    }
+  };
+  function showPictures(room, on) {
+    try {
+      if (on) sessionStorage.setItem(CHOICE(room), "1");
+      else sessionStorage.removeItem(CHOICE(room));
+    } catch (e) {
+    }
+  }
+  async function lighter(blob) {
+    if (blob.size <= 6e4 && TYPES.includes(blob.type)) return blob;
+    const bmp = await createImageBitmap(blob);
+    const k = Math.min(1, 330 / bmp.width, 330 / bmp.height);
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * k));
+    c.height = Math.max(1, Math.round(bmp.height * k));
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const out = await new Promise((ok) => c.toBlob(ok, "image/webp", 0.86));
+    return out && TYPES.includes(out.type) && (out.size < blob.size || !TYPES.includes(blob.type)) ? out : TYPES.includes(blob.type) ? blob : null;
+  }
+  var post = async (path, body) => fetch(`${(await server()).replace(/\/+$/, "")}${path}`, { method: "POST", body });
+  async function sendPictures(W, room, token, entities) {
+    const ids = [...new Set(entities.map((e) => pictureOf(e.definition)).filter(Boolean))];
+    if (!ids.length) return;
+    try {
+      const assets = (await readDb(W) || {}).assets || [];
+      const got = [];
+      let total = 0;
+      for (const id of ids) {
+        const a = assets.find((x) => x && x.assetId === id && x.blob);
+        if (!a) continue;
+        let b = null;
+        try {
+          b = await lighter(a.blob);
+        } catch (e) {
+        }
+        if (b && b.size >= 12) got.push({ id, type: b.type, blob: b, size: b.size });
+      }
+      got.sort((a, b) => a.size - b.size);
+      const list = got.filter((x) => (total += x.size) <= MAX).slice(0, 100);
+      if (!list.length) return;
+      const head = new TextEncoder().encode(JSON.stringify({ room, token, list: list.map(({ id, type, size }) => ({ id, type, size })) }));
+      const n = new Uint8Array(4);
+      new DataView(n.buffer).setUint32(0, head.length);
+      const r = await post("/v1/duel/pictures", new Blob([n, head, ...list.map((x) => x.blob)]));
+      if (!r.ok && r.status !== 409) console.warn("[Wizascript] card pictures not sent", r.status);
+    } catch (e) {
+      console.warn("[Wizascript] card pictures not sent", e);
+    }
+  }
+  var getPictures = (room, token) => fetchPictures({ room, token });
+  var watchPictures = (room, seat) => fetchPictures({ room, watch: true, seat });
+  async function fetchPictures(body) {
+    const r = await post("/v1/duel/pictures/get", JSON.stringify(body));
+    const out = /* @__PURE__ */ new Map();
+    if (!r.ok || /json/.test(r.headers.get("content-type") || "")) return out;
+    const buf = await r.arrayBuffer();
+    const n = new DataView(buf).getUint32(0);
+    let at = 4 + n;
+    for (const x of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))).list) {
+      if (TYPES.includes(x.type) && UUID.test(x.id)) out.set(x.id, URL.createObjectURL(new Blob([new Uint8Array(buf, at, x.size)], { type: x.type })));
+      at += x.size;
+    }
+    return out;
+  }
+
+  // packages/deltacards/duel/cards.js
+  var CSS = `${TILE_CSS}
+.wz-duel-cards { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-height: 62vh; overflow: auto; padding: 4px; }
+.wz-duel-card { width: 176px; } .wz-duel-card.wide { width: 355px; } .wz-duel-more { font-size: 12px; line-height: 1.4; color: #bbb; margin-top: 4px; overflow-wrap: anywhere; }`;
+
+  // packages/deltacards/submit.js
+  var TRY = "https://wz-try.invalid/post";
+  var RESULTS = "wizascript.tryResults";
+  async function takeTry(W) {
+    const r = await (await W.caches.open("wizascript-try")).match(TRY);
+    if (!r) return null;
+    const t = await r.json(), assets = [];
+    await Promise.all(Object.entries(t.pictures).map(async ([assetId, url]) => {
+      try {
+        const x = await fetch(url);
+        if (x.ok) assets.push({ assetId, blob: await x.blob() });
+      } catch (e) {
+      }
+    }));
+    return { ...t, assets };
+  }
+  var tryResults = () => {
+    try {
+      return JSON.parse(localStorage.getItem(RESULTS) || "{}") || {};
+    } catch (e) {
+      return {};
+    }
+  };
+  function noteTry(id, r) {
+    const all = tryResults();
+    delete all[id];
+    all[id] = { ...r, at: Date.now() };
+    for (const k of Object.keys(all).slice(0, -60)) delete all[k];
+    try {
+      localStorage.setItem(RESULTS, JSON.stringify(all));
+    } catch (e) {
+    }
   }
 
   // packages/boss-mode/py/sans.py
@@ -9346,7 +9784,7 @@ WZ_EXT_VERSION = 21
   }
 
   // packages/deltacards/card-text.js
-  var KEYWORDS = [
+  var KEYWORDS2 = [
     "Magic",
     "Dust",
     "Charge",
@@ -9383,7 +9821,7 @@ WZ_EXT_VERSION = 21
     "Prophecy Murals",
     "Quest"
   ];
-  var TRIBES = {
+  var TRIBES2 = {
     Temmie: "TEMMIE",
     Tem: "TEMMIE",
     Dog: "DOG",
@@ -9448,8 +9886,8 @@ WZ_EXT_VERSION = 21
       add(plainName(n) + "s", (w) => style("underlined", w));
     }
     for (const [n, c] of Object.entries(names.enchants || {})) add(plainName(n), `{{ENCHANT:${c}|1}}`);
-    for (const k of KEYWORDS) add(k, known("kw-" + k.toLowerCase().replace(/ /g, "-")) ? `{{KW:${code(k)}}}` : (w) => style("underlined", w));
-    for (const [n, c] of Object.entries(TRIBES)) {
+    for (const k of KEYWORDS2) add(k, known("kw-" + k.toLowerCase().replace(/ /g, "-")) ? `{{KW:${code(k)}}}` : (w) => style("underlined", w));
+    for (const [n, c] of Object.entries(TRIBES2)) {
       const ok = known("tribe-" + c.toLowerCase().replace(/_/g, "-"));
       add(n, ok ? `{{TRIBE:${c}|1}}` : (w) => style("underlined", w));
       add(n + "s", ok ? `{{TRIBE:${c}|2}}` : (w) => style("underlined", w));
@@ -9527,244 +9965,6 @@ WZ_EXT_VERSION = 21
       from = j;
     }
     return out + text2.slice(from);
-  }
-
-  // packages/core/uc-report.js
-  var TAG = "WZ";
-  var VERSION = 1;
-  var HEADER = `#${TAG}${VERSION} `;
-
-  // packages/core/http.js
-  function gmRequest() {
-    if (typeof GM_xmlhttpRequest === "function") return GM_xmlhttpRequest;
-    if (typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function") return GM.xmlHttpRequest.bind(GM);
-    return null;
-  }
-  var failure = (kind, message) => Object.assign(new Error(message), { kind });
-  function http(method, url, { headers = {}, body, timeout = 2e4 } = {}) {
-    const h = { ...headers };
-    if (body === void 0 || body === null) Object.keys(h).forEach((k) => {
-      if (k.toLowerCase() === "content-type") delete h[k];
-    });
-    const gm = gmRequest();
-    if (gm) {
-      return new Promise((resolve, reject) => {
-        try {
-          gm({
-            method,
-            url,
-            headers: h,
-            data: body,
-            timeout,
-            onload: (r) => resolve({ status: r.status, text: r.responseText || "" }),
-            onerror: () => reject(failure("network", "network error")),
-            ontimeout: () => reject(failure("timeout", "timed out"))
-          });
-        } catch (e) {
-          reject(failure("network", e && e.message || "network error"));
-        }
-      });
-    }
-    const ctl = typeof AbortController === "function" ? new AbortController() : null;
-    let timedOut = false;
-    const timer = ctl && timeout ? setTimeout(() => {
-      timedOut = true;
-      ctl.abort();
-    }, timeout) : null;
-    return fetch(url, { method, headers: h, body: body === null ? void 0 : body, signal: ctl ? ctl.signal : void 0, credentials: "omit" }).then(async (r) => ({ status: r.status, text: await r.text() })).catch(() => {
-      throw timedOut ? failure("timeout", "timed out") : failure("network", "network error");
-    }).finally(() => clearTimeout(timer));
-  }
-
-  // packages/core/account.js
-  var DEFAULT_WORKER = "https://wizascript-gallery.thewiza2341.workers.dev";
-  var WORKER_HOSTS = ["wizascript-gallery.thewiza2341.workers.dev"];
-  var SERVER_FILE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/sounds/server.json";
-  var SERVER_KEY = "wizascript.account.server";
-  var SERVER_TTL = 30 * 60 * 1e3;
-  var WORKER_RE = /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/i;
-  var isWorkerUrl = (u) => {
-    if (typeof u !== "string") return false;
-    const v = u.replace(/\/+$/, "");
-    return WORKER_RE.test(v) && WORKER_HOSTS.includes(v.slice("https://".length).toLowerCase());
-  };
-  function cachedServer() {
-    try {
-      const c = JSON.parse(GM_getValue(SERVER_KEY, "null"));
-      return c && isWorkerUrl(c.url) ? c : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  var worker = (cachedServer() || {}).url || DEFAULT_WORKER;
-  var checking = null;
-  function fetchServer() {
-    return http("GET", SERVER_FILE + "?t=" + Math.floor(Date.now() / 6e4), { timeout: 6e3 }).then((r) => {
-      try {
-        const u = r.status === 200 ? String(JSON.parse(r.text).worker || "").replace(/\/+$/, "") : "";
-        if (isWorkerUrl(u)) {
-          worker = u;
-          GM_setValue(SERVER_KEY, JSON.stringify({ at: Date.now(), url: u }));
-        }
-      } catch (e) {
-      }
-      return worker;
-    }, () => worker);
-  }
-  function server() {
-    const c = cachedServer();
-    if (c && Date.now() - c.at < SERVER_TTL) return Promise.resolve(c.url);
-    if (!checking) checking = fetchServer().finally(() => {
-      checking = null;
-    });
-    return c ? Promise.resolve(c.url) : checking;
-  }
-  var call = (method, path, opts) => server().then((base) => request(method, base + path, opts));
-  var AUTH_KEY = "wizascript.cardMaker.galleryAuth";
-  var ApiError = class extends Error {
-    constructor(status, code2, message, extra) {
-      super(message);
-      this.status = status;
-      this.code = code2;
-      this.extra = extra || {};
-    }
-  };
-  function request(method, url, { body, auth: auth2, adminKey } = {}) {
-    const headers = {};
-    if (body) headers["Content-Type"] = "application/json";
-    if (auth2) {
-      headers["X-WZ-Install"] = auth2.install;
-      headers["X-WZ-Secret"] = auth2.secret;
-    }
-    if (adminKey) headers["X-WZ-Admin"] = adminKey;
-    return http(method, url, { headers, body: body ? JSON.stringify(body) : void 0, timeout: 3e4 }).then((r) => {
-      let data = null;
-      try {
-        data = r.text ? JSON.parse(r.text) : null;
-      } catch (e) {
-      }
-      if (r.status >= 200 && r.status < 300) return data;
-      if (r.status === 404 && !data) return null;
-      throw new ApiError(r.status, data && data.error || "http", data && data.message || `The gallery server answered ${r.status}.`, data);
-    }, (e) => {
-      throw e && e.kind === "timeout" ? new ApiError(0, "timeout", "The gallery server took too long to answer.") : new ApiError(0, "network", "Couldn't reach the gallery server.");
-    });
-  }
-  function loadAuth() {
-    try {
-      const a = JSON.parse(GM_getValue(AUTH_KEY, "null"));
-      return a && a.install && a.secret ? a : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  var auth = null;
-  var making = null;
-  async function getAuth() {
-    if (auth) return auth;
-    auth = loadAuth();
-    if (auth) return auth;
-    if (!making) {
-      making = call("POST", "/v1/install").then((a) => {
-        GM_setValue(AUTH_KEY, JSON.stringify({ install: a.install, secret: a.secret }));
-        auth = a;
-        return a;
-      }).finally(() => {
-        making = null;
-      });
-    }
-    return making;
-  }
-  async function authed(method, path, body, extra = {}) {
-    const a = await getAuth();
-    try {
-      return await call(method, path, { body, auth: a, ...extra });
-    } catch (e) {
-      if (e.code === "bad_install" || e.code === "no_install") {
-        GM_deleteValue(AUTH_KEY);
-        auth = null;
-        return call(method, path, { body, auth: await getAuth(), ...extra });
-      }
-      throw e;
-    }
-  }
-  var hasInstall = () => !!loadAuth();
-
-  // packages/deltacards/duel/pictures.js
-  var HIDDEN_ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="0 0 160 90"><rect width="160" height="90" fill="#1c1c22"/><text x="80" y="60" font-family="monospace" font-size="44" font-weight="bold" fill="#666" text-anchor="middle">?</text></svg>')}`;
-  var MAX = 14e5;
-  var TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-  var pictureOf = (d) => d && d.image && d.image.source === "client" && UUID.test(d.image.assetId) ? d.image.assetId : null;
-  var CHOICE = (room) => `wzDuel.pics.${room}`;
-  var picturesShown = (room) => {
-    try {
-      return sessionStorage.getItem(CHOICE(room)) === "1";
-    } catch (e) {
-      return false;
-    }
-  };
-  function showPictures(room, on) {
-    try {
-      if (on) sessionStorage.setItem(CHOICE(room), "1");
-      else sessionStorage.removeItem(CHOICE(room));
-    } catch (e) {
-    }
-  }
-  async function lighter(blob) {
-    if (blob.size <= 6e4 && TYPES.includes(blob.type)) return blob;
-    const bmp = await createImageBitmap(blob);
-    const k = Math.min(1, 330 / bmp.width, 330 / bmp.height);
-    const c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round(bmp.width * k));
-    c.height = Math.max(1, Math.round(bmp.height * k));
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    const out = await new Promise((ok) => c.toBlob(ok, "image/webp", 0.86));
-    return out && TYPES.includes(out.type) && (out.size < blob.size || !TYPES.includes(blob.type)) ? out : TYPES.includes(blob.type) ? blob : null;
-  }
-  var post = async (path, body) => fetch(`${(await server()).replace(/\/+$/, "")}${path}`, { method: "POST", body });
-  async function sendPictures(W, room, token, entities) {
-    const ids = [...new Set(entities.map((e) => pictureOf(e.definition)).filter(Boolean))];
-    if (!ids.length) return;
-    try {
-      const assets = (await readDb(W) || {}).assets || [];
-      const got = [];
-      let total = 0;
-      for (const id of ids) {
-        const a = assets.find((x) => x && x.assetId === id && x.blob);
-        if (!a) continue;
-        let b = null;
-        try {
-          b = await lighter(a.blob);
-        } catch (e) {
-        }
-        if (b && b.size >= 12) got.push({ id, type: b.type, blob: b, size: b.size });
-      }
-      got.sort((a, b) => a.size - b.size);
-      const list = got.filter((x) => (total += x.size) <= MAX).slice(0, 100);
-      if (!list.length) return;
-      const head = new TextEncoder().encode(JSON.stringify({ room, token, list: list.map(({ id, type, size }) => ({ id, type, size })) }));
-      const n = new Uint8Array(4);
-      new DataView(n.buffer).setUint32(0, head.length);
-      const r = await post("/v1/duel/pictures", new Blob([n, head, ...list.map((x) => x.blob)]));
-      if (!r.ok && r.status !== 409) console.warn("[Wizascript] card pictures not sent", r.status);
-    } catch (e) {
-      console.warn("[Wizascript] card pictures not sent", e);
-    }
-  }
-  var getPictures = (room, token) => fetchPictures({ room, token });
-  var watchPictures = (room, seat) => fetchPictures({ room, watch: true, seat });
-  async function fetchPictures(body) {
-    const r = await post("/v1/duel/pictures/get", JSON.stringify(body));
-    const out = /* @__PURE__ */ new Map();
-    if (!r.ok || /json/.test(r.headers.get("content-type") || "")) return out;
-    const buf = await r.arrayBuffer();
-    const n = new DataView(buf).getUint32(0);
-    let at = 4 + n;
-    for (const x of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))).list) {
-      if (TYPES.includes(x.type) && UUID.test(x.id)) out.set(x.id, URL.createObjectURL(new Blob([new Uint8Array(buf, at, x.size)], { type: x.type })));
-      at += x.size;
-    }
-    return out;
   }
 
   // packages/boss-mode/watch-host.js
@@ -10130,34 +10330,8 @@ WZ_EXT_VERSION = 21
     };
   }
 
-  // packages/patch-maker/formatting.js
-  var BASE_WORD_COLORS = {
-    ATK: "#f0003c",
-    HP: "#0dd000",
-    cost: "#00d0ff",
-    DMG: "#ffcc00",
-    DETERMINATION: "red",
-    PATIENCE: "#41fcff",
-    BRAVERY: "#fca500",
-    INTEGRITY: "#0064ff",
-    PERSEVERANCE: "#d535d9",
-    KINDNESS: "#00c000",
-    JUSTICE: "#ffff00",
-    MONSTER: "#ffffff",
-    TOKEN: "#00c800",
-    BASE: "gray",
-    COMMON: "#fff",
-    RARE: "#00b8ff",
-    EPIC: "#d535d9",
-    LEGENDARY: "gold",
-    DT: "red",
-    COST: "#00d0ff",
-    G: "gold",
-    KR: "#d535d9"
-  };
-
   // packages/deltacards/soul-select.js
-  var TWO = (c) => `background:${half(c[0], c[1])};-webkit-background-clip:text;background-clip:text;color:transparent !important;-webkit-text-fill-color:transparent;text-shadow:none`;
+  var TWO2 = (c) => `background:${half(c[0], c[1])};-webkit-background-clip:text;background-clip:text;color:transparent !important;-webkit-text-fill-color:transparent;text-shadow:none`;
   function dressSoulSelect(sel, colorsOf) {
     const doc = sel.ownerDocument;
     const W = doc.defaultView;
@@ -10197,7 +10371,7 @@ WZ_EXT_VERSION = 21
       name.style.cssText = `position:absolute;pointer-events:none;z-index:1;margin:0;left:0;top:0;height:${sel.offsetHeight}px;line-height:${sel.offsetHeight}px;max-width:${sel.offsetWidth - x - 24}px;overflow:hidden;white-space:nowrap;${font(cs)}`;
       const s = name.firstChild;
       s.textContent = o.textContent.trim();
-      s.style.cssText = TWO(two);
+      s.style.cssText = TWO2(two);
       const from = name.getBoundingClientRect();
       const to = sel.getBoundingClientRect();
       name.style.left = `${to.left + x - from.left}px`;
@@ -10248,7 +10422,7 @@ WZ_EXT_VERSION = 21
         const row = div(`padding:5px ${Math.max(8, parseFloat(cs.paddingLeft) + 4)}px;line-height:20px;white-space:nowrap;cursor:pointer;${o.disabled ? "opacity:.55;" : ""}`);
         const s = doc.createElement("span");
         s.textContent = o.textContent.trim();
-        s.style.cssText = two ? TWO(two) : `color:${W.getComputedStyle(o).color}`;
+        s.style.cssText = two ? TWO2(two) : `color:${W.getComputedStyle(o).color}`;
         row.setAttribute("role", "option");
         row.append(s);
         row.addEventListener("mousemove", () => {
@@ -10305,12 +10479,12 @@ WZ_EXT_VERSION = 21
       e.preventDefault();
       e.stopPropagation();
     });
-    let esc = false;
+    let esc2 = false;
     for (const t of ["keydown", "keyup"]) W.addEventListener(t, (e) => {
-      if (e.key !== "Escape" || !(list || esc)) return;
+      if (e.key !== "Escape" || !(list || esc2)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      esc = t === "keydown";
+      esc2 = t === "keydown";
       close();
     }, true);
     sel.addEventListener("blur", close);
@@ -10649,6 +10823,21 @@ WZ_EXT_VERSION = 21
       }
       second = JSON.parse(text2);
     }
+    const key = (n) => String(n || "").trim().toLowerCase();
+    const taken = new Map(a.entities.map((e) => [key(e.definition.name), e.contentId]));
+    const marked = /* @__PURE__ */ new Map();
+    for (const e of second.entities) {
+      const n = String(e.definition.name || "");
+      if (taken.has(key(n)) && taken.get(key(n)) !== e.contentId) marked.set(key(n), `${n.trim()}\u200B`);
+    }
+    if (marked.size) {
+      second = JSON.parse(JSON.stringify(second));
+      for (const e of second.entities) {
+        const to = marked.get(key(e.definition.name));
+        if (to && taken.get(key(e.definition.name)) !== e.contentId) e.definition.name = to;
+        eachNamed(e.implementation, (node, n) => marked.get(key(n)));
+      }
+    }
     const all = new Map([...a.entities, ...second.entities].map((e) => [e.contentId, { ...e, definition: noPictures(cleanDef(e.definition)) }]));
     return { decks: [a.deck, second.deck], bosses: bundles.map((x) => x.boss && bossOf(`boss:${x.boss.id}:${x.boss.bad ? "badtime" : "normal"}`) || null), entities: [...all.values()].sort((x, y) => x.contentId < y.contentId ? -1 : 1), mine: seat === 0 ? new Map(a.entities.map((e) => [e.contentId, e.contentId])) : was };
   }
@@ -10956,11 +11145,11 @@ WZ_EXT_VERSION = 21
   // packages/deltacards/enchant-look.js
   var ENCHANT_LOOK_KEY = "deltacards.enchantLook";
   var ENCHANT_LOOKS = ["Soft Glow", "Colour Tint", "Grey Tile", "Outline", "Stripes", "Nothing"];
-  var COLORS = ["#a47bff", "#35d0c0", "#ff9348", "#ff86c0", "#8fd0ff", "#a8e05f", "#ff6b6b", "#e6c86a"];
+  var COLORS2 = ["#a47bff", "#35d0c0", "#ff9348", "#ff86c0", "#8fd0ff", "#a8e05f", "#ff6b6b", "#e6c86a"];
   var colorOf = (name) => {
-    let h = 7;
-    for (const c of String(name)) h = Math.imul(h, 31) + c.codePointAt(0) >>> 0;
-    return COLORS[((h ^ h >>> 7) >>> 0) % COLORS.length];
+    let h2 = 7;
+    for (const c of String(name)) h2 = Math.imul(h2, 31) + c.codePointAt(0) >>> 0;
+    return COLORS2[((h2 ^ h2 >>> 7) >>> 0) % COLORS2.length];
   };
   var DRAW = {
     "Soft Glow": (c) => `<defs><linearGradient id="a"><stop offset="0" stop-color="${c}" stop-opacity=".75"/><stop offset=".22" stop-color="${c}" stop-opacity=".12"/><stop offset=".78" stop-color="${c}" stop-opacity=".12"/><stop offset="1" stop-color="${c}" stop-opacity=".75"/></linearGradient><linearGradient id="b" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".6"/><stop offset=".16" stop-color="${c}" stop-opacity="0"/><stop offset=".84" stop-color="${c}" stop-opacity="0"/><stop offset="1" stop-color="${c}" stop-opacity=".6"/></linearGradient></defs><rect width="220" height="250" fill="url(#a)"/><rect width="220" height="250" fill="url(#b)"/>`,
@@ -11204,10 +11393,10 @@ WZ_EXT_VERSION = 21
       }
       _emit(type, ev) {
         this.dispatchEvent(ev);
-        const h = this["on" + type];
-        if (typeof h === "function") {
+        const h2 = this["on" + type];
+        if (typeof h2 === "function") {
           try {
-            h.call(this, ev);
+            h2.call(this, ev);
           } catch (e) {
             note(`game.js error in on${type}`, String(e && e.stack || e));
           }
@@ -11515,12 +11704,12 @@ WZ_EXT_VERSION = 21
     const artUrls = {};
     const galleryArtByHash = /* @__PURE__ */ new Map();
     const hashBytes = (b) => {
-      let h = 2166136261;
+      let h2 = 2166136261;
       for (let i = 0; i < b.length; i++) {
-        h ^= b[i];
-        h = Math.imul(h, 16777619) >>> 0;
+        h2 ^= b[i];
+        h2 = Math.imul(h2, 16777619) >>> 0;
       }
-      return `${b.length}:${h}`;
+      return `${b.length}:${h2}`;
     };
     function watchContent() {
       if (watchContentCache) return watchContentCache;
@@ -12069,21 +12258,27 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     let gallerySouls = [];
     let editorSouls = [];
     let testSoul = "";
-    const fromEditor = new URLSearchParams(location.search).get("wzEditor") === "1";
+    const fromReview = new URLSearchParams(location.search).get("wzTry") === "1";
+    let tried = null;
+    const fromEditor = fromReview || new URLSearchParams(location.search).get("wzEditor") === "1";
     let editorPick = [];
     let pickedIds = /* @__PURE__ */ new Set();
     const editorWords = { keywords: [], tribes: [] };
     let editorKeywords = {};
     async function prepareEditorCards(only, given) {
       try {
-        if (fromEditor) {
+        if (fromReview) {
+          tried = await takeTry(W);
+          if (!tried) throw new Error("nothing to try");
+          editorPick = tried.cards;
+        } else if (fromEditor) {
           try {
             const p = JSON.parse(localStorage.getItem("wzDcEditor.testPick") || "null");
             if (p && Array.isArray(p.ids)) editorPick = p.ids.map(String);
           } catch {
           }
         }
-        const got = await readDb(W);
+        const got = tried || await readDb(W);
         const records = got && got.entities || [];
         for (const r of records) if (r && r.contentId && r.definition) editorNames[r.contentId] = String(r.definition.name || "Unnamed");
         showDeckLine();
@@ -12121,7 +12316,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           entities: entities.map((r) => ({ contentId: r.contentId, kind: r.kind, definition: r.definition, implementation: r.implementation }))
         };
         py.globals.get("wz_set_editor_pack")(JSON.stringify(pack));
-        if (fromEditor) {
+        if (fromEditor && !fromReview) {
           try {
             py.globals.get("wz_trace")(true);
             startTrace();
@@ -12155,8 +12350,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         const st = JSON.parse(String(py.globals.get("wz_editor_state")()));
         const left = st.skipped || [];
         pickedIds = new Set(editorPick.map((cid) => (st.ids || {})[cid]).filter((x) => typeof x === "number"));
-        editorNote = st.loaded || left.length ? `Your DC Editor cards: ${st.loaded}${left.length ? ` (${left.length} left out: ${left.map((x) => x.name).join(", ")})` : ""}` : "";
+        editorNote = st.loaded || left.length ? `${tried ? "Cards of the post" : "Your DC Editor cards"}: ${st.loaded}${left.length ? ` (${left.length} left out: ${left.map((x) => x.name).join(", ")})` : ""}` : "";
         if (left.length) note("editor cards left out", left);
+        if (tried) noteTry(tried.id, { ok: !left.length && st.loaded > 0, ...left.length ? { why: left.map((x) => `${x.name}: ${x.why}`).join("; ").slice(0, 400) } : {} });
         if (testSoul) {
           if ((st.ids || {})[soulId(testSoul)]) {
             py.globals.get("wz_play_as")(testSoul);
@@ -13278,10 +13474,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       _emit(type, ev) {
         this.dispatchEvent(ev);
-        const h = this["on" + type];
-        if (typeof h === "function") {
+        const h2 = this["on" + type];
+        if (typeof h2 === "function") {
           try {
-            h.call(this, ev);
+            h2.call(this, ev);
           } catch (e) {
             note(`game.js error in on${type}`, String(e && e.stack || e));
           }
@@ -14811,10 +15007,12 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review \u2192 Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
 - **Deltacards updates:** boss matches, Deltacards matches and the Deltacards Editor now run the same, newest version of the game's cards (Mid Season 125). New card updates arrive by themselves, without a Wizascript update.
+- **Submit to Gallery** in the Deltacards Editor: shares a card with its blocks. The engine checks it, then the Card Gallery's Submit opens with the card and any of your cards it uses, as a set. Look it over there and press Upload.
 - **Card Gallery: edit your posts.** Press **\u270E** under your own post in Browse, then click any part of the card and type right on it: name, cost, text, ATK, HP, rarity, soul or art. It works like sernon158's UC Editor. The edit is checked first. Until it's accepted the post stays as it is, and it keeps its votes.
 - **Card Gallery: card text.** While you type, a bubble next to the card shows the marks for card names, underline, Switch text and colours, and names you could mark with one click. In Submit, **Edit card** changes a card the same way.
 - **Card Gallery: search.** Find posts in Browse by card name, set name, card text, tribe or author.
 - **Card Gallery (owner):** **Review \u2192 Post edits** shows each edit next to the card as it is now, to accept, adjust or refuse. It says when the card has block code to check.
+- **Card Gallery (owner):** uploads with blocks have **\u25B6 Try it**, a match with that post's cards. Once the engine takes them, tick what each card may be used for. It can be changed later in Edit cards.
 - **Boss Mode** is now **Legacy Boss Mode**, on the Deltacards tab. If you had it on, Enable Deltacards is turned on for you.
 - **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the Deltacards Editor (marked "yours", with your pictures). Click the empty search box to list them.
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when \u2026 becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
@@ -14830,6 +15028,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Card Gallery:** the **\u26BF** and **\u{1F4F1}** buttons moved to the gallery's top row, so they no longer cover cards or buttons in a small window.
 - **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.
 - **Home page matches:** the name of a player with a two-colour soul (like Switch) is half and half again, whatever their level.
+- **Deltacards decks:** your cards that another card adds or summons now come along in matches and deck codes.
 - **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
 - **Custom enchantments:** the picture you upload now shows in matches.
 - **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention\u2026) when you copy one from **Find a card**.
@@ -27046,14 +27245,14 @@ Version: v${version}`;
         for (let y = y0; y <= y1; y++) if (ink[y * w + x]) return true;
         return false;
       };
-      const words2 = [];
+      const words3 = [];
       let ws2 = -1, empty = 0;
       for (let x = box.x0; x <= box.x1 + gap; x++) {
         if (x <= box.x1 && colHas(x)) {
           if (ws2 < 0) ws2 = x;
           empty = 0;
         } else if (ws2 >= 0 && (++empty >= gap || x > box.x1)) {
-          words2.push([ws2, x - empty]);
+          words3.push([ws2, x - empty]);
           ws2 = -1;
           empty = 0;
         }
@@ -27070,7 +27269,7 @@ Version: v${version}`;
         most = n;
         base = y;
       }
-      return { y0, y1, base, words: words2 };
+      return { y0, y1, base, words: words3 };
     });
     const gaps = [];
     lines.forEach((ln) => {
@@ -27692,6 +27891,10 @@ Version: v${version}`;
   var FRAME = (kind) => `${assetBase || ASSET_BASES[0]}frameSkins/Undertale/frame_${kind}.png`;
   var SPECIAL = { cost: "#00d0ff", ATK: "#f0003c", HP: "#0dd000", DMG: "gold", G: "gold", KR: "#d535d9", KINDNESS: "#00c000", DETERMINATION: "red", DT: "red", PATIENCE: "#41fcff", BRAVERY: "#fca500", INTEGRITY: "#0064ff", PERSEVERANCE: "#d535d9", JUSTICE: "#ffff00", TOKEN: "#00c800", BASE: "gray", COMMON: "#fff", RARE: "#00b8ff", EPIC: "#d535d9", LEGENDARY: "gold" };
   var rarityColor = (r) => SPECIAL[(r || "").split("_").pop()] || "#fff";
+  var blend = (souls) => {
+    const c = souls.map((s) => /^#[0-9a-f]{6}$/.test(s) ? s : soulColor2(s) || "#fff");
+    return c.length < 2 ? { color: c[0] } : { background: `linear-gradient(90deg, ${c.join(", ")})`, webkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" };
+  };
   var isSwitchSoul = (s) => String(s || "").toUpperCase() === "SWITCH";
   var soulColor2 = (s) => SPECIAL[s] || (/^#[0-9a-f]{3,8}$/i.test(s || "") ? s : "");
   function pic(props, gone) {
@@ -27795,7 +27998,7 @@ Version: v${version}`;
       );
     }
     const kind = p.type === "Enchantment" ? "enchant" : p.type.toLowerCase();
-    const name = h("div", { class: "wz-gl-name" }, p.type === "Spell" && isSwitchSoul(p.soul) ? h("span", {}, h("b", { class: "wz-gl-switch", text: p.name || "(no name)" })) : h("span", { text: p.name || "(no name)", style: { color: p.type === "Spell" ? soulColor2(p.soul) : "" } }));
+    const name = h("div", { class: "wz-gl-name" }, p.type === "Spell" && (p.souls || []).length ? h("span", { text: p.name || "(no name)", style: blend(p.souls) }) : p.type === "Spell" && isSwitchSoul(p.soul) ? h("span", {}, h("b", { class: "wz-gl-switch", text: p.name || "(no name)" })) : h("span", { text: p.name || "(no name)", style: { color: p.type === "Spell" ? soulColor2(p.soul) : "" } }));
     const tribes = h("div", { class: "wz-gl-tribes" }, (p.tribes || []).map((t2, i) => h("img", { src: t2.icon, title: t2.name || "", alt: "", style: { right: i * 17 + "px" } })));
     let rarity = null;
     if (p.type !== "Enchantment") {
@@ -28402,7 +28605,7 @@ Version: v${version}`;
     const d = getDraft();
     const gone = /* @__PURE__ */ new Set();
     sent.forEach(({ id, kind, title, local }) => {
-      d.uploads[id] = { kind, title, postedAt: Date.now(), parts: local.parts.map(({ sel, group, theme, id: _, ...p }) => p) };
+      d.uploads[id] = { kind, title, postedAt: Date.now(), parts: local.parts.map(({ sel, group, theme, blocks, id: _, ...p }) => p) };
       local.parts.forEach((p) => gone.add(p));
     });
     d.parts = d.parts.filter((p) => !gone.has(p));
@@ -28429,12 +28632,704 @@ Version: v${version}`;
     return out;
   }
 
+  // packages/deltacards/content.js
+  var DB = "deltacards-browser-content";
+  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function readDb(W2) {
+    return new Promise((resolve2) => {
+      let req;
+      try {
+        req = W2.indexedDB.open(DB);
+      } catch (e) {
+        resolve2(null);
+        return;
+      }
+      req.onupgradeneeded = () => {
+        try {
+          req.transaction.abort();
+        } catch (e) {
+        }
+      };
+      req.onerror = req.onblocked = () => resolve2(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("entities") || !db.objectStoreNames.contains("assets")) {
+          db.close();
+          resolve2(null);
+          return;
+        }
+        const out = {};
+        const tx = db.transaction(["entities", "assets"], "readonly");
+        tx.objectStore("entities").getAll().onsuccess = (e) => {
+          out.entities = (e.target.result || []).filter((r) => !isBlank(r));
+        };
+        tx.objectStore("assets").getAll().onsuccess = (e) => {
+          out.assets = e.target.result || [];
+        };
+        tx.oncomplete = () => {
+          db.close();
+          resolve2(out);
+        };
+        tx.onerror = tx.onabort = () => {
+          db.close();
+          resolve2(null);
+        };
+      };
+    });
+  }
+  function isBlank(r) {
+    const d = r && r.definition;
+    const im = r && r.implementation || {};
+    if (!d || r.wzHelperOf || r.wzKeyword) return false;
+    const some = (x) => Array.isArray(x) ? x.length > 0 : !!x && (typeof x !== "object" || Object.keys(x).length > 0);
+    return /^My (Monster|Spell|Artifact|Enchantment|Quest|Soul)( \d+)?$/.test(String(d.name || "").trim()) && !String(d.description || "").trim() && !d.image && (r.kind !== "monster" || d.cost === 2 && d.attack === 2 && d.hp === 2) && ![d.tribes, d.keywords, d.statuses, d.wzCustomTribes, d.wzKeywords, d.wzSoul && d.wzSoul.spells].some(some) && !["abilities", "reactions", "auras", "insteadOf", "variables", "wzRules", "blocksSlot"].some((k) => some(im[k]));
+  }
+  function addRecords(W2, records, assets) {
+    return new Promise((ok, no) => {
+      const q = W2.indexedDB.open(DB, 1);
+      q.onupgradeneeded = () => {
+        const db = q.result;
+        db.createObjectStore("entities", { keyPath: "contentId" }).createIndex("importKey", "importKey", { unique: true });
+        db.createObjectStore("assets", { keyPath: "assetId" });
+        db.createObjectStore("settings", { keyPath: "key" });
+      };
+      q.onerror = () => no(q.error);
+      q.onsuccess = () => {
+        const db = q.result;
+        const tx = db.transaction(["entities", "assets"], "readwrite");
+        for (const a of assets) tx.objectStore("assets").add(a);
+        for (const r of records) tx.objectStore("entities").add(r);
+        tx.oncomplete = () => {
+          db.close();
+          ok();
+        };
+        tx.onerror = tx.onabort = () => {
+          db.close();
+          no(tx.error);
+        };
+      };
+    });
+  }
+  var isReady = (r) => !!(r && r.contentId && r.definition && r.implementation && r.workspaceValid !== false);
+  var STANDARD_SOULS = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  var SOUL_KEY = /^WZS[0-9A-F]{32}$/;
+  var soulKey = (s) => UUID.test(s) ? "WZS" + String(s).replace(/-/g, "").toUpperCase() : s;
+  var soulId = (key3) => SOUL_KEY.test(key3) ? key3.slice(3).toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-") : null;
+  var isSoul = (r) => !!(r && r.kind === "artifact" && r.definition && r.definition.wzSoul);
+  var soulsOf = (d) => (d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []).map(soulKey);
+  var hex = (c) => /^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toLowerCase() : "#ffffff";
+  var heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" fill="${hex(color)}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
+  async function soulSprite(blob) {
+    try {
+      const bmp = await createImageBitmap(blob);
+      if (bmp.width === 16 && bmp.height === 16) return URL.createObjectURL(blob);
+      const draw2 = (from, w, h2, smooth) => {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h2;
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.imageSmoothingEnabled = smooth;
+        g.imageSmoothingQuality = "high";
+        const k = Math.min(w / from.width, h2 / from.height);
+        g.drawImage(from, (w - from.width * k) / 2, (h2 - from.height * k) / 2, from.width * k, from.height * k);
+        return c;
+      };
+      const data2 = (c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let small = draw2(bmp, 16, 16, false);
+      const was = data2(draw2(bmp, bmp.width, bmp.height, false));
+      const again = data2(draw2(small, bmp.width, bmp.height, false));
+      if (bmp.width !== bmp.height || was.some((v, i) => v !== again[i])) small = draw2(bmp, 16, 16, true);
+      return small.toDataURL("image/png");
+    } catch (e) {
+      return null;
+    }
+  }
+  async function soulSprites(records, blobOf) {
+    const out = /* @__PURE__ */ new Map();
+    for (const r of records.filter(isSoul)) {
+      const im = r.definition.image;
+      const b = im && im.source === "client" && blobOf(im.assetId);
+      if (b && !out.has(im.assetId)) {
+        const u = await soulSprite(b);
+        if (u) out.set(im.assetId, u);
+      }
+    }
+    return out;
+  }
+  function readSouls(records, pictureOf2) {
+    return records.filter(isSoul).map((r) => {
+      const d = cleanDef(r.definition);
+      const pic2 = d.image && d.image.source === "client" ? pictureOf2(d.image.assetId) : null;
+      return { key: soulKey(r.contentId), id: r.contentId, name: String(d.name).toUpperCase(), color: d.wzSoul.color, text: d.description || "", picture: pic2 || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  var soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `
+span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; }
+.cardName.${s.key} > div { filter: drop-shadow(1px 1px 0 #000); }` : ""}`).join("\n");
+  var SOUL_NAMES = new RegExp(`^\\s*(?:(?:\\{\\{SOUL:\\w+\\}\\}|${STANDARD_SOULS.join("|")})(?:\\s+|$)){2,}`);
+  var dropSoulNames = (t2) => String(t2 != null ? t2 : "").replace(SOUL_NAMES, "");
+  function blendName(nm, colors) {
+    const x = nm.querySelector("div") || nm;
+    x.style.cssText += `;background:linear-gradient(90deg, ${colors.join(", ")});-webkit-background-clip:text;background-clip:text;width:fit-content;text-shadow:none;filter:drop-shadow(1px 1px 0 #000);color:transparent !important`;
+  }
+  var half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
+  var BY_NAME = /_by_name$|card_name|has_artifact$|artifact_of_player$|slot_has_enchantment$/;
+  function eachNamed(x, f) {
+    if (Array.isArray(x)) {
+      for (const v of x) eachNamed(v, f);
+      return;
+    }
+    if (!x || typeof x !== "object") return;
+    if (BY_NAME.test(x.node || "")) for (const o of [x, x.name]) {
+      const k = o === x ? "name" : "value";
+      if (o && typeof o === "object" && typeof o[k] === "string") {
+        const to = f(x, o[k]);
+        if (typeof to === "string") o[k] = to;
+      }
+    }
+    for (const v of Object.values(x)) eachNamed(v, f);
+  }
+  function neededRecords(records, ids) {
+    const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r]));
+    const out = /* @__PURE__ */ new Map();
+    const todo = [...ids];
+    for (const id of ids) if (isSoul(all.get(id))) {
+      for (const r of all.values()) if (r.kind === "spell" && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo.push(r.contentId);
+    }
+    const key3 = (n) => String(n || "").trim().toLowerCase();
+    const byName = new Map([...all.values()].map((r) => [key3(r.definition.name), r.contentId])), byNumber = new Map([...all.keys()].map((id) => [String(numericId(id)), id]));
+    while (todo.length) {
+      const id = todo.pop();
+      const r = all.get(id);
+      if (!r || out.has(id)) continue;
+      out.set(id, r);
+      const text = JSON.stringify([r.definition, r.implementation]);
+      eachNamed(r.implementation, (node, n) => {
+        const o = byName.get(key3(n));
+        if (o) todo.push(o);
+      });
+      for (const [, n] of text.matchAll(/\{\{(?:CARD|ARTIFACT):(\d+)/g)) if (byNumber.has(n)) todo.push(byNumber.get(n));
+      for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text.includes(other) || isSoul(o) && text.includes(soulKey(other)))) todo.push(other);
+    }
+    return [...out.values()];
+  }
+  var numericId = (uuid) => 1e9 + [...String(uuid).replace(/-/g, "")].reduce((n, d) => (n * 16 + parseInt(d, 16)) % 1e9, 0);
+  var isIcon = (u) => /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || ""));
+  var CODE = /^[A-Z][A-Z0-9_]*$/;
+  var cleanText2 = (t2) => String(t2 != null ? t2 : "").slice(0, 2e3).replace(/{{([^{}]*)}}/g, (m, c) => /^SWITCH_/.test(c) ? m.replace(/["`\\]/g, "") : `{{${c.replace(/['"`\\()=;&<>]/g, "")}}}`);
+  var cleanName = (t2, max = 60) => String(t2 != null ? t2 : "").replace(/[<>"{}]/g, "").trim().slice(0, max);
+  var whole = (n, lo, hi, other) => Number.isInteger(n) ? Math.max(lo, Math.min(hi, n)) : other;
+  function cleanDef(d) {
+    const o = Object.assign({}, d);
+    const list = (a) => Array.isArray(a) ? a.filter((x) => typeof x === "string" && CODE.test(x)) : [];
+    o.name = cleanName(d.name) || "Unnamed";
+    if ("description" in d) o.description = cleanText2(d.description).replace(/[<>]/g, "");
+    if ("rarity" in d) o.rarity = ["BASE", "COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"].includes(d.rarity) ? d.rarity : "COMMON";
+    if ("tribes" in d) o.tribes = list(d.tribes);
+    if ("keywords" in d) o.keywords = list(d.keywords);
+    if ("statuses" in d) o.statuses = Object.fromEntries(Object.entries(d.statuses || {}).filter(([k, n]) => CODE.test(k) && Number.isInteger(n)));
+    for (const [k, max] of [["cost", 99], ["attack", 999], ["hp", 999]]) if (k in d) o[k] = whole(d[k], 0, max, 0);
+    const souls = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => STANDARD_SOULS.includes(x) || UUID.test(x)))].slice(0, 40);
+    if (d.soulId != null) o.soulId = souls([d.soulId])[0] || null;
+    if ("wzSouls" in d) {
+      const l = souls(d.wzSouls);
+      if (l.length > 1) {
+        o.wzSouls = l;
+        o.soulId = l[0];
+        if (o.description) o.description = dropSoulNames(o.description);
+      } else {
+        delete o.wzSouls;
+        o.soulId = l[0] || o.soulId || null;
+      }
+    }
+    if ("wzSoul" in d) {
+      if (d.wzSoul && typeof d.wzSoul === "object") o.wzSoul = { color: hex(d.wzSoul.color), spells: souls(d.wzSoul.spells) };
+      else delete o.wzSoul;
+    }
+    if (d.wzExtension != null) {
+      if (CODE.test(d.wzExtension)) o.wzExtension = d.wzExtension;
+      else delete o.wzExtension;
+    }
+    if ("wzCustomTribes" in d) o.wzCustomTribes = (Array.isArray(d.wzCustomTribes) ? d.wzCustomTribes : []).slice(0, 8).filter(Boolean).map((t2) => ({ name: cleanName(t2.name, 24), icon: isIcon(t2.icon) ? t2.icon : null }));
+    if ("wzKeywords" in d) o.wzKeywords = (Array.isArray(d.wzKeywords) ? d.wzKeywords : []).slice(0, 8).filter(Boolean).map((k) => Object.assign({}, k, { name: cleanName(k.name, 40), text: cleanText2(k.text).replace(/[<>]/g, ""), icon: isIcon(k.icon) ? k.icon : null, x: Number.isInteger(k.x) ? whole(k.x, 0, 99) : null }));
+    if (d.image && d.image.source === "existing" && !/^[\w .,'!&()-]+$/.test(String(d.image.name || ""))) o.image = null;
+    return o;
+  }
+  var isPoolId = (id) => Number.isInteger(id) && id > 71e5 && id < 7100900;
+  var POOL_ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/";
+  var POOL_SRC = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/";
+  var POOL_VIEW = POOL_SRC + "view.json";
+  var POOL_COPY = "underscript.plugin.Wizascript.deltacards.decks.pool";
+  var poolGot = null;
+  var usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
+  var tidy = (v) => {
+    for (const c of v.cards || []) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text);
+    return v;
+  };
+  function readPool() {
+    if (!poolGot) poolGot = (async () => {
+      try {
+        const stop = new AbortController();
+        setTimeout(() => stop.abort(), 6e3);
+        const r = await fetch(`${POOL_VIEW}?t=${Math.floor(Date.now() / 6e4)}`, { signal: stop.signal });
+        if (!r.ok) throw new Error(String(r.status));
+        const t2 = await r.text();
+        const v = JSON.parse(t2);
+        if (!usable(v)) throw new Error("unknown format");
+        try {
+          localStorage.setItem(POOL_COPY, t2);
+        } catch (e) {
+        }
+        return tidy(v);
+      } catch (e) {
+        console.warn("[Wizascript] The gallery cards for Deltacards decks were not read.", e);
+        poolGot = null;
+        try {
+          const v = JSON.parse(localStorage.getItem(POOL_COPY));
+          return usable(v) ? tidy(v) : null;
+        } catch (x) {
+          return null;
+        }
+      }
+    })();
+    return poolGot;
+  }
+  var artGot = null;
+  function poolArt() {
+    if (!artGot) artGot = (async () => {
+      const view = await readPool();
+      if (!view || !/^[0-9a-f]+$/.test(view.art || "")) return null;
+      const url = `${POOL_SRC}art.json?v=${view.art}`;
+      const read5 = (t2) => {
+        const v = JSON.parse(t2);
+        if (!v || v.format !== 1 || !v.art) throw new Error("unknown format");
+        return v.art;
+      };
+      let box = null;
+      let art = null;
+      try {
+        box = await caches.open("wizascript-pictures");
+        const had = await box.match(url);
+        if (had) art = read5(await had.text());
+      } catch (e) {
+      }
+      for (let i = 0; !art && i < 4; i++) {
+        const stop = new AbortController();
+        const timer2 = setTimeout(() => stop.abort(), 2e4);
+        try {
+          if (i) await new Promise((r2) => setTimeout(r2, 1e3 * 2 ** i));
+          const r = await fetch(url, { signal: stop.signal });
+          if (r.status === 404) break;
+          if (!r.ok) throw new Error(String(r.status));
+          const t2 = await r.text();
+          art = read5(t2);
+          if (box) try {
+            for (const k of await box.keys()) await box.delete(k);
+            await box.put(url, new Response(t2));
+          } catch (e) {
+          }
+        } catch (e) {
+          if (i === 3) console.warn("[Wizascript] The gallery cards' pictures were not read.", e);
+        } finally {
+          clearTimeout(timer2);
+        }
+      }
+      if (!art) {
+        artGot = null;
+        return null;
+      }
+      const urls = /* @__PURE__ */ new Map();
+      const has = (k) => Object.prototype.hasOwnProperty.call(art, k);
+      const bytes2 = (k) => has(k) ? Uint8Array.from(atob(art[k]), (c) => c.charCodeAt(0)) : null;
+      for (const s of view.souls || []) if (s && s.art && has(s.art)) {
+        const u = await soulSprite(new Blob([bytes2(s.art)], { type: "image/png" }));
+        if (u) urls.set(s.art, u);
+      }
+      return { bytes: bytes2, url: (k) => {
+        if (!has(k)) return null;
+        if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes2(k)], { type: "image/png" })));
+        return urls.get(k);
+      } };
+    })();
+    return artGot;
+  }
+  var isPoolSoul = (key3) => /^WZS7100000000/.test(String(key3 || ""));
+  function poolSouls(view, art) {
+    return (view && view.souls || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
+      const [color, color2] = [].concat(s.colors || []).map(hex);
+      return { key: s.key, id: null, name: (cleanName(s.name) || "Soul").toUpperCase(), color: color || "#ffffff", color2: color2 || null, text: cleanText2(s.text), picture: art && s.art && art.url(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
+    });
+  }
+  var poolEnchants = (v) => Object.fromEntries(Object.entries(v && v.text || {}).filter(([k]) => !k.endsWith("-desc")).map(([k, n]) => [noDollar(n), k.replace(/^enchant-/, "").toUpperCase().replace(/-/g, "_")]));
+  var noDollar = (t2) => String(t2 != null ? t2 : "").replace(/\$/g, "\uFF04");
+
+  // packages/deltacards/duel/pictures.js
+  var HIDDEN_ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="0 0 160 90"><rect width="160" height="90" fill="#1c1c22"/><text x="80" y="60" font-family="monospace" font-size="44" font-weight="bold" fill="#666" text-anchor="middle">?</text></svg>')}`;
+  var MAX = 14e5;
+  var TYPES2 = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+  var pictureOf = (d) => d && d.image && d.image.source === "client" && UUID.test(d.image.assetId) ? d.image.assetId : null;
+  var CHOICE = (room) => `wzDuel.pics.${room}`;
+  var picturesShown = (room) => {
+    try {
+      return sessionStorage.getItem(CHOICE(room)) === "1";
+    } catch (e) {
+      return false;
+    }
+  };
+  function showPictures(room, on) {
+    try {
+      if (on) sessionStorage.setItem(CHOICE(room), "1");
+      else sessionStorage.removeItem(CHOICE(room));
+    } catch (e) {
+    }
+  }
+  async function lighter(blob) {
+    if (blob.size <= 6e4 && TYPES2.includes(blob.type)) return blob;
+    const bmp = await createImageBitmap(blob);
+    const k = Math.min(1, 330 / bmp.width, 330 / bmp.height);
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * k));
+    c.height = Math.max(1, Math.round(bmp.height * k));
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const out = await new Promise((ok) => c.toBlob(ok, "image/webp", 0.86));
+    return out && TYPES2.includes(out.type) && (out.size < blob.size || !TYPES2.includes(blob.type)) ? out : TYPES2.includes(blob.type) ? blob : null;
+  }
+  var post = async (path, body) => fetch(`${(await server()).replace(/\/+$/, "")}${path}`, { method: "POST", body });
+  async function sendPictures(W2, room, token2, entities) {
+    const ids = [...new Set(entities.map((e) => pictureOf(e.definition)).filter(Boolean))];
+    if (!ids.length) return;
+    try {
+      const assets = (await readDb(W2) || {}).assets || [];
+      const got = [];
+      let total = 0;
+      for (const id of ids) {
+        const a = assets.find((x) => x && x.assetId === id && x.blob);
+        if (!a) continue;
+        let b = null;
+        try {
+          b = await lighter(a.blob);
+        } catch (e) {
+        }
+        if (b && b.size >= 12) got.push({ id, type: b.type, blob: b, size: b.size });
+      }
+      got.sort((a, b) => a.size - b.size);
+      const list = got.filter((x) => (total += x.size) <= MAX).slice(0, 100);
+      if (!list.length) return;
+      const head = new TextEncoder().encode(JSON.stringify({ room, token: token2, list: list.map(({ id, type, size }) => ({ id, type, size })) }));
+      const n = new Uint8Array(4);
+      new DataView(n.buffer).setUint32(0, head.length);
+      const r = await post("/v1/duel/pictures", new Blob([n, head, ...list.map((x) => x.blob)]));
+      if (!r.ok && r.status !== 409) console.warn("[Wizascript] card pictures not sent", r.status);
+    } catch (e) {
+      console.warn("[Wizascript] card pictures not sent", e);
+    }
+  }
+  var getPictures = (room, token2) => fetchPictures({ room, token: token2 });
+  async function fetchPictures(body) {
+    const r = await post("/v1/duel/pictures/get", JSON.stringify(body));
+    const out = /* @__PURE__ */ new Map();
+    if (!r.ok || /json/.test(r.headers.get("content-type") || "")) return out;
+    const buf = await r.arrayBuffer();
+    const n = new DataView(buf).getUint32(0);
+    let at = 4 + n;
+    for (const x of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))).list) {
+      if (TYPES2.includes(x.type) && UUID.test(x.id)) out.set(x.id, URL.createObjectURL(new Blob([new Uint8Array(buf, at, x.size)], { type: x.type })));
+      at += x.size;
+    }
+    return out;
+  }
+
+  // packages/deltacards/duel/cards.js
+  var words = (c) => c.toLowerCase().replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase());
+  function plainCodes(text, nameOf3 = () => null) {
+    let t2 = String(text || "");
+    const code2 = (m, c) => {
+      const [, key3, , rest] = /^([A-Z_]+)(:([\s\S]*))?$/.exec(c) || [];
+      const a = String(rest || "").split("|");
+      if (key3 === "KW" || key3 === "TRIBE") return words(a[0].replace(/^WZ_/, "").replace(/^QUEST_/, "")) + (key3 === "TRIBE" && a[1] === "2" ? "s" : "");
+      if (key3 === "STATS") return a.join("/");
+      if (key3 === "GOLD") return "G";
+      if (key3 === "COST") return "cost";
+      if (/^(ATK|HP|DMG|KR)$/.test(key3 || "")) return key3;
+      if (key3 === "SWITCH_LEFT" || key3 === "SWITCH_RIGHT") return `[[${a.slice(1).join("|")}]]`;
+      if (key3 === "STYLE") return a.slice(1).join("|");
+      if (key3 === "RARITY" || key3 === "SOUL") return /override=DT/.test(c) ? "DT" : a[0];
+      if (key3 === "CARD") return `{${nameOf3(Number(a[0])) || "a card"}}${a[1] === "2" ? "s" : ""}`;
+      if (key3 === "ARTIFACT") return `_${nameOf3(Number(a[0])) || "an artifact"}_`;
+      if (key3 === "ENCHANT") return `_${words(a[0].replace(/^GALLERY_/, ""))}_`;
+      return "";
+    };
+    for (let i = 0; i < 4 && /\{\{[^{}]*\}\}/.test(t2); i++) t2 = t2.replace(/\{\{([^{}]*)\}\}/g, code2);
+    return t2;
+  }
+  function part(W2, card, cards2, artOf) {
+    const d = cleanDef(card.definition || {});
+    const known = new Map(cards2.map((c) => [numericId(c.contentId), cleanDef(c.definition || {}).name]));
+    const name = (id) => known.get(id) || ((Array.isArray(W2.allCards) ? W2.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null;
+    const soul = card.kind === "artifact" && d.wzSoul;
+    const pic2 = pictureOf(d);
+    const colorOf2 = (s) => STANDARD_SOULS.includes(s) ? s : ((cards2.find((c) => c.contentId === s && isSoul(c)) || {}).definition || { wzSoul: {} }).wzSoul.color;
+    const souls = card.kind === "spell" ? (d.wzSouls || [d.soulId]).filter(Boolean).map((s) => colorOf2(soulId(s) || s)) : [];
+    return {
+      type: { monster: "Monster", spell: "Spell", enchantment: "Enchantment" }[card.kind] || "Artifact",
+      name: d.name,
+      desc: plainCodes(d.description, name),
+      rarity: soul ? "SOUL" : d.rarity,
+      cost: d.cost,
+      atk: d.attack,
+      hp: d.hp,
+      soul: souls[0],
+      souls,
+      art: pic2 ? artOf(pic2) || HIDDEN_ART : soul ? heart(d.wzSoul.color) : d.image && d.image.source === "existing" ? `/images/${card.kind === "artifact" ? "artifacts" : "cards"}/${encodeURIComponent(d.image.name)}.png` : HIDDEN_ART,
+      tribes: (d.tribes || []).map((t2) => ({ icon: `/images/tribes/${t2}.png`, name: words(t2) })),
+      more: [...(d.wzCustomTribes || []).map((t2) => `Tribe: ${t2.name}`), ...(d.wzKeywords || []).filter((k) => k.text).map((k) => `${k.name}: ${plainCodes(k.text, name).replace(/[{}_]|\[\[|\]\]/g, "")}`)]
+    };
+  }
+  var CSS5 = `${TILE_CSS}
+.wz-duel-cards { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-height: 62vh; overflow: auto; padding: 4px; }
+.wz-duel-card { width: 176px; } .wz-duel-card.wide { width: 355px; } .wz-duel-more { font-size: 12px; line-height: 1.4; color: #bbb; margin-top: 4px; overflow-wrap: anywhere; }`;
+  function showCards(W2, { room, token: token2, name, cards: cards2 }) {
+    if (!document.getElementById("wz-duel-css")) {
+      const s = document.createElement("style");
+      s.id = "wz-duel-css";
+      s.textContent = CSS5;
+      (document.head || document.documentElement).append(s);
+    }
+    const box = document.createElement("div");
+    const grid = document.createElement("div");
+    grid.className = "wz-duel-cards";
+    box.append(grid);
+    let art = /* @__PURE__ */ new Map();
+    let open = true;
+    const hasPictures = cards2.some((c) => pictureOf(c.definition));
+    function draw2() {
+      if (!open) return;
+      const parts = cards2.map((c) => part(W2, c, cards2, (id) => art.get(id)));
+      grid.replaceChildren(...parts.map((p) => {
+        const n = document.createElement("div");
+        n.className = "wz-duel-card";
+        const t2 = tile(p, parts);
+        n.append(t2);
+        if (p.souls.length > 1) {
+          const s = t2.querySelector(".wz-gl-name span");
+          if (s) {
+            const at = 100 / p.souls.length;
+            s.style.cssText += `;background:linear-gradient(90deg, ${p.souls.map((c, i) => `${COLOR[c] || c || "#fff"} ${i * at}% ${(i + 1) * at}%`).join(", ")});-webkit-background-clip:text;background-clip:text;color:transparent`;
+          }
+        }
+        if (p.more.length) {
+          const m = document.createElement("div");
+          m.className = "wz-duel-more";
+          for (const line of p.more) {
+            const x = document.createElement("div");
+            x.textContent = line;
+            m.append(x);
+          }
+          n.append(m);
+        }
+        return n;
+      }));
+      requestAnimationFrame(() => {
+        fitText(grid);
+        for (const w of grid.querySelectorAll(".wz-gl-wide")) w.parentElement.classList.add("wide");
+      });
+    }
+    const label2 = () => picturesShown(room) ? "Hide pictures" : "Show pictures";
+    async function load4(again = 0) {
+      try {
+        art = picturesShown(room) ? await getPictures(room, token2) : /* @__PURE__ */ new Map();
+      } catch (e) {
+        art = /* @__PURE__ */ new Map();
+      }
+      draw2();
+      if (!art.size && open && picturesShown(room) && again < 4) setTimeout(() => load4(again + 1), 1500);
+    }
+    const buttons2 = [{ label: W2.jQuery.i18n("dialog-ok") || "Ok", cssClass: "btn-primary", action: (d) => d.close() }];
+    if (hasPictures) buttons2.unshift({ id: "wz-duel-pics", label: label2(), title: "Nobody has reviewed these pictures", cssClass: "btn-primary", action: async () => {
+      showPictures(room, !picturesShown(room));
+      const b = document.getElementById("wz-duel-pics");
+      if (b) b.textContent = label2();
+      await load4();
+    } });
+    const dialog3 = W2.BootstrapDialog.show({ title: `${name}'s own cards`, size: W2.BootstrapDialog.SIZE_WIDE, message: () => W2.jQuery(box), onhidden: () => {
+      open = false;
+    }, buttons: buttons2 });
+    draw2();
+    if (picturesShown(room)) load4();
+    Promise.all([checkFrameImages(), whenFontsReady()]).then(draw2);
+    return { close: () => {
+      if (open) dialog3.close();
+    } };
+  }
+  var COLOR = { DETERMINATION: "red", PATIENCE: "#41fcff", BRAVERY: "#fca500", INTEGRITY: "#0064ff", PERSEVERANCE: "#d535d9", KINDNESS: "#00c000", JUSTICE: "#ffff00" };
+
+  // packages/deltacards/submit.js
+  var TYPE = { monster: "Monster", spell: "Spell", artifact: "Artifact", enchantment: "Enchantment" };
+  var words2 = (c) => c.toLowerCase().replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase());
+  var say = (names) => names.map((n) => `"${n}"`).join(", ");
+  var SET_MAX = 15;
+  async function png(src, w, h2) {
+    const i = await loadImg(src), k = Math.min(1, w / i.naturalWidth, h2 / i.naturalHeight), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(i.naturalWidth * k));
+    c.height = Math.max(1, Math.round(i.naturalHeight * k));
+    const g = c.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(i, 0, 0, c.width, c.height);
+    return c.toDataURL("image/png");
+  }
+  async function needs(W2, contentId) {
+    const db = await readDb(W2);
+    return db ? neededRecords(db.entities, [contentId]).map((r) => r.contentId) : [];
+  }
+  async function gather(W2, contentId) {
+    const db = await readDb(W2), all = db && db.entities || [];
+    const main = all.find((r) => r.contentId === contentId);
+    if (!main) throw new Error("Save the card first.");
+    const need = neededRecords(all, [contentId]);
+    const bad = need.filter((r) => !isReady(r));
+    if (bad.length) throw new Error(`Some blocks aren't finished: ${say(bad.map((r) => r.definition.name))}.`);
+    const seen2 = [main, ...need.filter((r) => r !== main && !r.wzHelperOf && !isSoul(r))];
+    if (seen2.length > SET_MAX) throw new Error(`That's ${seen2.length} cards together, and a set can have ${SET_MAX}.`);
+    const names = new Map(need.map((r) => [numericId(r.contentId), r.definition.name]));
+    const name = (id) => names.get(id) || ((Array.isArray(W2.allCards) ? W2.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null;
+    const blobOf = (id) => ((db.assets || []).find((a) => a && a.assetId === id) || {}).blob || null;
+    const picture = (r) => {
+      const im = r.definition.image;
+      if (!im) return null;
+      if (im.source === "client") {
+        const b = blobOf(im.assetId);
+        return b ? URL.createObjectURL(b) : null;
+      }
+      return im.source === "existing" ? `/images/${r.kind === "artifact" ? "artifacts" : "cards"}/${encodeURIComponent(im.name)}.png` : null;
+    };
+    const colorOf2 = (s) => {
+      if (STANDARD_SOULS.includes(s)) return s;
+      const r = all.find((x) => x.contentId === s && isSoul(x));
+      return r ? cleanDef(r.definition).wzSoul.color : null;
+    };
+    const parts = [];
+    for (const r of seen2) {
+      const d = cleanDef(r.definition), type = TYPE[r.kind], soul = isSoul(r);
+      if (!type) throw new Error(`"${d.name}" can't be in the gallery.`);
+      const src = picture(r) || (soul ? heart(d.wzSoul.color) : null);
+      if (!src && type !== "Enchantment") throw new Error(`"${d.name}" needs a picture first. Click its art to add one.`);
+      const tribes = [];
+      for (const t2 of d.tribes || []) try {
+        tribes.push({ name: words2(t2), icon: await png(`/images/tribes/${t2}.png`, 32, 32) });
+      } catch (e) {
+      }
+      for (const t2 of d.wzCustomTribes || []) if (isIcon(t2.icon)) try {
+        tribes.push({ name: t2.name, icon: await png(t2.icon, 32, 32) });
+      } catch (e) {
+      }
+      const souls = r.kind === "spell" ? (d.wzSouls || [d.soulId]).filter(Boolean).map(colorOf2).filter(Boolean) : [];
+      const plain3 = souls.length === 1 && STANDARD_SOULS.includes(souls[0]);
+      const desc = plainCodes(d.description, name).trim().slice(0, 600);
+      const part2 = await partFromRaw({
+        type,
+        name: d.name,
+        desc,
+        cost: d.cost,
+        atk: d.attack,
+        hp: d.hp,
+        soul: plain3 ? souls[0] : null,
+        tribes,
+        image: src,
+        rarity: soul ? "SOUL" : type === "Enchantment" ? null : type === "Artifact" ? d.rarity : `${d.wzExtension || "BASE"}_${d.rarity}`
+      }, { source: "deltacards", from: "Deltacards Editor", editorGroup: "Your cards" });
+      if (/^blob:/.test(src || "")) URL.revokeObjectURL(src);
+      if (!part2.art && type !== "Enchantment") throw new Error(`The picture of "${d.name}" can't be read. Pick another one.`);
+      if (souls.length && !plain3) part2.souls = souls;
+      if (canHaveTheme(type, part2.rarity) && isTheme(r.wzTheme)) part2.theme = r.wzTheme;
+      const with_ = neededRecords(all, [r.contentId]), pictures2 = {};
+      for (const x of with_) {
+        const im = x.definition.image, b = im && im.source === "client" && UUID.test(im.assetId) && blobOf(im.assetId);
+        if (b && x !== r) {
+          const u = URL.createObjectURL(b);
+          try {
+            pictures2[im.assetId] = await png(u, ...ART[TYPE[x.kind]] || ART.Monster);
+          } catch (e) {
+          }
+          URL.revokeObjectURL(u);
+        }
+      }
+      part2.blocks = { id: r.contentId, text: desc, at: Date.now(), pictures: pictures2, entities: with_.map((x) => ({ contentId: x.contentId, kind: x.kind, definition: cleanDef(x.definition), implementation: x.implementation })) };
+      parts.push(part2);
+    }
+    return { title: main.definition.name, parts };
+  }
+  function mergeBlocks(parts) {
+    if (!parts.some((p) => p.blocks)) return null;
+    const all = /* @__PURE__ */ new Map(), pictures2 = {};
+    for (const p of parts.filter((x) => x.blocks).sort((a, b) => a.blocks.at - b.blocks.at)) {
+      for (const e of p.blocks.entities) all.set(e.contentId, e);
+      Object.assign(pictures2, p.blocks.pictures);
+    }
+    const cards2 = parts.map((p) => p.blocks ? p.blocks.id : null), used = new Set([...all.values()].filter((e) => !cards2.includes(e.contentId)).map((e) => ((e.definition || {}).image || {}).assetId));
+    return { cards: cards2, texts: parts.map((p) => p.blocks ? p.blocks.text : null), entities: [...all.values()], pictures: Object.fromEntries(Object.entries(pictures2).filter(([id]) => used.has(id))) };
+  }
+  var unmarked = (t2) => String(t2 || "").replace(/\{#?[A-Za-z0-9]+[;|]([^{}]*)\}/g, "$1").replace(/\{([^{}]*)\}/g, "$1").replace(/\[\[([^\]]*)\]\]/g, "$1").replace(/_([^_\n]+)_/g, "$1").replace(/\\(?=[A-Za-z0-9-])/g, "");
+  function postPack(post2, blocks) {
+    const ids = blocks.cards || [], pictures2 = { ...blocks.pictures };
+    const num = (v, was) => Number.isInteger(v) ? v : was;
+    const renamed = new Map(ids.map((id, i) => {
+      const e = (blocks.entities || []).find((x) => x.contentId === id);
+      return e && post2.parts[i] && e.definition.name !== post2.parts[i].name ? [String(e.definition.name).trim().toLowerCase(), post2.parts[i].name] : null;
+    }).filter(Boolean));
+    const program = (impl) => {
+      if (!renamed.size) return impl;
+      const c = JSON.parse(JSON.stringify(impl));
+      eachNamed(c, (node, n) => renamed.get(n.trim().toLowerCase()));
+      return c;
+    };
+    const entities = (blocks.entities || []).map((e) => {
+      const d = { ...e.definition }, i = ids.indexOf(e.contentId), p = i >= 0 ? post2.parts[i] : null;
+      if (p) {
+        d.name = p.name;
+        if (p.desc !== (blocks.texts || [])[i]) d.description = unmarked(p.desc);
+        if ("cost" in d) d.cost = num(p.cost, d.cost);
+        if ("attack" in d) d.attack = num(p.atk, d.attack);
+        if ("hp" in d) d.hp = num(p.hp, d.hp);
+        const [, set2, level] = /^(?:([A-Z]+)_)?([A-Z]+)$/.exec(p.rarity || "") || [];
+        if (level && level !== "SOUL" && "rarity" in d) {
+          d.rarity = level;
+          if (set2 && e.kind !== "artifact") d.wzExtension = set2;
+        }
+        if (e.kind === "spell" && !(p.souls || []).length && STANDARD_SOULS.includes(p.soul)) {
+          d.soulId = p.soul;
+          delete d.wzSouls;
+        }
+        const art = p.art || p.picture;
+        if (art) {
+          d.image = { source: "client", assetId: e.contentId };
+          pictures2[e.contentId] = art;
+        }
+      }
+      return { contentId: e.contentId, kind: e.kind, definition: cleanDef(d), implementation: program(e.implementation), workspaceValid: true };
+    });
+    return { entities, pictures: pictures2, cards: ids.filter(Boolean) };
+  }
+  var TRY = "https://wz-try.invalid/post";
+  var RESULTS = "wizascript.tryResults";
+  async function putTry(W2, id, pack) {
+    const c = await W2.caches.open("wizascript-try");
+    await c.put(TRY, new Response(JSON.stringify({ id, ...pack })));
+  }
+  var tryResults = () => {
+    try {
+      return JSON.parse(localStorage.getItem(RESULTS) || "{}") || {};
+    } catch (e) {
+      return {};
+    }
+  };
+
   // packages/card-maker/gallery/api.js
   var GALLERY_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
   var UPLOAD_MAX_ENTRIES = 10;
   var UPLOAD_MAX_PICTURES = 40;
   var UPLOAD_MAX_BYTES = 1.4 * 1024 * 1024;
   var UPLOAD_MAX_THEMES = 1.1 * 1024 * 1024;
+  var BLOCKS_MAX = 48e4;
   var PICTURE_MAX_BYTES = 150 * 1024;
   var sendVotes = (votes) => authed("POST", "/v1/votes", { votes });
   var deleteOwnPost = (id) => authed("POST", "/v1/posts/delete", { id });
@@ -28477,7 +29372,9 @@ Version: v${version}`;
   var getContests = () => call("GET", "/v1/contests");
   var reviewPending = (key3) => admin("GET", "/v1/admin/pending", key3);
   var reviewPost = (key3, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key3);
-  var reviewDecide = (key3, id, approve, reason, edits) => admin("POST", "/v1/admin/decide", key3, { id, approve: !!approve, reason: reason || "", ...edits ? { edits } : {} });
+  var postBlocks = (path) => request("GET", GALLERY_RAW + path);
+  var reviewPlay = (key3, id, play) => admin("POST", "/v1/admin/play", key3, { id, play });
+  var reviewDecide = (key3, id, approve, reason, edits, play) => admin("POST", "/v1/admin/decide", key3, { id, approve: !!approve, reason: reason || "", ...edits ? { edits } : {}, ...play ? { play } : {} });
   var reviewEdit = (key3, posts) => admin("POST", "/v1/admin/edit", key3, { posts });
   var ownEditGet = (id) => authed("GET", `/v1/posts/edit?id=${encodeURIComponent(id)}`);
   var ownEditSend = (id, edits, note) => authed("POST", "/v1/posts/edit", { id, edits, note: note || "" });
@@ -28540,6 +29437,7 @@ Version: v${version}`;
     });
     if (p.rarity) out.rarity = p.rarity;
     if (p.soul) out.soul = p.soul;
+    if (p.type === "Spell" && !p.soul && (p.souls || []).length) out.souls = p.souls;
     if (p.picture) out.picture = p.picture;
     else if (p.art) out.art = p.art;
     const tribes = (p.tribes || []).filter((t2) => t2 && typeof t2.icon === "string" && t2.icon.startsWith("data:image/png"));
@@ -28559,6 +29457,8 @@ Version: v${version}`;
       if (!u.art && !u.picture && p.type !== "Enchantment") out.push(`${p.name || "A card"}: no art.`);
     }));
     entries2.forEach((e) => {
+      const blocks = mergeBlocks(e.parts);
+      if (blocks && JSON.stringify(blocks).length > BLOCKS_MAX) out.push(`${e.title || "A set"}: its blocks are too big together. Make the set smaller.`);
       if (e.parts.reduce((n, p) => {
         const u = toUploadPart(p);
         return n + (u.theme ? dataBytes(u.theme.data) : 0);
@@ -28572,7 +29472,8 @@ Version: v${version}`;
     for (const e of entries2) {
       const parts = e.parts.map(toUploadPart);
       const ePics = parts.reduce((n, u) => n + pictures(u).length, 0);
-      const eBytes = parts.reduce((n, u) => n + pictures(u).reduce((m, s) => m + dataBytes(s), 0), 0);
+      const blocks = mergeBlocks(e.parts);
+      const eBytes = parts.reduce((n, u) => n + pictures(u).reduce((m, s) => m + dataBytes(s), 0), 0) + (blocks ? JSON.stringify(blocks).length : 0);
       const eSounds = parts.reduce((n, u) => n + (u.theme ? dataBytes(u.theme.data) : 0), 0);
       if (cur.length && (cur.length >= UPLOAD_MAX_ENTRIES || pics2 + ePics > UPLOAD_MAX_PICTURES || bytes2 + eBytes > UPLOAD_MAX_BYTES || sounds + eSounds > UPLOAD_MAX_THEMES)) {
         batches2.push(cur);
@@ -28581,7 +29482,7 @@ Version: v${version}`;
         bytes2 = 0;
         sounds = 0;
       }
-      cur.push({ kind: e.kind, title: e.title || "", parts, local: e });
+      cur.push({ kind: e.kind, title: e.title || "", parts, ...blocks ? { blocks } : {}, local: e });
       pics2 += ePics;
       bytes2 += eBytes;
       sounds += eSounds;
@@ -29251,18 +30152,18 @@ Version: v${version}`;
     return server2.concat(waiting);
   }
   function filtered(entries2, { mineOnly, likedOnly, find }) {
-    const words2 = plainWords(find).split(" ").filter(Boolean);
-    return entries2.filter((e) => (!mineOnly || e.mine) && (!likedOnly || e.vote === 1) && (!words2.length || found(e, words2)));
+    const words3 = plainWords(find).split(" ").filter(Boolean);
+    return entries2.filter((e) => (!mineOnly || e.mine) && (!likedOnly || e.vote === 1) && (!words3.length || found(e, words3)));
   }
   var plainWords = (t2) => String(t2 || "").replace(/\{\{stats:([^}]*)\}\}/gi, (m, a) => a.split("|").join("/")).replace(/\{#?[A-Za-z0-9]+[;|]([^{}]*)\}/g, "$1").replace(/[{}[\]_\\]/g, "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
   var texts = /* @__PURE__ */ new WeakMap();
-  function found(e, words2) {
+  function found(e, words3) {
     let t2 = texts.get(e.parts);
     if (t2 === void 0) {
       t2 = plainWords([e.kind === "set" ? e.title : "", e.author, ...e.parts.flatMap((p) => [p.name, p.desc, ...(p.tribes || []).map((x) => x.name)])].join(" \n "));
       texts.set(e.parts, t2);
     }
-    return words2.every((w) => t2.includes(w));
+    return words3.every((w) => t2.includes(w));
   }
   function listFor(entries2, key3) {
     if (key3 === "new") return entries2.slice().sort((a, b) => a.days - b.days || b.score - a.score);
@@ -30505,8 +31406,8 @@ Version: v${version}`;
 .wz-gl-boss-row .b.changed { background: #5a3d00; color: #fc6; }
 .wz-gl-boss-row .b.new { background: #333; color: #ccc; }
 `;
-  var TYPES2 = ["Monster", "Spell", "Artifact", "Enchantment"];
-  var USABLE = (p) => TYPES2.includes(p.type) && (!!p.art || p.type === "Enchantment");
+  var TYPES3 = ["Monster", "Spell", "Artifact", "Enchantment"];
+  var USABLE = (p) => TYPES3.includes(p.type) && (!!p.art || p.type === "Enchantment");
   var key2 = (post2, n) => `${post2}:${n}`;
   function createBossPool(ctx) {
     const st = { tags: null, loading: false, error: "", filter: "", show: "all", busy: {}, built: null, sigs: {} };
@@ -30563,7 +31464,7 @@ Version: v${version}`;
       for (const post2 of ctx.approved()) {
         for (const [n, p] of (post2.parts || []).entries()) {
           const k = key2(post2.id, n);
-          if (TYPES2.includes(p.type) && !(k in st.sigs)) {
+          if (TYPES3.includes(p.type) && !(k in st.sigs)) {
             st.sigs[k] = await bossSig(p);
             added++;
           }
@@ -30585,7 +31486,7 @@ Version: v${version}`;
       for (const post2 of ctx.approved()) {
         (post2.parts || []).forEach((p, n) => {
           var _a, _b, _c, _d;
-          if (!TYPES2.includes(p.type)) return;
+          if (!TYPES3.includes(p.type)) return;
           total++;
           const on = st.tags.has(key2(post2.id, n));
           if (st.show === "tagged" && !on) return;
@@ -31058,6 +31959,7 @@ Version: v${version}`;
           delete st.edit[post2.id];
           ctx.render();
         }, note: "Click any part of a card to change it. The author only gets a note if you write a reason." }) : null,
+        ed ? null : ctx.play.row(post2),
         h(
           "div",
           { class: "wz-gl-bar wz-gl-revactions" },
@@ -31344,7 +32246,7 @@ Version: v${version}`;
         r.post.parts.forEach((c, i) => whats[i].replaceChildren(...!now.parts[i] ? [h("span", { class: "dim", text: "No change" })] : [
           ...diff(c, ctx.editedPart(c, now.parts[i])),
           now.parts[i].art ? h("div", {}, h("b", { text: "New art" })) : null,
-          blocks && blocks.has(`${x.id}:${i}`) && (ed || g.sigs && g.sigs[i]) ? h("div", { class: "wz-gl-blockwarn", text: "\u26A0 This card has block code, written for how it is now. If you accept, check its blocks." }) : null
+          c.dc && now.parts[i].desc !== void 0 ? h("div", { class: "wz-gl-blockwarn", text: "\u26A0 This card is played with its own blocks. A new text doesn't change what it does." }) : blocks && blocks.has(`${x.id}:${i}`) && (ed || g.sigs && g.sigs[i]) ? h("div", { class: "wz-gl-blockwarn", text: "\u26A0 This card has block code, written for how it is now. If you accept, check its blocks." }) : null
         ].filter(Boolean)));
       };
       const draw2 = () => {
@@ -31405,6 +32307,119 @@ Version: v${version}`;
     return { ownButton: ownButton2, draftCard, view, count: () => list.length, setWaiting(l) {
       list = Array.isArray(l) ? l : [];
     } };
+  }
+
+  // packages/card-maker/gallery/play.js
+  var PLAY_CSS = `
+.wz-gl-play { border: 1px solid #41fcff66; padding: 6px 10px; margin-top: 8px; font-size: 13px; }
+.wz-gl-play table { border-collapse: collapse; margin-top: 4px; }
+.wz-gl-play td, .wz-gl-play th { padding: 2px 14px 2px 0; text-align: left; font-weight: normal; }
+.wz-gl-play th { color: #aaa; font-size: 12px; }
+.wz-gl-play select { background: #000; color: #fff; border: 1px solid #777; }
+.wz-gl-play .ok { color: #9cff9c; } .wz-gl-play .no { color: #ff9c9c; }
+`;
+  var MARKS = [["add", "Players can add it"], ["random", "Random effects can make it"], ["queue", "Allowed in the queue"]];
+  var SOULS2 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  var DECK = "wizascript.tryDeck";
+  var HERE = /(^|\.)undercards\.net$/.test(location.hostname);
+  var startMarks = (p) => ({ add: !/(^|_)(TOKEN|SOUL)$/.test(p.rarity || ""), random: !/(^|_)(TOKEN|SOUL|LEGENDARY|DETERMINATION)$/.test(p.rarity || "") && p.type !== "Artifact" && p.type !== "Enchantment", queue: false });
+  function createPlay(ctx) {
+    const marks = {}, busy2 = {}, loaded = {};
+    let deck = "KINDNESS";
+    try {
+      deck = localStorage.getItem(DECK) || deck;
+    } catch (e) {
+    }
+    window.addEventListener("storage", (e) => {
+      if (e.key === "wizascript.tryResults") ctx.render();
+    });
+    const has = (post2) => !!(post2 && post2.blocks);
+    const idsOf = (post2) => typeof post2.blocks === "string" ? post2.parts.map((p) => p.dc ? p.dc.id : null) : post2.blocks.cards;
+    const keyOf2 = (post2) => typeof post2.blocks === "string" ? post2.blocks : post2.id;
+    const marksOf = (post2) => {
+      if (!marks[keyOf2(post2)]) {
+        const r = tryResults()[keyOf2(post2)];
+        if (typeof post2.blocks !== "string" && !(r && r.ok)) return post2.parts.map(() => ({}));
+        marks[keyOf2(post2)] = post2.parts.map((p, i) => !idsOf(post2)[i] ? null : typeof post2.blocks === "string" ? { add: !!p.dc.add, random: !!p.dc.random, queue: !!p.dc.queue } : startMarks(p));
+      }
+      return marks[keyOf2(post2)];
+    };
+    async function tryIt(post2) {
+      const tab = window.open("about:blank", "_blank");
+      try {
+        const blocks = typeof post2.blocks === "string" ? loaded[post2.blocks] || (loaded[post2.blocks] = await postBlocks(post2.blocks)) : post2.blocks;
+        await putTry(ctx.page(), keyOf2(post2), postPack(post2, blocks));
+        const url = `${location.origin}/Spectate?wzBoss=gallerytest&mode=normal&wzDeck=${encodeURIComponent(deck)}&wzTry=1`;
+        if (tab) tab.location.href = url;
+        else window.open(url, "_blank");
+      } catch (e) {
+        if (tab) tab.close();
+        ctx.say(`Couldn't open the test: ${ctx.errText(e)}`);
+      }
+    }
+    async function save3(post2) {
+      busy2[post2.id] = true;
+      ctx.render();
+      try {
+        const r = await reviewPlay(ctx.key(), post2.id, marksOf(post2));
+        post2.parts.forEach((p, i) => {
+          if (p.dc) p.dc = r.play[i];
+        });
+        delete marks[keyOf2(post2)];
+        ctx.say(`Saved what "${post2.title}" may be used for.`);
+        ctx.changed(post2);
+      } catch (e) {
+        ctx.say(`Couldn't save that: ${ctx.errText(e)}`);
+      }
+      delete busy2[post2.id];
+      ctx.render();
+    }
+    function row2(post2) {
+      if (!has(post2)) return null;
+      const live = typeof post2.blocks === "string", ids = idsOf(post2), res = tryResults()[keyOf2(post2)], ok = !!(res && res.ok), now = marksOf(post2);
+      const more = live ? [] : post2.blocks.entities.filter((e) => !ids.includes(e.contentId)).map((e) => `${(e.definition || {}).name || "?"}${(e.definition || {}).wzSoul ? " (soul)" : ""}`);
+      const can = ctx.isOwner() && (ok || live);
+      const changed5 = live && post2.parts.some((p, i) => p.dc && MARKS.some(([k]) => !!p.dc[k] !== !!now[i][k]));
+      return h(
+        "div",
+        { class: "wz-gl-play" },
+        h(
+          "div",
+          { class: "wz-gl-bar" },
+          h("b", { text: "Has block code" }),
+          more.length ? h("span", { class: "dim", text: `Also comes with: ${more.join(", ")}` }) : null,
+          h("span", { class: "wz-gl-grow" }),
+          HERE ? [
+            "Your deck",
+            h("select", { title: "One of your saved Undercards decks", onchange: (e) => {
+              deck = e.target.value;
+              try {
+                localStorage.setItem(DECK, deck);
+              } catch (x) {
+              }
+            } }, SOULS2.map((s) => h("option", { value: s, selected: s === deck, text: s[0] + s.slice(1).toLowerCase() }))),
+            button2("\u25B6 Try it", () => tryIt(post2), { title: "Play it against a CPU in a new tab. Nothing is added to your own cards." })
+          ] : null
+        ),
+        res ? h("div", { class: ok ? "ok" : "no", text: ok ? `\u2713 The engine takes it (tried ${new Date(res.at).toLocaleString()}).` : `\u2717 The engine doesn't take it: ${res.why || "unknown problem"}` }) : h("div", { class: "dim", text: !HERE ? "Try it on Undercards (Card Maker \u2192 Review) before letting players use it." : live ? "Not tried in this browser yet." : ctx.isOwner() ? "Try it first. Then you can say what it may be used for. Approved without that, nobody can play it yet." : "The owner decides what it may be used for." }),
+        ctx.isOwner() ? h(
+          "table",
+          {},
+          h("tr", {}, h("th", { text: "Card" }), MARKS.map(([, t2]) => h("th", { text: t2 }))),
+          post2.parts.map((p, i) => !ids[i] ? null : h("tr", {}, h("td", { text: p.name }), MARKS.map(([k, t2]) => h("td", {}, h("input", { type: "checkbox", "aria-label": `${p.name}: ${t2}`, disabled: !can || !!busy2[post2.id], checked: !!(now[i] || {})[k], onchange: (e) => {
+            now[i][k] = e.target.checked;
+            ctx.render();
+          } })))))
+        ) : null,
+        changed5 ? button2(busy2[post2.id] ? "Saving\u2026" : "Save", () => save3(post2), { primary: true }) : null
+      );
+    }
+    const chosen = (post2) => {
+      if (!has(post2) || !ctx.isOwner()) return null;
+      const r = tryResults()[keyOf2(post2)];
+      return r && r.ok ? marksOf(post2) : null;
+    };
+    return { row: row2, chosen };
   }
 
   // packages/card-maker/gallery/markup.js
@@ -31484,7 +32499,7 @@ Version: v${version}`;
 .wz-gl-settitle:hover { outline: 1px solid rgba(255, 255, 255, .5); }
 .wz-gl-settitle input { background: #000 !important; color: #ffd84a !important; border: 1px solid #fff; font: inherit; text-align: center; width: 320px; max-width: 80vw; height: 24px; box-sizing: border-box; }
 `;
-  var SOULS2 = ["KINDNESS", "DETERMINATION", "PATIENCE", "BRAVERY", "INTEGRITY", "PERSEVERANCE", "JUSTICE", "SWITCH"];
+  var SOULS3 = ["KINDNESS", "DETERMINATION", "PATIENCE", "BRAVERY", "INTEGRITY", "PERSEVERANCE", "JUSTICE", "SWITCH"];
   var LEVELS = ["TOKEN", "BASE", "COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION"];
   var SETS = ["BASE", "DELTARUNE", "UTY"];
   var MAX_ART = 150 * 1024;
@@ -31687,7 +32702,7 @@ Version: v${version}`;
       }
       function soulBubble(field) {
         const cur = () => String(now(i).soul || "").toUpperCase();
-        const items = [["", h("span", { text: "NONE" })], ...SOULS2.map((s) => [s, s === "SWITCH" ? switchName() : h("span", { style: { color: SPECIAL[s] }, text: s })])];
+        const items = [["", h("span", { text: "NONE" })], ...SOULS3.map((s) => [s, s === "SWITCH" ? switchName() : h("span", { style: { color: SPECIAL[s] }, text: s })])];
         const row2 = h("div", { class: "row" }, items.map(([s, x]) => h("span", { "data-pick": s || "NONE", class: cur() === s ? "on" : "", onclick: () => {
           set2(i, "soul", s || null);
           field.style.color = s === "SWITCH" ? "#fff" : SPECIAL[s] || "";
@@ -31836,13 +32851,13 @@ Version: v${version}`;
 
   // packages/card-maker/gallery/panel.js
   var STYLE_ID4 = "wizascript-cardgallery-style";
-  var TYPES3 = ["Monster", "Spell", "Enchantment", "Artifact"];
+  var TYPES4 = ["Monster", "Spell", "Enchantment", "Artifact"];
   var COLORS3 = ["#e6b422", "#4aa3df", "#e05a5a", "#5cc46a", "#b07de0", "#e08a3c", "#3cc8c0", "#d65ca8"];
   var TYPE_COLOR = { Monster: "#f0003c", Spell: "#41fcff", Enchantment: "#fca500", Artifact: "gold" };
-  var SOURCE_LABEL = { feildmaster: "feildmaster's editor", sernon: "UC Editor", picture: "picture" };
+  var SOURCE_LABEL = { feildmaster: "feildmaster's editor", sernon: "UC Editor", picture: "picture", deltacards: "Deltacards Editor" };
   var SIZES = [["small", "Small", 0.75, "Small cards"], ["medium", "Medium", 1, "Full-size cards"], ["large", "Large", 0, "Zoom cards to fill the width"]];
   var GAP = 10;
-  var CSS5 = `
+  var CSS6 = `
 .wz-gl-panel { --wz-gl-z: .6; position: absolute; inset: 0; z-index: 7; overflow: auto; background: #0d0d0d; padding: 10px; display: none; user-select: text; font: 12px Arial, sans-serif; color: #fff; }
 .wz-gl-panel.on { display: block; }
 .wz-gl-panel.on.browse { display: flex; flex-direction: column; overflow: hidden; }
@@ -31983,14 +32998,14 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
-${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS}
+${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS + PLAY_CSS}
 ${NOTES_CSS}
 `;
   function injectStyle2() {
     if (document.getElementById(STYLE_ID4)) return;
     const s = document.createElement("style");
     s.id = STYLE_ID4;
-    s.textContent = CSS5;
+    s.textContent = CSS6;
     (document.head || document.documentElement).appendChild(s);
   }
   var setColor = (set2) => COLORS3[(set2.letter.charCodeAt(0) - 65) % COLORS3.length];
@@ -32038,14 +33053,15 @@ ${NOTES_CSS}
         });
       },
       onError(e) {
-        say(`Your votes couldn't be sent yet (${e.message}). They'll be tried again.`);
+        say2(`Your votes couldn't be sent yet (${e.message}). They'll be tried again.`);
       }
     });
     const author = () => acct.account || "";
     const bossPool = createBossPool({ adminKey: () => reviewerKey2(), approved: () => gal.approved, ensureGallery: () => {
       if (!gal.at && !gal.loading) refreshGallery();
-    }, render: () => render3(), say: (t2) => say(t2), errText: (e) => errText(e) });
+    }, render: () => render3(), say: (t2) => say2(t2), errText: (e) => errText(e) });
     const editPosts = createEditPosts({
+      play: { row: (p) => play.row(p) },
       adminKey: () => reviewerKey2(),
       approved: () => gal.approved,
       ensureGallery: () => {
@@ -32053,7 +33069,7 @@ ${NOTES_CSS}
       },
       changedGallery: () => refreshGallery(true),
       render: () => render3(),
-      say: (t2) => say(t2),
+      say: (t2) => say2(t2),
       errText: (e) => errText(e),
       editBox: (...a) => editBox(...a),
       editsFrom: (...a) => editsFrom(...a),
@@ -32063,7 +33079,7 @@ ${NOTES_CSS}
       acct,
       adminKey: () => reviewerKey2(),
       render: () => render3(),
-      say: (t2) => say(t2),
+      say: (t2) => say2(t2),
       errText: (e) => errText(e),
       editBox: (...a) => editBox(...a),
       onCards: (...a) => onCards(...a),
@@ -32073,7 +33089,10 @@ ${NOTES_CSS}
       accepted: (id, parts) => editPosts.keep(id, parts),
       noteOn: (p) => noteOn(p)
     });
-    const themes = createThemes({ adminKey: () => reviewerKey2(), isOwner: () => isOwner(), acct, render: () => render3(), say: (t2) => say(t2), errText: (e) => errText(e), changed: () => {
+    const play = createPlay({ key: () => reviewerKey2(), isOwner: () => isOwner(), render: () => {
+      if (open && tab === "review") render3();
+    }, say: (t2) => say2(t2), errText: (e) => errText(e), page: () => getPageWindow(), changed: () => refreshGallery(true) });
+    const themes = createThemes({ adminKey: () => reviewerKey2(), isOwner: () => isOwner(), acct, render: () => render3(), say: (t2) => say2(t2), errText: (e) => errText(e), changed: () => {
       gal.at = 0;
       notify2();
     } });
@@ -32151,16 +33170,16 @@ ${NOTES_CSS}
       rev.busy[id] = approve ? "Approving\u2026" : "Rejecting\u2026";
       render3();
       try {
-        const r = await reviewDecide(reviewerKey2(), id, approve, rev.reasons[id], edits);
+        const r = await reviewDecide(reviewerKey2(), id, approve, rev.reasons[id], edits, approve ? play.chosen(rev.posts[id]) : null);
         rev.list = rev.list.filter((p) => p.id !== id);
         delete rev.posts[id];
         delete rev.edit[id];
-        say(approve && r && r.changed ? `Approved ${id} with your changes. The author got a note saying what changed.` : approve ? `Approved ${id}. It's in the gallery now.` : rev.reasons[id] ? `Rejected ${id}. The reason went to them as a note (Review \u2192 Notes).` : `Rejected ${id}.`);
+        say2(approve && r && r.changed ? `Approved ${id} with your changes. The author got a note saying what changed.` : approve ? `Approved ${id}. It's in the gallery now.` : rev.reasons[id] ? `Rejected ${id}. The reason went to them as a note (Review \u2192 Notes).` : `Rejected ${id}.`);
         notes.refreshStaff(true);
         if (approve) themes.cardApproved(id);
         if (approve) gal.at = 0;
       } catch (e) {
-        say(`Couldn't ${approve ? "approve" : "reject"} ${id}: ${errText(e)}`);
+        say2(`Couldn't ${approve ? "approve" : "reject"} ${id}: ${errText(e)}`);
       }
       delete rev.busy[id];
       notify2();
@@ -32272,6 +33291,7 @@ ${NOTES_CSS}
               render3();
             }, { title: "Change its name, text, picture or stats before approving" }) : null
           ),
+          ed ? null : play.row(raw),
           themes.uploadRows(p.id, post2),
           contextBox(p, post2)
         );
@@ -32423,7 +33443,7 @@ ${NOTES_CSS}
     async function undoEntry(l) {
       try {
         const r = await reviewUndo(reviewerKey2(), l.n);
-        say(l.action === "score" ? `Undid ${l.who}'s score on "${l.title || ""}".` : `Undid "${l.title || ""}" (${ACTIONS[l.action] || l.action} by ${l.who}). It's ${r && r.status === "approved" ? "back in the gallery" : "waiting for review again"}.`);
+        say2(l.action === "score" ? `Undid ${l.who}'s score on "${l.title || ""}".` : `Undid "${l.title || ""}" (${ACTIONS[l.action] || l.action} by ${l.who}). It's ${r && r.status === "approved" ? "back in the gallery" : "waiting for review again"}.`);
         if (l.post) delete draft2.gone[l.post];
         gal.at = 0;
         if (l.action === "score") contests.loadJudging(true);
@@ -32432,7 +33452,7 @@ ${NOTES_CSS}
           contests.refresh(true);
         }
       } catch (err) {
-        say(`Couldn't undo it: ${errText(err)}`);
+        say2(`Couldn't undo it: ${errText(err)}`);
       }
       loadLog();
     }
@@ -32464,6 +33484,7 @@ ${NOTES_CSS}
       theme_reject: "refused a theme on",
       theme_remove: "took down a theme on",
       change_accept: "accepted an edit of",
+      play: "set what may be used of",
       change_reject: "didn't accept an edit of",
       score: "scored",
       note_open: "started a note on",
@@ -32525,7 +33546,7 @@ ${NOTES_CSS}
     }
     async function addReviewer() {
       const name = rev.newName.trim();
-      if (!name) return say("Type the reviewer's name first.");
+      if (!name) return say2("Type the reviewer's name first.");
       rev.adding = true;
       render3();
       try {
@@ -32535,7 +33556,7 @@ ${NOTES_CSS}
         rev.newName = "";
         await loadReviewers();
       } catch (e) {
-        say(`Couldn't add ${name}: ${errText(e)}`);
+        say2(`Couldn't add ${name}: ${errText(e)}`);
       }
       rev.adding = false;
       render3();
@@ -32543,10 +33564,10 @@ ${NOTES_CSS}
     async function revokeReviewer(r) {
       try {
         await reviewerRevoke(reviewerKey2(), r.id);
-        say(`Revoked ${r.name}'s key. It stops working now.`);
+        say2(`Revoked ${r.name}'s key. It stops working now.`);
         await loadReviewers();
       } catch (e) {
-        say(`Couldn't revoke ${r.name}: ${errText(e)}`);
+        say2(`Couldn't revoke ${r.name}: ${errText(e)}`);
         render3();
       }
     }
@@ -32590,10 +33611,10 @@ ${NOTES_CSS}
             { class: "wz-gl-bar" },
             keyBox2,
             button2("Copy", () => copyText2(rev.newKey.key).then((ok) => {
-              if (ok) say("Copied.");
+              if (ok) say2("Copied.");
               else {
                 keyBox2.focus();
-                say("Press Ctrl+C to copy.");
+                say2("Press Ctrl+C to copy.");
               }
             })),
             button2("Done", () => {
@@ -32633,10 +33654,10 @@ ${NOTES_CSS}
       render3();
       try {
         rev.pause = await pauseSet(reviewerKey2(), { ...change2, note: rev.pauseNote.trim() });
-        say("Saved. Every player sees it within about 15 seconds.");
+        say2("Saved. Every player sees it within about 15 seconds.");
         loadDuels();
       } catch (e) {
-        say(`Couldn't change it: ${errText(e)}`);
+        say2(`Couldn't change it: ${errText(e)}`);
       }
       rev.pausing = false;
       render3();
@@ -32654,9 +33675,9 @@ ${NOTES_CSS}
       try {
         rev.duels = (await duelClose(reviewerKey2(), g.id)).games;
         rev.duelsError = "";
-        say("Closed. Both players were told.");
+        say2("Closed. Both players were told.");
       } catch (e) {
-        say(`Couldn't close it: ${errText(e)}`);
+        say2(`Couldn't close it: ${errText(e)}`);
       }
       render3();
     }
@@ -32742,28 +33763,28 @@ ${NOTES_CSS}
         }
         saveDraft();
         acct.posts = acct.posts.filter((p) => p.id !== e.id);
-        say(wasEntry ? `Withdrew "${e.title}". Its slot is free again.` : was === "pending" ? `Cancelled "${e.title}".` : was === "approved" ? `Deleted "${e.title}" from the gallery.` : `Deleted "${e.title}".`);
+        say2(wasEntry ? `Withdrew "${e.title}". Its slot is free again.` : was === "pending" ? `Cancelled "${e.title}".` : was === "approved" ? `Deleted "${e.title}" from the gallery.` : `Deleted "${e.title}".`);
         if (wasEntry) {
           refreshMe(true);
           contests.refresh(true);
         }
         render3();
       } catch (err) {
-        say(`Couldn't take it back: ${errText(err)}`);
+        say2(`Couldn't take it back: ${errText(err)}`);
         render3();
       }
     }
     async function removePost(e) {
       try {
         await reviewRemove(reviewerKey2(), e.id);
-        say(`Removed ${e.id} from the gallery.`);
+        say2(`Removed ${e.id} from the gallery.`);
         draft2.gone[e.id] = Date.now();
         saveDraft();
         gal.approved = gal.approved.filter((p) => p.id !== e.id);
         render3();
         refreshGallery(true);
       } catch (err) {
-        say(`Couldn't remove ${e.id}: ${errText(err)}`);
+        say2(`Couldn't remove ${e.id}: ${errText(err)}`);
       }
     }
     const currentVotes = () => {
@@ -32782,7 +33803,7 @@ ${NOTES_CSS}
       }
     });
     const contests = createContests({
-      say: (t2) => say(t2),
+      say: (t2) => say2(t2),
       render: () => render3(),
       changed: () => {
         notify2();
@@ -32802,13 +33823,13 @@ ${NOTES_CSS}
       startEntry(id) {
         submitTo = id;
         setView("submit");
-        say("Add the cards to enter, then Review upload.");
+        say2("Add the cards to enter, then Review upload.");
       }
     });
     const notes = createNotes({
       reviewerKey: reviewerKey2,
       isStaff: () => !!reviewerKey2() && (realRole() === "owner" || realRole() === "reviewer"),
-      say: (t2) => say(t2),
+      say: (t2) => say2(t2),
       render: () => {
         if (open) render3();
       },
@@ -32865,10 +33886,10 @@ ${NOTES_CSS}
       linkWatch = null;
     }
     async function startLink() {
-      say("Getting a link code\u2026");
+      say2("Getting a link code\u2026");
       try {
         linking = await linkStart();
-        say("");
+        say2("");
         if (watchLink) {
           stopWatch();
           const until = Math.min(Date.now() + 18e4, linking.expiresAt || Infinity);
@@ -32878,7 +33899,7 @@ ${NOTES_CSS}
           }, 5e3);
         }
       } catch (e) {
-        say(errText(e));
+        say2(errText(e));
       }
       render3();
     }
@@ -32886,7 +33907,7 @@ ${NOTES_CSS}
     async function checkLink(quiet) {
       if (checking4) return;
       checking4 = true;
-      if (!quiet) say("Looking for your line in void\u2026");
+      if (!quiet) say2("Looking for your line in void\u2026");
       try {
         const r = await linkCheck();
         if (r.linked) {
@@ -32895,10 +33916,10 @@ ${NOTES_CSS}
           acct.account = r.account;
           acct.cooldownUntil = r.cooldownUntil || null;
           accountChanged(r.account, r.cooldownUntil, true);
-          say(`Linked as ${r.account}.`);
+          say2(`Linked as ${r.account}.`);
           refreshMe(true);
           refreshGallery(true);
-        } else if (!quiet) say(r.message || "Not seen yet. Send the line in void, then check again.");
+        } else if (!quiet) say2(r.message || "Not seen yet. Send the line in void, then check again.");
         else {
           checking4 = false;
           return;
@@ -32906,12 +33927,12 @@ ${NOTES_CSS}
       } catch (e) {
         if (e.code === "cooldown") {
           stopWatch();
-          say(`This install switched accounts less than 24 hours ago. You can switch again ${new Date(e.extra.cooldownUntil).toLocaleString()}.`);
+          say2(`This install switched accounts less than 24 hours ago. You can switch again ${new Date(e.extra.cooldownUntil).toLocaleString()}.`);
         } else if (e.code === "code_expired") {
           linking = null;
           stopWatch();
-          say("That code expired. Press Link my account again.");
-        } else if (!quiet) say(errText(e));
+          say2("That code expired. Press Link my account again.");
+        } else if (!quiet) say2(errText(e));
       }
       checking4 = false;
       render3();
@@ -32941,10 +33962,10 @@ ${NOTES_CSS}
       const mins = Math.max(0, Math.round((linking.expiresAt - Date.now()) / 6e4));
       const line = h("code", { class: "wz-gl-line", text: linking.line });
       const sendBtn = button2("Open void with it typed in", () => {
-        if (!openVoid(linking.line)) say("This page has no chat. Copy the line and send it in void from another page.");
+        if (!openVoid(linking.line)) say2("This page has no chat. Copy the line and send it in void from another page.");
       }, { primary: true, title: "Opens chat room 0 with the line filled in. You press Enter." });
       sendBtn.disabled = !canOpenVoid();
-      const steps = linkSteps ? linkSteps({ line: linking.line, say }) : [h(
+      const steps = linkSteps ? linkSteps({ line: linking.line, say: say2 }) : [h(
         "li",
         {},
         "Send this line in void (chat room 0) from the account you want to post and vote as: ",
@@ -32968,13 +33989,13 @@ ${NOTES_CSS}
         button2("Cancel", () => {
           linking = null;
           stopWatch();
-          say("");
+          say2("");
           render3();
         }, { cls: "wz-gl-small" })
       );
     }
     const status = h("span", { class: "wz-gl-status" });
-    const say = (t2) => {
+    const say2 = (t2) => {
       status.textContent = t2;
     };
     const tabs = h("div", { class: "wz-gl-bar wz-gl-tabs" });
@@ -33233,10 +34254,10 @@ ${NOTES_CSS}
         { class: "wz-gl-bar" },
         button2("Read from this editor", () => {
           const problem2 = requestRead();
-          if (problem2) return say(problem2);
+          if (problem2) return say2(problem2);
           clearTimeout(readTimer);
-          readTimer = setTimeout(() => say("No answer from the editor. Wait for it to finish loading, then try again."), 4e3);
-          say(`Reading ${editorLabel()}\u2026`);
+          readTimer = setTimeout(() => say2("No answer from the editor. Wait for it to finish loading, then try again."), 4e3);
+          say2(`Reading ${editorLabel()}\u2026`);
         }, { primary: true, title: "List the cards you've made in the editor open here" }),
         button2("Add files\u2026", () => fileInput.click(), { title: "UC Editor's group file (.uceditor), feildmaster's editor's Export file (.json), or card PNGs" }),
         button2("Link selected", () => {
@@ -33359,9 +34380,9 @@ ${NOTES_CSS}
       read5.groups.forEach((g) => g.parts.forEach((raw) => {
         if (raw.pick && !draft2.parts.some((p) => sameCard(p, read5.source, g.name, raw))) picked.push({ raw, group: g.name });
       }));
-      if (!picked.length) return say("Tick some cards first.");
-      if (asSet && picked.length > SET_CAP) return say(`Sets can have up to ${SET_CAP} cards. Untick some, or add them on their own.`);
-      say(`Adding ${picked.length}\u2026`);
+      if (!picked.length) return say2("Tick some cards first.");
+      if (asSet && picked.length > SET_CAP) return say2(`Sets can have up to ${SET_CAP} cards. Untick some, or add them on their own.`);
+      say2(`Adding ${picked.length}\u2026`);
       const added = [];
       for (const { raw, group } of picked) {
         const part2 = await partFromRaw(raw, { source: read5.source, from: read5.label, editorGroup: group });
@@ -33373,7 +34394,7 @@ ${NOTES_CSS}
       read5.groups.forEach((g) => g.parts.forEach((r) => {
         r.pick = false;
       }));
-      say(`Added ${added.length} part${added.length === 1 ? "" : "s"}${asSet && added.length > 1 ? " as a set" : ""}.`);
+      say2(`Added ${added.length} part${added.length === 1 ? "" : "s"}${asSet && added.length > 1 ? " as a set" : ""}.`);
       changed5();
     }
     function setsRow() {
@@ -33408,7 +34429,7 @@ ${NOTES_CSS}
         const type = p.source === "picture" ? h("select", { onchange: (e) => {
           p.type = e.target.value;
           changed5();
-        } }, TYPES3.map((t2) => h("option", { selected: t2 === p.type }, t2))) : h("div", { style: { fontSize: "11px" }, text: p.type });
+        } }, TYPES4.map((t2) => h("option", { selected: t2 === p.type }, t2))) : h("div", { style: { fontSize: "11px" }, text: p.type });
         return h(
           "div",
           { class: `wz-gl-part${p.sel ? " sel" : ""}` },
@@ -33422,7 +34443,7 @@ ${NOTES_CSS}
           name,
           p.picture ? null : button2("Edit card", () => ownEdits.draftCard(p, sameSet(), changed5), { title: "Change its text, stats, rarity or art" }),
           themes.draftRow(p, changed5),
-          h("small", { class: "wz-gl-from", text: `${SOURCE_LABEL[p.source] || p.source} \xB7 ${p.editorGroup}${p.note ? " \xB7 " + p.note : ""}`, title: `${p.from} \xB7 ${p.editorGroup}${p.artFrom ? " \xB7 art from " + p.artFrom : ""}${p.note ? " \xB7 " + p.note : ""}` })
+          h("small", { class: "wz-gl-from", text: p.blocks ? "Deltacards Editor \xB7 with its blocks" : `${SOURCE_LABEL[p.source] || p.source} \xB7 ${p.editorGroup}${p.note ? " \xB7 " + p.note : ""}`, title: `${p.from} \xB7 ${p.editorGroup}${p.artFrom ? " \xB7 art from " + p.artFrom : ""}${p.note ? " \xB7 " + p.note : ""}` })
         );
       }));
     }
@@ -33541,7 +34562,7 @@ ${NOTES_CSS}
       let sent = [], error = "";
       try {
         sent = await uploadEntries(entries(), (i, n) => {
-          if (n > 1 && i < n) say(`Uploading part ${i + 1} of ${n}\u2026`);
+          if (n > 1 && i < n) say2(`Uploading part ${i + 1} of ${n}\u2026`);
         }, targetSlots() ? submitTo : null);
       } catch (e) {
         sent = e.extra && e.extra.sent || [];
@@ -33552,7 +34573,7 @@ ${NOTES_CSS}
       reviewing = !!error && !sent.length;
       read5 = null;
       lastUpload = sent.length || error ? { posts: sent, error, contest: sent.length && sent[0].contest ? contests.active() : null } : null;
-      say(error ? sent.length ? `Uploaded ${sent.length}; the rest didn't go: ${error}` : `Upload failed: ${error}` : `Uploaded ${sent.length} entr${sent.length === 1 ? "y" : "ies"}.`);
+      say2(error ? sent.length ? `Uploaded ${sent.length}; the rest didn't go: ${error}` : `Upload failed: ${error}` : `Uploaded ${sent.length} entr${sent.length === 1 ? "y" : "ies"}.`);
       if (sent.length) {
         refreshMe(true);
         if (lastUpload.contest) {
@@ -33605,11 +34626,11 @@ ${NOTES_CSS}
           const isJson = /\.json$/i.test(f.name) || f.type === "application/json";
           const text = isJson ? await readFile(f, "readAsText") : null;
           if (isJson && !isFeildmasterExport(text)) {
-            say(`${f.name} isn't an Export file from feildmaster's editor.`);
+            say2(`${f.name} isn't an Export file from feildmaster's editor.`);
             continue;
           }
           if (isJson) {
-            say(`Reading ${f.name}\u2026`);
+            say2(`Reading ${f.name}\u2026`);
             const fx = await readFeildmasterFile(text);
             const groups = fx.groups.map((g) => {
               const fresh = g.parts.filter((r) => !draft2.parts.some((p) => sameCard(p, "feildmaster", g.name, r)));
@@ -33618,12 +34639,12 @@ ${NOTES_CSS}
             const n = groups.reduce((k, g) => k + g.parts.length, 0), nNew = groups.reduce((k, g) => k + g.parts.filter((r) => r.pick).length, 0);
             const noArt = groups.reduce((k, g) => k + g.parts.filter((r) => r.artNote).length, 0);
             read5 = { source: "feildmaster", label: `${f.name} (feildmaster's editor file)`, groups };
-            say(!n ? `${f.name}: no cards or artifacts in it.` : nNew ? `${f.name}: ${nNew} new card(s), ticked.${noArt ? ` ${noArt} use his built-in art, which couldn't be loaded yet: add them as PNG pictures instead.` : ""} Untick any you don't want, then Add ticked.` : `${f.name}: all ${n} card(s) are in your draft already.`);
+            say2(!n ? `${f.name}: no cards or artifacts in it.` : nNew ? `${f.name}: ${nNew} new card(s), ticked.${noArt ? ` ${noArt} use his built-in art, which couldn't be loaded yet: add them as PNG pictures instead.` : ""} Untick any you don't want, then Add ticked.` : `${f.name}: all ${n} card(s) are in your draft already.`);
           } else if (/\.uceditor$/i.test(f.name)) {
             const g = readUcEditorFile(await readFile(f, "readAsText"));
             const fresh = g.parts.filter((r) => !draft2.parts.some((p) => sameCard(p, "sernon", g.name, r)));
             read5 = { source: "sernon", label: `${f.name} (UC Editor file)`, groups: [{ name: g.name, parts: g.parts.map((r) => ({ ...r, pick: fresh.includes(r) })) }] };
-            say(fresh.length ? `${f.name}: ${fresh.length} new card(s), ticked. Untick any you don't want, then Add ticked.` : `${f.name}: all ${g.parts.length} card(s) are in your draft already.`);
+            say2(fresh.length ? `${f.name}: ${fresh.length} new card(s), ticked. Untick any you don't want, then Add ticked.` : `${f.name}: all ${g.parts.length} card(s) are in your draft already.`);
           } else {
             const stem = f.name.replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)$/, "").trim();
             const pics2 = await picturesFromPng(await readFile(f, "readAsDataURL"), { from: f.name, editorGroup: stem });
@@ -33631,10 +34652,10 @@ ${NOTES_CSS}
               p.id = nextId();
               draft2.parts.push(p);
             });
-            say(`${f.name}: ${pics2.length} picture part(s) added. Pictures need their names typed.`);
+            say2(`${f.name}: ${pics2.length} picture part(s) added. Pictures need their names typed.`);
           }
         } catch (e) {
-          say(`Couldn't read ${f.name}.`);
+          say2(`Couldn't read ${f.name}.`);
         }
       }
       changed5();
@@ -33671,7 +34692,7 @@ ${NOTES_CSS}
         },
         vote(e, dir) {
           if (!acct.account) {
-            say("Link your Undercards account to vote: press Link my account at the top.");
+            say2("Link your Undercards account to vote: press Link my account at the top.");
             return;
           }
           const cur = currentVotes()[e.id] || 0;
@@ -33711,6 +34732,27 @@ ${NOTES_CSS}
       },
       view: () => open ? tab : "editor",
       setView,
+      // Cards sent from the Deltacards Editor (deltacards/submit.js). One that's in the draft already is replaced where it is.
+      addOwn({ title, parts }) {
+        const added = parts.map((p) => {
+          const was = draft2.parts.find((x) => x.blocks && x.blocks.id === p.blocks.id);
+          if (was) {
+            const { id, group } = was;
+            Object.keys(was).forEach((k) => delete was[k]);
+            return Object.assign(was, p, { id, group });
+          }
+          p.id = nextId();
+          draft2.parts.push(p);
+          return p;
+        });
+        if (added.length > 1 && added.every((p) => !p.group)) makeSet(added, title);
+        read5 = null;
+        reviewing = false;
+        lastUpload = null;
+        saveDraft();
+        setView("submit");
+        say2(added.length > 1 ? `Added "${title}" and the cards it needs, as a set.` : `Added "${title}" with its blocks.`);
+      },
       onChange(f) {
         listeners8.push(f);
       },
@@ -33720,7 +34762,7 @@ ${NOTES_CSS}
         clearTimeout(readTimer);
         read5 = { source: data2.source, label: editorLabel(data2.source), groups: (data2.groups || []).map((g) => ({ name: g.name, parts: (g.parts || []).map((p) => ({ ...p, pick: false })) })) };
         const n = read5.groups.reduce((s, g) => s + g.parts.length, 0);
-        say(`Found ${n} card${n === 1 ? "" : "s"}. Tick what to add.`);
+        say2(`Found ${n} card${n === 1 ? "" : "s"}. Tick what to add.`);
         tab = "submit";
         if (open) render3();
       }
@@ -33731,7 +34773,7 @@ ${NOTES_CSS}
   var VIEWS = [["editor", "Editor", "\u270E"], ["browse", "Browse", "\u25A4"], ["contest", "Contest", "\u2605"], ["submit", "Submit", "\u2B06"], ["review", "Review", "\u2713"]];
   var STYLE_ID5 = "wizascript-cardgallery-nav-style";
   var DT3 = `"DTM-Mono", "DTM Mono", "WZ DTM Mono", monospace`;
-  var CSS6 = `
+  var CSS7 = `
 .wz-gn-seg { display: flex; flex: none; height: 24px; margin-left: 6px; border: 2px solid #fff; background: #000; }
 .wz-gn-seg button { display: flex; align-items: center; gap: 5px; background: none; border: 0; color: #ccc; padding: 0 12px; font: 13px ${DT3}; cursor: pointer; }
 .wz-gn-seg button + button { border-left: 2px solid #fff; }
@@ -33745,7 +34787,7 @@ ${NOTES_CSS}
     if (document.getElementById(STYLE_ID5)) return;
     const s = document.createElement("style");
     s.id = STYLE_ID5;
-    s.textContent = CSS6;
+    s.textContent = CSS7;
     (document.head || document.documentElement).appendChild(s);
   }
   function mountGalleryNav({ win: win2, gallery }) {
@@ -34090,6 +35132,13 @@ ${NOTES_CSS}
     if (!isPluginEnabled("cardMaker")) return;
     if (!mounted2) showCardMaker();
     if (mounted2 && mounted2.gallery) mounted2.gallery.openNote(id);
+  }
+  function openSubmit(cards2) {
+    if (!isPluginEnabled("cardMaker") || !gallerySetting || !gallerySetting.value()) return "Turn on Card Maker and its Card Gallery in Wizascript's settings first.";
+    if (!mounted2) showCardMaker();
+    if (!mounted2 || !mounted2.gallery) return "The Card Gallery couldn't be opened.";
+    mounted2.gallery.addOwn(cards2);
+    return null;
   }
   function initCardMaker(plugin2) {
     settings3 = createFeatureSettings(plugin2, "cardMaker", {
@@ -35187,322 +36236,14 @@ ${NOTES_CSS}
     return BOSSES.find((b) => b.id === id) || SECRET_BOSSES.find((b) => b.id === id) || null;
   }
 
-  // packages/deltacards/content.js
-  var DB = "deltacards-browser-content";
-  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  function readDb(W2) {
-    return new Promise((resolve2) => {
-      let req;
-      try {
-        req = W2.indexedDB.open(DB);
-      } catch (e) {
-        resolve2(null);
-        return;
-      }
-      req.onupgradeneeded = () => {
-        try {
-          req.transaction.abort();
-        } catch (e) {
-        }
-      };
-      req.onerror = req.onblocked = () => resolve2(null);
-      req.onsuccess = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains("entities") || !db.objectStoreNames.contains("assets")) {
-          db.close();
-          resolve2(null);
-          return;
-        }
-        const out = {};
-        const tx = db.transaction(["entities", "assets"], "readonly");
-        tx.objectStore("entities").getAll().onsuccess = (e) => {
-          out.entities = (e.target.result || []).filter((r) => !isBlank(r));
-        };
-        tx.objectStore("assets").getAll().onsuccess = (e) => {
-          out.assets = e.target.result || [];
-        };
-        tx.oncomplete = () => {
-          db.close();
-          resolve2(out);
-        };
-        tx.onerror = tx.onabort = () => {
-          db.close();
-          resolve2(null);
-        };
-      };
-    });
-  }
-  function isBlank(r) {
-    const d = r && r.definition;
-    const im = r && r.implementation || {};
-    if (!d || r.wzHelperOf || r.wzKeyword) return false;
-    const some = (x) => Array.isArray(x) ? x.length > 0 : !!x && (typeof x !== "object" || Object.keys(x).length > 0);
-    return /^My (Monster|Spell|Artifact|Enchantment|Quest|Soul)( \d+)?$/.test(String(d.name || "").trim()) && !String(d.description || "").trim() && !d.image && (r.kind !== "monster" || d.cost === 2 && d.attack === 2 && d.hp === 2) && ![d.tribes, d.keywords, d.statuses, d.wzCustomTribes, d.wzKeywords, d.wzSoul && d.wzSoul.spells].some(some) && !["abilities", "reactions", "auras", "insteadOf", "variables", "wzRules", "blocksSlot"].some((k) => some(im[k]));
-  }
-  function addRecords(W2, records, assets) {
-    return new Promise((ok, no) => {
-      const q = W2.indexedDB.open(DB, 1);
-      q.onupgradeneeded = () => {
-        const db = q.result;
-        db.createObjectStore("entities", { keyPath: "contentId" }).createIndex("importKey", "importKey", { unique: true });
-        db.createObjectStore("assets", { keyPath: "assetId" });
-        db.createObjectStore("settings", { keyPath: "key" });
-      };
-      q.onerror = () => no(q.error);
-      q.onsuccess = () => {
-        const db = q.result;
-        const tx = db.transaction(["entities", "assets"], "readwrite");
-        for (const a of assets) tx.objectStore("assets").add(a);
-        for (const r of records) tx.objectStore("entities").add(r);
-        tx.oncomplete = () => {
-          db.close();
-          ok();
-        };
-        tx.onerror = tx.onabort = () => {
-          db.close();
-          no(tx.error);
-        };
-      };
-    });
-  }
-  var isReady = (r) => !!(r && r.contentId && r.definition && r.implementation && r.workspaceValid !== false);
-  var STANDARD_SOULS = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
-  var SOUL_KEY = /^WZS[0-9A-F]{32}$/;
-  var soulKey = (s) => UUID.test(s) ? "WZS" + String(s).replace(/-/g, "").toUpperCase() : s;
-  var soulId = (key3) => SOUL_KEY.test(key3) ? key3.slice(3).toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-") : null;
-  var isSoul = (r) => !!(r && r.kind === "artifact" && r.definition && r.definition.wzSoul);
-  var soulsOf = (d) => (d.wzSouls && d.wzSouls.length ? d.wzSouls : d.soulId ? [d.soulId] : []).map(soulKey);
-  var hex = (c) => /^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toLowerCase() : "#ffffff";
-  var heart = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" fill="${hex(color)}"><path d="M2 1h4v1h1v1h2V2h1V1h4v1h1v1h1v6h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V3h1V2h1z"/></svg>`)}`;
-  async function soulSprite(blob) {
-    try {
-      const bmp = await createImageBitmap(blob);
-      if (bmp.width === 16 && bmp.height === 16) return URL.createObjectURL(blob);
-      const draw2 = (from, w, h2, smooth) => {
-        const c = document.createElement("canvas");
-        c.width = w;
-        c.height = h2;
-        const g = c.getContext("2d", { willReadFrequently: true });
-        g.imageSmoothingEnabled = smooth;
-        g.imageSmoothingQuality = "high";
-        const k = Math.min(w / from.width, h2 / from.height);
-        g.drawImage(from, (w - from.width * k) / 2, (h2 - from.height * k) / 2, from.width * k, from.height * k);
-        return c;
-      };
-      const data2 = (c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-      let small = draw2(bmp, 16, 16, false);
-      const was = data2(draw2(bmp, bmp.width, bmp.height, false));
-      const again = data2(draw2(small, bmp.width, bmp.height, false));
-      if (bmp.width !== bmp.height || was.some((v, i) => v !== again[i])) small = draw2(bmp, 16, 16, true);
-      return small.toDataURL("image/png");
-    } catch (e) {
-      return null;
-    }
-  }
-  async function soulSprites(records, blobOf) {
-    const out = /* @__PURE__ */ new Map();
-    for (const r of records.filter(isSoul)) {
-      const im = r.definition.image;
-      const b = im && im.source === "client" && blobOf(im.assetId);
-      if (b && !out.has(im.assetId)) {
-        const u = await soulSprite(b);
-        if (u) out.set(im.assetId, u);
-      }
-    }
-    return out;
-  }
-  function readSouls(records, pictureOf2) {
-    return records.filter(isSoul).map((r) => {
-      const d = cleanDef(r.definition);
-      const pic2 = d.image && d.image.source === "client" ? pictureOf2(d.image.assetId) : null;
-      return { key: soulKey(r.contentId), id: r.contentId, name: String(d.name).toUpperCase(), color: d.wzSoul.color, text: d.description || "", picture: pic2 || heart(d.wzSoul.color), spells: d.wzSoul.spells.map(soulKey), ready: isReady(r) };
-    }).sort((a, b) => a.name.localeCompare(b.name));
-  }
-  var soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `
-span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; }
-.cardName.${s.key} > div { filter: drop-shadow(1px 1px 0 #000); }` : ""}`).join("\n");
-  var SOUL_NAMES = new RegExp(`^\\s*(?:(?:\\{\\{SOUL:\\w+\\}\\}|${STANDARD_SOULS.join("|")})(?:\\s+|$)){2,}`);
-  var dropSoulNames = (t2) => String(t2 != null ? t2 : "").replace(SOUL_NAMES, "");
-  function blendName(nm, colors) {
-    const x = nm.querySelector("div") || nm;
-    x.style.cssText += `;background:linear-gradient(90deg, ${colors.join(", ")});-webkit-background-clip:text;background-clip:text;width:fit-content;text-shadow:none;filter:drop-shadow(1px 1px 0 #000);color:transparent !important`;
-  }
-  var half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
-  function neededRecords(records, ids) {
-    const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r]));
-    const out = /* @__PURE__ */ new Map();
-    const todo = [...ids];
-    for (const id of ids) if (isSoul(all.get(id))) {
-      for (const r of all.values()) if (r.kind === "spell" && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo.push(r.contentId);
-    }
-    while (todo.length) {
-      const id = todo.pop();
-      const r = all.get(id);
-      if (!r || out.has(id)) continue;
-      out.set(id, r);
-      const text = JSON.stringify([r.definition, r.implementation]);
-      for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text.includes(other) || isSoul(o) && text.includes(soulKey(other)))) todo.push(other);
-    }
-    return [...out.values()];
-  }
-  var numericId = (uuid) => 1e9 + [...String(uuid).replace(/-/g, "")].reduce((n, d) => (n * 16 + parseInt(d, 16)) % 1e9, 0);
-  var isIcon = (u) => /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || ""));
-  var CODE = /^[A-Z][A-Z0-9_]*$/;
-  var cleanText2 = (t2) => String(t2 != null ? t2 : "").slice(0, 2e3).replace(/{{([^{}]*)}}/g, (m, c) => /^SWITCH_/.test(c) ? m.replace(/["`\\]/g, "") : `{{${c.replace(/['"`\\()=;&<>]/g, "")}}}`);
-  var cleanName = (t2, max = 60) => String(t2 != null ? t2 : "").replace(/[<>"{}]/g, "").trim().slice(0, max);
-  var whole = (n, lo, hi, other) => Number.isInteger(n) ? Math.max(lo, Math.min(hi, n)) : other;
-  function cleanDef(d) {
-    const o = Object.assign({}, d);
-    const list = (a) => Array.isArray(a) ? a.filter((x) => typeof x === "string" && CODE.test(x)) : [];
-    o.name = cleanName(d.name) || "Unnamed";
-    if ("description" in d) o.description = cleanText2(d.description).replace(/[<>]/g, "");
-    if ("rarity" in d) o.rarity = ["BASE", "COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"].includes(d.rarity) ? d.rarity : "COMMON";
-    if ("tribes" in d) o.tribes = list(d.tribes);
-    if ("keywords" in d) o.keywords = list(d.keywords);
-    if ("statuses" in d) o.statuses = Object.fromEntries(Object.entries(d.statuses || {}).filter(([k, n]) => CODE.test(k) && Number.isInteger(n)));
-    for (const [k, max] of [["cost", 99], ["attack", 999], ["hp", 999]]) if (k in d) o[k] = whole(d[k], 0, max, 0);
-    const souls = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => STANDARD_SOULS.includes(x) || UUID.test(x)))].slice(0, 40);
-    if (d.soulId != null) o.soulId = souls([d.soulId])[0] || null;
-    if ("wzSouls" in d) {
-      const l = souls(d.wzSouls);
-      if (l.length > 1) {
-        o.wzSouls = l;
-        o.soulId = l[0];
-        if (o.description) o.description = dropSoulNames(o.description);
-      } else {
-        delete o.wzSouls;
-        o.soulId = l[0] || o.soulId || null;
-      }
-    }
-    if ("wzSoul" in d) {
-      if (d.wzSoul && typeof d.wzSoul === "object") o.wzSoul = { color: hex(d.wzSoul.color), spells: souls(d.wzSoul.spells) };
-      else delete o.wzSoul;
-    }
-    if (d.wzExtension != null) {
-      if (CODE.test(d.wzExtension)) o.wzExtension = d.wzExtension;
-      else delete o.wzExtension;
-    }
-    if ("wzCustomTribes" in d) o.wzCustomTribes = (Array.isArray(d.wzCustomTribes) ? d.wzCustomTribes : []).slice(0, 8).filter(Boolean).map((t2) => ({ name: cleanName(t2.name, 24), icon: isIcon(t2.icon) ? t2.icon : null }));
-    if ("wzKeywords" in d) o.wzKeywords = (Array.isArray(d.wzKeywords) ? d.wzKeywords : []).slice(0, 8).filter(Boolean).map((k) => Object.assign({}, k, { name: cleanName(k.name, 40), text: cleanText2(k.text).replace(/[<>]/g, ""), icon: isIcon(k.icon) ? k.icon : null, x: Number.isInteger(k.x) ? whole(k.x, 0, 99) : null }));
-    if (d.image && d.image.source === "existing" && !/^[\w .,'!&()-]+$/.test(String(d.image.name || ""))) o.image = null;
-    return o;
-  }
-  var isPoolId = (id) => Number.isInteger(id) && id > 71e5 && id < 7100900;
-  var POOL_ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/";
-  var POOL_SRC = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/";
-  var POOL_VIEW = POOL_SRC + "view.json";
-  var POOL_COPY = "underscript.plugin.Wizascript.deltacards.decks.pool";
-  var poolGot = null;
-  var usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
-  var tidy = (v) => {
-    for (const c of v.cards || []) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text);
-    return v;
-  };
-  function readPool() {
-    if (!poolGot) poolGot = (async () => {
-      try {
-        const stop = new AbortController();
-        setTimeout(() => stop.abort(), 6e3);
-        const r = await fetch(`${POOL_VIEW}?t=${Math.floor(Date.now() / 6e4)}`, { signal: stop.signal });
-        if (!r.ok) throw new Error(String(r.status));
-        const t2 = await r.text();
-        const v = JSON.parse(t2);
-        if (!usable(v)) throw new Error("unknown format");
-        try {
-          localStorage.setItem(POOL_COPY, t2);
-        } catch (e) {
-        }
-        return tidy(v);
-      } catch (e) {
-        console.warn("[Wizascript] The gallery cards for Deltacards decks were not read.", e);
-        poolGot = null;
-        try {
-          const v = JSON.parse(localStorage.getItem(POOL_COPY));
-          return usable(v) ? tidy(v) : null;
-        } catch (x) {
-          return null;
-        }
-      }
-    })();
-    return poolGot;
-  }
-  var artGot = null;
-  function poolArt() {
-    if (!artGot) artGot = (async () => {
-      const view = await readPool();
-      if (!view || !/^[0-9a-f]+$/.test(view.art || "")) return null;
-      const url = `${POOL_SRC}art.json?v=${view.art}`;
-      const read5 = (t2) => {
-        const v = JSON.parse(t2);
-        if (!v || v.format !== 1 || !v.art) throw new Error("unknown format");
-        return v.art;
-      };
-      let box = null;
-      let art = null;
-      try {
-        box = await caches.open("wizascript-pictures");
-        const had = await box.match(url);
-        if (had) art = read5(await had.text());
-      } catch (e) {
-      }
-      for (let i = 0; !art && i < 4; i++) {
-        const stop = new AbortController();
-        const timer2 = setTimeout(() => stop.abort(), 2e4);
-        try {
-          if (i) await new Promise((r2) => setTimeout(r2, 1e3 * 2 ** i));
-          const r = await fetch(url, { signal: stop.signal });
-          if (r.status === 404) break;
-          if (!r.ok) throw new Error(String(r.status));
-          const t2 = await r.text();
-          art = read5(t2);
-          if (box) try {
-            for (const k of await box.keys()) await box.delete(k);
-            await box.put(url, new Response(t2));
-          } catch (e) {
-          }
-        } catch (e) {
-          if (i === 3) console.warn("[Wizascript] The gallery cards' pictures were not read.", e);
-        } finally {
-          clearTimeout(timer2);
-        }
-      }
-      if (!art) {
-        artGot = null;
-        return null;
-      }
-      const urls = /* @__PURE__ */ new Map();
-      const has = (k) => Object.prototype.hasOwnProperty.call(art, k);
-      const bytes2 = (k) => has(k) ? Uint8Array.from(atob(art[k]), (c) => c.charCodeAt(0)) : null;
-      for (const s of view.souls || []) if (s && s.art && has(s.art)) {
-        const u = await soulSprite(new Blob([bytes2(s.art)], { type: "image/png" }));
-        if (u) urls.set(s.art, u);
-      }
-      return { bytes: bytes2, url: (k) => {
-        if (!has(k)) return null;
-        if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes2(k)], { type: "image/png" })));
-        return urls.get(k);
-      } };
-    })();
-    return artGot;
-  }
-  var isPoolSoul = (key3) => /^WZS7100000000/.test(String(key3 || ""));
-  function poolSouls(view, art) {
-    return (view && view.souls || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
-      const [color, color2] = [].concat(s.colors || []).map(hex);
-      return { key: s.key, id: null, name: (cleanName(s.name) || "Soul").toUpperCase(), color: color || "#ffffff", color2: color2 || null, text: cleanText2(s.text), picture: art && s.art && art.url(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
-    });
-  }
-  var poolEnchants = (v) => Object.fromEntries(Object.entries(v && v.text || {}).filter(([k]) => !k.endsWith("-desc")).map(([k, n]) => [noDollar(n), k.replace(/^enchant-/, "").toUpperCase().replace(/-/g, "_")]));
-  var noDollar = (t2) => String(t2 != null ? t2 : "").replace(/\$/g, "\uFF04");
-
   // packages/deltacards/decks/store.js
   var PREFIX = "underscript.plugin.Wizascript.deltacards.decks.";
   var KEY4 = PREFIX + "saved";
   var ME = PREFIX + "me";
   var OLD_KEY = "wzDcDecks.v1";
   var DECK_SIZE = 25;
-  var SOULS3 = STANDARD_SOULS;
-  var isSoulName = (s) => SOULS3.includes(s) || SOUL_KEY.test(s);
+  var SOULS4 = STANDARD_SOULS;
+  var isSoulName = (s) => SOULS4.includes(s) || SOUL_KEY.test(s);
   function user(W2) {
     const id = Number(W2.selfId);
     if (Number.isInteger(id) && id > 0) {
@@ -35557,7 +36298,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const all = [...Object.keys(u.working), ...Object.keys(u.slots)];
     const shared2 = all.some(isPoolSoul) ? poolSouls(await readPool(), null) : [];
     const souls = [...shared2, ...readSouls(db && db.entities || [], () => null)];
-    for (const soul of [...SOULS3, ...souls.map((s) => s.key)]) {
+    for (const soul of [...SOULS4, ...souls.map((s) => s.key)]) {
       const s = souls.find((x) => x.key === soul);
       const more = s ? { custom: { name: s.name, color: s.color, color2: s.color2 || null } } : {};
       const bad = s && !s.ready ? "soul not finished" : null;
@@ -35585,7 +36326,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     if (!us || !us.user || typeof us.user.getDecks !== "function") throw new Error("Boss Mode needs UnderScript 0.65 or newer to read your decks.");
     const decks = await us.user.getDecks();
     const out = {};
-    for (const soul of SOULS3) {
+    for (const soul of SOULS4) {
       const d = decks && decks[soul];
       if (!d) continue;
       const cards2 = list(d.cards);
@@ -35940,7 +36681,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var FIGHT_AT = 25;
   var FIGHT_DELAY_MS = 2200;
   var OPEN_DELAY_MS = 350;
-  var SOULS4 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  var SOULS5 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
   function addStyle2() {
     if (document.getElementById("wz-boss-play-style")) return;
     const s = document.createElement("style");
@@ -35969,7 +36710,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     return row2 && row2 !== document.body ? row2 : select.parentElement;
   }
   async function completeDeck(soul) {
-    if (!SOULS4.includes(soul)) return null;
+    if (!SOULS5.includes(soul)) return null;
     try {
       const decks = await getPageWindow().underscript.user.getDecks();
       const d = decks && decks[soul];
@@ -36011,40 +36752,40 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     let streak = 0;
     let last = 0;
     let openTimer = null;
-    let say = null;
+    let say2 = null;
     let fighting = false;
     const place2 = () => {
       const select = document.getElementById("playDecks");
       if (!select || !btn.isConnected) return;
       const y = select.getBoundingClientRect().top + select.offsetHeight / 2 - row2.getBoundingClientRect().top;
       btn.style.top = `${Math.round(y)}px`;
-      if (say) say.style.top = `${Math.round(y) + 28}px`;
+      if (say2) say2.style.top = `${Math.round(y) + 28}px`;
     };
     place2();
     window.addEventListener("resize", place2);
     const speak = (text, mad) => {
-      if (!say) {
-        say = document.createElement("div");
-        say.className = "wz-boss-say";
-        say.setAttribute("role", "status");
-        row2.appendChild(say);
+      if (!say2) {
+        say2 = document.createElement("div");
+        say2.className = "wz-boss-say";
+        say2.setAttribute("role", "status");
+        row2.appendChild(say2);
       }
-      say.classList.toggle("wz-mad", !!mad);
+      say2.classList.toggle("wz-mad", !!mad);
       place2();
-      say.textContent = "";
+      say2.textContent = "";
       let i = 0;
-      clearInterval(say._typing);
-      say._typing = setInterval(() => {
-        say.textContent = text.slice(0, ++i);
-        if (i >= text.length) clearInterval(say._typing);
+      clearInterval(say2._typing);
+      say2._typing = setInterval(() => {
+        say2.textContent = text.slice(0, ++i);
+        if (i >= text.length) clearInterval(say2._typing);
       }, 30);
     };
     let hideTimer = null;
     const hush = () => {
-      if (say) {
-        clearInterval(say._typing);
-        say.remove();
-        say = null;
+      if (say2) {
+        clearInterval(say2._typing);
+        say2.remove();
+        say2 = null;
       }
       btn.classList.remove("wz-shake");
     };
@@ -36202,7 +36943,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
 
   // packages/boss-mode/watch-home.js
   var RED2 = "#ff4b4b";
-  var SOULS5 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
+  var SOULS6 = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
   var RARITIES2 = ["BASE", "COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN", "SHINY"];
   var NAME_RE = /^[A-Za-z0-9_\-]{1,64}$/;
   var RETRY = [15e3, 3e4, 6e4];
@@ -36283,7 +37024,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const custom = /^WZS[0-9A-F]{32}$/.test(String(p.soul));
       const color = custom && /^#[0-9a-f]{6}$/i.test(String(p.color)) ? p.color : null;
       const known = custom && !color ? sharedSouls().find((s) => s.key === p.soul) : null;
-      const soul = SOULS5.includes(p.soul) ? p.soul : known ? known.key : "DETERMINATION";
+      const soul = SOULS6.includes(p.soul) ? p.soul : known ? known.key : "DETERMINATION";
       return cell({
         banner: image("profiles", p.banner, "images/profiles/Base.png"),
         avatar: image("avatars", p.avatar, null),
@@ -36307,7 +37048,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const b = bossById(r.boss);
     if (!b || b.test) return null;
     const look = BOSS_LOOK[r.boss] || {};
-    const soul = SOULS5.includes(r.soul) ? r.soul : "DETERMINATION";
+    const soul = SOULS6.includes(r.soul) ? r.soul : "DETERMINATION";
     const img = image;
     const watch2 = (side) => `/Spectate?wzWatch=${encodeURIComponent(r.id)}&side=${side}`;
     const player = cell({
@@ -36856,7 +37597,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     Round: "ROUND",
     Pack: "PACK"
   };
-  var SOULS6 = ["PATIENCE", "BRAVERY", "INTEGRITY", "PERSEVERANCE", "KINDNESS", "JUSTICE"];
+  var SOULS7 = ["PATIENCE", "BRAVERY", "INTEGRITY", "PERSEVERANCE", "KINDNESS", "JUSTICE"];
   var RARITIES4 = ["BASE", "COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION", "TOKEN"];
   var escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   var code = (s) => s.toUpperCase().replace(/[ -]/g, "_");
@@ -36875,7 +37616,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
   function cardTextFormatter(W2, names = {}) {
     const cards2 = /* @__PURE__ */ new Map();
     const arts = /* @__PURE__ */ new Map();
-    const words2 = /* @__PURE__ */ new Map();
+    const words3 = /* @__PURE__ */ new Map();
     const seen2 = /* @__PURE__ */ new Map();
     const loaded = hasKey(W2, "kw-magic");
     const known = (key3) => {
@@ -36887,7 +37628,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     for (const a of [...names.artifacts || [], ...Array.isArray(W2.allArtifacts) ? W2.allArtifacts : []]) if (a && a.name && !arts.has(keyOf(a.name))) arts.set(keyOf(a.name), a.id);
     const add = (word, to) => {
       const k = word.toLowerCase();
-      if (word && !words2.has(k)) words2.set(k, { word, to });
+      if (word && !words3.has(k)) words3.set(k, { word, to });
     };
     for (const n of names.keywords || []) if (n) add(plainName(n), `{{KW:${keywordCode(n)}}}`);
     for (const n of names.tribes || []) if (n) {
@@ -36908,7 +37649,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const up = ch.toUpperCase();
       return i && lo !== up ? `[${escRe(lo)}${escRe(up)}]` : escRe(ch);
     }).join("");
-    const wordRe = new RegExp(`(^|[^\\p{L}\\p{N}_])(${[...words2.values()].map((x) => x.word).sort((a, b) => b.length - a.length).map(anyCase).join("|")})(?![\\p{L}\\p{N}_])`, "gu");
+    const wordRe = new RegExp(`(^|[^\\p{L}\\p{N}_])(${[...words3.values()].map((x) => x.word).sort((a, b) => b.length - a.length).map(anyCase).join("|")})(?![\\p{L}\\p{N}_])`, "gu");
     function cardRef(raw) {
       const name = plainName(raw);
       const k = keyOf(name);
@@ -36936,12 +37677,12 @@ ${html.replace(/<[^>]+>/g, "")}`);
       t2 = t2.replace(/(^|[^\p{L}\p{N}_])_([^_\u0001\u0002]+)_(?![\p{L}\p{N}_])/gu, (m, pre, x) => pre + hold(arts.has(keyOf(x)) ? `{{ARTIFACT:${arts.get(keyOf(x))}}}` : style("underlined", x.trim())));
       t2 = t2.replace(/(^|[^\d/])([+-]?\d+)\/([+-]?\d+)(?:\/([+-]?\d+))?(?![\d/])/g, (m, pre, a, b, c) => pre + hold(`{{STATS:${a}|${b}${c !== void 0 ? "|" + c : ""}}}`));
       t2 = t2.replace(wordRe, (m, pre, w) => {
-        const { to } = words2.get(w.toLowerCase());
+        const { to } = words3.get(w.toLowerCase());
         return pre + hold(typeof to === "function" ? to(w) : to);
       });
       t2 = t2.replace(/(^|[^\p{L}_])(ATK|HP|DMG|KR|G)(?![\p{L}\p{N}_'])(?!\.? ?Blaster)/gu, (m, pre, w) => pre + hold(`{{${w === "G" ? "GOLD" : w}}}`));
       t2 = t2.replace(/(^|[^\p{L}\p{N}_])(cost|Cost|COST)(?![\p{L}\p{N}_])(?! \d)/gu, (m, pre, w) => pre + hold(w === "cost" ? "{{COST}}" : style("cost-color", w)));
-      t2 = t2.replace(new RegExp(`(^|[^\\p{L}\\p{N}_])(${[...RARITIES4, ...SOULS6, "DT"].join("|")})(?![\\p{L}\\p{N}_])`, "gu"), (m, pre, w) => pre + hold(w === "DT" ? "{{RARITY:DETERMINATION|override=DT}}" : RARITIES4.includes(w) ? `{{RARITY:${w}}}` : `{{SOUL:${w}}}`));
+      t2 = t2.replace(new RegExp(`(^|[^\\p{L}\\p{N}_])(${[...RARITIES4, ...SOULS7, "DT"].join("|")})(?![\\p{L}\\p{N}_])`, "gu"), (m, pre, w) => pre + hold(w === "DT" ? "{{RARITY:DETERMINATION|override=DT}}" : RARITIES4.includes(w) ? `{{RARITY:${w}}}` : `{{SOUL:${w}}}`));
       t2 = t2.replace(/(^|[^\p{L}\p{N}_])(Determination|Patience|Bravery|Integrity|Perseverance|Kindness|Justice)(?![\p{L}\p{N}_])/gu, (m, pre, w) => pre + hold(style(w.toUpperCase(), w)));
       return back(t2);
     }
@@ -37011,7 +37752,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
     return new W2.Blob(parts).text();
   }
-  async function lighter(W2, blob) {
+  async function lighter2(W2, blob) {
     if (blob.size <= 4e4) return blob;
     try {
       const bmp = await W2.createImageBitmap(blob);
@@ -37037,7 +37778,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const entities = [];
     for (const r of recs) {
       const img = r.definition.image;
-      if (img && img.source === "client" && !pics2[img.assetId] && d.blobs.has(img.assetId)) pics2[img.assetId] = await dataOf(W2, await lighter(W2, d.blobs.get(img.assetId)));
+      if (img && img.source === "client" && !pics2[img.assetId] && d.blobs.has(img.assetId)) pics2[img.assetId] = await dataOf(W2, await lighter2(W2, d.blobs.get(img.assetId)));
       const e = { id: r.contentId, kind: r.kind, d: r.definition, impl: r.implementation };
       if (r.wzOwnImplementation) e.own = r.wzOwnImplementation;
       if (r.workspace) e.ws = r.workspace;
@@ -37061,7 +37802,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       } catch (e) {
         throw new Error(NOT_A_CODE);
       }
-      if (!o || !Array.isArray(o.cardIds) || !SOULS3.includes(o.soul)) throw new Error(NOT_A_CODE);
+      if (!o || !Array.isArray(o.cardIds) || !SOULS4.includes(o.soul)) throw new Error(NOT_A_CODE);
       return { soul: o.soul, cards: o.cardIds.slice(0, DECK_SIZE).map((id) => ({ id: Number(id) })), artifacts: (Array.isArray(o.artifactIds) ? o.artifactIds : []).slice(0, 2).map(Number), records: [], assets: [] };
     }
     try {
@@ -37134,7 +37875,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     function toast3(text) {
       if (plugin2 && typeof plugin2.toast === "function") plugin2.toast({ title: "Deltacards Decks", text: esc5(text) });
     }
-    const say = (key3, english) => {
+    const say2 = (key3, english) => {
       const t2 = textOf(key3);
       return t2 && t2 !== key3 ? el8("div", { innerHTML: t2 }).textContent : english;
     };
@@ -37142,9 +37883,9 @@ ${html.replace(/<[^>]+>/g, "")}`);
     function problem2(text) {
       if (errorOpen || !W2.BootstrapDialog) return;
       errorOpen = true;
-      W2.BootstrapDialog.show({ title: say("dialog-error", "Error"), type: W2.BootstrapDialog.TYPE_DANGER, message: () => W2.jQuery(el8("p", { id: "wzdc-error", textContent: text })), onhidden: () => {
+      W2.BootstrapDialog.show({ title: say2("dialog-error", "Error"), type: W2.BootstrapDialog.TYPE_DANGER, message: () => W2.jQuery(el8("p", { id: "wzdc-error", textContent: text })), onhidden: () => {
         errorOpen = false;
-      }, buttons: [{ label: say("dialog-ok", "Ok"), cssClass: "btn-primary", action: (d) => d.close() }] });
+      }, buttons: [{ label: say2("dialog-ok", "Ok"), cssClass: "btn-primary", action: (d) => d.close() }] });
     }
     function css() {
       doc.head.append(el8("style", { id: "wzdc-css", textContent: `
@@ -37198,7 +37939,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       S.artById.clear();
       S.art.clear();
       const tr2 = {};
-      const words3 = { keywords: /* @__PURE__ */ new Set(), tribes: /* @__PURE__ */ new Set() };
+      const words4 = { keywords: /* @__PURE__ */ new Set(), tribes: /* @__PURE__ */ new Set() };
       S.blobs = null;
       S.records = got && got.entities || [];
       const blobs = new Map((got && got.assets || []).filter((a) => a && a.blob).map((a) => [a.assetId, a.blob]));
@@ -37239,9 +37980,9 @@ ${html.replace(/<[^>]+>/g, "")}`);
         for (const k of d.wzKeywords || []) {
           tr2[`kw-wz-${slug2(k.name)}`] = esc5(k.name);
           tr2[`kw-wz-${slug2(k.name)}-desc`] = k.text;
-          words3.keywords.add(k.name);
+          words4.keywords.add(k.name);
         }
-        for (const t2 of d.wzCustomTribes || []) if (t2.name) words3.tribes.add(t2.name);
+        for (const t2 of d.wzCustomTribes || []) if (t2.name) words4.tribes.add(t2.name);
         if (isArt) {
           if (S.artById.has(id)) continue;
           const a = { id, name, image: image2, cost: 0, legendary: d.rarity === "LEGENDARY", unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: d.rarity || "COMMON", wzCustom: r.contentId, wzReady: isReady(r), wzQuest: !!d.questGoal };
@@ -37297,7 +38038,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const order = (a, b) => a.cost - b.cost || a.name.localeCompare(b.name);
       S.cards.sort(order);
       S.artifacts.sort((a, b) => a.name.localeCompare(b.name));
-      const names = { cards: S.cards, artifacts: S.artifacts, keywords: [...words3.keywords], tribes: [...words3.tribes] };
+      const names = { cards: S.cards, artifacts: S.artifacts, keywords: [...words4.keywords], tribes: [...words4.tribes] };
       const mineText = cardTextFormatter(W2, names);
       const poolText = cardTextFormatter(W2, { ...names, enchants: poolEnchants(pool) });
       for (const k of Object.keys(tr2)) if (/^(card|artifact)-\d|-desc$/.test(k)) tr2[k] = (/-71\d{5}$|^enchant-/.test(k) ? poolText : mineText)(noDollar(tr2[k]).replace(/"/g, "&quot;")) || EMPTY;
@@ -38113,7 +38854,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         const n = nameOf3(id, got.artifacts.includes(id) && !got.cards.some((c) => c.id === id));
         count.set(n, (count.get(n) || 0) + 1);
       }
-      win2("Deck loaded, with some left out", [el8("p", { textContent: "You don't own enough copies of these, or they don't fit the deck limits:" }), el8("ul", {}, ...[...count].map(([n, k]) => el8("li", { textContent: k > 1 ? `${n} x${k}` : n })))], [[say("dialog-ok", "Ok"), closeWin]]);
+      win2("Deck loaded, with some left out", [el8("p", { textContent: "You don't own enough copies of these, or they don't fit the deck limits:" }), el8("ul", {}, ...[...count].map(([n, k]) => el8("li", { textContent: k > 1 ? `${n} x${k}` : n })))], [[say2("dialog-ok", "Ok"), closeWin]]);
     }
     function loadWindow() {
       const area = el8("input", { id: "deckCode", className: "form-control", type: "text", autocomplete: "off", placeholder: "Paste a deck code", onkeydown: (e) => {
@@ -38153,13 +38894,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
                 warn2(e);
                 err.textContent = String(e && e.message || e);
               }
-            }, "btn-success"], [say("dialog-cancel", "Cancel"), closeWin]]
+            }, "btn-success"], [say2("dialog-cancel", "Cancel"), closeWin]]
           );
         } catch (e) {
           err0.textContent = String(e && e.message || e);
         }
       }
-      win2(say("decks-import", "Import deck"), [el8("p", { textContent: "Undercards codes work too. It replaces the Deltacards deck you're on." }), area, file, err0], [["Load", go, "btn-success"], ["Open a file\u2026", () => file.click()], [say("dialog-cancel", "Cancel"), closeWin]]);
+      win2(say2("decks-import", "Import deck"), [el8("p", { textContent: "Undercards codes work too. It replaces the Deltacards deck you're on." }), area, file, err0], [["Load", go, "btn-success"], ["Open a file\u2026", () => file.click()], [say2("dialog-cancel", "Cancel"), closeWin]]);
     }
     async function shareWindow() {
       if (!W2.decks[W2.soul].length) {
@@ -38186,13 +38927,13 @@ ${html.replace(/<[^>]+>/g, "")}`);
         relabel(d, 0, "Copied", "Copy code");
       };
       win2(
-        say("decks-export", "Export deck"),
+        say2("decks-export", "Export deck"),
         [
           el8("p", { textContent: got.custom ? `${plural3(got.custom, "custom card")} travel${got.custom === 1 ? "s" : ""} inside this code. Players need the Deltacards deck on to load it.` : got.pool ? "Players need the Deltacards deck on to load this code." : "No custom cards, so this is a normal Undercards code." }),
           area,
           long ? el8("p", { style: "margin-top:10px", textContent: `Too long for one Discord message (${Math.ceil(got.code.length / 1e3)} KB). Send the file instead.` }) : null
         ],
-        [["Copy code", copy3, long ? null : "btn-success"], ["Save as file", () => saveAs(new W2.Blob([got.code], { type: "text/plain" }), `deltacards-${fileName()}-deck.txt`), long ? "btn-success" : null], [say("dialog-close", "Close"), closeWin]]
+        [["Copy code", copy3, long ? null : "btn-success"], ["Save as file", () => saveAs(new W2.Blob([got.code], { type: "text/plain" }), `deltacards-${fileName()}-deck.txt`), long ? "btn-success" : null], [say2("dialog-close", "Close"), closeWin]]
       );
     }
     const COLORS4 = { DETERMINATION: "#ff3b3b", BRAVERY: "#fca600", JUSTICE: "#ffff00", KINDNESS: "#00c000", PATIENCE: "#41fcff", INTEGRITY: "#3b6bff", PERSEVERANCE: "#d535d9" };
@@ -38294,7 +39035,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         toast3("The picture couldn't be made.");
         return;
       }
-      const text = [say("decks-image-copy", "Copy picture"), say("decks-image-download", "Save picture")];
+      const text = [say2("decks-image-copy", "Copy picture"), say2("decks-image-download", "Save picture")];
       const copy3 = async (d) => {
         let ok = true;
         try {
@@ -38304,12 +39045,12 @@ ${html.replace(/<[^>]+>/g, "")}`);
         }
         relabel(d, 0, ok ? "Copied" : "Can't copy here", text[0]);
       };
-      win2(say("decks-image-title", "Deck picture"), [el8("img", { className: "pic", alt: "Your deck", src: W2.URL.createObjectURL(blob) })], [[text[0], copy3], [text[1], () => saveAs(blob, `deltacards-${fileName()}-deck.png`)], [say("dialog-close", "Close"), closeWin]]);
+      win2(say2("decks-image-title", "Deck picture"), [el8("img", { className: "pic", alt: "Your deck", src: W2.URL.createObjectURL(blob) })], [[text[0], copy3], [text[1], () => saveAs(blob, `deltacards-${fileName()}-deck.png`)], [say2("dialog-close", "Close"), closeWin]]);
     }
     let tip = null;
     let mouse = [0, 0];
     let naming = false;
-    const words2 = (key3, english, n) => {
+    const words3 = (key3, english, n) => {
       try {
         const t2 = W2.jQuery.i18n(`underscript.general.${key3}`, ...n === void 0 ? [] : [n]);
         return t2 && !t2.includes("underscript.general") && !/\$\d/.test(t2) ? t2 : english;
@@ -38346,7 +39087,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     function slotTip(i) {
       const d = slotOf(store(), i);
       const base = `${soulName2(W2.soul)}-${i + 1}`;
-      if (!d) return showTip(el8("div", { textContent: base }), el8("div", { innerHTML: esc5(words2("storage.save", "Click to Save (Current Deck)")) }));
+      if (!d) return showTip(el8("div", { textContent: base }), el8("div", { innerHTML: esc5(words3("storage.save", "Click to Save (Current Deck)")) }));
       const cards2 = d.cards.map((c) => {
         const f = W2.deckCollections[W2.soul].find((x) => sameId(x, c.id));
         return el8("div", {}, "- ", c.shiny ? el8("span", { style: "color:yellow", textContent: "S " }) : null, f ? el8("span", { className: f.rarity, textContent: f.name }) : el8("span", { style: "color:orange", textContent: `${nameOf3(c.id)} (Missing)` }));
@@ -38356,7 +39097,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         el8("div", { id: "wzdc-name", textContent: d.name || base }),
         el8("div", {}, el8("input", { id: "wzdc-name-input", maxLength: 28, type: "text", placeholder: base, value: d.name || "", style: "border:0;border-bottom:2px solid #00617c;background:#000;width:100%;display:none" })),
         el8("div", { style: "font-size:13px" }, ...arts),
-        el8("div", { innerHTML: esc5(words2("storage.load", `Click to Load (${d.cards.length})`, d.cards.length)) }),
+        el8("div", { innerHTML: esc5(words3("storage.load", `Click to Load (${d.cards.length})`, d.cards.length)) }),
         el8("div", { style: "font-size:13px" }, ...cards2),
         el8("div", { style: "font-style:italic;color:#b3b3b3" }, "Right Click to name deck", el8("br"), "Shift Click to re-save deck", el8("br"), "CTRL Click to erase deck")
       );
@@ -38640,206 +39381,6 @@ ${main.outerHTML.slice(0, 6e4)}`);
     }, 125);
   }
 
-  // packages/deltacards/duel/pictures.js
-  var HIDDEN_ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="0 0 160 90"><rect width="160" height="90" fill="#1c1c22"/><text x="80" y="60" font-family="monospace" font-size="44" font-weight="bold" fill="#666" text-anchor="middle">?</text></svg>')}`;
-  var MAX = 14e5;
-  var TYPES4 = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-  var pictureOf = (d) => d && d.image && d.image.source === "client" && UUID.test(d.image.assetId) ? d.image.assetId : null;
-  var CHOICE = (room) => `wzDuel.pics.${room}`;
-  var picturesShown = (room) => {
-    try {
-      return sessionStorage.getItem(CHOICE(room)) === "1";
-    } catch (e) {
-      return false;
-    }
-  };
-  function showPictures(room, on) {
-    try {
-      if (on) sessionStorage.setItem(CHOICE(room), "1");
-      else sessionStorage.removeItem(CHOICE(room));
-    } catch (e) {
-    }
-  }
-  async function lighter2(blob) {
-    if (blob.size <= 6e4 && TYPES4.includes(blob.type)) return blob;
-    const bmp = await createImageBitmap(blob);
-    const k = Math.min(1, 330 / bmp.width, 330 / bmp.height);
-    const c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round(bmp.width * k));
-    c.height = Math.max(1, Math.round(bmp.height * k));
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    const out = await new Promise((ok) => c.toBlob(ok, "image/webp", 0.86));
-    return out && TYPES4.includes(out.type) && (out.size < blob.size || !TYPES4.includes(blob.type)) ? out : TYPES4.includes(blob.type) ? blob : null;
-  }
-  var post = async (path, body) => fetch(`${(await server()).replace(/\/+$/, "")}${path}`, { method: "POST", body });
-  async function sendPictures(W2, room, token2, entities) {
-    const ids = [...new Set(entities.map((e) => pictureOf(e.definition)).filter(Boolean))];
-    if (!ids.length) return;
-    try {
-      const assets = (await readDb(W2) || {}).assets || [];
-      const got = [];
-      let total = 0;
-      for (const id of ids) {
-        const a = assets.find((x) => x && x.assetId === id && x.blob);
-        if (!a) continue;
-        let b = null;
-        try {
-          b = await lighter2(a.blob);
-        } catch (e) {
-        }
-        if (b && b.size >= 12) got.push({ id, type: b.type, blob: b, size: b.size });
-      }
-      got.sort((a, b) => a.size - b.size);
-      const list = got.filter((x) => (total += x.size) <= MAX).slice(0, 100);
-      if (!list.length) return;
-      const head = new TextEncoder().encode(JSON.stringify({ room, token: token2, list: list.map(({ id, type, size }) => ({ id, type, size })) }));
-      const n = new Uint8Array(4);
-      new DataView(n.buffer).setUint32(0, head.length);
-      const r = await post("/v1/duel/pictures", new Blob([n, head, ...list.map((x) => x.blob)]));
-      if (!r.ok && r.status !== 409) console.warn("[Wizascript] card pictures not sent", r.status);
-    } catch (e) {
-      console.warn("[Wizascript] card pictures not sent", e);
-    }
-  }
-  var getPictures = (room, token2) => fetchPictures({ room, token: token2 });
-  async function fetchPictures(body) {
-    const r = await post("/v1/duel/pictures/get", JSON.stringify(body));
-    const out = /* @__PURE__ */ new Map();
-    if (!r.ok || /json/.test(r.headers.get("content-type") || "")) return out;
-    const buf = await r.arrayBuffer();
-    const n = new DataView(buf).getUint32(0);
-    let at = 4 + n;
-    for (const x of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))).list) {
-      if (TYPES4.includes(x.type) && UUID.test(x.id)) out.set(x.id, URL.createObjectURL(new Blob([new Uint8Array(buf, at, x.size)], { type: x.type })));
-      at += x.size;
-    }
-    return out;
-  }
-
-  // packages/deltacards/duel/cards.js
-  var words = (c) => c.toLowerCase().replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase());
-  function plainCodes(text, nameOf3 = () => null) {
-    let t2 = String(text || "");
-    const code2 = (m, c) => {
-      const [, key3, , rest] = /^([A-Z_]+)(:([\s\S]*))?$/.exec(c) || [];
-      const a = String(rest || "").split("|");
-      if (key3 === "KW" || key3 === "TRIBE") return words(a[0].replace(/^WZ_/, "").replace(/^QUEST_/, "")) + (key3 === "TRIBE" && a[1] === "2" ? "s" : "");
-      if (key3 === "STATS") return a.join("/");
-      if (key3 === "GOLD") return "G";
-      if (key3 === "COST") return "cost";
-      if (/^(ATK|HP|DMG|KR)$/.test(key3 || "")) return key3;
-      if (key3 === "SWITCH_LEFT" || key3 === "SWITCH_RIGHT") return `[[${a.slice(1).join("|")}]]`;
-      if (key3 === "STYLE") return a.slice(1).join("|");
-      if (key3 === "RARITY" || key3 === "SOUL") return /override=DT/.test(c) ? "DT" : a[0];
-      if (key3 === "CARD") return `{${nameOf3(Number(a[0])) || "a card"}}${a[1] === "2" ? "s" : ""}`;
-      if (key3 === "ARTIFACT") return `_${nameOf3(Number(a[0])) || "an artifact"}_`;
-      if (key3 === "ENCHANT") return `_${words(a[0].replace(/^GALLERY_/, ""))}_`;
-      return "";
-    };
-    for (let i = 0; i < 4 && /\{\{[^{}]*\}\}/.test(t2); i++) t2 = t2.replace(/\{\{([^{}]*)\}\}/g, code2);
-    return t2;
-  }
-  function part(W2, card, cards2, artOf) {
-    const d = cleanDef(card.definition || {});
-    const known = new Map(cards2.map((c) => [numericId(c.contentId), cleanDef(c.definition || {}).name]));
-    const name = (id) => known.get(id) || ((Array.isArray(W2.allCards) ? W2.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null;
-    const soul = card.kind === "artifact" && d.wzSoul;
-    const pic2 = pictureOf(d);
-    const colorOf2 = (s) => STANDARD_SOULS.includes(s) ? s : ((cards2.find((c) => c.contentId === s && isSoul(c)) || {}).definition || { wzSoul: {} }).wzSoul.color;
-    const souls = card.kind === "spell" ? (d.wzSouls || [d.soulId]).filter(Boolean).map((s) => colorOf2(soulId(s) || s)) : [];
-    return {
-      type: { monster: "Monster", spell: "Spell", enchantment: "Enchantment" }[card.kind] || "Artifact",
-      name: d.name,
-      desc: plainCodes(d.description, name),
-      rarity: soul ? "SOUL" : d.rarity,
-      cost: d.cost,
-      atk: d.attack,
-      hp: d.hp,
-      soul: souls[0],
-      souls,
-      art: pic2 ? artOf(pic2) || HIDDEN_ART : soul ? heart(d.wzSoul.color) : d.image && d.image.source === "existing" ? `/images/${card.kind === "artifact" ? "artifacts" : "cards"}/${encodeURIComponent(d.image.name)}.png` : HIDDEN_ART,
-      tribes: (d.tribes || []).map((t2) => ({ icon: `/images/tribes/${t2}.png`, name: words(t2) })),
-      more: [...(d.wzCustomTribes || []).map((t2) => `Tribe: ${t2.name}`), ...(d.wzKeywords || []).filter((k) => k.text).map((k) => `${k.name}: ${plainCodes(k.text, name).replace(/[{}_]|\[\[|\]\]/g, "")}`)]
-    };
-  }
-  var CSS7 = `${TILE_CSS}
-.wz-duel-cards { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-height: 62vh; overflow: auto; padding: 4px; }
-.wz-duel-card { width: 176px; } .wz-duel-card.wide { width: 355px; } .wz-duel-more { font-size: 12px; line-height: 1.4; color: #bbb; margin-top: 4px; overflow-wrap: anywhere; }`;
-  function showCards(W2, { room, token: token2, name, cards: cards2 }) {
-    if (!document.getElementById("wz-duel-css")) {
-      const s = document.createElement("style");
-      s.id = "wz-duel-css";
-      s.textContent = CSS7;
-      (document.head || document.documentElement).append(s);
-    }
-    const box = document.createElement("div");
-    const grid = document.createElement("div");
-    grid.className = "wz-duel-cards";
-    box.append(grid);
-    let art = /* @__PURE__ */ new Map();
-    let open = true;
-    const hasPictures = cards2.some((c) => pictureOf(c.definition));
-    function draw2() {
-      if (!open) return;
-      const parts = cards2.map((c) => part(W2, c, cards2, (id) => art.get(id)));
-      grid.replaceChildren(...parts.map((p) => {
-        const n = document.createElement("div");
-        n.className = "wz-duel-card";
-        const t2 = tile(p, parts);
-        n.append(t2);
-        if (p.souls.length > 1) {
-          const s = t2.querySelector(".wz-gl-name span");
-          if (s) {
-            const at = 100 / p.souls.length;
-            s.style.cssText += `;background:linear-gradient(90deg, ${p.souls.map((c, i) => `${COLOR[c] || c || "#fff"} ${i * at}% ${(i + 1) * at}%`).join(", ")});-webkit-background-clip:text;background-clip:text;color:transparent`;
-          }
-        }
-        if (p.more.length) {
-          const m = document.createElement("div");
-          m.className = "wz-duel-more";
-          for (const line of p.more) {
-            const x = document.createElement("div");
-            x.textContent = line;
-            m.append(x);
-          }
-          n.append(m);
-        }
-        return n;
-      }));
-      requestAnimationFrame(() => {
-        fitText(grid);
-        for (const w of grid.querySelectorAll(".wz-gl-wide")) w.parentElement.classList.add("wide");
-      });
-    }
-    const label2 = () => picturesShown(room) ? "Hide pictures" : "Show pictures";
-    async function load4(again = 0) {
-      try {
-        art = picturesShown(room) ? await getPictures(room, token2) : /* @__PURE__ */ new Map();
-      } catch (e) {
-        art = /* @__PURE__ */ new Map();
-      }
-      draw2();
-      if (!art.size && open && picturesShown(room) && again < 4) setTimeout(() => load4(again + 1), 1500);
-    }
-    const buttons2 = [{ label: W2.jQuery.i18n("dialog-ok") || "Ok", cssClass: "btn-primary", action: (d) => d.close() }];
-    if (hasPictures) buttons2.unshift({ id: "wz-duel-pics", label: label2(), title: "Nobody has reviewed these pictures", cssClass: "btn-primary", action: async () => {
-      showPictures(room, !picturesShown(room));
-      const b = document.getElementById("wz-duel-pics");
-      if (b) b.textContent = label2();
-      await load4();
-    } });
-    const dialog3 = W2.BootstrapDialog.show({ title: `${name}'s own cards`, size: W2.BootstrapDialog.SIZE_WIDE, message: () => W2.jQuery(box), onhidden: () => {
-      open = false;
-    }, buttons: buttons2 });
-    draw2();
-    if (picturesShown(room)) load4();
-    Promise.all([checkFrameImages(), whenFontsReady()]).then(draw2);
-    return { close: () => {
-      if (open) dialog3.close();
-    } };
-  }
-  var COLOR = { DETERMINATION: "red", PATIENCE: "#41fcff", BRAVERY: "#fca500", INTEGRITY: "#0064ff", PERSEVERANCE: "#d535d9", KINDNESS: "#00c000", JUSTICE: "#ffff00" };
-
   // packages/deltacards/duel/watch.js
   var KEY6 = "wzDuel.friends";
   function noteFriends(W2) {
@@ -39092,7 +39633,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
   }
 
   // packages/deltacards/duel/lobby.js
-  var TYPE = "DELTACARDS";
+  var TYPE2 = "DELTACARDS";
   var TYPE_KEY = "underscript.plugin.Wizascript.deltacards.duel.type";
   var WATCH_KEY = "underscript.plugin.Wizascript.deltacards.duel.watch";
   var RETRY2 = [2e3, 5e3, 15e3, 3e4, 6e4];
@@ -39126,7 +39667,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         ev.preventDefault();
         askJoin(g);
       });
-      return el6("tr", { class: "wz-duel-row", "data-room": g.id }, ...[g.title, isBoss(g.boss) ? el6("span", {}, TYPE, el6("br"), "vs ", bossLabel(g.boss)) : TYPE, g.owner, `${g.n}/2`, g.locked ? t2("lobby-yes", "YES") : t2("lobby-no", "NO"), join].map((x) => el6("td", {}, x)));
+      return el6("tr", { class: "wz-duel-row", "data-room": g.id }, ...[g.title, isBoss(g.boss) ? el6("span", {}, TYPE2, el6("br"), "vs ", bossLabel(g.boss)) : TYPE2, g.owner, `${g.n}/2`, g.locked ? t2("lobby-yes", "YES") : t2("lobby-no", "NO"), join].map((x) => el6("td", {}, x)));
     }
     function draw2() {
       const rows2 = [...table.querySelectorAll("tr")];
@@ -39238,9 +39779,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
       const pass = modal.querySelector("#password");
       const foot = modal.querySelector(".modal-footer");
       if (!name || !pass || !foot || modal.querySelector("#wz-duel-type")) return !!name;
-      const type = el6("select", { id: "wz-duel-type", class: "form-control", style: FIELD }, el6("option", { value: "CUSTOM" }, "CUSTOM"), el6("option", { value: TYPE }, TYPE));
+      const type = el6("select", { id: "wz-duel-type", class: "form-control", style: FIELD }, el6("option", { value: "CUSTOM" }, "CUSTOM"), el6("option", { value: TYPE2 }, TYPE2));
       try {
-        if (localStorage.getItem(TYPE_KEY) === TYPE) type.value = TYPE;
+        if (localStorage.getItem(TYPE_KEY) === TYPE2) type.value = TYPE2;
       } catch (e) {
       }
       let deck = null;
@@ -39252,11 +39793,11 @@ ${main.outerHTML.slice(0, 6e4)}`);
       }
       const more = el6("div", { id: "wz-duel-more" });
       const show2 = () => {
-        if (type.value === TYPE && !deck) {
+        if (type.value === TYPE2 && !deck) {
           deck = deckPicker("wz-duel-deck");
           more.append(el6("br"), el6("p", {}, "Deck : "), deck.sel, el6("label", { style: "font-weight:normal;margin:14px 0 0", title: ALT_NOTE }, alt, ALT), el6("br"), el6("label", { style: "font-weight:normal;margin:8px 0 0", title: WATCH_NOTE }, watch2, WATCH), deck.err);
         }
-        more.style.display = type.value === TYPE ? "" : "none";
+        more.style.display = type.value === TYPE2 ? "" : "none";
       };
       type.addEventListener("change", () => {
         try {
@@ -39271,7 +39812,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       show2();
       foot.addEventListener("click", async (ev) => {
         const buttons2 = [...foot.querySelectorAll("button")];
-        if (type.value !== TYPE || !buttons2[0] || !buttons2[0].contains(ev.target)) return;
+        if (type.value !== TYPE2 || !buttons2[0] || !buttons2[0].contains(ev.target)) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
         const title = name.value.trim();
@@ -39350,7 +39891,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         { id: "wz-duel-room" },
         head,
         line(t2("lobby-game-name", "Game name"), ui.name),
-        line(t2("lobby-game-type", "Game Type"), TYPE),
+        line(t2("lobby-game-type", "Game Type"), TYPE2),
         line("Deck", deck),
         el6("p", { title: ALT_NOTE }, `${ALT} : `, ui.alt),
         el6("p", { title: WATCH_NOTE }, `${WATCH} : `, ui.watch),
@@ -46816,6 +47357,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       ...extras,
       el('div', { className: 'wz-ce-hint', style: 'display:flex;gap:10px' },
         el('button', { className: 'link wz-ce-btn', style: 'padding:3px 8px', id: 'wz-ce-autotext', textContent: S.autoText ? 'Text follows powers \u2713' : '\u21BB Text from powers', title: 'Rewrite the card text from your powers', onclick: () => { S.autoText = true; syncText(true); } })),
+      W.wzGallery && !S.rec.wzKeyword ? el('button', { className: 'wz-ce-btn', id: 'wz-ce-submit', textContent: '\u2B06 Submit to Gallery', title: 'Share this card, with its blocks, in the Card Gallery', onclick: () => submitCard() }) : '',
       u.status);
     if (u.textPanel) card.after(u.textPanel);
     if (u.pop && u.pop.classList.contains('wz-ce-powers')) u.left.append(u.pop);  // 0.24.0: the checklist stays open
@@ -47753,6 +48295,26 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     }
   }
 
+  // 0.34.0: Submit to Gallery. The engine checks this card and what it needs; then the Card Gallery's Submit opens with them
+  // (Wizascript, packages/deltacards/submit.js). Nothing is uploaded before the player says so there.
+  async function submitCard() {
+    const u = S.ui; if (u.submitting || !(await save(false))) return; const id = S.rec.contentId;
+    if (isDraft()) { status('Make your card first.', 4000); return; }
+    if (u.result) u.result.remove(); u.submitting = true;
+    const back = () => el('button', { className: 'wz-ce-btn', textContent: 'Close', onclick: () => { u.result.remove(); u.result = null; } });
+    u.result = el('div', { className: 'wz-ce-result', id: 'wz-ce-result' }, el('b', { textContent: 'Checking with the engine\u2026' })); u.root.append(u.result);
+    const no = (...lines) => u.result && u.result.replaceChildren(el('b', { textContent: 'Not ready for the gallery yet' }), ...lines.map((t) => el('div', { className: 'wz-ce-box bad', textContent: t })), back());
+    try {
+      const ids = new Set(await W.wzGallery.needs(id)); const recs = (await allEntities()).filter((r) => ids.has(r.contentId)).sort((a, b) => a.contentId.localeCompare(b.contentId));
+      const loose = recs.filter((r) => r.workspaceValid === false); if (loose.length) { no(\`Some blocks aren't finished: \${loose.map((r) => r.definition.name).join(', ')}.\`); return; }
+      const py = await engine(); const res = py.globals.get('wz_editor_validate')(JSON.stringify({ schemaVersion: 1, packId: '00000000-0000-4000-8000-00000000c0de', name: 'Submit', entities: recs.map((r) => ({ contentId: r.contentId, kind: r.kind, definition: r.definition, implementation: r.implementation || I().defaultImplementation() })) }));
+      const [code, text] = res.toJs(); res.destroy(); const out = JSON.parse(text);
+      if (code !== 200 || !out.valid) { const name = (x) => { const r = recs.find((y) => y.contentId === x.entityId); return r && r.contentId !== id ? \`\${r.definition.name}: \` : ''; }; no(...(out.diagnostics || []).slice(0, 5).map((x) => name(x) + x.message)); return; }
+      const why = await W.wzGallery.send(id); if (why) { no(why); return; }
+      if (u.result) { u.result.remove(); u.result = null; } await close();
+    } catch (e) { no('The engine couldn\\'t run: ' + (e.message || e)); } finally { u.submitting = false; }
+  }
+
   // ---------------------------------------------------------------- open / save / switch
   function touch(textOnly) { S.dirty = true; if (!textOnly && S.rec && S.rec.kind) { /* definition change */ } }
   function problems() {
@@ -48158,6 +48720,13 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (W2.wzDcEditor) return;
     W2.wzCardText = (text, d) => cardTextFormatter(W2, { keywords: (d && d.wzKeywords || []).map((k) => k.name), tribes: (d && d.wzCustomTribes || []).map((t2) => t2.name) })(String(text || ""));
     W2.wzCardTheme = { can: canHaveTheme, is: isTheme, pick: pickTheme, play: playTheme, stop: stopTheme };
+    W2.wzGallery = { needs: (id) => needs(W2, id), send: async (id) => {
+      try {
+        return openSubmit(await gather(W2, id));
+      } catch (e) {
+        return String(e && e.message || e);
+      }
+    } };
     W2.wzDeltacardsEngine = () => findEngine(W2);
     const script = document.createElement("script");
     script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${"1.10.0"}`)};
@@ -48169,7 +48738,7 @@ ${dc_editor_default}
 
   // packages/usage-stats/common.js
   var PLUGIN_ID = "usageStats";
-  var SOULS7 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS8 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var LADDER = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   var TRUE_HUB_ELO = 1820;
   var DIV_NAMES = { TOTAL: "Total", LEGEND: "LEGEND", ULTIMATE_MASTER: "Ultimate Master", HIGH_MASTER: "High Master", MASTER: "Master", UNRANKED: "Unranked", TRUEHUB: "True Hub" };
@@ -48402,7 +48971,7 @@ ${dc_editor_default}
   }
 
   // packages/usage-stats/preview.js
-  var SOULS8 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
+  var SOULS9 = ["DETERMINATION", "BRAVERY", "INTEGRITY", "JUSTICE", "KINDNESS", "PATIENCE", "PERSEVERANCE"];
   var DIVS = ["LEGEND", "ULTIMATE_MASTER", "HIGH_MASTER", "MASTER"];
   function rng(seed) {
     let s = seed >>> 0;
@@ -48417,7 +48986,7 @@ ${dc_editor_default}
     const pickA = arts.slice(0, 40);
     const sel = (players, games, spread) => {
       const pg = players;
-      const souls = SOULS8.map((s, i) => {
+      const souls = SOULS9.map((s, i) => {
         const g = Math.round(games * [0.24, 0.18, 0.15, 0.14, 0.11, 0.1, 0.08][i]);
         const p = Math.max(1, Math.round(pg * g / games));
         const w = Math.round(g * (0.44 + r() * 0.12));
@@ -48492,7 +49061,7 @@ ${dc_editor_default}
       elo += win2 ? 12 + Math.round(r() * 6) : -(10 + Math.round(r() * 6));
       const div = (e) => e >= 2e3 ? "LEGEND" : e >= 1800 ? "ULTIMATE_MASTER" : e >= 1650 ? "HIGH_MASTER" : "MASTER";
       at += (i % 6 === 0 ? 20 * 36e5 : 0) + 9 * 6e4 + Math.round(r() * 8 * 6e4);
-      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS8[Math.floor(r() * 7)], deck: d, arts: ar });
+      games.push({ gameId: "preview" + i, at: Math.min(at, now - 6e4), soul, win: win2, rankedUnlocked: true, oldDivision: div(old), newDivision: div(elo), oldElo: old, newElo: elo, enemySoul: SOULS9[Math.floor(r() * 7)], deck: d, arts: ar });
     }
     return games;
   }
@@ -48933,7 +49502,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
       if (state4.season === current && state4.div === "TOTAL" && isSelf()) restoreRows();
       else {
-        const per = Object.fromEntries(SOULS7.map((s) => [s, { w: 0, l: 0 }]));
+        const per = Object.fromEntries(SOULS8.map((s) => [s, { w: 0, l: 0 }]));
         for (const g of games) if ((state4.div === "TOTAL" || bucketsOf(g).includes(state4.div)) && per[g.soul]) per[g.soul][g.win ? "w" : "l"]++;
         const all = Object.values(per).reduce((a, x) => ({ w: a.w + x.w, l: a.l + x.l }), { w: 0, l: 0 });
         setRow(0, all.w, all.l);
@@ -49817,7 +50386,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     esc: esc3,
     soulHtml,
     divHtml,
-    SOULS: SOULS7,
+    SOULS: SOULS8,
     LADDER,
     NAMES: NAMES2,
     seasonLabel,
@@ -50105,8 +50674,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const sbar = win.querySelector(".uw-sbar");
     sbar.style.display = state3.view === "SPELLS" ? "" : "none";
     if (state3.view === "SPELLS") {
-      if (!["ALL", ...SOULS7].includes(state3.spellSoul)) state3.spellSoul = "ALL";
-      buttons(sbar, [["ALL", "All spells"], ...SOULS7.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
+      if (!["ALL", ...SOULS8].includes(state3.spellSoul)) state3.spellSoul = "ALL";
+      buttons(sbar, [["ALL", "All spells"], ...SOULS8.map((x) => [x, x])], "spellSoul", (k) => k === "ALL" ? "All spells" : `<img class="uw-soulimg" src="/images/souls/${esc3(k)}.png" alt="" onerror="this.remove()">${soulHtml(k)}`);
       sbar.querySelectorAll(".uw-btn").forEach((b, i) => {
         b.title = i === 0 ? "Every spell" : "This soul's own spells, as a share of its decks";
       });
@@ -50175,7 +50744,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const advHead = state3.adv ? "<th>Games</th><th>Players</th>" : "";
     if (state3.view === "SOULS") {
       const by = new Map(s.souls.map((r) => [r[0], r]));
-      const all = SOULS7.map((soul) => {
+      const all = SOULS8.map((soul) => {
         const r = by.get(soul) || [soul, 0, 0, 0, 0, 0];
         const use = (pp ? r[4] : r[1]) / total;
         return { soul, use, w: pp ? r[5] : r[2], n: pp ? r[4] : r[1], g: r[1], p: r[3], tr: trendOf(s, "souls", soul, use, pp) };
@@ -50209,7 +50778,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     }
     const isCards = state3.view === "MONSTERS" || state3.view === "SPELLS";
     const spells = state3.view === "SPELLS";
-    const soulF = spells && SOULS7.includes(state3.spellSoul) ? state3.spellSoul : null;
+    const soulF = spells && SOULS8.includes(state3.spellSoul) ? state3.spellSoul : null;
     const fits = (c) => !spells ? !isSpell(c) : isSpell(c) && (!soulF || spellSoul(c) === soulF);
     const soulRow = soulF && (s.souls || []).find((x) => x[0] === soulF);
     const base = soulF ? soulRow ? pp ? soulRow[4] : soulRow[1] : 0 : total;
@@ -53151,9 +53720,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         add(tr(`enchant-${id}`, 2), `{{ENCHANT:${code2}|2}}`);
         add(one, `{{ENCHANT:${code2}|1}}`);
         if (!one) {
-          const words2 = id.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-          add(words2, `{{ENCHANT:${code2}|1|override=${words2}}}`);
-          add(`${words2}s`, `{{ENCHANT:${code2}|2|override=${words2}s}}`);
+          const words3 = id.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+          add(words3, `{{ENCHANT:${code2}|1|override=${words3}}}`);
+          add(`${words3}s`, `{{ENCHANT:${code2}|2|override=${words3}s}}`);
         }
       });
       (R.tribes || []).forEach((id) => {

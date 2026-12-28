@@ -4,7 +4,7 @@
 // The match itself runs in both browsers (boss-mode/runtime.js, py/duel.py). The room puts the moves in one order and
 // adds the dice; nothing here goes to Undercards.
 import { authed, server } from '../../core/account.js';
-import { cleanDef, half, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, readDb, soulId, soulKey } from '../content.js';
+import { cleanDef, eachNamed, half, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, readDb, soulId, soulKey } from '../content.js';
 import { listDecks, openDeck, parseRef, realDecks } from '../decks/store.js';
 import { readSelfLook } from '../../core/self-look.js';
 import { BASE_WORD_COLORS } from '../../patch-maker/formatting.js';
@@ -80,6 +80,11 @@ export function mergeBundles(bundles, seat) {
     for (const { contentId: id } of b.entities) { const to = otherId(id).toString(16).padStart(8, '0') + id.slice(8); was.set(to, id); text = text.split(id).join(to).split(undash(id)).join(undash(to)).split(undash(id).toUpperCase()).join(undash(to).toUpperCase()); }
     second = JSON.parse(text);
   }
+  // Blocks find other cards by name. Two different cards with one name (both players' "Token"): the second player's gets the
+  // invisible mark match.py uses for twins (never shown), and that player's blocks look for the marked one.
+  const key = (n) => String(n || '').trim().toLowerCase(); const taken = new Map(a.entities.map((e) => [key(e.definition.name), e.contentId])); const marked = new Map();
+  for (const e of second.entities) { const n = String(e.definition.name || ''); if (taken.has(key(n)) && taken.get(key(n)) !== e.contentId) marked.set(key(n), `${n.trim()}\u200b`); }
+  if (marked.size) { second = JSON.parse(JSON.stringify(second)); for (const e of second.entities) { const to = marked.get(key(e.definition.name)); if (to && taken.get(key(e.definition.name)) !== e.contentId) e.definition.name = to; eachNamed(e.implementation, (node, n) => marked.get(key(n))); } }
   const all = new Map([...a.entities, ...second.entities].map((e) => [e.contentId, { ...e, definition: noPictures(cleanDef(e.definition)) }]));
   return { decks: [a.deck, second.deck], bosses: bundles.map((x) => (x.boss && bossOf(`boss:${x.boss.id}:${x.boss.bad ? 'badtime' : 'normal'}`)) || null), entities: [...all.values()].sort((x, y) => (x.contentId < y.contentId ? -1 : 1)), mine: seat === 0 ? new Map(a.entities.map((e) => [e.contentId, e.contentId])) : was };
 }

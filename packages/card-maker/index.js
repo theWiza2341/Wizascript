@@ -393,6 +393,14 @@ export function openNote(id) {
   if (mounted && mounted.gallery) mounted.gallery.openNote(id);
 }
 
+// Opens Submit with cards from the Deltacards Editor. -> null, or why it can't.
+export function openSubmit(cards) {
+  if (!isPluginEnabled("cardMaker") || !gallerySetting || !gallerySetting.value()) return "Turn on Card Maker and its Card Gallery in Wizascript's settings first.";
+  if (!mounted) showCardMaker();
+  if (!mounted || !mounted.gallery) return "The Card Gallery couldn't be opened.";
+  mounted.gallery.addOwn(cards); return null;
+}
+
 export function initCardMaker(plugin) {
   settings = createFeatureSettings(plugin, "cardMaker", {
     tab: "Card Maker",

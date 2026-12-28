@@ -17,6 +17,7 @@ import SETUP_PY from './py/setup.py';
 import MATCH_PY from './py/match.py';
 import DUEL_PY from './py/duel.py'; // 1.10.0: matches between two players
 import { findEngine } from '../deltacards/engine.js';
+import { noteTry, takeTry } from '../deltacards/submit.js';
 import SANS_PY from './py/sans.py';
 import ASGORE_PY from './py/asgore.py';
 import TORIEL_PY from './py/toriel.py';
@@ -1001,7 +1002,9 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   let gallerySouls = [];  // the souls that come with the gallery cards (Switch)
   let editorSouls = [];   // your custom souls (content.js, readSouls)
   let testSoul = '';      // Test my Card with a soul ticked: its key
-  const fromEditor = new URLSearchParams(location.search).get('wzEditor') === '1';
+  // 1.10.0: Review → Try it: the cards of a post in the Card Gallery (submit.js) instead of your own ones.
+  const fromReview = new URLSearchParams(location.search).get('wzTry') === '1'; let tried = null;
+  const fromEditor = fromReview || new URLSearchParams(location.search).get('wzEditor') === '1';
   let editorPick = [];    // content ids ticked in the editor
   let pickedIds = new Set();   // their engine ids, once loaded
   const editorWords = { keywords: [], tribes: [] };   // names, for formatTexts
@@ -1010,10 +1013,11 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   // given: a match between two players brings both players' cards ({ entities, mine: Map(id there -> your card's id) }).
   async function prepareEditorCards(only, given) {
     try {
-      if (fromEditor) {
+      if (fromReview) { tried = await takeTry(W); if (!tried) throw new Error('nothing to try'); editorPick = tried.cards; }
+      else if (fromEditor) {
         try { const p = JSON.parse(localStorage.getItem('wzDcEditor.testPick') || 'null'); if (p && Array.isArray(p.ids)) editorPick = p.ids.map(String); } catch { /* none */ }
       }
-      const got = await readDb(W);
+      const got = tried || await readDb(W);
       const records = (got && got.entities) || [];
       for (const r of records) if (r && r.contentId && r.definition) editorNames[r.contentId] = String(r.definition.name || 'Unnamed');
       showDeckLine();
@@ -1039,7 +1043,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const pack = { schemaVersion: 1, packId: '00000000-0000-4000-8000-00000000c0de', name: 'DC Editor',
         entities: entities.map((r) => ({ contentId: r.contentId, kind: r.kind, definition: r.definition, implementation: r.implementation })) };
       py.globals.get('wz_set_editor_pack')(JSON.stringify(pack));
-      if (fromEditor) { try { py.globals.get('wz_trace')(true); startTrace(); } catch { /* older match.py */ } }
+      if (fromEditor && !fromReview) { try { py.globals.get('wz_trace')(true); startTrace(); } catch { /* older match.py */ } }
     } catch (e) { note('editor cards not read', String(e)); }
   }
   // DC Editor 0.29.0: the steps the editor cards' blocks took go to the editor's tab (same site), which lights
@@ -1062,8 +1066,9 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const st = JSON.parse(String(py.globals.get('wz_editor_state')()));
       const left = st.skipped || [];
       pickedIds = new Set(editorPick.map((cid) => (st.ids || {})[cid]).filter((x) => typeof x === 'number'));   // (a soul is played, not spawned)
-      editorNote = st.loaded || left.length ? `Your DC Editor cards: ${st.loaded}${left.length ? ` (${left.length} left out: ${left.map((x) => x.name).join(', ')})` : ''}` : '';
+      editorNote = st.loaded || left.length ? `${tried ? 'Cards of the post' : 'Your DC Editor cards'}: ${st.loaded}${left.length ? ` (${left.length} left out: ${left.map((x) => x.name).join(', ')})` : ''}` : '';
       if (left.length) note('editor cards left out', left);
+      if (tried) noteTry(tried.id, { ok: !left.length && st.loaded > 0, ...(left.length ? { why: left.map((x) => `${x.name}: ${x.why}`).join('; ').slice(0, 400) } : {}) });
       if (testSoul) {   // the saved deck, played as the soul you're testing
         if ((st.ids || {})[soulId(testSoul)]) { py.globals.get('wz_play_as')(testSoul); } else testSoul = '';
         showDeckLine();

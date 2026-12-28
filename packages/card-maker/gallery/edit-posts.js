@@ -174,6 +174,7 @@ export function createEditPosts(ctx) {
       h("div", { class: "wz-gl-revmeta" }, h("b", { text: post.title || "(no name)" }), h("span", { class: "dim", text: ` · by ${post.author} · #${post.id}` })),
       ed ? null : cards,
       ed ? ctx.editBox(ed, post, { artOnly: true, live, reset: () => blankEdit(post), close: () => { delete st.edit[post.id]; ctx.render(); }, note: "Click any part of a card to change it. The author only gets a note if you write a reason." }) : null,
+      ed ? null : ctx.play.row(post),
       h("div", { class: "wz-gl-bar wz-gl-revactions" },
         ed ? [saveBtn, button("Cancel", () => { delete st.edit[post.id]; ctx.render(); }),
           h("input", { type: "text", placeholder: "Reason (optional; sent to the author as a note)", maxLength: 300, value: st.reason[post.id] || "", oninput: (e) => { st.reason[post.id] = e.target.value; } })]

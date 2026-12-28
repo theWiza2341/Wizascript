@@ -20,6 +20,8 @@ import { cardTextFormatter } from "./card-text.js";
 import { startDeckPages } from "./decks/page.js";
 import { canHaveTheme, isTheme, pickTheme, playTheme, stopTheme } from "./theme.js";
 import { startLobby } from "./duel/lobby.js";
+import { gather, needs } from "./submit.js";
+import { openSubmit } from "../card-maker/index.js";
 import { offerReturn } from "./duel/back.js";
 import { findEngine } from "./engine.js";
 import EDITOR_SOURCE from "./editor/dc-editor.txt";
@@ -50,6 +52,8 @@ export function initDeltacards() {
   W.wzCardText = (text, d) => cardTextFormatter(W, { keywords: ((d && d.wzKeywords) || []).map((k) => k.name), tribes: ((d && d.wzCustomTribes) || []).map((t) => t.name) })(String(text || ""));
   // Card themes: its crop window and player (theme.js), shared with the rest of Wizascript.
   W.wzCardTheme = { can: canHaveTheme, is: isTheme, pick: pickTheme, play: playTheme, stop: stopTheme };
+  // Submit to Gallery: which cards go together, and off to the Card Gallery's Submit (submit.js). send -> null or what's wrong.
+  W.wzGallery = { needs: (id) => needs(W, id), send: async (id) => { try { return openSubmit(await gather(W, id)); } catch (e) { return String((e && e.message) || e); } } };
   // Which engine it checks cards with: the same one matches run (engine.js).
   W.wzDeltacardsEngine = () => findEngine(W);
   const script = document.createElement("script");

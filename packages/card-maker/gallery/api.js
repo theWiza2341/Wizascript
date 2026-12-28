@@ -14,6 +14,7 @@
 // core/account.js (any plugin can use them); re-exported here for the gallery.
 import { workerUrl, ApiError, request, call, authed, getMe, linkStart, linkCheck } from "../../core/account.js";
 import { http } from "../../core/http.js";
+import { mergeBlocks } from "../../deltacards/submit.js";
 import { THEMES_RAW, canHaveTheme, isTheme, readThemes } from "../../deltacards/theme.js";
 export { workerUrl, ApiError, getMe, linkStart, linkCheck };
 export const GALLERY_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
@@ -24,6 +25,7 @@ export const UPLOAD_MAX_ENTRIES = 10;
 export const UPLOAD_MAX_PICTURES = 40;
 export const UPLOAD_MAX_BYTES = 1.4 * 1024 * 1024;
 export const UPLOAD_MAX_THEMES = 1.1 * 1024 * 1024;
+export const BLOCKS_MAX = 480000;
 export const PICTURE_MAX_BYTES = 150 * 1024;
 
 export const sendVotes = (votes) => authed("POST", "/v1/votes", { votes });
@@ -84,7 +86,10 @@ export const getContests = () => call("GET", "/v1/contests");
 export const reviewPending = (key) => admin("GET", "/v1/admin/pending", key);
 export const reviewPost = (key, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key);
 // edits (owner, Worker 1.18): { title?, parts: [null | { name, desc, cost, atk, hp, rarity, soul, art, picture }] }
-export const reviewDecide = (key, id, approve, reason, edits) => admin("POST", "/v1/admin/decide", key, { id, approve: !!approve, reason: reason || "", ...(edits ? { edits } : {}) });
+// 1.10.0 (Worker 1.31): cards with block code: their file on the gallery branch, and what they may be used for (owner)
+export const postBlocks = (path) => request("GET", GALLERY_RAW + path);
+export const reviewPlay = (key, id, play) => admin("POST", "/v1/admin/play", key, { id, play });
+export const reviewDecide = (key, id, approve, reason, edits, play) => admin("POST", "/v1/admin/decide", key, { id, approve: !!approve, reason: reason || "", ...(edits ? { edits } : {}), ...(play ? { play } : {}) });
 // 1.10.0 (owner, Worker 1.21): change posts that are in the gallery: [{ id, edits, reason }], up to 10 at a time
 export const reviewEdit = (key, posts) => admin("POST", "/v1/admin/edit", key, { posts });
 // 1.10.0 (Worker 1.30): authors change their own posts, the owner accepts it
@@ -158,6 +163,7 @@ export function toUploadPart(p) {
   ["cost", "atk", "hp"].forEach((k) => { if (Number.isInteger(p[k])) out[k] = p[k]; });
   if (p.rarity) out.rarity = p.rarity;
   if (p.soul) out.soul = p.soul;
+  if (p.type === "Spell" && !p.soul && (p.souls || []).length) out.souls = p.souls;
   if (p.picture) out.picture = p.picture;
   else if (p.art) out.art = p.art;
   const tribes = (p.tribes || []).filter((t) => t && typeof t.icon === "string" && t.icon.startsWith("data:image/png"));
@@ -179,6 +185,7 @@ export function uploadProblems(entries) {
     if (!u.art && !u.picture && p.type !== "Enchantment") out.push(`${p.name || "A card"}: no art.`);
   }));
   entries.forEach((e) => {
+    const blocks = mergeBlocks(e.parts); if (blocks && JSON.stringify(blocks).length > BLOCKS_MAX) out.push(`${e.title || "A set"}: its blocks are too big together. Make the set smaller.`);
     if (e.parts.reduce((n, p) => { const u = toUploadPart(p); return n + (u.theme ? dataBytes(u.theme.data) : 0); }, 0) > UPLOAD_MAX_THEMES) out.push(`${e.title || "A set"}: its themes are too big together. Add some after it's uploaded (♪ under it in Browse).`);
   });
   return [...new Set(out)];
@@ -191,12 +198,13 @@ export function splitUploads(entries) {
   for (const e of entries) {
     const parts = e.parts.map(toUploadPart);
     const ePics = parts.reduce((n, u) => n + pictures(u).length, 0);
-    const eBytes = parts.reduce((n, u) => n + pictures(u).reduce((m, s) => m + dataBytes(s), 0), 0);
+    const blocks = mergeBlocks(e.parts); // (cards from the Deltacards Editor bring their code)
+    const eBytes = parts.reduce((n, u) => n + pictures(u).reduce((m, s) => m + dataBytes(s), 0), 0) + (blocks ? JSON.stringify(blocks).length : 0);
     const eSounds = parts.reduce((n, u) => n + (u.theme ? dataBytes(u.theme.data) : 0), 0);
     if (cur.length && (cur.length >= UPLOAD_MAX_ENTRIES || pics + ePics > UPLOAD_MAX_PICTURES || bytes + eBytes > UPLOAD_MAX_BYTES || sounds + eSounds > UPLOAD_MAX_THEMES)) {
       batches.push(cur); cur = []; pics = 0; bytes = 0; sounds = 0;
     }
-    cur.push({ kind: e.kind, title: e.title || "", parts, local: e });
+    cur.push({ kind: e.kind, title: e.title || "", parts, ...(blocks ? { blocks } : {}), local: e });
     pics += ePics; bytes += eBytes; sounds += eSounds;
   }
   if (cur.length) batches.push(cur);

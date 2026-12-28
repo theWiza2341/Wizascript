@@ -121,14 +121,27 @@ export const soulColor = (s) => SOUL_COLORS[s] || null;
 // a soul of two colours (Switch): its name is half one, half the other
 export const half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
 
+// Blocks point at other cards, artifacts and enchantments by their name. Calls f(node, name) for each; what f returns (a
+// text) becomes the name there.
+const BY_NAME = /_by_name$|card_name|has_artifact$|artifact_of_player$|slot_has_enchantment$/;
+export function eachNamed(x, f) {
+  if (Array.isArray(x)) { for (const v of x) eachNamed(v, f); return; }
+  if (!x || typeof x !== 'object') return;
+  if (BY_NAME.test(x.node || '')) for (const o of [x, x.name]) { const k = o === x ? 'name' : 'value'; if (o && typeof o === 'object' && typeof o[k] === 'string') { const to = f(x, o[k]); if (typeof to === 'string') o[k] = to; } }
+  for (const v of Object.values(x)) eachNamed(v, f);
+}
+
 // These cards, plus any of your cards they mention (cards they add or summon, "choose one" options). For a soul also its
 // own spells, which "add a random spell of your soul" can give.
 export function neededRecords(records, ids) {
   const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r])); const out = new Map(); const todo = [...ids];
   for (const id of ids) if (isSoul(all.get(id))) for (const r of all.values()) if (r.kind === 'spell' && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo.push(r.contentId);
+  const key = (n) => String(n || '').trim().toLowerCase(); const byName = new Map([...all.values()].map((r) => [key(r.definition.name), r.contentId])), byNumber = new Map([...all.keys()].map((id) => [String(numericId(id)), id]));
   while (todo.length) {
     const id = todo.pop(); const r = all.get(id); if (!r || out.has(id)) continue; out.set(id, r);
     const text = JSON.stringify([r.definition, r.implementation]);
+    eachNamed(r.implementation, (node, n) => { const o = byName.get(key(n)); if (o) todo.push(o); });
+    for (const [, n] of text.matchAll(/\{\{(?:CARD|ARTIFACT):(\d+)/g)) if (byNumber.has(n)) todo.push(byNumber.get(n));
     for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text.includes(other) || (isSoul(o) && text.includes(soulKey(other))))) todo.push(other);
   }
   return [...out.values()];

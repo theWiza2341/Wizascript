@@ -7242,6 +7242,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       ...extras,
       el('div', { className: 'wz-ce-hint', style: 'display:flex;gap:10px' },
         el('button', { className: 'link wz-ce-btn', style: 'padding:3px 8px', id: 'wz-ce-autotext', textContent: S.autoText ? 'Text follows powers ✓' : '↻ Text from powers', title: 'Rewrite the card text from your powers', onclick: () => { S.autoText = true; syncText(true); } })),
+      W.wzGallery && !S.rec.wzKeyword ? el('button', { className: 'wz-ce-btn', id: 'wz-ce-submit', textContent: '⬆ Submit to Gallery', title: 'Share this card, with its blocks, in the Card Gallery', onclick: () => submitCard() }) : '',
       u.status);
     if (u.textPanel) card.after(u.textPanel);
     if (u.pop && u.pop.classList.contains('wz-ce-powers')) u.left.append(u.pop);  // 0.24.0: the checklist stays open
@@ -8177,6 +8178,26 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     } catch (e) {
       u.result.replaceChildren(el('div', { className: 'wz-ce-box bad', textContent: 'The engine couldn\'t run: ' + (e.message || e) }));
     }
+  }
+
+  // 0.34.0: Submit to Gallery. The engine checks this card and what it needs; then the Card Gallery's Submit opens with them
+  // (Wizascript, packages/deltacards/submit.js). Nothing is uploaded before the player says so there.
+  async function submitCard() {
+    const u = S.ui; if (u.submitting || !(await save(false))) return; const id = S.rec.contentId;
+    if (isDraft()) { status('Make your card first.', 4000); return; }
+    if (u.result) u.result.remove(); u.submitting = true;
+    const back = () => el('button', { className: 'wz-ce-btn', textContent: 'Close', onclick: () => { u.result.remove(); u.result = null; } });
+    u.result = el('div', { className: 'wz-ce-result', id: 'wz-ce-result' }, el('b', { textContent: 'Checking with the engine…' })); u.root.append(u.result);
+    const no = (...lines) => u.result && u.result.replaceChildren(el('b', { textContent: 'Not ready for the gallery yet' }), ...lines.map((t) => el('div', { className: 'wz-ce-box bad', textContent: t })), back());
+    try {
+      const ids = new Set(await W.wzGallery.needs(id)); const recs = (await allEntities()).filter((r) => ids.has(r.contentId)).sort((a, b) => a.contentId.localeCompare(b.contentId));
+      const loose = recs.filter((r) => r.workspaceValid === false); if (loose.length) { no(`Some blocks aren't finished: ${loose.map((r) => r.definition.name).join(', ')}.`); return; }
+      const py = await engine(); const res = py.globals.get('wz_editor_validate')(JSON.stringify({ schemaVersion: 1, packId: '00000000-0000-4000-8000-00000000c0de', name: 'Submit', entities: recs.map((r) => ({ contentId: r.contentId, kind: r.kind, definition: r.definition, implementation: r.implementation || I().defaultImplementation() })) }));
+      const [code, text] = res.toJs(); res.destroy(); const out = JSON.parse(text);
+      if (code !== 200 || !out.valid) { const name = (x) => { const r = recs.find((y) => y.contentId === x.entityId); return r && r.contentId !== id ? `${r.definition.name}: ` : ''; }; no(...(out.diagnostics || []).slice(0, 5).map((x) => name(x) + x.message)); return; }
+      const why = await W.wzGallery.send(id); if (why) { no(why); return; }
+      if (u.result) { u.result.remove(); u.result = null; } await close();
+    } catch (e) { no('The engine couldn\'t run: ' + (e.message || e)); } finally { u.submitting = false; }
   }
 
   // ---------------------------------------------------------------- open / save / switch

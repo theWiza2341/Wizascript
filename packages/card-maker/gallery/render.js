@@ -41,6 +41,8 @@ export { formatText };
 
 export const rarityColor = (r) => SPECIAL[(r || "").split("_").pop()] || "#fff";
 // A Switch spell's name (a soul idea from the gallery): half PATIENCE, half DETERMINATION, as the soul looks in UT/DR.
+// a spell of several souls (or custom ones): its name in all their colours
+const blend = (souls) => { const c = souls.map((s) => (/^#[0-9a-f]{6}$/.test(s) ? s : soulColor(s) || "#fff")); return c.length < 2 ? { color: c[0] } : { background: `linear-gradient(90deg, ${c.join(", ")})`, webkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }; };
 export const isSwitchSoul = (s) => String(s || "").toUpperCase() === "SWITCH";
 const soulColor = (s) => SPECIAL[s] || (/^#[0-9a-f]{3,8}$/i.test(s || "") ? s : "");
 
@@ -125,7 +127,7 @@ export function tile(p, parts = null) {
       h("div", { class: "wz-gl-arttext" }, h("div", { html: formatText(p.desc, names) })));
   }
   const kind = p.type === "Enchantment" ? "enchant" : p.type.toLowerCase();
-  const name = h("div", { class: "wz-gl-name" }, p.type === "Spell" && isSwitchSoul(p.soul)
+  const name = h("div", { class: "wz-gl-name" }, p.type === "Spell" && (p.souls || []).length ? h("span", { text: p.name || "(no name)", style: blend(p.souls) }) : p.type === "Spell" && isSwitchSoul(p.soul)
     ? h("span", {}, h("b", { class: "wz-gl-switch", text: p.name || "(no name)" }))
     : h("span", { text: p.name || "(no name)", style: { color: p.type === "Spell" ? soulColor(p.soul) : "" } }));
   const tribes = h("div", { class: "wz-gl-tribes" }, (p.tribes || []).map((t, i) => h("img", { src: t.icon, title: t.name || "", alt: "", style: { right: i * 17 + "px" } })));

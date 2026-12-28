@@ -9,6 +9,7 @@
 import { hasInstall, server } from '../../core/account.js';
 import { showCards } from './cards.js';
 import { noteFriends } from './watch.js';
+import { bossChoices, bossLabel, isBoss } from './bosses.js';
 import { NOT_LINKED, bundleFor, connectRoom, deckLabel, duelUrl, errorText, fillDecks, forgetSeat, joinMatch, myLook, openMatch, rememberDeck } from './net.js';
 
 const TYPE = 'DELTACARDS'; const TYPE_KEY = 'underscript.plugin.Wizascript.deltacards.duel.type'; const WATCH_KEY = 'underscript.plugin.Wizascript.deltacards.duel.watch'; const RETRY = [2000, 5000, 15000, 30000, 60000];
@@ -26,7 +27,7 @@ export function startLobby(W) {
   function row(g) {
     const join = el('a', { href: '#' }, t('lobby-join-game', 'Join Game'));
     join.addEventListener('click', (ev) => { ev.preventDefault(); askJoin(g); });
-    return el('tr', { class: 'wz-duel-row', 'data-room': g.id }, ...[g.title, TYPE, g.owner, `${g.n}/2`, g.locked ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'), join].map((x) => el('td', {}, x)));
+    return el('tr', { class: 'wz-duel-row', 'data-room': g.id }, ...[g.title, isBoss(g.boss) ? el('span', {}, TYPE, el('br'), 'vs ', bossLabel(g.boss)) : TYPE, g.owner, `${g.n}/2`, g.locked ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'), join].map((x) => el('td', {}, x)));
   }
   // The page empties its table each time its own list changes, so our rows go back in (after the game's).
   function draw() {
@@ -55,10 +56,11 @@ export function startLobby(W) {
   const primary = (label, action, id) => ({ id, label, cssClass: 'btn-primary', action });
   const info = (text) => W.BootstrapDialog.show({ title: t('dialog-information', 'Information'), message: text, buttons: [primary(t('dialog-ok', 'Ok'), (d) => d.close())] });
   const FIELD = 'background-color:#000;color:#fff'; const checkbox = (id, on) => { const c = el('input', { type: 'checkbox', id, style: 'margin:0 8px 0 0;vertical-align:-2px' }); c.checked = on; return c; };
-  function deckPicker(id) {
+  // host: when joining, the host's boss, or null when they play a deck (then you do too)
+  function deckPicker(id, host) {
     const sel = el('select', { id, class: 'form-control', style: FIELD }, el('option', {}, 'Reading your decks…')); sel.disabled = true;
     const err = el('p', { class: 'wz-duel-err', style: 'color:#ff5b5b;margin:10px 0 0;min-height:1.4em' }, hasInstall() ? '' : NOT_LINKED);
-    fillDecks(W, sel).then((n) => { sel.disabled = !n; if (!n) { sel.append(el('option', {}, 'No finished deck')); err.textContent = 'You have no finished deck.'; } });
+    fillDecks(W, sel, bossChoices(host)).then((n) => { sel.disabled = !n; if (!n) { sel.append(el('option', {}, 'No finished deck')); err.textContent = 'You have no finished deck.'; } });
     return { sel, err };
   }
   let busy = false;
@@ -96,8 +98,8 @@ export function startLobby(W) {
   }).observe(document.body, { childList: true });
 
   function askJoin(g) {
-    if (mine) return; const deck = deckPicker('wz-duel-join-deck'); const pass = g.locked ? el('input', { type: 'password', id: 'wz-duel-pass', class: 'form-control', autocomplete: 'off', style: FIELD }) : null;
-    const box = el('div', {}, el('p', {}, 'Deck : '), deck.sel, pass && el('br'), pass && el('p', {}, `${t('lobby-game-password', 'Password')} : `), pass, deck.err);
+    if (mine) return; const boss = isBoss(g.boss) ? g.boss : null; const deck = deckPicker('wz-duel-join-deck', boss); const pass = g.locked ? el('input', { type: 'password', id: 'wz-duel-pass', class: 'form-control', autocomplete: 'off', style: FIELD }) : null;
+    const box = el('div', {}, boss && el('p', { class: 'wz-duel-vs' }, 'You\'ll fight : ', bossLabel(boss)), el('p', {}, 'Deck : '), deck.sel, pass && el('br'), pass && el('p', {}, `${t('lobby-game-password', 'Password')} : `), pass, deck.err);
     W.BootstrapDialog.show({ title: t('lobby-join-game', 'Join Game'), message: () => W.jQuery(box), buttons: [
       primary(t('lobby-join-game', 'Join Game'), async (d) => {
         if (deck.sel.disabled) return; if (pass && !pass.value) { pass.focus(); return; }
@@ -110,13 +112,13 @@ export function startLobby(W) {
   function enter(room, token, seat, deck) {
     noteFriends(W);   // (who may see your hand, if the match can be watched)
     const line = (label, ...x) => el('p', {}, `${label} : `, ...x); const btn = (id, label) => el('button', { type: 'button', id, class: 'btn btn-primary', style: 'margin-right:8px' }, label);
-    const ui = { name: el('span', { class: 'gameName' }), alt: el('span'), watch: el('span'), opp: el('span', { class: 'opponent' }), cards: el('p', { style: 'display:none' }), note: el('p', { id: 'wz-duel-note', style: 'color:#aaa;min-height:1.4em' }) };
+    const ui = { name: el('span', { class: 'gameName' }), alt: el('span'), watch: el('span'), boss: el('p', { style: 'display:none' }), opp: el('span', { class: 'opponent' }), cards: el('p', { style: 'display:none' }), note: el('p', { id: 'wz-duel-note', style: 'color:#aaa;min-height:1.4em' }) };
     const start = btn('wz-duel-start', t('lobby-start-game', 'Start game')); const ready = btn('wz-duel-ready', 'Ready'); const cancel = btn('wz-duel-cancel', t('lobby-cancel', 'Cancel'));
     const friends = checkbox('wz-duel-friends', false); try { friends.checked = /^(1|true)$/.test(localStorage.getItem('underscript.custom.friendsOnly') || ''); } catch (e) { /* no storage */ }
     // the page's own heading, so it looks the same
     const model = document.querySelector('#state2 h1, #state2 h2, #state2 h3'); const head = el(model ? model.tagName : 'h2', { class: model ? model.className : null }, seat ? t('lobby-game-room', 'Game room') : t('lobby-your-game', 'Your game'));
     const box = el('div', { id: 'wz-duel-room' }, head, line(t('lobby-game-name', 'Game name'), ui.name), line(t('lobby-game-type', 'Game Type'), TYPE), line('Deck', deck),
-      el('p', { title: ALT_NOTE }, `${ALT} : `, ui.alt), el('p', { title: WATCH_NOTE }, `${WATCH} : `, ui.watch), line(t('lobby-opponent', 'Opponent'), ui.opp), ui.cards, seat ? null : el('p', {}, el('label', { style: 'font-weight:normal;margin:0' }, friends, 'Friends only')), ui.note, seat ? ready : start, cancel);
+      el('p', { title: ALT_NOTE }, `${ALT} : `, ui.alt), el('p', { title: WATCH_NOTE }, `${WATCH} : `, ui.watch), line(t('lobby-opponent', 'Opponent'), ui.opp), ui.boss, ui.cards, seat ? null : el('p', {}, el('label', { style: 'font-weight:normal;margin:0' }, friends, 'Friends only')), ui.note, seat ? ready : start, cancel);
     lobby.style.display = 'none'; lobby.after(box);
     // the opponent's own cards, to read before Ready
     const see = el('a', { href: '#', id: 'wz-duel-see', title: 'Cards they made themselves. Not their deck.' }); let shown = null; see.addEventListener('click', (ev) => { ev.preventDefault(); net.send({ t: 'cards' }); });
@@ -135,6 +137,7 @@ export function startLobby(W) {
       const had = now && now.names[1]; const was = now && now.ready; now = r; const other = r.names[1 - seat]; const ours = !!r.ready;
       ui.name.textContent = r.title; ui.alt.textContent = r.altgen ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.watch.textContent = r.watch ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.opp.replaceChildren(other || ''); const own = (other && r.own && r.own[1 - seat]) || 0; if (had !== r.names[1] && !seat) hideCards();
       ui.cards.style.display = other ? '' : 'none'; see.textContent = `See ${own === 1 ? 'it' : 'them'} (${own})`; ui.cards.replaceChildren('Their own cards : ', own ? see : t('lobby-no', 'NO'));
+      const foe = other && (r.bosses || [])[1 - seat]; ui.boss.style.display = isBoss(foe) ? '' : 'none'; ui.boss.replaceChildren('They play as : ', isBoss(foe) ? bossLabel(foe) : '');
       if (!seat && other) {
         const x = el('span', { id: 'wz-duel-ban', class: 'glyphicon glyphicon-remove red pointer', style: 'vertical-align:middle;margin-left:8px', title: 'Ban from this room' }); x.addEventListener('click', () => net.send({ t: 'ban' })); ui.opp.append(x);
         if (had !== other) { if (friends.checked && !isFriend(other)) { net.send({ t: 'ban' }); return; } call('PLAYER JOINED'); }

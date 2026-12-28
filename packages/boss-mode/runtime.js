@@ -40,6 +40,7 @@ import { openDeck } from '../deltacards/decks/store.js';
 import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from '../deltacards/duel/pictures.js';
 import { createDuelWatch } from '../deltacards/duel/watch.js';
 import { NOT_LINKED, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
+import { bossDress } from '../deltacards/duel/bosses.js';
 import { hasInstall } from '../core/account.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, spectateLink, stripBossArtifacts } from './look.js';
 import { createWatchHost } from './watch-host.js';
@@ -146,8 +147,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   let picked = null;   // this match's { bg, music }
   function pickLook() {
     if (picked) return picked;
-    const bg = bossLook && bossLook.background != null ? bossLook.background : 1 + Math.floor(Math.random() * 85);
-    picked = { bg, music: customLook.music ? CUSTOM_THEME : bossLook && bossLook.music != null ? bossLook.music : bg };
+    const look = bossLook || (duelBoss() && BOSS_LOOK[duelBoss().id]); const bg = look && look.background != null ? look.background : 1 + Math.floor(Math.random() * 85);
+    picked = { bg, music: customLook.music ? CUSTOM_THEME : look && look.music != null ? look.music : bg };
     picked.theme = oneTheme(W, picked.music, customLook.music, note);
     return picked;
   }
@@ -189,6 +190,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     W.playJingle = wrapped;
   }
   let bossLook = null;
+  let duelBosses = [null, null];   // two players: the boss each of them plays as, if any (duel/bosses.js)
+  const duelBoss = () => duelBosses.find(Boolean) || null;   // (the host is one whenever the other player is)
   // Boss artifacts have no final art yet (user, 2026-12-03): they still run in the engine (effects, battle
   // log), but the page never draws them; their effects are spelled out in the soul's text instead.
   // game.js copes with an artifact effect whose icon isn't there (it just finds nothing to highlight).
@@ -225,7 +228,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       // (/musics/themes/<music>.ogg), defaulting to the background's own theme (wz-look-review.js finds both).
       hookJingles();
       spectateLink(W, () => (duelRoom ? duel.link() : watch && watch.room() ? `${location.origin}/Spectate?wzWatch=${watch.room()}&side=player` : null));
-      if (duelRoom) { setEndLinks(); return; }   // two players: the page's own random background and theme (or your profile skin's)
+      if (duelRoom && !duelBoss()) { setEndLinks(); return; }   // two players: the page's own random background and theme (or your profile skin's)
       const { bg, music, theme } = pickLook();
       if (waveCfg) hookBlackOut();
       W.numBackground = music; // game.js's own variable (its music toggle replays this theme)
@@ -310,7 +313,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       if (/Error/.test(action)) note('engine error message', text.slice(0, 500));
       // Match over: stop keeping the boss background, so game.js's game over screen can go black.
       if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') lookBg = null;
-      if (action === 'connect' && !duelRoom) pickLook();
+      if (action === 'getShowMulligan' && duelRoom && duel.isBoss()) return;
+      if (action === 'connect' && (!duelRoom || duelBoss())) pickLook();
       this._emit('message', new MessageEvent('message', { data: text }));
       if (action === 'connect') { applyMatchLook(); }
       if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') { stats.result = action; stats.endedAt = Math.round(performance.now() - t0); }
@@ -1426,7 +1430,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       registerArt(`/images/enchants/overlays/${en.name}.png`, ov || MISSING_GIF);
       registerArt(`/images/enchants/logs/${en.name}.png`, bg || ov || MISSING_GIF);
     }
-    if (bossId === 'gallery') {
+    if (bossId === 'gallery' || duelBosses.some((b) => b && b.id === 'gallery')) {
       registerArt('/images/avatars/Wz_Wiza.png', WIZA_AVATAR);
       registerArt('/images/profiles/Wz_Wiza.png', WIZA_PROFILE);
       // Balance's status icon (16×16 green check): UC draws images/powers/<status name>.png.
@@ -1640,16 +1644,18 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const wipe = (dir) => { for (const n of py.FS.readdir(dir)) if (n !== '.' && n !== '..') { const p = `${dir}/${n}`; if (py.FS.isDir(py.FS.stat(p).mode)) { wipe(p); py.FS.rmdir(p); } else py.FS.unlink(p); } };
       wipe('/dc/custom_content');
       const got = mergeBundles(s.decks, seat); let shared = '';
-      if (s.altgen || usesPool(got.decks)) { await prepareGallery(); shared = ['cards.py', 'pool.json'].map((f) => py.FS.readFile(`/dc/custom_content/gallery_${f}`, { encoding: 'utf8' })).join('\n'); }
+      duelBosses = got.bosses; const files_ = [...new Set(duelBosses.filter(Boolean).map((b) => b.id))].sort().map((id) => { py.FS.writeFile(`/dc/custom_content/boss_${id}.py`, BOSS_FILES[id]); return BOSS_FILES[id]; });
+      if (duelBoss()) customLook = await resolveCustomLook(BOSS_LOOK[duelBoss().id], DEFAULT_ART_BASE, note);
+      if (s.altgen || usesPool(got.decks) || duelBosses.some((b) => b && b.id === 'gallery')) { await prepareGallery(); shared = ['cards.py', 'pool.json'].map((f) => py.FS.readFile(`/dc/custom_content/gallery_${f}`, { encoding: 'utf8' })).join('\n'); }
       await py.runPythonAsync(DUEL_PY);
       if (got.entities.length) await prepareEditorCards(null, got);
       if (picturesShown(room)) await loadPictures();   // (after your own cards: a soul of theirs keeps its heart, and your pictures win)
       const built = JSON.parse(call('wz_build', true)); formatTexts(built); showCustomOnPage(built); noteEditorCards();
       const st = JSON.parse(String(call('wz_editor_state'))); const decks = got.decks.map((d) => engineDeck(d, st.ids || {}, got.entities, st.skipped));
       for (const d of got.entities) { const id = (st.ids || {})[d.contentId]; if (id != null) customIds.add(id); }
-      const looks = {}; s.looks.forEach((l, i) => { const o = {}; if (l.level) o.level = l.level; if (l.avatar) o.avatar = { image: l.avatar, rarity: l.rarity }; if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, ' '), image: l.banner }; looks[i === seat ? 1 : 2] = o; });
-      const files = [VERSION, DC_SHA, SETUP_PY, MATCH_PY, DUEL_PY, CARDS_LIVE_PY, WZ_IR_EXT_PY, shared].join('\n');
-      const r = JSON.parse(call('wz_duel_start', JSON.stringify({ seat, decks, names: s.names, seed: s.seed, altgen: s.altgen, watch: s.watch, waits: matchWaits('uc'), files })));
+      const looks = {}; s.looks.forEach((l, i) => { const o = {}; if (l.level) o.level = l.level; if (l.avatar) o.avatar = { image: l.avatar, rarity: l.rarity }; if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, ' '), image: l.banner }; looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o; });
+      const files = [VERSION, DC_SHA, SETUP_PY, MATCH_PY, DUEL_PY, CARDS_LIVE_PY, WZ_IR_EXT_PY, shared, ...files_].join('\n');
+      const r = JSON.parse(call('wz_duel_start', JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, altgen: s.altgen, watch: s.watch, waits: matchWaits('uc'), files })));
       call('wz_set_looks', JSON.stringify(looks)); mineAt.set(0, r.hash);
       engineReady = true; ready = true; stats.times.engineReady = Math.round(performance.now() - t0);
       setStage(goNow ? 'Going back to the match…' : `Ready. Waiting for ${s.names[1 - seat]}…`, 1); if (!goNow) net.send({ t: 'ready', fp: r.fp }); begun();
@@ -1685,6 +1691,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       started = true; stats.times.start = Math.round(performance.now() - t0); ui.ov.remove(); note('match started', { seat });
       if (!eng) turnIs({ from: 0, mine: false, setup: true, asked: true });
       const away = gone(); since -= away * 1000; call('wz_duel_show', spent()); if (fake) fake._open(); showBar();
+      if (duelBosses[seat] && eng.setup && eng.asked) command('{"action":"mulligan","ids":[]}');   // (a boss's real deck comes in after the mulligan: nothing to pick)
       if (!ended()) keepMatch({ room, token, seat, vs: setup.names[1 - seat] }); setInterval(clock, 250); watching.start();
     }
     // An open choice of yours holds the page's messages back until you answer; when the time or the match runs out, nobody will.
@@ -1706,7 +1713,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     // are whose (`own`: they stay a "?" there too, until the spectator asks for them) or don't exist (`blank`).
     let content = null;
     function watchStuff() {
-      if (content) return content; const c = { ...watchContent(), boss: 'duel', mode: null }; c.translations = { ...c.translations, ...editorKeywords }; c.souls = editorSouls.map(({ key, color, color2 }) => ({ key, color, color2 })); c.own = {}; c.blank = []; const v = customView || {};
+      if (content) return content; const c = { ...watchContent(), boss: 'duel', mode: null, bosses: duelBosses }; c.translations = { ...c.translations, ...editorKeywords }; c.souls = editorSouls.map(({ key, color, color2 }) => ({ key, color, color2 })); c.own = {}; c.blank = []; const v = customView || {};
       for (const [list, paths] of [[v.cards, ['cards/']], [v.artifacts, ['artifacts/', 'artifacts/overlays/']]]) for (const x of list || []) if (x.clientAssetId) for (const p of paths) c.own[`/images/${p}${x.image}.png`] = x.clientAssetId;
       for (const x of v.enchantments || []) if (x.clientAssetId) for (const p of ['backgrounds', 'logs']) c.own[`/images/enchants/${p}/${x.name}.png`] = x.clientAssetId;
       for (const [u, to] of artSwap.entries()) { const p = new URL(u).pathname; if (/^(data|blob):/.test(to) && !artUrls[p] && !c.own[p] && !/^\/images\/(souls|enchants|breakAnimations)\//.test(p)) c.blank.push(decodeURIComponent(p)); }
@@ -1714,7 +1721,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     }
     const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call('wz_duel_snapshot', k, spent())) });
     api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), afk: !!(eng && eng.afk), short: !!(eng && eng.short), watching: watching.counts() });
-    return { page, enter, prepare, command, withMine, saw, link: () => (setup && setup.watch ? `${location.origin}/Spectate?wzWatch=${room}&seat=${seat}` : null), own: watching.own, pub: watching.pub };
+    return { page, enter, prepare, command, withMine, saw, isBoss: () => !!duelBosses[seat], link: () => (setup && setup.watch ? `${location.origin}/Spectate?wzWatch=${room}&seat=${seat}` : null), own: watching.own, pub: watching.pub };
   })() : null;
 
   // ---------- go ----------

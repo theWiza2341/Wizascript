@@ -20,6 +20,7 @@ import { isPluginEnabled } from "../core/plugins.js";
 import { heart, poolArt, poolSouls, readPool, soulCss } from "../deltacards/content.js";
 import { bossById } from "./bosses.js";
 import { BOSS_LOOK, bossLevel } from "./look.js";
+import { isBoss } from "../deltacards/duel/bosses.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
 
@@ -73,11 +74,18 @@ function sharedSouls() {
 }
 function duelRow(r) {
   const cells = r.players.slice(0, 2).map((p, seat) => {
+    const href = `/Spectate?wzWatch=${encodeURIComponent(r.id)}&seat=${seat}`; const who = String(p.name || "?").slice(0, 32);
+    if (isBoss(p.boss)) {   // a player as a boss: the boss's own look, with the player's name
+      const look = BOSS_LOOK[p.boss.id], b = bossById(p.boss.id), wiza = p.boss.id === "gallery";
+      const td = cell({ banner: wiza ? WIZA_PROFILE : `images/profiles/${look.profileSkin.image}.png`, avatar: wiza ? WIZA_AVATAR : `images/avatars/${look.avatar.image}.png`, rarity: look.avatar.rarity, soul: "MONSTER", soulText: "MONSTER",
+        name: `${who} (${b.name})`, extra: p.boss.bad ? el("span", { style: `color:${RED}` }, "Bad Time") : null, level: bossLevel(p.boss.id), href, title: `Deltacards match: watch ${who} as ${b.name}` });
+      if (wiza) td.style.backgroundSize = "100% 100%"; return td;
+    }
     const custom = /^WZS[0-9A-F]{32}$/.test(String(p.soul)); const color = custom && /^#[0-9a-f]{6}$/i.test(String(p.color)) ? p.color : null; const known = custom && !color ? sharedSouls().find((s) => s.key === p.soul) : null; const soul = SOULS.includes(p.soul) ? p.soul : known ? known.key : "DETERMINATION";
     return cell({
       banner: image("profiles", p.banner, "images/profiles/Base.png"), avatar: image("avatars", p.avatar, null), rarity: RARITIES.includes(p.rarity) ? p.rarity : "COMMON",
-      soul: color ? "" : soul, soulText: soul, soulPic: color ? heart(color) : known ? known.picture : null, color, name: String(p.name || "?").slice(0, 32), level: Number.isInteger(p.level) && p.level > 0 ? p.level : "?",
-      href: `/Spectate?wzWatch=${encodeURIComponent(r.id)}&seat=${seat}`, title: `Deltacards match: watch ${String(p.name || "?").slice(0, 32)}`,
+      soul: color ? "" : soul, soulText: soul, soulPic: color ? heart(color) : known ? known.picture : null, color, name: who, level: Number.isInteger(p.level) && p.level > 0 ? p.level : "?",
+      href, title: `Deltacards match: watch ${who}`,
     });
   });
   const tr = el("tr", { class: "wz-boss-live", "data-room": r.id }, ...cells, el("td", { class: "home-match-time WZDUEL", style: `color:${RED};border-left:3px solid ${RED}` }, clock(r.startedAt)));

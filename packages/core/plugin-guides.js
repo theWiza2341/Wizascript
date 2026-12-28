@@ -170,6 +170,7 @@ const GUIDES = {
       '<b>Deltacards Editor</b>: make your own cards with blocks, then try them in a test match.',
       '<b>Deltacards Decks</b>: see those cards, and ones from the Card Gallery, on the Decks, Crafting and Artifacts pages, and build decks with them.',
       '<b>Multiplayer</b>: on the Custom page, <b>Create game</b> with Game Type <b>DELTACARDS</b>. You need a linked account.',
+      '<b>Bosses</b>: with Legacy Boss Mode on, you can host a game as a boss.',
       '<b>Watching</b>: live matches are on the home page. Click a player to watch their side. Only their friends see their hand.',
       'Nothing here is sent to Undercards, and nothing counts for quests, Elo or rewards.',
       'It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time loads about 30 MB, then it\'s cached.'

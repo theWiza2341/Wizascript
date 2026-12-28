@@ -176,7 +176,7 @@ class GallerySoul(Soul):
             return
         in_hand = sum(1 for c in me.hand.cards if c.template.id == DUMMY)
         yield ((HAND | DECK) & (TEMPLATE_ID == DUMMY)).erase()
-        hard = getattr(game, 'wz_boss_mode', 'normal') == 'badtime'
+        hard = getattr(game, 'wz_boss_modes', {}).get(me.id, getattr(game, 'wz_boss_mode', 'normal')) == 'badtime'
         ids, quests = build_all(load_pool()) if hard else build_deck(load_pool(), game.rng)
         game.rng.shuffle(ids)
         game.wz_gallery_deck = list(ids)

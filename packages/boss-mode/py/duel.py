@@ -101,6 +101,51 @@ wz_ser.ViewSerializer.card_is_visible = staticmethod(_wz_visible)
 _wz_prev_hand_view = wz_ser.ViewSerializer.hand_view
 wz_ser.ViewSerializer.hand_view = lambda self, player: [] if _WzNoHand.on else _wz_prev_hand_view(self, player)
 
+# A player as a boss (1.10.0): its soul, HP and artifacts come from WZ_BOSSES (match.py), and its soul swaps in its deck, as in
+# Boss Mode. The artifacts that only carry its passive are shown to that player alone (their counters matter to them); everyone
+# else gets the soul's text, as against the boss itself.
+def _wz_boss_shown(owner, a):
+    hidden = WZ_DUEL.get('hidden')
+    return not hidden or getattr(a, 'definition_id', None) not in hidden or (owner is WZ_DUEL['me'] and not _WzNoHand.on)
+_wz_prev_arts = wz_ser.ViewSerializer.artifacts_map_view
+wz_ser.ViewSerializer.artifacts_map_view = lambda self: ({p.value: [self.artifact_view(a) for a in self.game.player(p).artifacts if _wz_boss_shown(p, a)] for p in (PlayerId.P1, PlayerId.P2)}
+                                                         if WZ_DUEL.get('hidden') else _wz_prev_arts(self))
+_wz_prev_duel_connect = wz_adapter.FrontendAdapter.connect_event
+def _wz_duel_connect(self, *, viewer_id, **kw):
+    ev = _wz_prev_duel_connect(self, viewer_id=viewer_id, **kw)
+    if WZ_DUEL.get('hidden'):
+        shown = self.views.artifacts_map_view()
+        ev['yourArtifacts'], ev['enemyArtifacts'] = (json.dumps(shown[p.value]) for p in (viewer_id, viewer_id.opponent()))
+    return ev
+wz_adapter.FrontendAdapter.connect_event = _wz_duel_connect
+
+def _wz_boss_deck(b, seed):
+    boss = WZ_BOSSES[b['id']]
+    arts = list(boss['artifacts']) + (boss['hard'] if b.get('bad') else [])
+    WZ_EXTRA_ARTS.update(boss['hard'])
+    if boss.get('gallery'):
+        import random as _random
+        gm = _wz_gallery_module()
+        extra = gm.all_artifacts(gm.load_pool()) if b.get('bad') else gm.pick_artifacts(gm.load_pool(), _random.Random(seed))
+        WZ_EXTRA_ARTS.update(extra)
+        arts += extra
+    return {'soul': boss['soul'], 'cardIds': [1] * 25, 'artifactIds': arts}
+
+def _wz_play_for(s, card_id):
+    _wz_run(s._handle_text_message(json.dumps({'action': 'playSpell', 'id': str(card_id)})))
+
+def _wz_omega():
+    # Omega Flowey's seat, when it's his turn and he's free to act: Save and Load aren't the player's to decide (py/omega.py)
+    g = WZ_DUEL['hosted'].game
+    pid = getattr(g, 'wz_omega_pid', None)
+    if pid is None or g.game_over or WZ_DUEL['err'] or not g.setup_complete or g.turn_player.id is not pid:
+        return None, None
+    s = WZ_DUEL['sessions'][0 if pid is PlayerId.P1 else 1]
+    if not isinstance(s._current_request(), wz_session.PendingPlayerActionRequest):
+        return None, None
+    import sys
+    return s, next(m for m in list(sys.modules.values()) if hasattr(m, 'human_save') and hasattr(m, 'human_load'))
+
 def _wz_pub(events):
     try:
         js.wzSpectate_('pub', json.dumps(events, default=str))
@@ -278,6 +323,12 @@ def wz_duel_start(spec_json):
         _wz_second_seat()
     seats = (PlayerId.P1, PlayerId.P2)
     me = seats[spec['seat']]
+    bosses = [b if b and b.get('id') in WZ_BOSSES else None for b in (spec.get('bosses') or [None, None])]
+    for i, b in enumerate(bosses):
+        if b:
+            spec['decks'][i] = _wz_boss_deck(b, int(spec['seed']) + i)
+    WZ_EXTRA_SOUL = {WZ_BOSSES[b['id']]['soul'] for b in bosses if b} or None
+    WZ_DUEL['hidden'] = {a for b in bosses if b for a in WZ_BOSSES[b['id']]['artifacts'] + WZ_BOSSES[b['id']]['hard']}
     waits = dict(WAIT_TIMES)
     waits.update({k: float(v) for k, v in (spec.get('waits') or {}).items()})
     hosted = HostedGame.create(
@@ -289,6 +340,14 @@ def wz_duel_start(spec_json):
     hosted.game.wz_library = 'gallery' if spec.get('altgen') else 'game'
     for p, name in zip(seats, spec['names']):
         hosted.usernames[p] = str(name)
+    if any(bosses):
+        hosted.game.wz_boss_hps, hosted.game.wz_boss_modes = {}, {}
+        hosted.game.wz_double_deck = not all(bosses)        # (Sans doubles the other deck, but a boss brings its own)
+        for p, b in zip(seats, bosses):
+            if b:
+                pl = hosted.game.player(p)
+                pl.max_hp = pl.hp = hosted.game.wz_boss_hps[p] = WZ_BOSSES[b['id']]['hp']
+                hosted.game.wz_boss_modes[p] = 'badtime' if b.get('bad') else 'normal'
     page = _WzPage()
     WZ_HOSTED = hosted
     WZ_DUEL.update(on=True, me=me, page=page, hosted=hosted, logs=False, err=None, watch=bool(spec.get('watch')), publogs=[],
@@ -402,7 +461,13 @@ def _wz_duel_move(m):
         game.rng = GameRNG.from_seed(int(m['d']))
         s = WZ_DUEL['sessions'][m['s']]
         try:
-            _wz_run(s._handle_text_message(json.dumps(m['c'])))
+            omega, om = _wz_omega() if m['c'].get('action') == 'endTurn' else (None, None)
+            load = om.human_load(game, s.player_id) if omega is s else None
+            if load is not None:
+                _wz_run(s.send_event({'action': 'getTempCancel'}))      # (his page had begun to end the turn)
+                _wz_play_for(s, load)
+            else:
+                _wz_run(s._handle_text_message(json.dumps(m['c'])))
         except FatalProtocolError:
             # a move that makes no sense any more (late, or sent twice): both games refuse it the same way
             if s._is_mine():
@@ -414,6 +479,14 @@ def _wz_duel_move(m):
             import traceback
             WZ_DUEL['err'] = repr(e)[:300]
             js.console.error('[wzDuel] engine stopped: ' + ''.join(traceback.format_exception(e)))
+    try:
+        omega, om = _wz_omega()
+        save = om.human_save(game, omega.player_id) if omega is not None else None
+        if save is not None:
+            _wz_play_for(omega, save)
+    except Exception as e:
+        WZ_DUEL['err'] = repr(e)[:300]
+        js.console.error('[wzDuel] Save failed: ' + repr(e))
     if _wz_turn_key() != WZ_DUEL['turn_key']:
         WZ_DUEL.update({'from': m['n'], 'turn_key': _wz_turn_key(), 'acted': False, 'short': bool(game.setup_complete and game.turn_player and game.turn_player.id in WZ_DUEL['afk'])})
     limit = str(game.termination_reason or '').startswith('resource_limit:')

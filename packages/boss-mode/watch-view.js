@@ -16,6 +16,7 @@
 import { authed, call, hasInstall, server } from "../core/account.js";
 import { bossById } from "./bosses.js";
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, spectateLink, stripBossArtifacts } from "./look.js";
+import { bossName, isBoss } from "../deltacards/duel/bosses.js";
 import { createArtSwap, MISSING_GIF } from "./art-swap.js";
 import { enchantLook, enchantPicture } from "../deltacards/enchant-look.js";
 import { VIEWER_DROP } from "./watch-host.js";
@@ -43,6 +44,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
   const api = { log, debug: false, status: () => ({ room, side, meta, live, ended }) };
   W.wzWatch = api;
 
+  let wiza = false;
   let meta = null, live = false, ended = false, ws = null, pingTimer = null, contentApplied = false;
   let hide = false, bossId = null, look = null, customLook = { background: null, music: null }, lookApplied = false;
   const animationsOff = lsOn("bossMode.disableAnimations");
@@ -197,7 +199,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
       const none = has("backgrounds") || has("overlays") ? null : enchantPicture(name, enchantLook());   // no picture at all: the viewer's own pick
       for (const kind of ["backgrounds", "overlays", "logs"]) if (!has(kind)) artSwap.registerArt(`/images/enchants/${kind}/${name}.png`, (kind !== "overlays" && none) || MISSING_GIF);
     }
-    if (bossId === "gallery") {
+    if (bossId === "gallery" || wiza) {
       artSwap.registerArt("/images/avatars/Wz_Wiza.png", WIZA_AVATAR);
       artSwap.registerArt("/images/profiles/Wz_Wiza.png", WIZA_PROFILE);
       artSwap.registerArt("/images/powers/Balance.png", BALANCE_ICON);
@@ -236,7 +238,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
   }
   let theme = null;   // (one theme from the start: look.js, oneTheme)
   function pickTheme() {
-    if (theme || duel) return; const music = customLook.music ? "wz:custom-theme" : look && look.music != null ? look.music : look && look.background != null ? look.background : 1;
+    if (theme || (duel && !look)) return; const music = customLook.music ? "wz:custom-theme" : look && look.music != null ? look.music : look && look.background != null ? look.background : 1;
     theme = { music, ...oneTheme(W, music, customLook.music, note) };
   }
   function hookJingles() {
@@ -251,7 +253,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     lookApplied = true;
     try {
       hookJingles(); spectatorPage(); spectateLink(W, () => `${location.origin}/Spectate?wzWatch=${room}&${duel ? `seat=${duelSeat}` : `side=${side}`}`);
-      if (duel) return;   // (two players: the page's own background and theme, as in their match)
+      if (duel && !look) return;   // (two players: the page's own background and theme, as in their match)
       const bg = look && look.background != null ? look.background : 1;
       pickTheme(); const { music } = theme;
       W.numBackground = music;
@@ -326,7 +328,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
   function showDuelBanner() {
     if (!meta || !Array.isArray(meta.names)) return; if (!document.body) { document.addEventListener("DOMContentLoaded", showDuelBanner, { once: true }); return; }
     let who = document.getElementById("wzw-who"); if (!who) { who = el("div", { id: "wzw-who", style: "position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid #fff;border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none" }); document.body.append(who); }
-    const [me, them] = [meta.names[duelSeat], meta.names[1 - duelSeat]]; who.replaceChildren(`\u{1F441} Watching ${me} vs ${them}${away && !ended ? `. ${me} left, but can still come back.` : ""}`);
+    const as = (s) => { const b = (meta.bosses || [])[s]; return isBoss(b) ? ` as ${bossName(b)}` : ""; }; const [me, them] = [meta.names[duelSeat], meta.names[1 - duelSeat]]; who.replaceChildren(`\u{1F441} Watching ${me}${as(duelSeat)} vs ${them}${as(1 - duelSeat)}${away && !ended ? `. ${me} left, but can still come back.` : ""}`);
     if (!Object.keys(own).length) return;
     const b = el("a", { href: "#", id: "wzw-pics", title: "Cards they made themselves: nobody has reviewed these pictures", style: "pointer-events:auto;color:#7fc4ff;margin-left:8px" }, picturesShown(room) ? "Hide pictures" : "Show pictures"); b.addEventListener("click", (ev) => { ev.preventDefault(); showPictures(room, !picturesShown(room)); location.reload(); }); who.append(b);
   }
@@ -335,7 +337,9 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
   function onMeta(m) {
     meta = m || {};
     bossId = String(meta.boss || "");
-    look = BOSS_LOOK[bossId] || null;
+    const played = duel && Array.isArray(meta.bosses) ? meta.bosses.filter(isBoss) : [];   // (two players: someone plays as a boss)
+    look = BOSS_LOOK[bossId] || (played[0] && BOSS_LOOK[played[0].id]) || null;
+    wiza = played.some((b) => b.id === "gallery");
     hide = hiddenBossArtifacts(bossId);
     if (document.body) showBanner(); else document.addEventListener("DOMContentLoaded", showBanner, { once: true });
   }

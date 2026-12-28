@@ -328,7 +328,7 @@ def _wz_validate_core(deck, content):
         return out
 def _wz_validate(deck, content):
     arts = list(deck.get('artifactIds') or [])
-    extra = [a for a in arts if a in WZ_EXTRA_ARTS] if WZ_EXTRA_SOUL in (None, deck.get('soul')) else []
+    extra = [a for a in arts if a in WZ_EXTRA_ARTS] if WZ_EXTRA_SOUL is None or deck.get('soul') in (WZ_EXTRA_SOUL if isinstance(WZ_EXTRA_SOUL, set) else (WZ_EXTRA_SOUL,)) else []
     if not extra:
         return _wz_validate_core(deck, content)
     base = dict(deck)

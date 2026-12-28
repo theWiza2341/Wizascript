@@ -452,6 +452,78 @@ class OmegaBadTime(Artifact):
         yield YOU.buff(hp=+30)
 
 
+# ---------------------------------------------------------------- a player as Omega Flowey (1.10.0, py/duel.py)
+# The player makes every choice but these: when the board is Saved and Loaded. The same rolls as the bot's, taken whenever the
+# board has changed in his turn. A Save is cast at once. A Load waits until he ends his turn: then the save is loaded and the
+# turn goes on, so he can still attack twice, as the bot does. Both return the id of the card to play, or None.
+
+def _human_cast(game, me, tid):
+    if len(me.hand) >= MAX_HAND_SIZE:
+        return None
+    c = game.create_card(tid, controller_id=me.id, zone=CardZone.DECK)
+    me.deck.add(c)
+    game.move_card(c, me.id, CardZone.HAND)
+    game.rules.invalidate()
+    return c.id
+
+
+def _human_used(game, pid):
+    used = getattr(game, 'wz_omega_used', None)
+    if used is None or used[0] != (game.turn, pid):
+        used = game.wz_omega_used = [(game.turn, pid), {'save': 0, 'load': 0}]
+    return used[1]
+
+
+def human_save(game, pid):
+    me, used, turn = game.player(pid), _human_used(game, pid), (game.turn, pid)
+    roll = lambda p: p > 0 and game.rng.randint(0, 9999) < p * 10000
+    t, now, saved = thresholds(game), board_score_now(game, pid), board_score_saved(game, pid)
+    if getattr(game, 'wz_omega_decay_turn', None) != turn:      # (as the bot: once per turn, see decay_chance)
+        game.wz_omega_decay_turn = turn
+        if used['save'] < MAX_SAVES_PER_TURN and saved is not None and roll(decay_chance(game)):
+            card = _human_cast(game, me, SAVE_ID)
+            if card is not None:
+                used['save'] += 1
+                game.wz_omega_rollkey = None
+                return card
+    key = (game.turn, round(now, 2), None if saved is None else round(saved, 2))
+    if getattr(game, 'wz_omega_rollkey', None) == key:
+        return None                                              # the board is as it was at the last roll
+    game.wz_omega_rollkey = key
+    if used['load'] < MAX_LOADS_PER_TURN and saved is not None and saved > now + LOAD_GAIN:
+        p = _chance(-now, t['LOAD_MIN'], t['LOAD_MAX'])
+        if getattr(game, 'wz_omega_pending_load', None) != turn and roll(p):
+            game.wz_omega_pending_load, game.wz_omega_pending_p = turn, p
+        return None
+    if used['save'] < MAX_SAVES_PER_TURN and getattr(game, 'wz_omega_loaded', None) != turn and (saved is None or now >= saved):
+        p = _chance(now, t['SAVE_MIN'], t['SAVE_MAX'])
+        if roll(p):
+            card = _human_cast(game, me, SAVE_ID)
+            if card is not None:
+                used['save'] += 1
+                game.wz_omega_pending_flip = p
+                return card
+    return None
+
+
+def human_load(game, pid):
+    me, used, turn = game.player(pid), _human_used(game, pid), (game.turn, pid)
+    if getattr(game, 'wz_omega_pending_load', None) != turn or used['load'] >= MAX_LOADS_PER_TURN:
+        return None
+    game.wz_omega_pending_load = None
+    saved = board_score_saved(game, pid)
+    if saved is None or saved <= board_score_now(game, pid) + LOAD_GAIN:
+        return None                                              # what he played since is better than the save
+    card = _human_cast(game, me, LOAD_ID)
+    if card is not None:
+        game.wz_omega_save_loads = (getattr(game, 'wz_omega_save_loads', 0) or 0) + 1
+        add_flip_bonus(game, getattr(game, 'wz_omega_pending_p', 0.0))
+        game.wz_omega_loaded = turn
+        used['load'] += 1
+        game.wz_omega_rollkey = None
+    return card
+
+
 # ---------------------------------------------------------------- bot rule (runtime patch)
 
 def _patch_simple_ai():

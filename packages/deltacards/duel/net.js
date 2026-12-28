@@ -10,6 +10,7 @@ import { readSelfLook } from '../../core/self-look.js';
 import { BASE_WORD_COLORS } from '../../patch-maker/formatting.js';
 import { dressSoulSelect } from '../soul-select.js';
 import { sendPictures } from './pictures.js';
+import { bossOf } from './bosses.js';
 
 export const duelUrl = (room = 'new') => `${location.origin}/Spectate?wzDuel=${room}`;
 export const isRoom = (x) => /^[0-9a-f]{64}$/.test(String(x || ''));
@@ -17,7 +18,8 @@ export const isRoom = (x) => /^[0-9a-f]{64}$/.test(String(x || ''));
 // ---- decks ---------------------------------------------------------------------------------------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const LAST = 'underscript.plugin.Wizascript.deltacards.duel.deck';
 // Fills a <select> with the decks you can play, Deltacards decks first, in their soul's colours, your last one picked. -> how many
-export async function fillDecks(W, sel) {
+// bosses: the ones you can play as instead ([value, name, colour], duel/bosses.js)
+export async function fillDecks(W, sel, bosses = []) {
   for (let i = 0; i < 100 && !(W.underscript && W.underscript.user && W.underscript.user.getDecks); i++) await sleep(100);
   let dc = []; let uc = {}; try { dc = (await listDecks(W)).filter((d) => !d.problem); } catch (e) { console.warn('[Wizascript] Deltacards decks not read', e); }
   try { uc = await realDecks(W); } catch (e) { console.warn('[Wizascript] decks not read', e); }
@@ -27,6 +29,7 @@ export async function fillDecks(W, sel) {
   const soulName = (s) => { try { const t = W.jQuery.i18n(`soul-${s.toLowerCase()}`); return t && !/^soul-/.test(t) ? t : s; } catch (e) { return s; } };
   sel.replaceChildren(); const name = (d) => `${d.custom ? d.custom.name : soulName(d.soul)}${d.slot ? ` ${d.slot}` : ''}${d.name ? `: ${d.name}` : ''}`;
   group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul, d.custom])); group('Undercards decks', Object.keys(uc).map((s) => [s, soulName(s), s]));
+  if (bosses.length) group('Play as a boss', bosses.map(([v, name, color]) => [v, name, '', { color }]));
   let last = null; try { last = localStorage.getItem(LAST); } catch (e) { /* no storage */ }
   if ([...sel.options].some((o) => o.value === last)) sel.value = last;
   const paint = () => color(sel, (colors.get(sel.value) || [])[0]); sel.addEventListener('change', paint); paint();
@@ -48,6 +51,7 @@ export const errorText = (e) => ((e && e.code === 'not_linked') || /link your un
 const noPictures = (d) => ({ ...d, ...(d.wzCustomTribes ? { wzCustomTribes: d.wzCustomTribes.map((t) => ({ ...t, icon: null })) } : {}), ...(d.wzKeywords ? { wzKeywords: d.wzKeywords.map((k) => ({ ...k, icon: null })) } : {}) });
 // What the room gets for a deck: { deck: { soul, cards, artifacts }, entities: [the player's own cards in it, and those they mention] }.
 export async function bundleFor(W, refText) {
+  const boss = bossOf(refText); if (boss) return { boss, entities: [] };   // (the room and both browsers know what a boss brings)
   const ref = parseRef(refText); if (!ref) throw new Error('Pick a deck first.');
   if (!ref.dc) {
     const d = (await realDecks(W))[ref.soul]; if (!d) throw new Error(`No finished ${ref.soul} deck. Pick another one.`);
@@ -77,7 +81,7 @@ export function mergeBundles(bundles, seat) {
     second = JSON.parse(text);
   }
   const all = new Map([...a.entities, ...second.entities].map((e) => [e.contentId, { ...e, definition: noPictures(cleanDef(e.definition)) }]));
-  return { decks: [a.deck, second.deck], entities: [...all.values()].sort((x, y) => (x.contentId < y.contentId ? -1 : 1)), mine: seat === 0 ? new Map(a.entities.map((e) => [e.contentId, e.contentId])) : was };
+  return { decks: [a.deck, second.deck], bosses: bundles.map((x) => (x.boss && bossOf(`boss:${x.boss.id}:${x.boss.bad ? 'badtime' : 'normal'}`)) || null), entities: [...all.values()].sort((x, y) => (x.contentId < y.contentId ? -1 : 1)), mine: seat === 0 ? new Map(a.entities.map((e) => [e.contentId, e.contentId])) : was };
 }
 export const usesPool = (decks) => decks.some((d) => [...d.cards, ...d.artifacts].some(isPoolId) || isPoolSoul(d.soul));
 // A deck with the engine's own numbers (ids: contentId -> number, from match.py). Throws the names of cards that didn't load.

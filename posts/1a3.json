@@ -8,7 +8,7 @@
     {
       "type": "Monster",
       "name": "Shell",
-      "desc": "Haste. Bullseye: Add a {Shell} to your hand with base +1/+1/+2.",
+      "desc": "Haste. Bullseye: Add a copy of this to your hand with base +1/+1/+2 (keeps base stat changes).",
       "cost": 3,
       "atk": 3,
       "hp": 1,

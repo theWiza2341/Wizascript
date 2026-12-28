@@ -15,7 +15,7 @@
 
 import { authed, call, hasInstall, server } from "../core/account.js";
 import { bossById } from "./bosses.js";
-import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from "./look.js";
+import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, stripBossArtifacts } from "./look.js";
 import { createArtSwap, MISSING_GIF } from "./art-swap.js";
 import { enchantLook, enchantPicture } from "../deltacards/enchant-look.js";
 import { VIEWER_DROP } from "./watch-host.js";
@@ -23,7 +23,7 @@ import { cleanEntry, cleanMessage, cleanValue } from "./watch-clean.js";
 import { createPacer } from "./pace.js";
 import { duelUrl, runningMatch, takeSeat } from "../deltacards/duel/net.js";
 import { HIDDEN_ART, picturesShown, showPictures, watchPictures } from "../deltacards/duel/pictures.js";
-import { UUID, SOUL_KEY, heart, isPoolId, nearestSoul, poolArt, poolSouls, poolThemes, readPool, soulCss } from "../deltacards/content.js";
+import { UUID, SOUL_KEY, blendNames, heart, isPoolId, nearestSoul, poolArt, poolSouls, poolThemes, readPool, soulCss } from "../deltacards/content.js";
 import { playHosted } from "../deltacards/theme.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
@@ -136,6 +136,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     for (const t of paced.slice(0, -1)) fake._message(t);
     text = paced[paced.length - 1];
     if (action === "getVictory" || action === "getDefeat" || action === "getResult") { ended = true; lookBg = null; }
+    if (action === "connect") pickTheme();
     fake._message(text);
     if (action === "connect") applyMatchLook();
     if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
@@ -204,6 +205,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     artSwap.registerArt("/images/powers/WzCounter.png", WZ_COUNTER_ICON); // a DC Editor card's counter
     artSwap.registerArt("/images/powers/WzTough.png", "/images/powers/Armor.png"); // "takes N less DMG"
     for (const s of BOSS_SOULS) artSwap.registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
+    blendNames(new Map((Array.isArray(c.multi) ? c.multi : []).filter((x) => x && typeof x.name === "string" && Array.isArray(x.colors) && x.colors.length < 12 && x.colors.every((k) => /^#[0-9a-f]{6}$/i.test(k))).map((x) => [x.name, x.colors])));
     if (duel) ownPictures(c);
     artSwap.hookArt();
   }
@@ -232,20 +234,10 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     document.body.style.background = lookBg.css;
     document.body.style.backgroundSize = "cover";
   }
-  function hookCustomTheme() {
-    const orig = W.playBackgroundMusic;
-    if (typeof orig !== "function" || orig.__wz) return;
-    const wrapped = function (name, volume = 0.5) {
-      if (name !== "wz:custom-theme" || !customLook.music) return orig.apply(this, arguments);
-      if (!W.musicEnabled) return;
-      try {
-        if (W.UCAudio !== undefined) { W.UCAudio.playTrack("game-music", customLook.music, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true }); return; }
-        const m = W.music; m.pause(); m.src = customLook.music; m.loop = true; m.load();
-        const pp = m.play(); if (pp && pp.catch) pp.catch(() => {});
-      } catch (e) { note("custom music failed", String(e)); }
-    };
-    wrapped.__wz = true;
-    W.playBackgroundMusic = wrapped;
+  let theme = null;   // (one theme from the start: look.js, oneTheme)
+  function pickTheme() {
+    if (theme || duel) return; const music = customLook.music ? "wz:custom-theme" : look && look.music != null ? look.music : look && look.background != null ? look.background : 1;
+    theme = { music, ...oneTheme(W, music, customLook.music, note) };
   }
   function hookJingles() {
     const orig = W.playJingle;
@@ -258,10 +250,10 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     if (lookApplied) return;
     lookApplied = true;
     try {
+      hookJingles(); spectatorPage();
+      if (duel) return;   // (two players: the page's own background and theme, as in their match)
       const bg = look && look.background != null ? look.background : 1;
-      let music = look && look.music != null ? look.music : bg;
-      if (customLook.music) { hookCustomTheme(); music = "wz:custom-theme"; }
-      hookJingles();
+      pickTheme(); const { music } = theme;
       W.numBackground = music;
       const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
       lookBg = { css: `#000 url('${bgUrl}') no-repeat${customLook.background ? " center" : ""}`, file: String(bgUrl).split("/").pop() };
@@ -271,7 +263,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
         new MutationObserver(() => { if (lookBg && !document.body.style.backgroundImage.includes(lookBg.file)) applyBackground(); })
           .observe(document.body, { attributes: true, attributeFilter: ["style"] });
       }
-      if (typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
+      if (!theme.played() && typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
       if (look && look.fitSkin) {
         // Wiza's profile skin (any size) fills the name bar; its pixel-art avatar stays sharp.
         const st = document.createElement("style");
@@ -279,6 +271,17 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
         (document.head || document.documentElement).append(st);
       }
     } catch (e) { note("match look failed", String(e)); }
+  }
+  // What game.js does on its own spectate links (it knows them by ?gameId=): the Return Home button next to the settings
+  // button, no End Turn, and no Surrender in the settings window or on Esc.
+  function spectatorPage() {
+    const out = document.getElementById("btn-exit");
+    if (out) out.style.display = getComputedStyle(out).display === "none" ? "inline-block" : out.style.display;
+    else { const cog = document.querySelector('[onclick*="openSettings"]'); if (cog) cog.after(" ", el("a", { id: "btn-exit", class: String(cog.className || "btn btn-sm btn-primary"), href: "/" }, "Return Home")); }
+    const end = document.getElementById("endTurnBtn"); if (end) end.remove();
+    document.body.classList.add("spectate");
+    const open = W.openSettings; if (typeof open === "function" && !open.__wz) { W.openSettings = function (...a) { const was = W.spectate; W.spectate = true; try { return open.apply(this, a); } finally { W.spectate = was; } }; W.openSettings.__wz = true; }
+    if (typeof W.askSurrender === "function") W.askSurrender = () => {};
   }
   // The end screen: UC's "Return Home" only (no "Play again": it isn't your match).
   function setEndLinks() {

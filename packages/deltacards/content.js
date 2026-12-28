@@ -106,6 +106,18 @@ export function readSouls(records, pictureOf) {
 // (Undercards draws a black outline around card names; on letters that show a background it would cover them. The colours go on the
 // text inside .cardName, so the box keeps its width and long names still shrink to fit.)
 export const soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `\nspan.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; }\n.cardName.${s.key} > div { filter: drop-shadow(1px 1px 0 #000); }` : ''}`).join('\n');
+// A spell of several souls has its name in all their colours, so its text doesn't start with their names too.
+const SOUL_NAMES = new RegExp(`^\\s*(?:(?:\\{\\{SOUL:\\w+\\}\\}|${STANDARD_SOULS.join('|')})(?:\\s+|$)){2,}`);
+export const dropSoulNames = (t) => String(t ?? '').replace(SOUL_NAMES, '');
+export function blendName(nm, colors) { const x = nm.querySelector('div') || nm; x.style.cssText += `;background:linear-gradient(90deg, ${colors.join(', ')});-webkit-background-clip:text;background-clip:text;width:fit-content;text-shadow:none;filter:drop-shadow(1px 1px 0 #000);color:transparent !important`; }
+// the same in a match, where the page draws the cards: names = Map(card name -> its colours)
+export function blendNames(names) {
+  if (!names.size) return;
+  const look = (root) => { const l = root.matches('.cardName') ? [root] : [...root.querySelectorAll('.cardName')]; const up = !l.length && root.closest('.cardName'); if (up) l.push(up); for (const nm of l) { const c = names.get(nm.textContent.replace(/^[ \n\t]+|[ \n\t]+$/g, '')); const x = nm.querySelector('div') || nm; if (c && !/gradient/.test(x.style.background + x.style.backgroundImage)) blendName(nm, c); } };
+  const go = () => { look(document.body); new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) look(n); }).observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, { once: true });
+}
+export const soulColor = (s) => SOUL_COLORS[s] || null;
 // a soul of two colours (Switch): its name is half one, half the other
 export const half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
 
@@ -141,7 +153,7 @@ export function cleanDef(d) {
   for (const [k, max] of [['cost', 99], ['attack', 999], ['hp', 999]]) if (k in d) o[k] = whole(d[k], 0, max, 0);
   const souls = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => STANDARD_SOULS.includes(x) || UUID.test(x)))].slice(0, 40);
   if (d.soulId != null) o.soulId = souls([d.soulId])[0] || null;
-  if ('wzSouls' in d) { const l = souls(d.wzSouls); if (l.length > 1) { o.wzSouls = l; o.soulId = l[0]; } else { delete o.wzSouls; o.soulId = l[0] || o.soulId || null; } }
+  if ('wzSouls' in d) { const l = souls(d.wzSouls); if (l.length > 1) { o.wzSouls = l; o.soulId = l[0]; if (o.description) o.description = dropSoulNames(o.description); } else { delete o.wzSouls; o.soulId = l[0] || o.soulId || null; } }
   if ('wzSoul' in d) { if (d.wzSoul && typeof d.wzSoul === 'object') o.wzSoul = { color: hex(d.wzSoul.color), spells: souls(d.wzSoul.spells) }; else delete o.wzSoul; }
   if (d.wzExtension != null) { if (CODE.test(d.wzExtension)) o.wzExtension = d.wzExtension; else delete o.wzExtension; }
   if ('wzCustomTribes' in d) o.wzCustomTribes = (Array.isArray(d.wzCustomTribes) ? d.wzCustomTribes : []).slice(0, 8).filter(Boolean).map((t) => ({ name: cleanName(t.name, 24), icon: isIcon(t.icon) ? t.icon : null }));
@@ -162,6 +174,7 @@ const POOL_COPY = 'underscript.plugin.Wizascript.deltacards.decks.pool';   // th
 let poolGot = null;
 const usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
 // { cards, artifacts, text } or null. Read once per page.
+const tidy = (v) => { for (const c of v.cards || []) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text); return v; };
 export function readPool() {
   if (!poolGot) poolGot = (async () => {
     try {
@@ -169,10 +182,10 @@ export function readPool() {
       const r = await fetch(`${POOL_VIEW}?t=${Math.floor(Date.now() / 60000)}`, { signal: stop.signal }); if (!r.ok) throw new Error(String(r.status));
       const t = await r.text(); const v = JSON.parse(t); if (!usable(v)) throw new Error('unknown format');
       try { localStorage.setItem(POOL_COPY, t); } catch (e) { /* no space: no copy */ }
-      return v;
+      return tidy(v);
     } catch (e) {
       console.warn('[Wizascript] The gallery cards for Deltacards decks were not read.', e); poolGot = null;
-      try { const v = JSON.parse(localStorage.getItem(POOL_COPY)); return usable(v) ? v : null; } catch (x) { return null; }
+      try { const v = JSON.parse(localStorage.getItem(POOL_COPY)); return usable(v) ? tidy(v) : null; } catch (x) { return null; }
     }
   })();
   return poolGot;

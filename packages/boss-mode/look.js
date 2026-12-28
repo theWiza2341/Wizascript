@@ -114,3 +114,20 @@ export function stripBossArtifacts(action, text, hide, bossIsYou = false) {
     return JSON.stringify(m);
   } catch { return text; }
 }
+
+// Only this match's theme plays, whatever game.js asks for (music = a theme's name; url = a custom file, played the same way,
+// so the page's music switch and volume work). Returns { played() }.
+export function oneTheme(W, music, url, note = () => {}) {
+  let n = 0; const orig = W.playBackgroundMusic;
+  if (typeof orig === 'function') W.playBackgroundMusic = function (name, volume = 0.5) {
+    n++; if (!url) return orig.call(this, music, volume);
+    if (!W.musicEnabled) return undefined;
+    try {
+      if (W.UCAudio !== undefined) { W.UCAudio.playTrack('game-music', url, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true }); return undefined; }
+      const m = W.music; m.pause(); m.src = url; m.volume = Math.min(1, volume * (W.musicVolumePercent ?? 100) / 100); m.loop = true; m.load();
+      const p = m.play(); if (p && p.catch) p.catch(() => {});
+    } catch (e) { note('custom music failed', String(e)); }
+    return undefined;
+  };
+  return { played: () => n > 0 };
+}

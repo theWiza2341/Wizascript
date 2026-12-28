@@ -16,7 +16,7 @@
 // UC's texts show their own code ("card-1234") when a text is empty: a card without text gets one you can't see
 const EMPTY = '\u200b';
 import { dressSoulSelect } from '../soul-select.js';
-import { POOL_ART, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolArt, poolEnchants, poolSouls, readDb, readPool, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
+import { blendName, POOL_ART, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolArt, poolEnchants, poolSouls, readDb, readPool, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
 import { cardTextFormatter } from '../card-text.js';
 import { deckCode, readCode } from './codes.js';
 import { DECK_SIZE, mine as mineOf, readStore, writeStore } from './store.js';
@@ -201,7 +201,7 @@ export function startDeckPages(W, plugin) {
     if (pic && markOf(card.image)) pic.dataset.wzart = MARK + card.id;
     if (pic && url) { pic.style.backgroundImage = `url("${url}")`; pic.style.backgroundRepeat = 'no-repeat'; pic.style.backgroundSize = 'cover'; } else if (pic && markOf(card.image)) pic.style.backgroundImage = 'none';
     // a spell of several souls has its name in all their colours
-    const nm = card.wzSouls && c.querySelector('.cardName'); if (nm) { nm.title = card.wzSouls.map(soulName).join(' + '); const x = nm.querySelector('div') || nm; x.style.cssText += `;background:linear-gradient(90deg, ${card.wzSouls.map(colorOf).join(', ')});-webkit-background-clip:text;background-clip:text;width:fit-content;text-shadow:none;filter:drop-shadow(1px 1px 0 #000);color:transparent !important`; }
+    const nm = card.wzSouls && c.querySelector('.cardName'); if (nm) { blendName(nm, card.wzSouls.map(colorOf)); nm.title = card.wzSouls.map(soulName).join(' + '); }
     const tribes = c.querySelector('.cardTribes');
     (d.wzCustomTribes || []).forEach((t, i) => { if (!swapMarked(c, `WZCT${i}_`, t.icon, t.name) && tribes) tribes.append(el('img', { src: t.icon || BLANK, alt: t.name, title: t.name, className: 'wzdc-tribe' })); });
     const powers = c.querySelector('.cardStatus');
@@ -507,7 +507,9 @@ export function startDeckPages(W, plugin) {
     }
     for (const s of S.souls) if (s.ready) addSoul(s, saved[s.key]);
     deckLook(true); draw(); drawSlots();
-    toast(missing ? `Deltacards deck on. ${missing} saved card${missing === 1 ? ' is' : 's are'} gone, so left out.` : 'Deltacards deck on. Your real deck stays as it is.');
+    if (missing) S.saidOn = false;
+    if (!S.saidOn) toast(missing ? `Deltacards deck on. ${missing} saved card${missing === 1 ? ' is' : 's are'} gone, so left out.` : 'Deltacards deck on. Your real deck stays as it is.');
+    S.saidOn = true;   // (once per page: the DC button shows which deck is on)
   }
   function leaveDeck() {
     const real = S.real; if (!real) return;
@@ -525,7 +527,7 @@ export function startDeckPages(W, plugin) {
     for (const f of ['refreshDeckList', 'updateArtifactSlots', 'checkCompletion']) if (typeof W[f] === 'function') { try { W[f](); } catch (e) { warn(f, e); } }
     refreshGrid(Number(W.currentPage) || 0); hideHover();
     if (S.events) S.events.emit('Deck:Change', { action: 'wzdc', data: {} });
-    place(); toast('Back to your real deck.');
+    place();
   }
   let switching = false;
   async function toggleDeck() {

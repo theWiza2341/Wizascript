@@ -33,7 +33,7 @@ import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
 import { createPacer } from './pace.js';
-import { SOUL_KEY, cleanDef, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, poolThemes, readDb, readPool, readSouls, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
+import { SOUL_KEY, blendNames, cleanDef, dropSoulNames, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, poolThemes, readDb, readPool, readSouls, soulColor, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
 import { canHaveTheme, isTheme, playHosted, playInMatch, themeBlob } from '../deltacards/theme.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck } from '../deltacards/decks/store.js';
@@ -41,7 +41,7 @@ import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from 
 import { createDuelWatch } from '../deltacards/duel/watch.js';
 import { NOT_LINKED, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
 import { hasInstall } from '../core/account.js';
-import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, resolveCustomLook, stripBossArtifacts } from './look.js';
+import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, stripBossArtifacts } from './look.js';
 import { createWatchHost } from './watch-host.js';
 import { createArtSwap, MISSING_GIF } from './art-swap.js';
 import { enchantLook, enchantPicture } from '../deltacards/enchant-look.js';
@@ -139,29 +139,17 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   // Each boss's look and the custom background/music check: look.js (shared with watch-view.js, 1.9.2).
   // Custom files found at match start: { background: url | null, music: url | null }.
   let customLook = { background: null, music: null };
-  // Custom music plays through game.js's own playBackgroundMusic (so its music toggle and volume work):
-  // names starting with "wz:" are mapped to the custom file's URL.
+  // One theme per match. game.js picks a random one while it reads `connect` and starts it; ours came right after it, so
+  // two were asked for, and a browser that lets no sound out before the first click could start with one and change to the
+  // other at that click (the mulligan). So the page's own call already plays ours (oneTheme, look.js).
   const CUSTOM_THEME = 'wz:custom-theme';
-  function hookCustomTheme() {
-    const orig = W.playBackgroundMusic;
-    if (typeof orig !== 'function' || orig.__wz) return;
-    const wrapped = function (name, volume = 0.5) {
-      if (name !== CUSTOM_THEME || !customLook.music) return orig.apply(this, arguments);
-      if (!W.musicEnabled) return;
-      try {
-        if (W.UCAudio !== undefined) {
-          W.UCAudio.playTrack('game-music', customLook.music, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true });
-          return;
-        }
-        const m = W.music;
-        m.pause(); m.src = customLook.music;
-        m.volume = Math.min(1, volume * (W.musicVolumePercent ?? 100) / 100);
-        m.loop = true; m.load();
-        const pp = m.play(); if (pp && pp.catch) pp.catch(() => {});
-      } catch (e) { note('custom music failed', String(e)); }
-    };
-    wrapped.__wz = true;
-    W.playBackgroundMusic = wrapped;
+  let picked = null;   // this match's { bg, music }
+  function pickLook() {
+    if (picked) return picked;
+    const bg = bossLook && bossLook.background != null ? bossLook.background : 1 + Math.floor(Math.random() * 85);
+    picked = { bg, music: customLook.music ? CUSTOM_THEME : bossLook && bossLook.music != null ? bossLook.music : bg };
+    picked.theme = oneTheme(W, picked.music, customLook.music, note);
+    return picked;
   }
   // End screen: "Play again" (this fight) and UC's usual "Return Home" next to it. Plain DOM, separate from the
   // look, so nothing here can stop the background or music from being set.
@@ -235,10 +223,9 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const $ = W.jQuery;
       // background: a number (1–85…) or a name (e.g. 'Fight3', a profile skin's image); music: a theme name
       // (/musics/themes/<music>.ogg), defaulting to the background's own theme (wz-look-review.js finds both).
-      const bg = bossLook && bossLook.background != null ? bossLook.background : 1 + Math.floor(Math.random() * 85);
-      let music = bossLook && bossLook.music != null ? bossLook.music : bg;
-      if (customLook.music) { hookCustomTheme(); music = CUSTOM_THEME; }
       hookJingles();
+      if (duelRoom) { setEndLinks(); return; }   // two players: the page's own random background and theme (or your profile skin's)
+      const { bg, music, theme } = pickLook();
       if (waveCfg) hookBlackOut();
       W.numBackground = music; // game.js's own variable (its music toggle replays this theme)
       const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
@@ -248,7 +235,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
         applyBackground();
         keepBackground();
       }
-      if (typeof W.playBackgroundMusic === 'function') W.playBackgroundMusic(music);
+      if (!theme.played() && typeof W.playBackgroundMusic === 'function') W.playBackgroundMusic(music);
       note('match look', { background: customLook.background || bg, music: customLook.music || music });
       setEndLinks();
     } catch (e) { note('match look failed', String(e)); }
@@ -322,6 +309,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       if (/Error/.test(action)) note('engine error message', text.slice(0, 500));
       // Match over: stop keeping the boss background, so game.js's game over screen can go black.
       if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') lookBg = null;
+      if (action === 'connect' && !duelRoom) pickLook();
       this._emit('message', new MessageEvent('message', { data: text }));
       if (action === 'connect') { applyMatchLook(); }
       if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') { stats.result = action; stats.endedAt = Math.round(performance.now() - t0); }
@@ -545,7 +533,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     const cards = ((customView && customView.cards) || []).map((c) => { const { imageUrl, baseImageUrl, ...rest } = c; return rest; });
     const artifacts = ((customView && customView.artifacts) || []).map((a) => { const { imageUrl, overlayUrl, ...rest } = a; return rest; });
     const enchants = ((customView && customView.enchantments) || []).map((e) => e && e.name).filter(Boolean);
-    watchContentCache = { boss: bossId, mode, translations: (lastBuilt && lastBuilt.translations) || {}, cards, artifacts, enchants, art: artUrls };
+    watchContentCache = { boss: bossId, mode, translations: (lastBuilt && lastBuilt.translations) || {}, cards, artifacts, enchants, art: artUrls, multi: lastBuilt ? multiNames(lastBuilt) : [] };
     return watchContentCache;
   }
   function startWatch() {
@@ -1462,7 +1450,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   // (deltacards/card-text.js). The bosses' own texts are written with codes already.
   function formatTexts(built) {
     try {
-      const v = built.view || {}; const tr = built.translations || {}; const own = (id) => isPoolId(id) || id >= 1e9;
+      const v = built.view || {}; const tr = built.translations || {}; for (const id of Object.keys(built.multi || {})) if (typeof tr[`card-${id}`] === 'string') tr[`card-${id}`] = dropSoulNames(tr[`card-${id}`]);
+      const own = (id) => isPoolId(id) || id >= 1e9;
       const names = { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes };
       const enchants = Object.fromEntries(Object.entries(tr).filter(([k]) => /^enchant-gallery-/.test(k) && !k.endsWith('-desc')).map(([k, n]) => [n, k.slice(8).toUpperCase().replace(/-/g, '_')]));
       const mineText = cardTextFormatter(W, names); const poolText = cardTextFormatter(W, { ...names, enchants });
@@ -1475,10 +1464,16 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       for (const s of [...gallerySouls, ...editorSouls]) { tr[`soul-${s.key.toLowerCase()}`] = s.name; tr[`soul-${s.key.toLowerCase()}-desc`] = mineText(s.text); }
     } catch (e) { note('card texts not formatted', String(e)); }
   }
+  // spells of several souls: [{ name, colors }]
+  function multiNames(built) {
+    const color = (s) => soulColor(s) || ([...gallerySouls, ...editorSouls].find((x) => x.key === s) || {}).color || '#ffffff'; const tr = built.translations || {};
+    return Object.entries(built.multi || {}).filter(([id]) => tr[`card-name-${id}`]).map(([id, souls]) => ({ name: String(tr[`card-name-${id}`]).replace(/\$/g, '＄'), colors: souls.map(color) }));
+  }
   function showCustomOnPage(built) {
     lastBuilt = built;
     customView = built.view;
     serveCustomArt(built);
+    blendNames(new Map(multiNames(built).map((x) => [x.name, x.colors])));
     const $ = W.jQuery;
     if ($ && $.i18n) {
       // UC's translation parser (jquery.i18n) reads "$" as a placeholder ($1…), so a text like
@@ -1663,6 +1658,12 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     // ended. If the other player's clock is long past 0 here and their page did nothing, we ask the room, which only agrees
     // once that much time has really passed. The same for the mulligan's 15 seconds.
     let skew = 0; let since = 0; let asked = -1; let askedAt = 0; let mullAt = 0;
+    // Away from the page for a whole turn (no key, click or mouse move) = AFK: from then on your turns last 10 seconds, until
+    // you do anything on the page again (duel.py keeps count, the same in both browsers).
+    let touched = performance.now(); let backAt = 0;
+    for (const t of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(t, (e) => { if (!e.isTrusted) return; touched = performance.now(); imBack(); }, { capture: true, passive: true });
+    function imBack() { const now = performance.now(); if (!eng || !eng.afk || !started || over || !isUp || ended() || now - backAt < 2000) return; backAt = now; command('{"action":"here"}'); }
+    const spent = () => (!from ? 0 : eng && eng.short ? Math.min(88, 80 + Math.round(gone())) : Math.min(85, Math.round(gone())));   // seconds of this turn that are gone
     const gone = () => { const b = at.get(from); return b ? Math.max(0, (Date.now() - skew - b) / 1000) : 0; };
     function clock() {
       if (over || !started || !eng || ended() || !isUp) return; const now = performance.now(); if (asked === from && now - askedAt < 4000) return;
@@ -1670,11 +1671,11 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       let up = false;
       if (eng.setup) up = eng.asked ? mullAt && now - mullAt > 15500 : here > 25;
       else if (eng.mine) up = shown && ((t !== null && t < 0) || (t === null && here > 100)); else up = (shown && t !== null && t < -5) || (t === null && here > 105);
-      if (!eng.setup && here > 200) up = true;   // (a page in the background counts slowly)
+      if (!eng.setup && here > (eng.short ? 60 : 200)) up = true;   // (a page in the background counts slowly)
       if (!up) return; asked = from; askedAt = now; note('time up', { mine: eng.mine, setup: eng.setup, from });
-      command(JSON.stringify(eng.setup && eng.asked ? { action: 'mulligan', ids: [] } : { action: 'timeout', from }));
+      command(JSON.stringify(eng.setup && eng.asked ? { action: 'mulligan', ids: [] } : { action: 'timeout', from, ...(eng.mine && touched < since ? { idle: true } : {}) }));
     }
-    function turnIs(r) { if (r.from === undefined) return; if (!eng || r.from !== from) since = performance.now(); from = r.from; eng = { mine: r.mine, setup: r.setup, asked: r.asked }; }
+    function turnIs(r) { if (r.from === undefined) return; if (!eng || r.from !== from) since = performance.now(); from = r.from; eng = { mine: r.mine, setup: r.setup, asked: r.asked, afk: !!r.afk, short: !!r.short }; if (eng.afk && touched > since) imBack(); }
     const saw = (action) => { if (action === 'getShowMulligan') mullAt = performance.now(); };
     let playing = false;
     function begun() {
@@ -1682,7 +1683,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       if (moves.length) { const t = performance.now(); after(moves[moves.length - 1], JSON.parse(call('wz_duel_catch_up', JSON.stringify(moves.map((m) => ({ ...m, c: seat ? flip(m.c) : m.c })))))); note('caught up', { moves: moves.length, ms: Math.round(performance.now() - t) }); moves.length = 0; }
       started = true; stats.times.start = Math.round(performance.now() - t0); ui.ov.remove(); note('match started', { seat });
       if (!eng) turnIs({ from: 0, mine: false, setup: true, asked: true });
-      const away = gone(); since -= away * 1000; call('wz_duel_show', from ? Math.min(85, Math.round(away)) : 0); if (fake) fake._open(); showBar();
+      const away = gone(); since -= away * 1000; call('wz_duel_show', spent()); if (fake) fake._open(); showBar();
       if (!ended()) keepMatch({ room, token, seat, vs: setup.names[1 - seat] }); setInterval(clock, 250); watching.start();
     }
     // An open choice of yours holds the page's messages back until you answer; when the time or the match runs out, nobody will.
@@ -1710,8 +1711,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       for (const [u, to] of artSwap.entries()) { const p = new URL(u).pathname; if (/^(data|blob):/.test(to) && !artUrls[p] && !c.own[p] && !/^\/images\/(souls|enchants|breakAnimations)\//.test(p)) c.blank.push(decodeURIComponent(p)); }
       return (content = c);
     }
-    const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call('wz_duel_snapshot', k, from ? Math.min(85, Math.round(gone())) : 0)) });
-    api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), watching: watching.counts() });
+    const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call('wz_duel_snapshot', k, spent())) });
+    api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), afk: !!(eng && eng.afk), short: !!(eng && eng.short), watching: watching.counts() });
     return { page, enter, prepare, command, withMine, saw, own: watching.own, pub: watching.pub };
   })() : null;
 

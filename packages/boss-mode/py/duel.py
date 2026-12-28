@@ -222,10 +222,10 @@ class _WzDuelSession(WebSocketSession):
                     WZ_DUEL['publogs'].insert(0, line)
                 del WZ_DUEL['publogs'][h.config.battle_log_limit:]
                 if pub and not page.quiet:
-                    _wz_pub(list(pub))
+                    _wz_pub(_wz_afk_clock(pub))
             except Exception as e:
                 js.console.warn('[wzDuel] spectators: ' + repr(e))
-        for ev in events:
+        for ev in _wz_afk_clock(events):
             await show(ev)
         request = self._current_request()
         if self._is_mine() and request is not None and present_request and not page.quiet:
@@ -295,7 +295,7 @@ def wz_duel_start(spec_json):
                    sessions=[_WzDuelSession(websocket=page, hosted=hosted, player_id=p) for p in seats])
     hosted.sessions = {me: WZ_DUEL['sessions'][spec['seat']]}     # (who gets to see emotes)
     update = hosted.advance()
-    WZ_DUEL.update({'from': 0, 'turn_key': _wz_turn_key()})
+    WZ_DUEL.update({'from': 0, 'turn_key': _wz_turn_key(), 'afk': set(), 'acted': False, 'short': False})
     start = _wz_duel_hash()
     return json.dumps({'hash': start, 'fp': _wz_duel_fingerprint(str(spec.get('files') or '')) + start})
 
@@ -331,9 +331,19 @@ def _wz_turn_key():
     g = WZ_DUEL['hosted'].game
     return (bool(g.setup_complete), g.turn, g.turn_player.id.name if g.turn_player else None, tuple(p.turn for p in g.players.values()))
 
+# AFK, as on Undercards: a turn that runs out without its player touching the page. From then on their turns last 10 seconds,
+# until they do anything again. Both browsers read it from the same moves, so they always agree.
+def _wz_afk_clock(events):
+    out = []
+    for ev in events:
+        if ev.get('action') == 'getTurnStart' and any(p.value == ev.get('idPlayer') for p in WZ_DUEL['afk']):
+            ev = dict(ev, turnTime=80)
+        out.append(ev)
+    return out
+
 def _wz_now():
     g = WZ_DUEL['hosted'].game
-    return {'from': WZ_DUEL['from'], 'setup': not g.setup_complete, 'mine': bool(g.turn_player and g.turn_player.id is WZ_DUEL['me']),
+    return {'from': WZ_DUEL['from'], 'setup': not g.setup_complete, 'afk': WZ_DUEL['me'] in WZ_DUEL['afk'], 'short': WZ_DUEL['short'], 'mine': bool(g.turn_player and g.turn_player.id is WZ_DUEL['me']),
             'asked': any(r.player_id is WZ_DUEL['me'] for r in g.pending_requests.values())}
 
 def _wz_time_up(m):
@@ -341,8 +351,11 @@ def _wz_time_up(m):
     seat = (PlayerId.P1, PlayerId.P2)[m['s']]
     if m['c'].get('from') != WZ_DUEL['from']:
         return      # that turn is over already
-    if m['c'].get('late') is not True and (not game.setup_complete or game.turn_player.id is not seat):
+    late = m['c'].get('late') is True or (m['c'].get('soon') is True and WZ_DUEL['short'])
+    if not late and (not game.setup_complete or game.turn_player.id is not seat):
         return      # nobody ends the other player's turn early
+    if game.setup_complete and not WZ_DUEL['acted'] and (late or m['c'].get('idle') is True):
+        WZ_DUEL['afk'].add(game.turn_player.id)
     key = _wz_turn_key()
     for _ in range(60):
         if game.game_over or _wz_turn_key() != key:
@@ -373,6 +386,11 @@ def _wz_duel_move(m):
     game = WZ_DUEL['hosted'].game
     if WZ_DUEL['err'] or game.game_over:
         return {'n': m['n'], 'over': True, 'err': WZ_DUEL['err'], 'hash': None}
+    if m['c'].get('action') != 'timeout':
+        who = (PlayerId.P1, PlayerId.P2)[m['s']]
+        WZ_DUEL['afk'].discard(who)
+        if game.turn_player and game.turn_player.id is who:
+            WZ_DUEL['acted'] = True
     if m['c'].get('action') == 'timeout':
         game.rng = GameRNG.from_seed(int(m['d']))
         try:
@@ -397,7 +415,7 @@ def _wz_duel_move(m):
             WZ_DUEL['err'] = repr(e)[:300]
             js.console.error('[wzDuel] engine stopped: ' + ''.join(traceback.format_exception(e)))
     if _wz_turn_key() != WZ_DUEL['turn_key']:
-        WZ_DUEL.update({'from': m['n'], 'turn_key': _wz_turn_key()})
+        WZ_DUEL.update({'from': m['n'], 'turn_key': _wz_turn_key(), 'acted': False, 'short': bool(game.setup_complete and game.turn_player and game.turn_player.id in WZ_DUEL['afk'])})
     limit = str(game.termination_reason or '').startswith('resource_limit:')
     return {'n': m['n'], 'over': bool(game.game_over), 'err': WZ_DUEL['err'] or ('the effects never ended' if limit else None), 'hash': _wz_duel_hash(), **_wz_now()}
 

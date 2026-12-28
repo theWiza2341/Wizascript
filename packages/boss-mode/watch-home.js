@@ -60,7 +60,7 @@ function cell({ banner, avatar, rarity, soul, soulText, soulPic, color, name, le
   nameSpan.append(document.createTextNode(`${name} `));
   if (extra) nameSpan.append(extra, " ");
   nameSpan.append(el("span", { class: "blue" }, `LV ${level}`));
-  td.append(group, el("span", { class: "playerInfo" }, el("img", { src: soulPic || `images/souls/${soulText}.png`, style: "margin-right:5px" }), nameSpan));
+  td.append(group, " ", el("span", { class: "playerInfo" }, el("img", { src: soulPic || `images/souls/${soulText}.png` }), " ", nameSpan));   // (spaces as in UC's own rows)
   return td;
 }
 
@@ -80,7 +80,7 @@ function duelRow(r) {
       href: `/Spectate?wzWatch=${encodeURIComponent(r.id)}&seat=${seat}`, title: `Deltacards match: watch ${String(p.name || "?").slice(0, 32)}`,
     });
   });
-  const tr = el("tr", { class: "wz-boss-live", "data-room": r.id }, ...cells, el("td", { class: "home-match-time WZDUEL", style: `color:${RED}` }, clock(r.startedAt)));
+  const tr = el("tr", { class: "wz-boss-live", "data-room": r.id }, ...cells, el("td", { class: "home-match-time WZDUEL", style: `color:${RED};border-left:3px solid ${RED}` }, clock(r.startedAt)));
   tr.dataset.started = String(r.startedAt || Date.now()); return tr;
 }
 
@@ -111,7 +111,7 @@ export function buildRow(r) {
     href: watch("boss"), title: `Watch from ${b.name}'s side`,
   });
   if (gallery) bossCell.style.backgroundSize = "100% 100%";
-  const time = el("td", { class: "home-match-time WZBOSS", style: `color:${RED}` }, clock(r.startedAt));
+  const time = el("td", { class: "home-match-time WZBOSS", style: `color:${RED};border-left:3px solid ${RED}` }, clock(r.startedAt));
   const tr = el("tr", { class: "wz-boss-live", "data-room": r.id }, player, bossCell, time);
   tr.dataset.started = String(r.startedAt || Date.now());
   return tr;

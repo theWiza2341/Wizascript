@@ -463,6 +463,34 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
   var soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `
 span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; }
 .cardName.${s.key} > div { filter: drop-shadow(1px 1px 0 #000); }` : ""}`).join("\n");
+  var SOUL_NAMES = new RegExp(`^\\s*(?:(?:\\{\\{SOUL:\\w+\\}\\}|${STANDARD_SOULS.join("|")})(?:\\s+|$)){2,}`);
+  var dropSoulNames = (t) => String(t != null ? t : "").replace(SOUL_NAMES, "");
+  function blendName(nm, colors) {
+    const x = nm.querySelector("div") || nm;
+    x.style.cssText += `;background:linear-gradient(90deg, ${colors.join(", ")});-webkit-background-clip:text;background-clip:text;width:fit-content;text-shadow:none;filter:drop-shadow(1px 1px 0 #000);color:transparent !important`;
+  }
+  function blendNames(names) {
+    if (!names.size) return;
+    const look2 = (root) => {
+      const l = root.matches(".cardName") ? [root] : [...root.querySelectorAll(".cardName")];
+      const up = !l.length && root.closest(".cardName");
+      if (up) l.push(up);
+      for (const nm of l) {
+        const c = names.get(nm.textContent.replace(/^[ \n\t]+|[ \n\t]+$/g, ""));
+        const x = nm.querySelector("div") || nm;
+        if (c && !/gradient/.test(x.style.background + x.style.backgroundImage)) blendName(nm, c);
+      }
+    };
+    const go = () => {
+      look2(document.body);
+      new MutationObserver((list) => {
+        for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) look2(n);
+      }).observe(document.body, { childList: true, subtree: true });
+    };
+    if (document.body) go();
+    else document.addEventListener("DOMContentLoaded", go, { once: true });
+  }
+  var soulColor = (s) => SOUL_COLORS[s] || null;
   var half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
   function neededRecords(records, ids) {
     const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r]));
@@ -503,6 +531,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       if (l.length > 1) {
         o.wzSouls = l;
         o.soulId = l[0];
+        if (o.description) o.description = dropSoulNames(o.description);
       } else {
         delete o.wzSouls;
         o.soulId = l[0] || o.soulId || null;
@@ -527,6 +556,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var POOL_COPY = "underscript.plugin.Wizascript.deltacards.decks.pool";
   var poolGot = null;
   var usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
+  var tidy = (v) => {
+    for (const c of v.cards || []) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text);
+    return v;
+  };
   function readPool() {
     if (!poolGot) poolGot = (async () => {
       try {
@@ -541,13 +574,13 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           localStorage.setItem(POOL_COPY, t);
         } catch (e) {
         }
-        return v;
+        return tidy(v);
       } catch (e) {
         console.warn("[Wizascript] The gallery cards for Deltacards decks were not read.", e);
         poolGot = null;
         try {
           const v = JSON.parse(localStorage.getItem(POOL_COPY));
-          return usable(v) ? v : null;
+          return usable(v) ? tidy(v) : null;
         } catch (x) {
           return null;
         }
@@ -1253,7 +1286,14 @@ def wz_build(with_custom):
             for x in v:
                 _collect(x)
     _collect(view)
-    return json.dumps({'view': view, 'translations': tr, 'assets': assets}, default=str)
+    # spells of several souls (wz_ir_ext 26, 27): their names are drawn in all their colours
+    multi = {}
+    for t in CATALOG.cards.templates:
+        souls = getattr(getattr(t, 'soul_id', None), 'souls', None)
+        if souls and len(souls) > 1:
+            first = str.__str__(t.soul_id)
+            multi[t.id] = [first] + sorted(str(s) for s in souls if str(s) != first)
+    return json.dumps({'view': view, 'translations': tr, 'assets': assets, 'multi': multi}, default=str)
 
 def _wz_custom_deck(deck, mix, art_mode):
     import random
@@ -1932,10 +1972,10 @@ class _WzDuelSession(WebSocketSession):
                     WZ_DUEL['publogs'].insert(0, line)
                 del WZ_DUEL['publogs'][h.config.battle_log_limit:]
                 if pub and not page.quiet:
-                    _wz_pub(list(pub))
+                    _wz_pub(_wz_afk_clock(pub))
             except Exception as e:
                 js.console.warn('[wzDuel] spectators: ' + repr(e))
-        for ev in events:
+        for ev in _wz_afk_clock(events):
             await show(ev)
         request = self._current_request()
         if self._is_mine() and request is not None and present_request and not page.quiet:
@@ -2005,7 +2045,7 @@ def wz_duel_start(spec_json):
                    sessions=[_WzDuelSession(websocket=page, hosted=hosted, player_id=p) for p in seats])
     hosted.sessions = {me: WZ_DUEL['sessions'][spec['seat']]}     # (who gets to see emotes)
     update = hosted.advance()
-    WZ_DUEL.update({'from': 0, 'turn_key': _wz_turn_key()})
+    WZ_DUEL.update({'from': 0, 'turn_key': _wz_turn_key(), 'afk': set(), 'acted': False, 'short': False})
     start = _wz_duel_hash()
     return json.dumps({'hash': start, 'fp': _wz_duel_fingerprint(str(spec.get('files') or '')) + start})
 
@@ -2041,9 +2081,19 @@ def _wz_turn_key():
     g = WZ_DUEL['hosted'].game
     return (bool(g.setup_complete), g.turn, g.turn_player.id.name if g.turn_player else None, tuple(p.turn for p in g.players.values()))
 
+# AFK, as on Undercards: a turn that runs out without its player touching the page. From then on their turns last 10 seconds,
+# until they do anything again. Both browsers read it from the same moves, so they always agree.
+def _wz_afk_clock(events):
+    out = []
+    for ev in events:
+        if ev.get('action') == 'getTurnStart' and any(p.value == ev.get('idPlayer') for p in WZ_DUEL['afk']):
+            ev = dict(ev, turnTime=80)
+        out.append(ev)
+    return out
+
 def _wz_now():
     g = WZ_DUEL['hosted'].game
-    return {'from': WZ_DUEL['from'], 'setup': not g.setup_complete, 'mine': bool(g.turn_player and g.turn_player.id is WZ_DUEL['me']),
+    return {'from': WZ_DUEL['from'], 'setup': not g.setup_complete, 'afk': WZ_DUEL['me'] in WZ_DUEL['afk'], 'short': WZ_DUEL['short'], 'mine': bool(g.turn_player and g.turn_player.id is WZ_DUEL['me']),
             'asked': any(r.player_id is WZ_DUEL['me'] for r in g.pending_requests.values())}
 
 def _wz_time_up(m):
@@ -2051,8 +2101,11 @@ def _wz_time_up(m):
     seat = (PlayerId.P1, PlayerId.P2)[m['s']]
     if m['c'].get('from') != WZ_DUEL['from']:
         return      # that turn is over already
-    if m['c'].get('late') is not True and (not game.setup_complete or game.turn_player.id is not seat):
+    late = m['c'].get('late') is True or (m['c'].get('soon') is True and WZ_DUEL['short'])
+    if not late and (not game.setup_complete or game.turn_player.id is not seat):
         return      # nobody ends the other player's turn early
+    if game.setup_complete and not WZ_DUEL['acted'] and (late or m['c'].get('idle') is True):
+        WZ_DUEL['afk'].add(game.turn_player.id)
     key = _wz_turn_key()
     for _ in range(60):
         if game.game_over or _wz_turn_key() != key:
@@ -2083,6 +2136,11 @@ def _wz_duel_move(m):
     game = WZ_DUEL['hosted'].game
     if WZ_DUEL['err'] or game.game_over:
         return {'n': m['n'], 'over': True, 'err': WZ_DUEL['err'], 'hash': None}
+    if m['c'].get('action') != 'timeout':
+        who = (PlayerId.P1, PlayerId.P2)[m['s']]
+        WZ_DUEL['afk'].discard(who)
+        if game.turn_player and game.turn_player.id is who:
+            WZ_DUEL['acted'] = True
     if m['c'].get('action') == 'timeout':
         game.rng = GameRNG.from_seed(int(m['d']))
         try:
@@ -2107,7 +2165,7 @@ def _wz_duel_move(m):
             WZ_DUEL['err'] = repr(e)[:300]
             js.console.error('[wzDuel] engine stopped: ' + ''.join(traceback.format_exception(e)))
     if _wz_turn_key() != WZ_DUEL['turn_key']:
-        WZ_DUEL.update({'from': m['n'], 'turn_key': _wz_turn_key()})
+        WZ_DUEL.update({'from': m['n'], 'turn_key': _wz_turn_key(), 'acted': False, 'short': bool(game.setup_complete and game.turn_player and game.turn_player.id in WZ_DUEL['afk'])})
     limit = str(game.termination_reason or '').startswith('resource_limit:')
     return {'n': m['n'], 'over': bool(game.game_over), 'err': WZ_DUEL['err'] or ('the effects never ended' if limit else None), 'hash': _wz_duel_hash(), **_wz_now()}
 
@@ -11789,6 +11847,36 @@ WZ_EXT_VERSION = 21
       return text2;
     }
   }
+  function oneTheme(W, music, url, note = () => {
+  }) {
+    let n = 0;
+    const orig = W.playBackgroundMusic;
+    if (typeof orig === "function") W.playBackgroundMusic = function(name, volume = 0.5) {
+      var _a;
+      n++;
+      if (!url) return orig.call(this, music, volume);
+      if (!W.musicEnabled) return void 0;
+      try {
+        if (W.UCAudio !== void 0) {
+          W.UCAudio.playTrack("game-music", url, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true });
+          return void 0;
+        }
+        const m = W.music;
+        m.pause();
+        m.src = url;
+        m.volume = Math.min(1, volume * ((_a = W.musicVolumePercent) != null ? _a : 100) / 100);
+        m.loop = true;
+        m.load();
+        const p = m.play();
+        if (p && p.catch) p.catch(() => {
+        });
+      } catch (e) {
+        note("custom music failed", String(e));
+      }
+      return void 0;
+    };
+    return { played: () => n > 0 };
+  }
 
   // packages/boss-mode/art-swap.js
   var MISSING_GIF = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
@@ -12043,33 +12131,13 @@ WZ_EXT_VERSION = 21
     }
     let customLook = { background: null, music: null };
     const CUSTOM_THEME = "wz:custom-theme";
-    function hookCustomTheme() {
-      const orig = W.playBackgroundMusic;
-      if (typeof orig !== "function" || orig.__wz) return;
-      const wrapped = function(name, volume = 0.5) {
-        var _a;
-        if (name !== CUSTOM_THEME || !customLook.music) return orig.apply(this, arguments);
-        if (!W.musicEnabled) return;
-        try {
-          if (W.UCAudio !== void 0) {
-            W.UCAudio.playTrack("game-music", customLook.music, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true });
-            return;
-          }
-          const m = W.music;
-          m.pause();
-          m.src = customLook.music;
-          m.volume = Math.min(1, volume * ((_a = W.musicVolumePercent) != null ? _a : 100) / 100);
-          m.loop = true;
-          m.load();
-          const pp = m.play();
-          if (pp && pp.catch) pp.catch(() => {
-          });
-        } catch (e) {
-          note("custom music failed", String(e));
-        }
-      };
-      wrapped.__wz = true;
-      W.playBackgroundMusic = wrapped;
+    let picked = null;
+    function pickLook() {
+      if (picked) return picked;
+      const bg = bossLook && bossLook.background != null ? bossLook.background : 1 + Math.floor(Math.random() * 85);
+      picked = { bg, music: customLook.music ? CUSTOM_THEME : bossLook && bossLook.music != null ? bossLook.music : bg };
+      picked.theme = oneTheme(W, picked.music, customLook.music, note);
+      return picked;
     }
     function setEndLinks() {
       try {
@@ -12140,13 +12208,12 @@ WZ_EXT_VERSION = 21
     function applyMatchLook() {
       try {
         const $ = W.jQuery;
-        const bg = bossLook && bossLook.background != null ? bossLook.background : 1 + Math.floor(Math.random() * 85);
-        let music = bossLook && bossLook.music != null ? bossLook.music : bg;
-        if (customLook.music) {
-          hookCustomTheme();
-          music = CUSTOM_THEME;
-        }
         hookJingles();
+        if (duelRoom) {
+          setEndLinks();
+          return;
+        }
+        const { bg, music, theme } = pickLook();
         if (waveCfg) hookBlackOut();
         W.numBackground = music;
         const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
@@ -12155,7 +12222,7 @@ WZ_EXT_VERSION = 21
           applyBackground();
           keepBackground();
         }
-        if (typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
+        if (!theme.played() && typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
         note("match look", { background: customLook.background || bg, music: customLook.music || music });
         setEndLinks();
       } catch (e) {
@@ -12241,6 +12308,7 @@ WZ_EXT_VERSION = 21
         seqPush(action, text2);
         if (/Error/.test(action)) note("engine error message", text2.slice(0, 500));
         if (action === "getVictory" || action === "getDefeat" || action === "getResult") lookBg = null;
+        if (action === "connect" && !duelRoom) pickLook();
         this._emit("message", new MessageEvent("message", { data: text2 }));
         if (action === "connect") {
           applyMatchLook();
@@ -12524,7 +12592,7 @@ WZ_EXT_VERSION = 21
         return rest;
       });
       const enchants = (customView && customView.enchantments || []).map((e) => e && e.name).filter(Boolean);
-      watchContentCache = { boss: bossId, mode, translations: lastBuilt && lastBuilt.translations || {}, cards, artifacts, enchants, art: artUrls };
+      watchContentCache = { boss: bossId, mode, translations: lastBuilt && lastBuilt.translations || {}, cards, artifacts, enchants, art: artUrls, multi: lastBuilt ? multiNames(lastBuilt) : [] };
       return watchContentCache;
     }
     function startWatch() {
@@ -13305,7 +13373,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     }
     function cardSpawner() {
       const ui2 = spawnPanel("Card Spawner", true);
-      let picked = null;
+      let picked2 = null;
       const search = el("input", { type: "text", placeholder: "Search cards\u2026", style: SP_INPUT });
       const results = resultsBox();
       const label = el("div", { style: "margin-bottom:8px;color:#9ab" }, "No card selected.");
@@ -13319,7 +13387,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       const go = el("button", { type: "button", style: "width:100%;padding:8px;margin-top:4px;background:#2e7d32;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600" }, "Spawn");
       ui2.body.append(go, ui2.log);
       const pick = (c) => {
-        picked = c;
+        picked2 = c;
         label.textContent = `Selected: ${c.name} (${c.monster ? "Monster" : "Spell"})`;
         for (const i of [atk, hp]) {
           i.disabled = !c.monster;
@@ -13376,11 +13444,11 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       go.addEventListener("click", () => {
         var _a, _b, _c;
-        if (!picked) {
+        if (!picked2) {
           ui2.say("Pick a card first.", true);
           return;
         }
-        const spec = { card: picked.id, cost: num(cost), attack: picked.monster ? num(atk) : null, hp: picked.monster ? num(hp) : null };
+        const spec = { card: picked2.id, cost: num(cost), attack: picked2.monster ? num(atk) : null, hp: picked2.monster ? num(hp) : null };
         if ([spec.cost, spec.attack, spec.hp].some((n) => Number.isNaN(n))) {
           ui2.say("Stats are whole numbers from 0 to 99.", true);
           return;
@@ -13390,8 +13458,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           ui2.say(why, true);
           return;
         }
-        const shown = { cost: (_a = spec.cost) != null ? _a : picked.cost, atk: (_b = spec.attack) != null ? _b : picked.atk, hp: (_c = spec.hp) != null ? _c : picked.hp };
-        ui2.say(`Spawned ${picked.name} (${picked.monster ? `${shown.cost}G ${shown.atk}/${shown.hp}` : `${shown.cost}G`})`);
+        const shown = { cost: (_a = spec.cost) != null ? _a : picked2.cost, atk: (_b = spec.attack) != null ? _b : picked2.atk, hp: (_c = spec.hp) != null ? _c : picked2.hp };
+        ui2.say(`Spawned ${picked2.name} (${picked2.monster ? `${shown.cost}G ${shown.atk}/${shown.hp}` : `${shown.cost}G`})`);
       });
       return ui2;
     }
@@ -13614,6 +13682,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       try {
         const v = built.view || {};
         const tr = built.translations || {};
+        for (const id of Object.keys(built.multi || {})) if (typeof tr[`card-${id}`] === "string") tr[`card-${id}`] = dropSoulNames(tr[`card-${id}`]);
         const own = (id) => isPoolId(id) || id >= 1e9;
         const names = { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes };
         const enchants = Object.fromEntries(Object.entries(tr).filter(([k]) => /^enchant-gallery-/.test(k) && !k.endsWith("-desc")).map(([k, n]) => [n, k.slice(8).toUpperCase().replace(/-/g, "_")]));
@@ -13633,11 +13702,17 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         note("card texts not formatted", String(e));
       }
     }
+    function multiNames(built) {
+      const color = (s) => soulColor(s) || ([...gallerySouls, ...editorSouls].find((x) => x.key === s) || {}).color || "#ffffff";
+      const tr = built.translations || {};
+      return Object.entries(built.multi || {}).filter(([id]) => tr[`card-name-${id}`]).map(([id, souls]) => ({ name: String(tr[`card-name-${id}`]).replace(/\$/g, "\uFF04"), colors: souls.map(color) }));
+    }
     function showCustomOnPage(built) {
       var _a;
       lastBuilt = built;
       customView = built.view;
       serveCustomArt(built);
+      blendNames(new Map(multiNames(built).map((x) => [x.name, x.colors])));
       const $ = W.jQuery;
       if ($ && $.i18n) {
         const tr = Object.fromEntries(Object.entries(built.translations || {}).map(([k, v]) => [k, typeof v === "string" ? v.replace(/\$/g, "\uFF04") : v]));
@@ -14008,6 +14083,20 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       let asked = -1;
       let askedAt = 0;
       let mullAt = 0;
+      let touched = performance.now();
+      let backAt = 0;
+      for (const t of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) window.addEventListener(t, (e) => {
+        if (!e.isTrusted) return;
+        touched = performance.now();
+        imBack();
+      }, { capture: true, passive: true });
+      function imBack() {
+        const now = performance.now();
+        if (!eng || !eng.afk || !started || over || !isUp || ended() || now - backAt < 2e3) return;
+        backAt = now;
+        command('{"action":"here"}');
+      }
+      const spent = () => !from ? 0 : eng && eng.short ? Math.min(88, 80 + Math.round(gone())) : Math.min(85, Math.round(gone()));
       const gone = () => {
         const b = at.get(from);
         return b ? Math.max(0, (Date.now() - skew - b) / 1e3) : 0;
@@ -14023,18 +14112,19 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         if (eng.setup) up = eng.asked ? mullAt && now - mullAt > 15500 : here > 25;
         else if (eng.mine) up = shown && (t !== null && t < 0 || t === null && here > 100);
         else up = shown && t !== null && t < -5 || t === null && here > 105;
-        if (!eng.setup && here > 200) up = true;
+        if (!eng.setup && here > (eng.short ? 60 : 200)) up = true;
         if (!up) return;
         asked = from;
         askedAt = now;
         note("time up", { mine: eng.mine, setup: eng.setup, from });
-        command(JSON.stringify(eng.setup && eng.asked ? { action: "mulligan", ids: [] } : { action: "timeout", from }));
+        command(JSON.stringify(eng.setup && eng.asked ? { action: "mulligan", ids: [] } : { action: "timeout", from, ...eng.mine && touched < since ? { idle: true } : {} }));
       }
       function turnIs(r) {
         if (r.from === void 0) return;
         if (!eng || r.from !== from) since = performance.now();
         from = r.from;
-        eng = { mine: r.mine, setup: r.setup, asked: r.asked };
+        eng = { mine: r.mine, setup: r.setup, asked: r.asked, afk: !!r.afk, short: !!r.short };
+        if (eng.afk && touched > since) imBack();
       }
       const saw = (action) => {
         if (action === "getShowMulligan") mullAt = performance.now();
@@ -14056,7 +14146,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         if (!eng) turnIs({ from: 0, mine: false, setup: true, asked: true });
         const away = gone();
         since -= away * 1e3;
-        call2("wz_duel_show", from ? Math.min(85, Math.round(away)) : 0);
+        call2("wz_duel_show", spent());
         if (fake) fake._open();
         showBar();
         if (!ended()) keepMatch({ room, token, seat, vs: setup.names[1 - seat] });
@@ -14118,8 +14208,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         }
         return content = c;
       }
-      const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call2("wz_duel_snapshot", k, from ? Math.min(85, Math.round(gone())) : 0)) });
-      api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), watching: watching.counts() });
+      const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call2("wz_duel_snapshot", k, spent())) });
+      api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), afk: !!(eng && eng.afk), short: !!(eng && eng.short), watching: watching.counts() });
       return { page, enter, prepare, command, withMine, saw, own: watching.own, pub: watching.pub };
     })() : null;
     bootEngine();
@@ -14335,6 +14425,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         ended = true;
         lookBg = null;
       }
+      if (action === "connect") pickTheme();
       fake._message(text2);
       if (action === "connect") applyMatchLook();
       if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
@@ -14439,6 +14530,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       artSwap.registerArt("/images/powers/WzCounter.png", wz_counter_icon_default);
       artSwap.registerArt("/images/powers/WzTough.png", "/images/powers/Armor.png");
       for (const s of BOSS_SOULS) artSwap.registerArt(`/images/souls/${s}.png`, "/images/souls/MONSTER.png");
+      blendNames(new Map((Array.isArray(c.multi) ? c.multi : []).filter((x) => x && typeof x.name === "string" && Array.isArray(x.colors) && x.colors.length < 12 && x.colors.every((k) => /^#[0-9a-f]{6}$/i.test(k))).map((x) => [x.name, x.colors])));
       if (duel) ownPictures(c);
       artSwap.hookArt();
     }
@@ -14478,38 +14570,18 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       document.body.style.background = lookBg.css;
       document.body.style.backgroundSize = "cover";
     }
-    function hookCustomTheme() {
-      const orig = W.playBackgroundMusic;
-      if (typeof orig !== "function" || orig.__wz) return;
-      const wrapped = function(name, volume = 0.5) {
-        if (name !== "wz:custom-theme" || !customLook.music) return orig.apply(this, arguments);
-        if (!W.musicEnabled) return;
-        try {
-          if (W.UCAudio !== void 0) {
-            W.UCAudio.playTrack("game-music", customLook.music, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true });
-            return;
-          }
-          const m = W.music;
-          m.pause();
-          m.src = customLook.music;
-          m.loop = true;
-          m.load();
-          const pp = m.play();
-          if (pp && pp.catch) pp.catch(() => {
-          });
-        } catch (e) {
-          note("custom music failed", String(e));
-        }
-      };
-      wrapped.__wz = true;
-      W.playBackgroundMusic = wrapped;
+    let theme = null;
+    function pickTheme() {
+      if (theme || duel) return;
+      const music = customLook.music ? "wz:custom-theme" : look2 && look2.music != null ? look2.music : look2 && look2.background != null ? look2.background : 1;
+      theme = { music, ...oneTheme(W, music, customLook.music, note) };
     }
     function hookJingles() {
       const orig = W.playJingle;
       if (typeof orig !== "function" || orig.__wz) return;
       const wrapped = function(name) {
-        const theme = customThemes.get(jingleKey(name));
-        if (theme) return void playHosted(W, orig, this, arguments, theme);
+        const theme2 = customThemes.get(jingleKey(name));
+        if (theme2) return void playHosted(W, orig, this, arguments, theme2);
         if (customJingles.has(jingleKey(name))) return;
         return orig.apply(this, arguments);
       };
@@ -14520,13 +14592,12 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       if (lookApplied) return;
       lookApplied = true;
       try {
-        const bg = look2 && look2.background != null ? look2.background : 1;
-        let music = look2 && look2.music != null ? look2.music : bg;
-        if (customLook.music) {
-          hookCustomTheme();
-          music = "wz:custom-theme";
-        }
         hookJingles();
+        spectatorPage();
+        if (duel) return;
+        const bg = look2 && look2.background != null ? look2.background : 1;
+        pickTheme();
+        const { music } = theme;
         W.numBackground = music;
         const bgUrl = customLook.background || `images/backgrounds/${bg}.png`;
         lookBg = { css: `#000 url('${bgUrl}') no-repeat${customLook.background ? " center" : ""}`, file: String(bgUrl).split("/").pop() };
@@ -14537,7 +14608,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
             if (lookBg && !document.body.style.backgroundImage.includes(lookBg.file)) applyBackground();
           }).observe(document.body, { attributes: true, attributeFilter: ["style"] });
         }
-        if (typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
+        if (!theme.played() && typeof W.playBackgroundMusic === "function") W.playBackgroundMusic(music);
         if (look2 && look2.fitSkin) {
           const st = document.createElement("style");
           st.textContent = `#user2{background-size:100% 100% !important;image-rendering:pixelated}#enemyAvatar,#yourAvatar{image-rendering:pixelated}`;
@@ -14546,6 +14617,32 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       } catch (e) {
         note("match look failed", String(e));
       }
+    }
+    function spectatorPage() {
+      const out = document.getElementById("btn-exit");
+      if (out) out.style.display = getComputedStyle(out).display === "none" ? "inline-block" : out.style.display;
+      else {
+        const cog = document.querySelector('[onclick*="openSettings"]');
+        if (cog) cog.after(" ", el("a", { id: "btn-exit", class: String(cog.className || "btn btn-sm btn-primary"), href: "/" }, "Return Home"));
+      }
+      const end = document.getElementById("endTurnBtn");
+      if (end) end.remove();
+      document.body.classList.add("spectate");
+      const open = W.openSettings;
+      if (typeof open === "function" && !open.__wz) {
+        W.openSettings = function(...a) {
+          const was = W.spectate;
+          W.spectate = true;
+          try {
+            return open.apply(this, a);
+          } finally {
+            W.spectate = was;
+          }
+        };
+        W.openSettings.__wz = true;
+      }
+      if (typeof W.askSurrender === "function") W.askSurrender = () => {
+      };
     }
     function setEndLinks() {
       for (const a of document.querySelectorAll(".returnLink")) {
@@ -15707,7 +15804,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ### New
 - **Deltacards multiplayer:** play other Wizascript players with your Deltacards or real decks, custom cards included. On the **Custom** page, **Create game** has a new Game Type, **DELTACARDS**, and open rooms are in the same list as the game's. Both of you need a linked account. Matches are just for fun: no rank, gold or XP.
 - **Deltacards multiplayer:** before you press **Ready**, you can read the cards your opponent made. Their pictures stay hidden until you press **Show pictures**.
-- **Deltacards multiplayer:** turns last 1:30, as in the game. If you leave or refresh, you can come back while your opponent is still there.
+- **Deltacards multiplayer:** turns last 1:30, as in the game. If you do nothing on the page for a whole turn, you're AFK: your turns last 10 seconds until you're back. If you leave or refresh, you can come back while your opponent is still there.
 - **Deltacards multiplayer:** matches can be watched. They're on the home page with the live boss matches: click the player you want to watch. Only friends of that player see their hand. The host can turn this off with **Others can watch** in Create game, and **Show Live Deltacards Matches on Home** hides the rows.
 - **Deltacards (Custom UC Content):** a new switch on the General tab, **Enable Deltacards**. It adds a **Deltacards** tab with everything built on the Deltacards engine: **Legacy Boss Mode** (Boss Mode's new name), the **Deltacards Editor** and **Deltacards Decks**.
 - **Custom souls:** make your own soul in the Deltacards Editor (**New: Soul**): a sprite or a heart in the colour you pick, a passive made with blocks, and a counter that shows by your name. Turn on the Deltacards deck (DC) on the Decks page and it's in the soul list, with its own deck and save slots. Its decks work in boss matches, and deck codes carry it with its spells.
@@ -15753,6 +15850,9 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when \u2026 becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Matches:** the music no longer changes at your first click (often the mulligan).
+- **Watching a match:** **Return Home** next to the settings button, and no more Surrender.
+- **Live boss matches:** their rows look like the game's: the same gaps, and the coloured line by the time.
 - **Live boss matches:** their rows on the home page no longer blink when the list refreshes.
 - **Live boss matches:** everything a watched match sends is checked before your page shows it.
 - **Deltacards Editor:** the conditions of "After\u2026" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
@@ -35500,6 +35600,12 @@ ${NOTES_CSS}
   var soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} { color: ${s.color} !important; }${s.color2 ? `
 span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color, s.color2)}; width: fit-content; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; }
 .cardName.${s.key} > div { filter: drop-shadow(1px 1px 0 #000); }` : ""}`).join("\n");
+  var SOUL_NAMES = new RegExp(`^\\s*(?:(?:\\{\\{SOUL:\\w+\\}\\}|${STANDARD_SOULS.join("|")})(?:\\s+|$)){2,}`);
+  var dropSoulNames = (t2) => String(t2 != null ? t2 : "").replace(SOUL_NAMES, "");
+  function blendName(nm, colors) {
+    const x = nm.querySelector("div") || nm;
+    x.style.cssText += `;background:linear-gradient(90deg, ${colors.join(", ")});-webkit-background-clip:text;background-clip:text;width:fit-content;text-shadow:none;filter:drop-shadow(1px 1px 0 #000);color:transparent !important`;
+  }
   var half = (a, b) => `linear-gradient(90deg, ${hex(a)} 50%, ${hex(b)} 50%)`;
   function neededRecords(records, ids) {
     const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r]));
@@ -35541,6 +35647,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       if (l.length > 1) {
         o.wzSouls = l;
         o.soulId = l[0];
+        if (o.description) o.description = dropSoulNames(o.description);
       } else {
         delete o.wzSouls;
         o.soulId = l[0] || o.soulId || null;
@@ -35566,6 +35673,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var POOL_COPY = "underscript.plugin.Wizascript.deltacards.decks.pool";
   var poolGot = null;
   var usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
+  var tidy = (v) => {
+    for (const c of v.cards || []) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text);
+    return v;
+  };
   function readPool() {
     if (!poolGot) poolGot = (async () => {
       try {
@@ -35580,13 +35691,13 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           localStorage.setItem(POOL_COPY, t2);
         } catch (e) {
         }
-        return v;
+        return tidy(v);
       } catch (e) {
         console.warn("[Wizascript] The gallery cards for Deltacards decks were not read.", e);
         poolGot = null;
         try {
           const v = JSON.parse(localStorage.getItem(POOL_COPY));
-          return usable(v) ? v : null;
+          return usable(v) ? tidy(v) : null;
         } catch (x) {
           return null;
         }
@@ -36374,7 +36485,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     nameSpan.append(document.createTextNode(`${name} `));
     if (extra) nameSpan.append(extra, " ");
     nameSpan.append(el3("span", { class: "blue" }, `LV ${level}`));
-    td.append(group, el3("span", { class: "playerInfo" }, el3("img", { src: soulPic || `images/souls/${soulText}.png`, style: "margin-right:5px" }), nameSpan));
+    td.append(group, " ", el3("span", { class: "playerInfo" }, el3("img", { src: soulPic || `images/souls/${soulText}.png` }), " ", nameSpan));
     return td;
   }
   var image = (kind, n, fallback) => NAME_RE.test(String(n || "")) ? `images/${kind}/${n}.png` : fallback;
@@ -36415,7 +36526,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         title: `Deltacards match: watch ${String(p.name || "?").slice(0, 32)}`
       });
     });
-    const tr2 = el3("tr", { class: "wz-boss-live", "data-room": r.id }, ...cells, el3("td", { class: "home-match-time WZDUEL", style: `color:${RED}` }, clock2(r.startedAt)));
+    const tr2 = el3("tr", { class: "wz-boss-live", "data-room": r.id }, ...cells, el3("td", { class: "home-match-time WZDUEL", style: `color:${RED};border-left:3px solid ${RED}` }, clock2(r.startedAt)));
     tr2.dataset.started = String(r.startedAt || Date.now());
     return tr2;
   }
@@ -36453,7 +36564,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       title: `Watch from ${b.name}'s side`
     });
     if (gallery) bossCell.style.backgroundSize = "100% 100%";
-    const time = el3("td", { class: "home-match-time WZBOSS", style: `color:${RED}` }, clock2(r.startedAt));
+    const time = el3("td", { class: "home-match-time WZBOSS", style: `color:${RED};border-left:3px solid ${RED}` }, clock2(r.startedAt));
     const tr2 = el3("tr", { class: "wz-boss-live", "data-room": r.id }, player, bossCell, time);
     tr2.dataset.started = String(r.startedAt || Date.now());
     return tr2;
@@ -37557,9 +37668,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
       } else if (pic2 && markOf(card.image)) pic2.style.backgroundImage = "none";
       const nm = card.wzSouls && c.querySelector(".cardName");
       if (nm) {
+        blendName(nm, card.wzSouls.map(colorOf2));
         nm.title = card.wzSouls.map(soulName2).join(" + ");
-        const x = nm.querySelector("div") || nm;
-        x.style.cssText += `;background:linear-gradient(90deg, ${card.wzSouls.map(colorOf2).join(", ")});-webkit-background-clip:text;background-clip:text;width:fit-content;text-shadow:none;filter:drop-shadow(1px 1px 0 #000);color:transparent !important`;
       }
       const tribes = c.querySelector(".cardTribes");
       (d.wzCustomTribes || []).forEach((t2, i) => {
@@ -38053,7 +38163,9 @@ ${html.replace(/<[^>]+>/g, "")}`);
       deckLook(true);
       draw2();
       drawSlots();
-      toast3(missing ? `Deltacards deck on. ${missing} saved card${missing === 1 ? " is" : "s are"} gone, so left out.` : "Deltacards deck on. Your real deck stays as it is.");
+      if (missing) S.saidOn = false;
+      if (!S.saidOn) toast3(missing ? `Deltacards deck on. ${missing} saved card${missing === 1 ? " is" : "s are"} gone, so left out.` : "Deltacards deck on. Your real deck stays as it is.");
+      S.saidOn = true;
     }
     function leaveDeck() {
       const real = S.real;
@@ -38092,7 +38204,6 @@ ${html.replace(/<[^>]+>/g, "")}`);
       hideHover();
       if (S.events) S.events.emit("Deck:Change", { action: "wzdc", data: {} });
       place2();
-      toast3("Back to your real deck.");
     }
     let switching2 = false;
     async function toggleDeck() {
@@ -53714,7 +53825,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     q.title = label2.title + (note ? `
 ${note}` : "");
   }
-  function tidy(el7) {
+  function tidy2(el7) {
     [...el7.classList].filter((c) => /^col-/.test(c)).forEach((c) => el7.classList.remove(c));
     el7.classList.remove("pointer");
     el7.removeAttribute("id");
@@ -53774,7 +53885,7 @@ ${note}` : "");
     card.statuses = Array.isArray(ver.statuses) ? ver.statuses.map((x) => ({ statusType: "POSITIVE", statusBehavior: x.displayCounter ? "STACKABLE" : "UNIQUE", ...x })) : [];
     if (ver.soul !== void 0) card.soul = ver.soul;
     const el7 = makeCard(card);
-    tidy(el7);
+    tidy2(el7);
     const art = el7.querySelector(".cardImage");
     if (ver.sprite && art) art.style.backgroundImage = `url("${spriteUrl(ver.sprite)}")`;
     const usedToday = ver.image && allCards().some((c) => c.image === ver.image);
@@ -53822,7 +53933,7 @@ ${note}` : "");
   var n0 = (x) => x === null || x === void 0 ? void 0 : x;
   function cardHistoryView(base, data2, f, index) {
     const nowEl = makeCard(JSON.parse(JSON.stringify(base)));
-    tidy(nowEl);
+    tidy2(nowEl);
     const nowDesc = nowEl.querySelector(".cardDesc");
     const currentDescHtml = nowDesc ? nowDesc.innerHTML : null;
     const versions = (data2 && data2.versions ? data2.versions : []).slice();

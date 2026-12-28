@@ -518,7 +518,14 @@ def wz_build(with_custom):
             for x in v:
                 _collect(x)
     _collect(view)
-    return json.dumps({'view': view, 'translations': tr, 'assets': assets}, default=str)
+    # spells of several souls (wz_ir_ext 26, 27): their names are drawn in all their colours
+    multi = {}
+    for t in CATALOG.cards.templates:
+        souls = getattr(getattr(t, 'soul_id', None), 'souls', None)
+        if souls and len(souls) > 1:
+            first = str.__str__(t.soul_id)
+            multi[t.id] = [first] + sorted(str(s) for s in souls if str(s) != first)
+    return json.dumps({'view': view, 'translations': tr, 'assets': assets, 'multi': multi}, default=str)
 
 def _wz_custom_deck(deck, mix, art_mode):
     import random

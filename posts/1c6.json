@@ -1,0 +1,19 @@
+{
+  "id": "1c6",
+  "kind": "single",
+  "title": "Mage Flowey",
+  "author": "Legacy_03",
+  "postedAt": 1798423774166,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Mage Flowey",
+      "desc": "Transparency. After you cast a spell, if the difference in cost between it and the last spell you cast was greater than 4, earn 2 G.",
+      "cost": 8,
+      "atk": 6,
+      "hp": 6,
+      "rarity": "BASE_EPIC",
+      "art": "art/1c6-0.png"
+    }
+  ]
+}

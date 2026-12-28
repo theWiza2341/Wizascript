@@ -1,0 +1,19 @@
+{
+  "id": "1c3",
+  "kind": "single",
+  "title": "White Plants",
+  "author": "Legacy_03",
+  "postedAt": 1798423774166,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "White Plants",
+      "desc": "_Mold Spore_ (1). Magic: Give all other monsters +1 _Mold Spore_. After a Mold is summoned, gain +1/+1.",
+      "cost": 4,
+      "atk": 3,
+      "hp": 4,
+      "rarity": "UTY_EPIC",
+      "art": "art/1c3-0.png"
+    }
+  ]
+}

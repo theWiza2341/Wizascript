@@ -1,0 +1,19 @@
+{
+  "id": "1c2",
+  "kind": "single",
+  "title": "Micro Froggit",
+  "author": "Legacy_03",
+  "postedAt": 1798423774166,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Micro Froggit",
+      "desc": "Transparency. Dodge (1).",
+      "cost": 2,
+      "atk": 1,
+      "hp": 1,
+      "rarity": "UTY_RARE",
+      "art": "art/1c2-0.png"
+    }
+  ]
+}

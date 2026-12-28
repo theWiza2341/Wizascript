@@ -1,0 +1,19 @@
+{
+  "id": "1c4",
+  "kind": "single",
+  "title": "Flier",
+  "author": "Legacy_03",
+  "postedAt": 1798423774166,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Flier",
+      "desc": "Magic: Remove all positive effects from all other monsters.",
+      "cost": 5,
+      "atk": 3,
+      "hp": 5,
+      "rarity": "UTY_RARE",
+      "art": "art/1c4-0.png"
+    }
+  ]
+}

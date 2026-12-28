@@ -1,0 +1,19 @@
+{
+  "id": "1c5",
+  "kind": "single",
+  "title": "Crispy Scroll",
+  "author": "Legacy_03",
+  "postedAt": 1798423774166,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Crispy Scroll",
+      "desc": "Magic: Choose an enemy monster. Look at 3 random non-TOKEN spells of equal cost. Choose one to add to your hand.",
+      "cost": 5,
+      "atk": 5,
+      "hp": 4,
+      "rarity": "UTY_COMMON",
+      "art": "art/1c5-0.png"
+    }
+  ]
+}

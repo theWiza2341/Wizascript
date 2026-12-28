@@ -54,6 +54,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Fixes
 - **Matches:** the music no longer changes at your first click (often the mulligan).
+- **Matches:** the **Spectate link** in the settings window now works for Deltacards and boss matches.
 - **Watching a match:** **Return Home** next to the settings button, and no more Surrender.
 - **Live boss matches:** their rows look like the game's: the same gaps, and the coloured line by the time.
 - **Live boss matches:** their rows on the home page no longer blink when the list refreshes.

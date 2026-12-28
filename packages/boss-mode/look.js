@@ -131,3 +131,19 @@ export function oneTheme(W, music, url, note = () => {}) {
   };
   return { played: () => n > 0 };
 }
+
+// The "Spectate link" in the game's settings window: game.js builds it from its own match number, which a match of ours
+// doesn't have. url() gives the link other Wizascript players can open, or null when this match can't be watched.
+export function spectateLink(W, url) {
+  const open = W.openSettings; if (typeof open !== "function" || open.__wzLink) return;
+  W.openSettings = function (...a) {
+    const out = open.apply(this, a); let tries = 0;
+    const put = () => {
+      const box = W.document.getElementById("gameLink"); if (!box) { if (tries++ < 20) setTimeout(put, 50); return; }
+      const link = url(); box.value = link || "This match can't be watched."; box.setAttribute("value", box.value);
+      const copy = box.parentElement && box.parentElement.querySelector('[onclick*="copyLink"]'); if (copy) copy.disabled = !link;
+    };
+    put(); return out;
+  };
+  W.openSettings.__wzLink = true;
+}

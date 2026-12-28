@@ -41,7 +41,7 @@ import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from 
 import { createDuelWatch } from '../deltacards/duel/watch.js';
 import { NOT_LINKED, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
 import { hasInstall } from '../core/account.js';
-import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, stripBossArtifacts } from './look.js';
+import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, spectateLink, stripBossArtifacts } from './look.js';
 import { createWatchHost } from './watch-host.js';
 import { createArtSwap, MISSING_GIF } from './art-swap.js';
 import { enchantLook, enchantPicture } from '../deltacards/enchant-look.js';
@@ -224,6 +224,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       // background: a number (1–85…) or a name (e.g. 'Fight3', a profile skin's image); music: a theme name
       // (/musics/themes/<music>.ogg), defaulting to the background's own theme (wz-look-review.js finds both).
       hookJingles();
+      spectateLink(W, () => (duelRoom ? duel.link() : watch && watch.room() ? `${location.origin}/Spectate?wzWatch=${watch.room()}&side=player` : null));
       if (duelRoom) { setEndLinks(); return; }   // two players: the page's own random background and theme (or your profile skin's)
       const { bg, music, theme } = pickLook();
       if (waveCfg) hookBlackOut();
@@ -1713,7 +1714,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     }
     const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call('wz_duel_snapshot', k, spent())) });
     api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), afk: !!(eng && eng.afk), short: !!(eng && eng.short), watching: watching.counts() });
-    return { page, enter, prepare, command, withMine, saw, own: watching.own, pub: watching.pub };
+    return { page, enter, prepare, command, withMine, saw, link: () => (setup && setup.watch ? `${location.origin}/Spectate?wzWatch=${room}&seat=${seat}` : null), own: watching.own, pub: watching.pub };
   })() : null;
 
   // ---------- go ----------

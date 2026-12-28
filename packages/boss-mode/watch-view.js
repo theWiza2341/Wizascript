@@ -15,7 +15,7 @@
 
 import { authed, call, hasInstall, server } from "../core/account.js";
 import { bossById } from "./bosses.js";
-import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, stripBossArtifacts } from "./look.js";
+import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, spectateLink, stripBossArtifacts } from "./look.js";
 import { createArtSwap, MISSING_GIF } from "./art-swap.js";
 import { enchantLook, enchantPicture } from "../deltacards/enchant-look.js";
 import { VIEWER_DROP } from "./watch-host.js";
@@ -250,7 +250,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     if (lookApplied) return;
     lookApplied = true;
     try {
-      hookJingles(); spectatorPage();
+      hookJingles(); spectatorPage(); spectateLink(W, () => `${location.origin}/Spectate?wzWatch=${room}&${duel ? `seat=${duelSeat}` : `side=${side}`}`);
       if (duel) return;   // (two players: the page's own background and theme, as in their match)
       const bg = look && look.background != null ? look.background : 1;
       pickTheme(); const { music } = theme;

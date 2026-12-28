@@ -11877,6 +11877,29 @@ WZ_EXT_VERSION = 21
     };
     return { played: () => n > 0 };
   }
+  function spectateLink(W, url) {
+    const open = W.openSettings;
+    if (typeof open !== "function" || open.__wzLink) return;
+    W.openSettings = function(...a) {
+      const out = open.apply(this, a);
+      let tries = 0;
+      const put = () => {
+        const box = W.document.getElementById("gameLink");
+        if (!box) {
+          if (tries++ < 20) setTimeout(put, 50);
+          return;
+        }
+        const link = url();
+        box.value = link || "This match can't be watched.";
+        box.setAttribute("value", box.value);
+        const copy = box.parentElement && box.parentElement.querySelector('[onclick*="copyLink"]');
+        if (copy) copy.disabled = !link;
+      };
+      put();
+      return out;
+    };
+    W.openSettings.__wzLink = true;
+  }
 
   // packages/boss-mode/art-swap.js
   var MISSING_GIF = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
@@ -12209,6 +12232,7 @@ WZ_EXT_VERSION = 21
       try {
         const $ = W.jQuery;
         hookJingles();
+        spectateLink(W, () => duelRoom ? duel.link() : watch && watch.room() ? `${location.origin}/Spectate?wzWatch=${watch.room()}&side=player` : null);
         if (duelRoom) {
           setEndLinks();
           return;
@@ -14210,7 +14234,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call2("wz_duel_snapshot", k, spent())) });
       api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), afk: !!(eng && eng.afk), short: !!(eng && eng.short), watching: watching.counts() });
-      return { page, enter, prepare, command, withMine, saw, own: watching.own, pub: watching.pub };
+      return { page, enter, prepare, command, withMine, saw, link: () => setup && setup.watch ? `${location.origin}/Spectate?wzWatch=${room}&seat=${seat}` : null, own: watching.own, pub: watching.pub };
     })() : null;
     bootEngine();
     const onReady = () => {
@@ -14594,6 +14618,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       try {
         hookJingles();
         spectatorPage();
+        spectateLink(W, () => `${location.origin}/Spectate?wzWatch=${room}&${duel ? `seat=${duelSeat}` : `side=${side}`}`);
         if (duel) return;
         const bg = look2 && look2.background != null ? look2.background : 1;
         pickTheme();
@@ -15851,6 +15876,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Fixes
 - **Matches:** the music no longer changes at your first click (often the mulligan).
+- **Matches:** the **Spectate link** in the settings window now works for Deltacards and boss matches.
 - **Watching a match:** **Return Home** next to the settings button, and no more Surrender.
 - **Live boss matches:** their rows look like the game's: the same gaps, and the coloured line by the time.
 - **Live boss matches:** their rows on the home page no longer blink when the list refreshes.

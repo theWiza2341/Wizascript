@@ -509,13 +509,30 @@ def wz_allow_random(text):
     WZ_RANDOM['rule'] = ('not', frozenset(hold)) if hold else None
     return len(hold)
 
-def wz_build(with_custom):
-    # Rebuild the catalog with /dc/custom_content (the user's cards + debug.py). Returns what the
-    # page needs to show them: Deltacards' frontend view + translations.
-    global CATALOG
+# The gallery's cards (the page puts them in /dc/wz_gallery) are built once, over the game's; a match's boss and your own cards go on
+# top of that. In an engine that was saved started (saved-engine.js) they're in here already, whether this match uses them or not.
+WZ_POOL = {'catalog': None, 'on': False}
+WZ_SAVED = None      # that engine's own mark: what it was made from
+
+def _wz_over(base, folder):
     from pathlib import Path
-    from deltacards.content.loader import load
-    CATALOG = load(content_paths=[Path('/dc/custom_content')]) if with_custom else WZ_STANDARD
+    from deltacards.content.catalog import ContentBuilder
+    from deltacards.content.discovery import load_custom_content
+    b = ContentBuilder(base=base)
+    b.add_modules(load_custom_content([Path(folder)]))
+    return b.finalize()      # (this reads the cards' picture files, so it's done for every match)
+
+def wz_use_pool(on):
+    WZ_POOL['on'] = bool(on)
+    if on and WZ_POOL['catalog'] is None:
+        WZ_POOL['catalog'] = _wz_over(WZ_STANDARD, '/dc/wz_gallery')
+    return True
+
+def wz_build(with_custom):
+    # The match's catalog: the game's cards, the gallery's when it uses them, and /dc/custom_content (the boss, or the user's
+    # cards + debug.py). Returns what the page needs to show them: Deltacards' frontend view + translations.
+    global CATALOG
+    CATALOG = _wz_over(WZ_POOL['catalog'] if WZ_POOL['on'] else WZ_STANDARD, '/dc/custom_content') if with_custom else WZ_STANDARD
     if with_custom and WZ_EDITOR['pack']:
         CATALOG = _wz_add_editor_cards(CATALOG)
     view = CATALOG.frontend.custom_content_view()

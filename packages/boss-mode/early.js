@@ -8,6 +8,7 @@ import { getPageWindow } from "../core/page-window.js";
 import { duelPage, isBossPage, isWatchPage } from "../core/boss-page.js";
 import { parseRef } from "../deltacards/decks/store.js";
 import { startBossRuntime } from "./runtime.js";
+import { prepareAhead } from "./saved-engine.js";
 import { startWatchView } from "./watch-view.js";
 
 // (core/plugins.js isn't loaded this early, so the stored toggles are read directly)
@@ -15,6 +16,7 @@ const LS = "underscript.plugin.Wizascript.";
 const stored = (key) => { const v = localStorage.getItem(LS + key); return v === "1" || v === "true"; };
 
 export function earlyBossMode() {
+  if (typeof WZ_SHARED === "object") WZ_SHARED.prepareAhead = prepareAhead;   // (build.js; the engine's Python files are only in this bundle)
   const boss = isBossPage(), watching = isWatchPage();
   if (!boss && !watching) return;
   const params = new URLSearchParams(location.search);

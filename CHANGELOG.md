@@ -47,6 +47,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Changes
 - **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once. Buffs, debuffs, cost changes and poison now show Undercards' own arrows and numbers, Dusts show their card first, and spells glow as long as in the game. Long chains gradually speed up, like in Undercards. **Original Match Pacing** (Deltacards tab) turns the extra moments off. The same goes for matches you watch.
+- **Matches start faster:** after your first boss or Deltacards match, the next ones are ready in about a second. Wizascript also gets a match ready while the boss list or a Deltacards game room is open.
 - **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review → Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
@@ -80,7 +81,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention…) when you copy one from **Find a card**.
 - **Deltacards Editor:** you can delete all your cards. A new card is only saved once you change something, so a blank "My Monster" no longer turns up in your decks, crafting or matches.
 - **Custom cards without text** no longer show their own code (like "card-1234") as their text.
-- **Pictures of custom cards:** the gallery cards' pictures now come in one file that your browser keeps, instead of one download per card on every page and in every match. A picture stays even if its gallery post is deleted.
+- **Pictures of custom cards:** your browser now keeps the gallery cards' pictures, instead of downloading them again on every page and in every match. A picture stays even if its gallery post is deleted.
 - **Deltacards Editor:** share codes no longer leave out big pictures, and a card you load from **Find a card** asks again for a picture that didn't arrive.
 - **Boss Mode:** a download that doesn't arrive is asked for again for about 15 seconds before the match gives up.
 - **Boss Mode:** pictures of custom cards show right away, and the console stays quiet about files that don't exist.

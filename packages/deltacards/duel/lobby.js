@@ -6,6 +6,7 @@
 //   - the waiting room looks like the game's ("Your game" / "Game room"), plus Ready for the one who joined.
 // Nothing about our rooms goes to Undercards: a room made there would start a real match. When the host starts, both pages go
 // to the match (/Spectate?wzDuel=<room>, boss-mode/runtime.js). Names from other players only ever go in as text.
+import { getReady } from '../../boss-mode/ahead.js';
 import { hasInstall, server } from '../../core/account.js';
 import { showCards } from './cards.js';
 import { noteFriends } from './watch.js';
@@ -98,7 +99,7 @@ export function startLobby(W) {
   }).observe(document.body, { childList: true });
 
   function askJoin(g) {
-    if (mine) return; const boss = isBoss(g.boss) ? g.boss : null; const deck = deckPicker('wz-duel-join-deck', boss); const pass = g.locked ? el('input', { type: 'password', id: 'wz-duel-pass', class: 'form-control', autocomplete: 'off', style: FIELD }) : null;
+    if (mine) return; getReady(); const boss = isBoss(g.boss) ? g.boss : null; const deck = deckPicker('wz-duel-join-deck', boss); const pass = g.locked ? el('input', { type: 'password', id: 'wz-duel-pass', class: 'form-control', autocomplete: 'off', style: FIELD }) : null;
     const box = el('div', {}, boss && el('p', { class: 'wz-duel-vs' }, 'You\'ll fight : ', bossLabel(boss)), el('p', {}, 'Deck : '), deck.sel, pass && el('br'), pass && el('p', {}, `${t('lobby-game-password', 'Password')} : `), pass, deck.err);
     W.BootstrapDialog.show({ title: t('lobby-join-game', 'Join Game'), message: () => W.jQuery(box), buttons: [
       primary(t('lobby-join-game', 'Join Game'), async (d) => {
@@ -111,6 +112,7 @@ export function startLobby(W) {
   const isFriend = (name) => { const low = String(name).toLowerCase(); return (Array.isArray(W.selfFriends) ? W.selfFriends : []).some((f) => f && [f.username, f.name].some((x) => String(x || '').toLowerCase() === low)); };
   function enter(room, token, seat, deck) {
     noteFriends(W);   // (who may see your hand, if the match can be watched)
+    getReady();
     const line = (label, ...x) => el('p', {}, `${label} : `, ...x); const btn = (id, label) => el('button', { type: 'button', id, class: 'btn btn-primary', style: 'margin-right:8px' }, label);
     const ui = { name: el('span', { class: 'gameName' }), alt: el('span'), watch: el('span'), boss: el('p', { style: 'display:none' }), opp: el('span', { class: 'opponent' }), cards: el('p', { style: 'display:none' }), note: el('p', { id: 'wz-duel-note', style: 'color:#aaa;min-height:1.4em' }) };
     const start = btn('wz-duel-start', t('lobby-start-game', 'Start game')); const ready = btn('wz-duel-ready', 'Ready'); const cancel = btn('wz-duel-cancel', t('lobby-cancel', 'Cancel'));

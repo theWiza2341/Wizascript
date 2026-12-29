@@ -13,7 +13,7 @@
 // The editor reads two settings itself each time it opens (Show Advanced Mode, Enable AI Compatibility),
 // straight from UnderScript's storage, so turning them on or off needs no refresh.
 
-import { isPluginEnabled } from "../core/plugins.js";
+import { isPluginEnabled, onPluginToggled } from "../core/plugins.js";
 import { isBossPage, isWatchPage } from "../core/boss-page.js";
 import { matchesPage } from "../core/page-match.js";
 import { addFooterIcon, footerIcon } from "../core/footer.js";
@@ -42,6 +42,8 @@ export function initDeltacardsLobby(plugin) {
 }
 
 export function initDeltacards() {
+  // Turned off: the engine that matches keep in the browser goes too (about 13 MB; boss-mode/saved-engine.js, engine.js).
+  onPluginToggled("deltacards", (on) => { if (!on) try { for (const kept of ["wizascript-started", "wizascript-engine"]) caches.delete(kept).catch(() => {}); } catch (e) { /* nothing kept */ } });
   if (!isPluginEnabled("dcEditor")) return;
   // Not on Boss Mode's match pages (they're a game page), nor inside frames (the editor is full-screen).
   if (isBossPage() || isWatchPage()) return;

@@ -16,7 +16,8 @@
 import SETUP_PY from './py/setup.py';
 import MATCH_PY from './py/match.py';
 import DUEL_PY from './py/duel.py'; // 1.10.0: matches between two players
-import { findEngine } from '../deltacards/engine.js';
+import { engineFiles, findEngine } from '../deltacards/engine.js';
+import { BLANK_PNG, PYTHON, START, coreOf, forgetSaved, galleryFolder, makeSaved, ourFiles, peekSaved, poolOf, readSaved, startSaved, switchedOff } from './saved-engine.js';
 import { noteTry, takeTry } from '../deltacards/submit.js';
 import SANS_PY from './py/sans.py';
 import ASGORE_PY from './py/asgore.py';
@@ -25,7 +26,6 @@ import JEVIL_PY from './py/jevil.py';
 import MUFFET_PY from './py/muffet.py';
 import OMEGA_PY from './py/omega.py';
 import GALLERY_PY from './py/gallery.py';
-import AI_PY from './py/ai.py';
 import WZ_IR_EXT_PY from './py/wz_ir_ext.py';
 import WIZA_AVATAR from './assets/wiza-avatar.png';
 import WIZA_PROFILE from './assets/wiza-profile.png';
@@ -57,16 +57,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   const deckSoul = deckRef ? deckRef.soul : '';
   const dcDeck = !!(deckRef && deckRef.dc);   // a Deltacards deck (1.10.0): its custom cards are loaded with it
   const VERSION = version;
-  // Pyodide from cdnjs (Cloudflare) first: the Undercards app only allows some hosts, and cdnjs is one
-  // (feildmaster, 2026-12). cdnjs doesn't carry the standard library zip or the lock file, so those come
-  // from jsDelivr's copy of the same version. If cdnjs can't be reached, everything comes from jsDelivr.
-  const PYODIDE_CDNJS = 'https://cdnjs.cloudflare.com/ajax/libs/pyodide/314.0.8/';
-  const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
   let engineId = '';   // which engine this page runs (deltacards/engine.js)
-  const DC_SOURCES = [
-    (p, sha) => `https://raw.githubusercontent.com/rashidsh/deltacards/${sha}/${p}`,
-    (p, sha) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${sha}/${p}`,
-  ];
   const BOSS_FILES = { sans: SANS_PY, asgore: ASGORE_PY, toriel: TORIEL_PY, jevil: JEVIL_PY, muffet: MUFFET_PY, omega: OMEGA_PY, gallery: GALLERY_PY, gallerytest: GALLERY_PY };
   const STORE = 'wzBossDev.'; // console-only overrides (e.g. wzBossDev.waits), as in the dev build
   const boss = duelRoom ? { id: 'duel', name: 'Deltacards Match' } : bossById(bossId);
@@ -749,29 +740,17 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     });
   }
 
-  async function fetchText(path, sha) {
-    return retry(async () => {
-      let last;
-      for (const src of DC_SOURCES) { try { return await askText(src(path, sha), { cache: 'force-cache' }); } catch (e) { last = e; } }
-      throw last;
-    }).catch((e) => { note('engine file failed', String(e)); throw new Error(DOWNLOAD_ERROR); });
-  }
-
-  async function fetchEngineFiles(onProgress) {
-    // A match you come back to goes on with the engine it began with.
-    const match = duelRoom && runningMatch(); const engine = await findEngine(W, { note, want: match && match.room === duelRoom ? match.engine : null });
+  // Which engine, and its files. A match you come back to goes on with the engine it began with.
+  const fileFrom = (urls) => retry(async () => {
+    let last;
+    for (const u of urls) { try { return await askText(u, { cache: 'force-cache' }); } catch (e) { last = e; } }
+    throw last;
+  }).catch((e) => { note('engine file failed', String(e)); throw new Error(DOWNLOAD_ERROR); });
+  let sameAsNew = true;   // (false: an older engine, for a match that began with it)
+  async function whichEngine() {
+    const match = duelRoom && runningMatch(); const want = match && match.room === duelRoom ? match.engine : null; const engine = await findEngine(W, { note, want }); sameAsNew = !want;
     engineId = engine.id; stats.engine = engine.id; const shown = document.getElementById('wzb-engine'); if (shown) shown.textContent = engineId;
-    const out = new Map(); const { list, files, base } = engine;
-    let i = 0, done = 0;
-    const worker = async () => {
-      while (i < list.length) {
-        const p = list[i++];
-        out.set(p, files[p] !== undefined ? files[p] : await fetchText(p, base));
-        onProgress(++done / list.length);
-      }
-    };
-    await Promise.all(Array.from({ length: 12 }, worker));
-    return out;
+    return engine;
   }
 
   async function waitForAllCards() {
@@ -783,45 +762,75 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   }
 
 
+  let python = null;   // where Python comes from (saved-engine.js, PYTHON), once it answered
+  let poolIn = null; let poolBefore = false;   // the gallery's cards the saved engine came with; there was one with (older) gallery cards
+  async function loadPython() {
+    if (typeof W.loadPyodide === 'function') { python = PYTHON[0]; return python; }
+    try { await loadScript(PYTHON[0].script); python = PYTHON[0]; }
+    catch (e) { note('pyodide: cdnjs didn\'t answer, trying jsDelivr', String(e)); await retry(() => loadScript(PYTHON[1].script)).catch(() => { throw new Error(DOWNLOAD_ERROR); }); python = PYTHON[1]; }
+    return python;
+  }
+  const writeFiles = (list) => { const made = new Set(); for (const [p, x] of list) { const dir = p.slice(0, p.lastIndexOf('/')); if (!made.has(dir)) { py.FS.mkdirTree(dir); made.add(dir); } py.FS.writeFile(p, x); } };
+  const engineRoom = (files, cards) => { py.FS.mkdirTree('/dc/custom_content'); writeFiles([...[...files].map(([p, x]) => [`/dc/${p}`, x]), ...ourFiles(cards)]); };
+
+  // The engine as it was saved, started, on an earlier visit (saved-engine.js). -> true when the match can go on with it
+  async function bootSaved(engineP, cardsP) {
+    const kept = await peekSaved(); if (!kept) return false; setStage('Loading the engine…', 0.1);
+    const same = Promise.all([engineP, cardsP]).then(async ([engine, cards]) => kept.core === await cards.core(engine.id) && (!kept.pool || !(usesGallery || duelRoom) || kept.pool === await poolOf(await galleryFiles())));
+    const bytesP = readSaved(kept); let bytes = null; bytesP.catch(() => { /* below */ });
+    try {
+      const [ok, from] = await Promise.all([same, loadPython()]); if (!ok) { poolBefore = !!kept.pool; note('saved engine: something in it is newer now'); return false; }
+      setStage('Loading the engine…', 0.4);
+      const [files, cards] = await Promise.all([engineP.then((e) => engineFiles(e, fileFrom)), cardsP]);
+      try { bytes = await bytesP; py = await startSaved(W, kept, bytes, from); } catch (e) { py = null; note('saved engine doesn\'t start', String((e && e.message) || e)); await forgetSaved(); return false; }
+      engineRoom(files, cards.json); poolIn = kept.pool; stats.times.saved = Math.round(performance.now() - t0); note('saved engine started', { gallery: !!kept.pool, mb: Math.round(bytes.byteLength / 1e5) / 10 }); return true;
+    } catch (e) { note('saved engine not used', String((e && e.message) || e)); return false; }
+  }
+
+  async function bootFresh(engineP, cardsP) {
+    setStage('Loading Python (first time: ~6 MB, then kept)…', 0.05);
+    const from = await loadPython();
+    const pyP = W.loadPyodide({ ...from.opts }).catch((e) => {   // (it writes into what it's given)
+      note('pyodide files: trying jsDelivr', String(e)); python = PYTHON[1];
+      return retry(() => W.loadPyodide({ ...PYTHON[1].opts }));
+    }).catch((e) => { note('pyodide failed', String(e)); throw new Error(/fetch|network|load/i.test(String(e)) ? DOWNLOAD_ERROR : String(e && e.message || e)); });
+
+    setStage('Loading the engine…', 0.15);
+    const filesP = engineP.then((engine) => engineFiles(engine, fileFrom, (f) => { if (stage.startsWith('Loading the engine')) setStage(`Loading the engine… ${Math.round(f * 100)}%`, 0.15 + f * 0.45); }));
+    const [pyodide, files] = await Promise.all([pyP.then((p) => { stats.times.python = Math.round(performance.now() - t0); return p; }), filesP.then((f) => { stats.times.engineFiles = Math.round(performance.now() - t0); return f; })]);
+    py = pyodide;
+    setStage('Waiting for the card list…', 0.65);
+    const cards = await cardsP;
+
+    setStage('Building the card catalog…', 0.75);
+    engineRoom(files, cards.json);
+    await sleep(30);
+    const tc = performance.now();
+    for (const code of START) await py.runPythonAsync(code);
+    note('catalog ms', Math.round(performance.now() - tc));
+  }
+
+  // The next match can begin from this one's engine: it's saved in the background, unless there's one that fits.
+  function saveForNext(engineP, cardsP) {
+    if (!sameAsNew || switchedOff()) return;
+    setTimeout(async () => {
+      try {
+        const [engine, cards, gallery] = await Promise.all([engineP, cardsP, usesGallery || poolBefore ? galleryFiles() : null]);
+        await makeSaved(W, { files: await engineFiles(engine, fileFrom), cards: cards.json, core: await cards.core(engine.id), gallery, python: python || PYTHON[0], note });
+      } catch (e) { note('started engine not saved', String((e && e.message) || e)); }
+    }, 1000);
+  }
+
   async function bootEngine() {
     try {
       expectGallery();
-      setStage('Loading Python (first time: ~6 MB, then kept)…', 0.05);
-      let pyOpts = { indexURL: PYODIDE_CDNJS, stdLibURL: `${PYODIDE_URL}python_stdlib.zip`, lockFileURL: `${PYODIDE_URL}pyodide-lock.json` };
-      if (typeof W.loadPyodide !== 'function') {
-        try { await loadScript(PYODIDE_CDNJS + 'pyodide.js'); }
-        catch (e) { note('pyodide: cdnjs didn\'t answer, trying jsDelivr', String(e)); await retry(() => loadScript(PYODIDE_URL + 'pyodide.js')).catch(() => { throw new Error(DOWNLOAD_ERROR); }); pyOpts = { indexURL: PYODIDE_URL }; }
-      }
-      const pyP = W.loadPyodide(pyOpts).catch((e) => {
-        note('pyodide files: trying jsDelivr', String(e));
-        return retry(() => W.loadPyodide({ indexURL: PYODIDE_URL }));
-      }).catch((e) => { note('pyodide failed', String(e)); throw new Error(/fetch|network|load/i.test(String(e)) ? DOWNLOAD_ERROR : String(e && e.message || e)); });
-
-      setStage('Loading the engine…', 0.15);
-      const filesP = fetchEngineFiles((f) => { if (stage.startsWith('Loading the engine')) setStage(`Loading the engine… ${Math.round(f * 100)}%`, 0.15 + f * 0.45); });
-      const [pyodide, files] = await Promise.all([pyP.then((p) => { stats.times.python = Math.round(performance.now() - t0); return p; }), filesP.then((f) => { stats.times.engineFiles = Math.round(performance.now() - t0); return f; })]);
-      py = pyodide;
-      setStage('Waiting for the card list…', 0.65);
-      const cards = await waitForAllCards();
-
-      setStage('Building the card catalog…', 0.75);
-      py.FS.mkdirTree('/dc');
-      for (const [p, text] of files) {
-        py.FS.mkdirTree('/dc/' + p.slice(0, p.lastIndexOf('/')));
-        py.FS.writeFile('/dc/' + p, text);
-      }
-      py.FS.writeFile('/dc/AllCards.json', JSON.stringify(cards));
-      py.FS.mkdirTree('/dc/custom_content');
-      py.FS.writeFile('/dc/wz_ai.py', AI_PY);   // boss AI (turn simulation), installed by setup.py
-      py.FS.writeFile('/dc/wz_ir_ext.py', WZ_IR_EXT_PY);   // the DC Editor's blocks (card test only)
-      await sleep(30);
-      const tc = performance.now();
-      await py.runPythonAsync(SETUP_PY);
-      await py.runPythonAsync(MATCH_PY);
+      const engineP = whichEngine(); engineP.catch(() => { /* (said where it's used) */ });
+      // (as it is now: later this match's own cards are added to the page's list)
+      const cardsP = waitForAllCards().then((a) => { const list = a.slice(); let core = null; return { list, json: JSON.stringify(list), core: (id) => (core = core || coreOf(id, list)) }; });
+      if (switchedOff() || !(await bootSaved(engineP, cardsP))) await bootFresh(engineP, cardsP);
       implemented = new Set(py.globals.get('WZ_IMPLEMENTED').toJs());
-      note('catalog ms', Math.round(performance.now() - tc));
 
-      if (duelRoom) { await duel.prepare(); return; }
+      if (duelRoom) { saveForNext(engineP, cardsP); await duel.prepare(); return; }
       let chance = null;   // which gallery cards random effects may make
       setStage('Loading the boss…', 0.9);
       await prepareBoss();
@@ -844,6 +853,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       setStage(`Ready (${Math.round((performance.now() - t0) / 100) / 10} s).`, 1);
       refreshWarnings();
       updateGo();
+      saveForNext(engineP, cardsP);
     } catch (e) {
       setStage(e && e.deckProblem ? "This match can't start." : `${duelRoom ? 'The match' : 'Boss Mode'} failed to load.`, null);
       showError(String(e && e.message || e));
@@ -1098,36 +1108,31 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     } catch (e) { note('editor state failed', String(e)); }
   }
 
-  // gallery-boss/cards.py + pool.json from the boss branch. The cards' pictures stay out of the engine, which only has to know that
-  // a card has one: each gets a tiny file of its own, no two the same, and the page downloads the real one from the gallery when
-  // the card is shown (art-swap.js). A card without a picture gets the blank file itself.
-  const BLANK_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  // gallery-boss/cards.py + pool.json from the boss branch, and for each card a stand-in for its picture (saved-engine.js, galleryFolder).
   let galleryAsked = null;
   const galleryFiles = () => (galleryAsked = galleryAsked || Promise.all(['cards.py', 'pool.json'].map((f) => retry(() => askText(POOL_SRC + f, { cache: 'no-cache' })))));
   // What the match will probably need from the gallery is asked for while Python still loads.
+  let usesGallery = false;   // (what this player's own side needs; the other player's cards can need more)
   function expectGallery() {
     reading.wait = 8000;   // (rather a moment longer than yesterday's cards)
-    let uses = isGallery || (dcDeck && hasAdded()); if (dcDeck && !uses) try { const d = openDeck(W, deckRef); uses = d.pool.length > 0 || d.poolSoul; } catch { /* loadMyDeck says what's wrong */ }
-    if (!uses && !duelRoom) return;
-    readPool(); galleryIndex(); if (uses) galleryFiles().catch(() => { /* prepareGallery asks and says so */ });
+    usesGallery = isGallery || ((dcDeck || !!duelRoom) && hasAdded()); if (dcDeck && !usesGallery) try { const d = openDeck(W, deckRef); usesGallery = d.pool.length > 0 || d.poolSoul; } catch { /* loadMyDeck says what's wrong */ }
+    if (!usesGallery && !duelRoom) return;
+    readPool(); galleryIndex(); if (usesGallery) galleryFiles().catch(() => { /* prepareGallery asks and says so */ });
   }
   async function prepareGallery() {
-    let cardsPy, poolText;
-    try { [cardsPy, poolText] = await galleryFiles(); } catch (e) { note('gallery cards failed', String(e)); throw new Error('GitHub isn\'t responding right now, so the gallery cards couldn\'t be loaded (tried several times). Refresh to try again.'); }
+    let got;
+    try { got = await galleryFiles(); } catch (e) { note('gallery cards failed', String(e)); throw new Error('GitHub isn\'t responding right now, so the gallery cards couldn\'t be loaded (tried several times). Refresh to try again.'); }
+    // (a saved engine with older gallery cards is only used when the match doesn't need them)
+    if (poolIn && poolIn !== await poolOf(got)) { await forgetSaved(); throw new Error('The gallery cards were just updated. Refresh to play with them.'); }
     const [view, index] = await Promise.all([readPool(), galleryIndex()]);
-    py.FS.writeFile('/dc/custom_content/gallery_cards.py', cardsPy);
-    py.FS.writeFile('/dc/custom_content/gallery_pool.json', poolText);
-    py.FS.mkdirTree('/dc/custom_content/art');
-    const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))]; const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0)); let none = 0;
-    for (const k of keys) {
-      const at = poolPicture(index, k); const file = at ? new Uint8Array([...blank, ...new TextEncoder().encode(k)]) : blank;
-      if (at) standIns.set(hashBytes(file), at); else none++;
-      py.FS.writeFile(`/dc/custom_content/art/${k}.png`, file);
-    }
+    const { files, cards } = galleryFolder(got, (key) => !!poolPicture(index, key)); let none = 0;
+    for (const [key, file] of cards) { const at = poolPicture(index, key); if (at) standIns.set(hashBytes(file), at); else none++; }
+    writeFiles([...files, ['/dc/custom_content/gallery_pool.json', got[1]]]);
+    py.globals.get('wz_use_pool')(true);
     // (their souls: a heart in the soul's colour until its small picture is here)
     gallerySouls = poolSouls(view, null); showDeckLine();
     poolSoulPictures(view, index).then((x) => { for (const s of gallerySouls) if (x.get(s.art)) { s.picture = x.get(s.art); registerArt(`/images/souls/${s.key}.png`, s.picture); } });
-    note('gallery loaded', { cards: keys.length, withoutPicture: none });
+    note('gallery loaded', { cards: cards.size, withoutPicture: none });
   }
 
   // Card test mode (bottom left): "+ Custom card" plays Pick a Blueprint (gallery.py): choose a gallery
@@ -1664,7 +1669,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const got = mergeBundles(s.decks, seat); let shared = ''; const random = s.altgen ? await readRandom(got.random) : null;
       duelBosses = got.bosses; const files_ = [...new Set(duelBosses.filter(Boolean).map((b) => b.id))].sort().map((id) => { py.FS.writeFile(`/dc/custom_content/boss_${id}.py`, BOSS_FILES[id]); return BOSS_FILES[id]; });
       if (duelBoss()) customLook = await resolveCustomLook(BOSS_LOOK[duelBoss().id], DEFAULT_ART_BASE, note);
-      if ((random && random.pool.length) || usesPool(got.decks) || duelBosses.some((b) => b && b.id === 'gallery')) { await prepareGallery(); shared = ['cards.py', 'pool.json'].map((f) => py.FS.readFile(`/dc/custom_content/gallery_${f}`, { encoding: 'utf8' })).join('\n'); }
+      if ((random && random.pool.length) || usesPool(got.decks) || duelBosses.some((b) => b && b.id === 'gallery')) { await prepareGallery(); shared = (await galleryFiles()).join('\n'); }
       await py.runPythonAsync(DUEL_PY);
       if (random && random.records.length) shared += JSON.stringify(random.records.map((r) => [r.contentId, r.definition, r.implementation, r.wzRandom]));
       if (got.entities.length || (random && random.records.length)) await prepareEditorCards(null, got, random);

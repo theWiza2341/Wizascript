@@ -277,6 +277,7 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
 })();
 });
 } else {
+var WZ_SHARED = {};
 (() => {
   // packages/core/page-window.js
   function getPageWindow() {
@@ -2160,13 +2161,30 @@ def wz_allow_random(text):
     WZ_RANDOM['rule'] = ('not', frozenset(hold)) if hold else None
     return len(hold)
 
-def wz_build(with_custom):
-    # Rebuild the catalog with /dc/custom_content (the user's cards + debug.py). Returns what the
-    # page needs to show them: Deltacards' frontend view + translations.
-    global CATALOG
+# The gallery's cards (the page puts them in /dc/wz_gallery) are built once, over the game's; a match's boss and your own cards go on
+# top of that. In an engine that was saved started (saved-engine.js) they're in here already, whether this match uses them or not.
+WZ_POOL = {'catalog': None, 'on': False}
+WZ_SAVED = None      # that engine's own mark: what it was made from
+
+def _wz_over(base, folder):
     from pathlib import Path
-    from deltacards.content.loader import load
-    CATALOG = load(content_paths=[Path('/dc/custom_content')]) if with_custom else WZ_STANDARD
+    from deltacards.content.catalog import ContentBuilder
+    from deltacards.content.discovery import load_custom_content
+    b = ContentBuilder(base=base)
+    b.add_modules(load_custom_content([Path(folder)]))
+    return b.finalize()      # (this reads the cards' picture files, so it's done for every match)
+
+def wz_use_pool(on):
+    WZ_POOL['on'] = bool(on)
+    if on and WZ_POOL['catalog'] is None:
+        WZ_POOL['catalog'] = _wz_over(WZ_STANDARD, '/dc/wz_gallery')
+    return True
+
+def wz_build(with_custom):
+    # The match's catalog: the game's cards, the gallery's when it uses them, and /dc/custom_content (the boss, or the user's
+    # cards + debug.py). Returns what the page needs to show them: Deltacards' frontend view + translations.
+    global CATALOG
+    CATALOG = _wz_over(WZ_POOL['catalog'] if WZ_POOL['on'] else WZ_STANDARD, '/dc/custom_content') if with_custom else WZ_STANDARD
     if with_custom and WZ_EDITOR['pack']:
         CATALOG = _wz_add_editor_cards(CATALOG)
     view = CATALOG.frontend.custom_content_view()
@@ -3167,9 +3185,11 @@ def wz_duel_over():
 
   // packages/deltacards/engine.js
   var BUILT_IN = "44cfbf6a506891b536fb5f5665850ee006b59428";
-  var BUNDLE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/dc-update/dc-update/bundle.json";
+  var BRANCH = "https://raw.githubusercontent.com/theWiza2341/Wizascript/dc-update/dc-update/";
+  var FILES = ["engine.json", "bundle.json"];
+  var SOURCES = [(p, sha2) => `https://raw.githubusercontent.com/rashidsh/deltacards/${sha2}/${p}`, (p, sha2) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${sha2}/${p}`];
   var STORE = "wizascript-engine";
-  var KEEP2 = 3;
+  var KEEP2 = 2;
   var KEY3 = (id) => `https://wz-engine.invalid/${encodeURIComponent(id)}`;
   var FILE = /^deltacards\/(?:[\w-]+\/)*[\w-]+\.py$/;
   var builtIn = () => ({ id: BUILT_IN.slice(0, 7), base: BUILT_IN, list: dc_files_default, files: {}, updates: [] });
@@ -3181,22 +3201,25 @@ def wz_duel_over():
   }
   async function saved(W, id) {
     try {
-      const c = await W.caches.open(STORE);
-      const hit = await c.match(KEY3(id));
-      return hit ? readBundle(await hit.json()) : null;
+      const c = await W.caches.open(STORE), hit = await c.match(KEY3(id));
+      if (!hit) return null;
+      const v = await hit.json();
+      return v && typeof v.last === "string" ? saved(W, v.last) : readBundle(v);
     } catch (e) {
       return null;
     }
   }
-  async function save(W, text2, id) {
+  async function save(W, text2, e) {
     try {
-      const c = await W.caches.open(STORE);
-      await c.delete(KEY3(id));
-      await c.put(KEY3(id), new Response(text2));
-      await c.put(KEY3("last"), new Response(text2));
+      const c = await W.caches.open(STORE), n = String(Object.keys(e.files).length), had = await c.match(KEY3(e.id)), last = await c.match(KEY3("last"));
+      if (!had || had.headers.get("x-wz-files") !== n) {
+        await c.delete(KEY3(e.id));
+        await c.put(KEY3(e.id), new Response(text2, { headers: { "x-wz-files": n } }));
+      }
+      if (!last || (await last.json() || {}).last !== e.id) await c.put(KEY3("last"), new Response(JSON.stringify({ last: e.id })));
       const old = (await c.keys()).filter((k) => k.url !== KEY3("last"));
       for (const k of old.slice(0, Math.max(0, old.length - KEEP2))) await c.delete(k);
-    } catch (e) {
+    } catch (err) {
     }
   }
   async function findEngine(W, { want = null, note = () => {
@@ -3206,11 +3229,16 @@ def wz_duel_over():
       if (e) return e;
       note("the engine this match began with isn't here any more", want);
     }
+    let none = 0;
     for (let i = 0; i < 3; i++) {
       if (i) await new Promise((ok) => setTimeout(ok, 600 * i));
       try {
-        const r = await W.fetch(BUNDLE, { cache: "no-cache" });
+        const r = await W.fetch(BRANCH + FILES[none], { cache: "no-cache" });
         if (r.status === 404) {
+          if (++none < FILES.length) {
+            i--;
+            continue;
+          }
           note("engine: no dc-update branch");
           try {
             await (await W.caches.open(STORE)).delete(KEY3("last"));
@@ -3221,10 +3249,10 @@ def wz_duel_over():
         if (!r.ok) continue;
         const text2 = await r.text(), e = readBundle(JSON.parse(text2));
         if (!e) {
-          note("engine: dc-update/bundle.json can't be used");
+          note(`engine: dc-update/${FILES[none]} can't be used`);
           return builtIn();
         }
-        await save(W, text2, e.id);
+        save(W, text2, e);
         note("engine", e.id, e.updates);
         return e;
       } catch (e) {
@@ -3235,2311 +3263,20 @@ def wz_duel_over():
     note("engine: the last one that was here", last && last.id);
     return last || builtIn();
   }
-
-  // packages/boss-mode/py/sans.py
-  var sans_default = `"""
-Boss: Sans (from UC's old Boss Mode), for the Wizascript Boss Mode dev build.
-
-Boss setup (done by the dev script, not here): HP 1/1, a placeholder deck of 25 Dummies (the soul
-erases hand and deck at game start), soul "SANS",
-artifacts Quick Step + Retaliation (Normal) or + Bad Time (Bad Time).
-
-Card names that copy a real card's name end with an invisible zero-width space (U+200B) \u2014 the
-engine refuses two cards with the same name, and to it "Bomb" and "Bomb\\u200b" differ. Other bosses
-can use two or more zero-width spaces to stay distinct. The dev script strips zero-width characters
-from everything sent to the screen (game.js builds file names, e.g. a card's theme, from the name).
-"""
-from deltacards.dsl.api import *
-from deltacards.actions.standard import PlayerEndTurnAction, Cast
-from deltacards.model.enums import DamageKind as _DamageKind
-from deltacards.actions.base import Action as _Action, Arg as _Arg, ActionOutcome as _Outcome, ActionCall as _Call
-from deltacards.actions.standard import TriggerAbility as _TriggerAbility
-
-
-class WzTriggerMagic(_Action):
-    """Trigger a summoned monster's Magic like a play would: a Magic that targets (Toriel, Bomb,
-    Mace\u2026) gets a random valid target, as when a spell is cast by an effect. If it needs a target
-    and there's none, the Magic is skipped (the play would have no target either)."""
-    target: _Arg['Entity'] = _Arg()
-
-    def execute(self, target, *, ctx, **kwargs):
-        game = ctx.game
-        if target.get_ability(MAGIC) is None:
-            return _Outcome(success=True)
-        chosen = None
-        if getattr(target, 'targets', None) is not None:
-            options = game.play_target_options(card=target, player=game.player(target.controller_id))
-            if not options:
-                return _Outcome(success=True)
-            chosen = game.rng.choice(options)
-        ctx.env['_auto_choose'] = True  # any choice inside the Magic is made at random
-        return _Outcome(success=True, action_calls=[
-            _Call(_TriggerAbility(target=target, ability=MAGIC), source=target, env={'target': chosen, '_auto_choose': True}),
-        ])
-
-SANS_ID = 6_000_000
-Z = "\\u200b"  # invisible name marker (see the module docstring)
-
-# Text formatting: descriptions use UC's own markup, rendered by UC's translation code on the page:
-# {{KW:X}} (underlined keyword, click for its description), {{DMG}} {{ATK}} {{HP}} {{COST}} {{GOLD}}
-# (colored), {{STATS:+1|+1}}, {{CARD:id|1}} (hover preview), {{ARTIFACT:id}} (underlined),
-# {{TRIBE:DOG|1}}, {{RARITY:X}}, {{SOUL:X}}. Keywords UC doesn't have are added here; the dev script
-# loads them into the page's translations (kw-<id> = name, kw-<id>-desc = its description).
-WZ_KEYWORDS = {
-    'FUTURE': ("Future", "This effect will trigger at the start of its owner's turn, (x) turns after this card is played."),
-}
-try:
-    import wz_text  # provided by the dev script
-    for _id, (_name, _desc) in WZ_KEYWORDS.items():
-        _k = 'kw-' + _id.lower().replace('_', '-')
-        wz_text.ENTRIES[_k] = _name
-        wz_text.ENTRIES[_k + '-desc'] = _desc
-except ImportError:
-    pass
-
-# What Retaliation summons, by the Quick Step counter value that was just reached.
-# 10 > 9 \u2192 [9], 9 > 8 \u2192 [8], \u2026, 1 > 0 \u2192 [0]. Names are summoned left to right into empty slots.
-WAVES_NORMAL = {
-    9: ["Ice", "Ice Cap", "Ice Cap", "Ice"],
-    8: ["Fuku Fire", "Fuku Fire", "Fuku Fire", "Grillby"],
-    7: ["Bomb" + Z] * 4,
-    6: ["Heats Flamesman" + Z] * 4,
-    5: ["Loren" + Z, "Loren" + Z, "Loren" + Z, "Papyrus Statue" + Z],
-    4: ["Mirror" + Z] * 4,
-    3: ["Fire Trap" + Z] * 4,
-    2: ["Apoca Duck" + Z] * 4,
-    1: ["Sad Dragon"] * 4,
-    0: ["Rock", "Rock", "Rock", "Sans"],
-}
-
-# Bad Time's waves (given by the user, 2026-11-30). A wave is either a list of monsters to summon,
-# or a dict: {'summon': [...], 'hand': [cards added to his hand], 'cast': [spells he casts]}.
-# Order: summon (and trigger Magic), then cast, then add to hand.
-WAVES_BAD_TIME = {
-    9: ["Mace" + Z, "Starwalker" + Z, "Starwalker" + Z, "Mace" + Z],
-    8: ["Tsunderplane" + Z] * 3 + ["Grillby"],
-    7: ["Bomb" + Z] * 3 + ["Big Bomb" + Z],
-    6: {'summon': ["Hand Receptionist"] * 4, 'hand': ["Penetration" + Z]},
-    5: ["Dog Food" + Z] * 4,
-    4: ["Mad Dummy" + Z] * 4,
-    3: ["G Follower 3" + Z] * 4,
-    2: ["Toriel"] * 4,
-    1: {'summon': ["Big Bob" + Z] * 4, 'cast': ["Last Dream" + Z]},
-    0: {'summon': ["Mirror" + Z, "The Heroine" + Z, "Sans" + Z, "Mirror" + Z],
-        'hand': ["Gaster Blaster"] * 4},  # + 1 from the DT Sans's Magic = 5 (user, 2026-11-30)
-}
-
-
-# ---------------------------------------------------------------- soul
-
-@soul(
-    'SANS',
-    name="Sans",
-    description=(
-        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
-        "Immune to {{KW:FATIGUE}}. {{KW:INVULNERABLE}} during your turn and while there are ally monsters "
-        "in play.<br>"
-        "Start with 10 {{ARTIFACT:" + str(SANS_ID + 101) + "}} counters. Before you would take {{DMG}} or lose "
-        "{{HP}}, spend one to negate it and end the opponent's turn.<br>"
-        "{{KW:TURN_START}}: If you spent a counter during the opponent's last turn, summon monsters/spells and "
-        "trigger their {{KW:MAGIC}} effects. If you can't, add a {{CARD:351|1}} to your hand instead.<br>"
-        "Bad Time Exclusive - {{KW:TURN_END}}: Deal 1 {{DMG}} to the opponent for each card in your hand."
-    ),
-    image=ExistingImage("Sans"),
-)
-class SansSoul(Soul):
-    # "Start with 0 cards in hand and deck": the engine needs a 25-card deck (and offers its top 3
-    # for the mulligan), so Sans gets 25 Dummies and erases his hand and deck when the game starts.
-    #
-    # Also at game start (a toggle, on by default; the dev script sets game.wz_double_deck): the
-    # player's deck is doubled \u2014 one extra copy of every card in their starting 25 goes into their
-    # deck, which is then shuffled, so they play with 50 cards (2x becomes 4x, DTs are duplicated).
-    def game_start(self, ctx):
-        game = ctx.game
-        if getattr(game, 'wz_double_deck', True):
-            opp = game.player(self.controller_id).opponent
-            for tid in list(opp.starting_deck_card_ids):
-                opp.deck.add(game.create_card(tid, controller_id=opp.id, zone=CardZone.DECK))
-            game.rng.shuffle(opp.deck.cards)
-        return (HAND | DECK).erase()
-
-    def _invulnerable(self, game):
-        me = game.player(self.controller_id)
-        return game.turn_player.id == self.controller_id or len(me.board.cards) > 0
-
-    def wz_prevent_hp_loss(self, player, hp, game):
-        """Invulnerable also covers losing HP without damage (e.g. Ceroba's "give the opponent -2 HP",
-        which fires after each of his monsters attacks, on his own turn): no HP lost, no counter spent.
-        (User, 2026-11-30: Ceroba could burn all 10 Quick Step counters in one of his turns.)"""
-        if player.id != self.controller_id or hp >= 0 or not self._invulnerable(game):
-            return None
-        return []
-
-    def iter_modifiers(self, game):
-        me_id = self.controller_id
-
-        def applies(q):
-            if getattr(q.target, 'id', None) != me_id:
-                return False
-            if q.kind is _DamageKind.FATIGUE:
-                return True
-            return self._invulnerable(game)
-
-        yield IntModifier(
-            kind=ModKind.DAMAGE,
-            layer=DamageLayer.PREVENT,
-            source=self,
-            description="Sans: immune to fatigue; invulnerable on his turn or with allies in play",
-            applies=applies,
-            apply=lambda damage, q: 0,
-        )
-
-
-# ---------------------------------------------------------------- artifacts
-
-@artifact(
-    SANS_ID + 101,
-    name="Quick Step",
-    description=(
-        "Start with 10 counters. Before you are about to take {{DMG}} or lose {{HP}}, spend a counter "
-        "to negate it and end the opponent's turn."
-    ),
-    rarity=ArtifactRarity.COMMON,
-    image=ExistingImage("Silver_Watch"),
-    initial_counter=10,
-)
-class QuickStep(Artifact):
-    def __init__(self, id, controller_id):
-        super().__init__(id, controller_id)
-        self.pending_wave = None  # the counter value just reached; Retaliation reads it
-
-    # Sans has 1 HP, so any DMG that gets through would kill him: negate it here.
-    def on_would_die(self, entity, game, **kwargs):
-        if getattr(entity, 'id', None) != self.controller_id or self.counter <= 0:
-            return None
-
-        # Anything that lowered his max HP is undone too (else he'd "survive" at 0/0).
-        entity.max_hp = max(entity.max_hp, getattr(game, 'wz_boss_hps', {}).get(self.controller_id, getattr(game, 'wz_boss_max_hp', 1)))
-        return [entity.actions.set_hp(entity.max_hp), *self._spend(game)]
-
-    def _spend(self, game):
-        self.pending_wave = self.counter - 1
-        actions = [SELF.update_artifact_counter(-1)]
-        tp = game.turn_player
-        if tp.id != self.controller_id and getattr(game, 'wz_ending', None) != (tp.id, tp.turn):
-            actions.append(PlayerEndTurnAction(player=game.turn_player))
-        return actions
-
-    def wz_prevent_hp_loss(self, player, hp, game):
-        """"Lose HP" that isn't damage (e.g. Ceroba: give the opponent -2 HP, a max-HP debuff):
-        if it would take him to 0, it never happens \u2014 a counter is spent instead."""
-        if player.id != self.controller_id or self.counter <= 0 or hp >= 0:
-            return None
-        if min(player.hp, max(player.max_hp + hp, 0)) > 0:
-            return None
-        return self._spend(game)
-
-
-# In a match between two players (py/duel.py), DMG at the end of a turn doesn't end that turn a second time: against another
-# Sans on Bad Time, each new end dealt its DMG again until all 10 counters were gone.
-import deltacards.actions.standard as _std
-if not getattr(_std.PlayerEndTurnAction.execute, '_wz_hooked', False):
-    _wz_orig_end = _std.PlayerEndTurnAction.execute
-
-    def _wz_end(self, player, *, ctx, **kwargs):
-        if hasattr(ctx.game, 'wz_boss_hps'):
-            ctx.game.wz_ending = (player.id, player.turn)
-        return _wz_orig_end(self, player, ctx=ctx, **kwargs)
-
-    _wz_end._wz_hooked = True
-    _std.PlayerEndTurnAction.execute = _wz_end
-
-
-# Hook for the above: Buff on a player asks that player's artifacts first. Installed once per Python
-# session (the catalog can be reloaded); it changes nothing unless an artifact has the method.
-import deltacards.actions.standard as _std
-if not getattr(_std.Buff.execute, '_wz_hooked', False):
-    _wz_orig_buff = _std.Buff.execute
-
-    def _wz_buff(self, target, cost, attack, hp, min_cost, min_attack, min_hp, *, ctx, **kwargs):
-        if isinstance(target, _std.Player) and hp < 0:
-            # The soul first (its Invulnerable costs nothing), then artifacts (Quick Step).
-            for src in [getattr(target, 'soul', None), *list(getattr(target, 'artifacts', ()) or ())]:
-                prevent = getattr(src, 'wz_prevent_hp_loss', None)
-                calls = prevent(target, hp, ctx.game) if prevent else None
-                if calls is not None:
-                    return _Outcome(success=True, action_calls=[_Call(c, source=src) for c in calls])
-        return _wz_orig_buff(self, target, cost, attack, hp, min_cost, min_attack, min_hp, ctx=ctx, **kwargs)
-
-    _wz_buff._wz_hooked = True
-    _std.Buff.execute = _wz_buff
-
-
-@artifact(
-    SANS_ID + 102,
-    name="Retaliation",
-    description=(
-        "{{KW:TURN_START}}: If you spent a {{ARTIFACT:" + str(SANS_ID + 101) + "}} counter during the opponent's last turn, "
-        "summon monsters/spells and trigger their {{KW:MAGIC}} effects. If you can't, "
-        "add a {{CARD:351|1}} to your hand instead."
-    ),
-    rarity=ArtifactRarity.COMMON,
-    image=ExistingImage("Spike_Band"),
-)
-class Retaliation(Artifact):
-    def turn_start(self, ctx, **kwargs):
-        game = ctx.game
-        me = game.player(self.controller_id)
-        quick_step = next((a for a in me.artifacts if isinstance(a, QuickStep)), None)
-        waves = WAVES_BAD_TIME if any(isinstance(a, BadTime) for a in me.artifacts) else WAVES_NORMAL
-        wave = None
-        if quick_step is not None and quick_step.pending_wave is not None:
-            wave = waves.get(quick_step.pending_wave)
-            quick_step.pending_wave = None
-
-        if not wave:
-            yield GENERATE_CARD("Gaster Blaster").to_hand()
-            return
-
-        if isinstance(wave, list):
-            wave = {'summon': wave}
-        for pos, name in enumerate(wave.get('summon', ())):
-            if me.board._cards[pos] is not None:
-                continue
-            res = yield GENERATE_CARD(name).summon(pos=pos)
-            for r in getattr(res, 'results', ()) or ():
-                if isinstance(r, MonsterSummonedResult):
-                    monster = game.entity(r.monster_id)
-                    yield WzTriggerMagic(target=monster)
-        for name in wave.get('cast', ()):
-            yield Cast(card=GENERATE_CARD(name), controller=YOU)
-        for name in wave.get('hand', ()):
-            yield GENERATE_CARD(name).to_hand()
-
-
-@artifact(
-    SANS_ID + 103,
-    name="Bad Time",
-    description="{{KW:TURN_END}}: Deal 1 {{DMG}} to the opponent for each card in your hand.",
-    rarity=ArtifactRarity.COMMON,
-    image=ExistingImage("Doom"),
-)
-class BadTime(Artifact):
-    turn_end = Check(COUNT(HAND) > 0).to(OPPONENT.hit(COUNT(HAND)))
-
-
-# ---------------------------------------------------------------- reworked cards (STORY)
-
-@card(
-    SANS_ID + 1,
-    name="Bomb" + Z,
-    description="{{KW:TURN_START}}: Sacrifice this to deal 3 {{DMG}} to all enemies.",
-    rarity=CardRarity.STORY,
-    cost=3, attack=1, hp=5,
-    image=ExistingImage("Bomb"),
-)
-class SansBomb(Monster):
-    def turn_start(self, ctx, **kwargs):
-        yield SELF.kill()
-        yield ENEMY_MONSTERS.hit(3)
-        yield OPPONENT.hit(3)
-
-
-@card(
-    SANS_ID + 2,
-    name="Heats Flamesman" + Z,
-    description="After an enemy monster is summoned, deal 1 {{DMG}} to it.",
-    rarity=CardRarity.STORY,
-    cost=4, attack=2, hp=4,
-    image=ExistingImage("Heats_Flamesman"),
-)
-class SansHeatsFlamesman(Monster):
-    @on_event(MonsterSummonedResult)
-    def on_enemy_summoned(self, res, game, **kwargs):
-        monster = game.entity(res.monster_id)
-        if monster is None or monster.controller_id == self.controller_id:
-            return None
-        return monster.actions.hit(1)
-
-
-@card(
-    SANS_ID + 3,
-    name="Loren" + Z,
-    description="After a monster dies, deal 1 {{DMG}} to the opponent.",
-    rarity=CardRarity.STORY,
-    cost=5, attack=3, hp=5,
-    image=ExistingImage("Loren"),
-)
-class SansLoren(Monster):
-    @on_event(MonsterKilledResult)
-    def on_monster_died(self, res, game, **kwargs):
-        return OPPONENT.hit(1)
-
-
-@card(
-    SANS_ID + 4,
-    name="Papyrus Statue" + Z,
-    description="{{KW:DISARMED}}. Enemy monsters take +1 {{DMG}}.",
-    rarity=CardRarity.STORY,
-    cost=6, attack=1, hp=5,
-    keywords=CardKeyword.DISARMED,
-    image=ExistingImage("Papyrus_Statue"),
-)
-class SansPapyrusStatue(Monster):
-    def iter_modifiers(self, game):
-        if self.zone is not CardZone.BOARD:
-            return
-
-        def applies(q):
-            return isinstance(q.target, Monster) and q.target.controller_id != self.controller_id
-
-        yield IntModifier(
-            kind=ModKind.DAMAGE,
-            layer=DamageLayer.ADD,
-            source=self,
-            description="Enemy monsters take +1 DMG",
-            applies=applies,
-            apply=lambda damage, q: damage + 1,
-        )
-
-
-@card(
-    SANS_ID + 5,
-    name="Mirror" + Z,
-    description=(
-        "{{KW:TAUNT}}. {{KW:DISARMED}}. After this takes {{DMG}}, deal an equal amount of {{DMG}} "
-        "to a random enemy monster."
-    ),
-    rarity=CardRarity.STORY,
-    cost=5, attack=1, hp=5,
-    keywords=CardKeyword.TAUNT | CardKeyword.DISARMED,
-    image=ExistingImage("Mirror"),
-)
-class SansMirror(Monster):
-    @on_event(EntityDamagedResult)
-    def on_damaged(self, res, game, **kwargs):
-        if res.target_id != self.id or res.amount <= 0:
-            return None
-        return (ENEMY_MONSTERS >> RANDOM(1)).hit(res.amount)
-
-
-@card(
-    SANS_ID + 6,
-    name="Fire Trap" + Z,
-    description="{{KW:TURN_END}}: Deal {{DMG}} to the opponent equal to the number of turns this has survived.",
-    rarity=CardRarity.STORY,
-    cost=4, attack=0, hp=6,
-    image=ExistingImage("Fire_Trap"),
-)
-class SansFireTrap(Monster):
-    def turn_end(self, ctx, **kwargs):
-        self.wz_turns_survived = getattr(self, 'wz_turns_survived', 0) + 1
-        yield OPPONENT.hit(self.wz_turns_survived)
-
-
-@card(
-    SANS_ID + 7,
-    name="Apoca Duck" + Z,
-    description="",
-    rarity=CardRarity.STORY,
-    cost=4, attack=5, hp=5,
-    image=ExistingImage("Apoca_Duck"),
-)
-class SansApocaDuck(Monster):
-    pass
-
-
-@card(
-    SANS_ID + 8,
-    name="Sans" + Z,
-    description="{{KW:DODGE}} (10). {{KW:MAGIC}} and {{KW:TURN_START}}: Add a {{CARD:351|1}} to your hand.",
-    rarity=CardRarity.DETERMINATION,
-    cost=5, attack=10, hp=10,
-    statuses={CardStatusId.DODGE: 10},
-    image=ExistingImage("Sans"),
-)
-class SansBadTime(Monster):
-    # Bad Time's final-wave Sans: UC's Sans (card 59) at 10/10 with Dodge (10), DETERMINATION rarity
-    # (the engine never silences DETERMINATION cards, and its theme plays like any DT card).
-    _effect = GENERATE_CARD("Gaster Blaster").to_hand()
-
-    magic = _effect
-    turn_start = _effect
-
-
-# ---------------------------------------------------------------- Bad Time's reworked cards (STORY)
-
-@card(
-    SANS_ID + 9,
-    name="Mace" + Z,
-    description="{{KW:DISARMED}}. {{KW:TAUNT}}. {{KW:DUST}}: Deal 4 {{DMG}} to its killer.",
-    rarity=CardRarity.STORY,
-    cost=3, attack=1, hp=4,
-    keywords=CardKeyword.DISARMED | CardKeyword.TAUNT,
-    image=ExistingImage("Mace"),
-)
-class SansMace(Monster):
-    dust = KILLER.hit(4)
-
-
-@card(
-    SANS_ID + 10,
-    name="Starwalker" + Z,
-    description=(
-        "{{KW:CHARGE}}. {{KW:TURBO}}: If you have at least 2 spells in your hand, "
-        "reduce this card's {{COST}} by 3."
-    ),
-    rarity=CardRarity.STORY,
-    cost=4, attack=3, hp=2,
-    keywords=CardKeyword.CHARGE,
-    image=ExistingImage("Starwalker"),
-)
-class SansStarwalker(Monster):
-    turbo = Check(COUNT(HAND & IS_SPELL) >= 2).to(SELF.buff(cost=-3))
-
-
-@card(
-    SANS_ID + 11,
-    name="Tsunderplane" + Z,
-    description="{{KW:HASTE}}. {{KW:DUST}}: Deal 1 {{DMG}} to all enemy monsters and 3 {{DMG}} to the opponent.",
-    rarity=CardRarity.STORY,
-    cost=9, attack=5, hp=3,
-    keywords=CardKeyword.HASTE,
-    image=ExistingImage("Tsunderplane"),
-)
-class SansTsunderplane(Monster):
-    dust = ENEMY_MONSTERS.hit(1) >> OPPONENT.hit(3)
-
-
-@card(
-    SANS_ID + 12,
-    name="Big Bomb" + Z,
-    description="{{KW:TURN_START}}: Kill all monsters. {{KW:DUST}}: Kill its killer.",
-    rarity=CardRarity.STORY,
-    cost=7, attack=1, hp=10,
-    image=ExistingImage("Big_Bomb"),
-)
-class SansBigBomb(Monster):
-    turn_start = ALL_MONSTERS.kill()
-    dust = Check(KILLER & IS_MONSTER).to(KILLER.kill())
-
-
-@card(
-    SANS_ID + 13,
-    name="Penetration" + Z,
-    description="{{KW:SILENCE}} all enemy monsters.",
-    rarity=CardRarity.STORY,
-    cost=2,
-    image=ExistingImage("Penetration"),
-)
-class SansPenetration(Spell):
-    magic = ENEMY_MONSTERS.silence()
-
-
-@card(
-    SANS_ID + 14,
-    name="Dog Food" + Z,
-    description="{{KW:DUST}}: Summon a random {{TRIBE:DOG|1}}.",
-    rarity=CardRarity.STORY,
-    cost=5, attack=2, hp=3,
-    image=ExistingImage("Dog_Food"),
-)
-class SansDogFood(Monster):
-    # "A random Dog": no TOKEN or STORY Dogs (user, 2026-11-30; the old "if it cost 2 or less, add a
-    # Dog Food to your deck" part was dropped \u2014 the cheap Dogs it was made for got reworked).
-    dust = (
-        (CARD_LIBRARY & IS_MONSTER & HAS_TRIBE(Tribe.DOG) & NON_TOKEN & (RARITY != CardRarity.STORY))
-        >> RANDOM(1) >> GENERATE_CARD()
-    ).summon()
-
-
-@card(
-    SANS_ID + 15,
-    name="Mad Dummy" + Z,
-    description="Can only be damaged by 4 or more {{DMG}}.",
-    rarity=CardRarity.STORY,
-    cost=6, attack=6, hp=1,
-    image=ExistingImage("Mad_Dummy"),
-)
-class SansMadDummy(Monster):
-    def iter_modifiers(self, game):
-        if self.zone is not CardZone.BOARD:
-            return
-        yield IntModifier(
-            kind=ModKind.DAMAGE,
-            layer=DamageLayer.THRESHOLD,
-            source=self,
-            description="Can only be damaged by 4 or more DMG.",
-            applies=lambda q: q.target is self,
-            apply=lambda damage, q: damage if damage >= 4 else 0,
-        )
-
-
-@card(
-    SANS_ID + 16,
-    name="G Follower 3" + Z,
-    description="{{KW:FUTURE}} (4): Kill a random enemy monster.",
-    rarity=CardRarity.STORY,
-    cost=8, attack=5, hp=6,
-    image=ExistingImage("G_Follower_3"),
-)
-class SansGFollower3(Monster):
-    # Future (X), an old UC keyword: a Magic-like effect that happens at the start of your turn,
-    # X turns after this was played. Counted on our own turn starts while on the board; once.
-    FUTURE = 4
-
-    def turn_start(self, ctx, **kwargs):
-        self.wz_future = getattr(self, 'wz_future', 0) + 1
-        if self.wz_future == self.FUTURE:
-            yield (ENEMY_MONSTERS >> RANDOM(1)).kill()
-
-
-@card(
-    SANS_ID + 17,
-    name="Big Bob" + Z,
-    description="After this survives {{DMG}}, summon a {{CARD:" + str(SANS_ID + 17) + "|1}} (keeps {{ATK}} buffs).",
-    rarity=CardRarity.STORY,
-    cost=3, attack=2, hp=3,
-    image=ExistingImage("Big_Bob"),
-)
-class SansBigBob(Monster):
-    @on_event(EntityDamagedResult)
-    def on_damaged(self, res, game, **kwargs):
-        if res.target_id != self.id or res.killed or self.zone is not CardZone.BOARD:
-            return None
-        bob = game.create_card(self.template.id, controller_id=self.controller_id)
-        bob.set_base_stats(attack=max(self.attack, bob.base.attack))
-        return bob.actions.summon()
-
-
-@card(
-    SANS_ID + 18,
-    name="Last Dream" + Z,
-    description="Give your monsters {{STATS:+1|+1}}. If you have 1 {{HP}}, give them {{STATS:+7|+7}} instead.",
-    rarity=CardRarity.STORY,
-    cost=4,
-    image=ExistingImage("Last_Dream"),
-)
-class SansLastDream(Spell):
-    magic = Check(YOU.hp == 1).to(
-        ALLY_MONSTERS.buff(attack=+7, hp=+7),
-        else_=ALLY_MONSTERS.buff(attack=+1, hp=+1),
-    )
-
-
-@card(
-    SANS_ID + 19,
-    name="The Heroine" + Z,
-    description="Instead of dying, return with {{STATS:-2|-2}} base stats.",
-    rarity=CardRarity.STORY,
-    cost=16, attack=10, hp=10,
-    image=ExistingImage("The_Heroine"),
-)
-class SansTheHeroine(Monster):
-    def on_would_die(self, entity, game, **kwargs):
-        if entity.id != self.id:
-            return None
-        if self.base.hp - 2 <= 0:
-            return None  # it revives until its base HP would hit 0 or lower
-        return [self.revive]
-
-    def revive(self, ctx, **kwargs):
-        base_attack = self.base.attack
-        base_hp = self.base.hp
-        self._reset()
-        self.set_base_stats(attack=max(base_attack - 2, 0), hp=base_hp - 2)
-`;
-
-  // packages/boss-mode/py/asgore.py
-  var asgore_default = `"""
-Boss: Asgore (from UC's old Boss Mode), for the Wizascript Boss Mode dev build.
-
-Boss setup (done by the dev script, not here): 60 HP, a placeholder deck of 25 Dummies, soul "ASGORE",
-artifact King of Monsters (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies
-for his real 120-card deck (ASGORE_DECK) and deals him a new opening hand of the same size.
-
-Names that copy a real card's name end with TWO zero-width spaces (Sans's cards use one).
-Text uses UC's markup (see claude/boss-text-format.md in the project).
-"""
-from deltacards.dsl.api import *
-from deltacards.model.enums import DamageKind as _DamageKind
-
-ASGORE_ID = 6_100_000
-Z = "\u200B"
-ZZ = Z * 2
-ROYAL_GUARD = HAS_TRIBE(Tribe.ROYAL_GUARD)
-
-WZ_KEYWORDS = {
-    'RANGED': ("Ranged", "This monster takes no {{DMG}} from counterattacks when it attacks."),
-}
-try:
-    import wz_text  # provided by the dev script
-    for _id, (_name, _desc) in WZ_KEYWORDS.items():
-        _k = _id.lower().replace('_', '-')
-        wz_text.ENTRIES['kw-' + _k] = _name
-        wz_text.ENTRIES['kw-' + _k + '-desc'] = _desc
-        wz_text.ENTRIES['status-' + _k] = _desc   # hover text of the card icon (images/powers/Ranged.png)
-except ImportError:
-    pass
-
-# His 120-card deck: "option B" of the deck study (claude/boss-asgore.md, chosen by the user 2026-11-30).
-# Reworked commons are this file's STORY cards (ids ASGORE_ID + n); the rest are UC's cards.
-DOG_FOOD, RG1, RG2, RG4 = ASGORE_ID + 1, ASGORE_ID + 2, ASGORE_ID + 3, ASGORE_ID + 4
-ASGORE_DECK_COUNTS = {
-    DOG_FOOD: 9, 253: 9, RG1: 8, RG2: 8, 315: 8, RG4: 8,       # Dog Food*, Bone Painting, Royal Guard 1*-4*
-    45: 9, 46: 8, 47: 8, 43: 8, 48: 8, 40: 8,                  # Doggo, Dogamy, Dogaressa, Lesser/Greater/Annoying Dog
-    442: 6,                                                    # Sand Dog
-    59: 3, 60: 3, 62: 3, 8: 3, 61: 3,                          # Sans, Papyrus, Undyne, Toriel, Asgore
-}
-ASGORE_DECK = [cid for cid, n in ASGORE_DECK_COUNTS.items() for _ in range(n)]
-assert len(ASGORE_DECK) == 120
-
-
-# ---------------------------------------------------------------- Ranged
-# A monster with Ranged takes no DMG from the counterattack when IT attacks (user, 2026-11-30): it still
-# deals its DMG; a monster attacking INTO it trades normally; spells/effects still hurt it. Granted
-# Ranged is kept as monster ids on the game (game.wz_ranged), so card snapshots can show the icon too;
-# Silence removes it. The dev script adds {name: 'Ranged'} to those monsters' statuses (UC draws
-# images/powers/Ranged.png).
-
-def has_ranged(game, monster):
-    return monster is not None and monster.id in getattr(game, 'wz_ranged', ()) and not getattr(monster, 'silenced', False)
-
-
-def give_ranged(game, monster):
-    if not hasattr(game, 'wz_ranged'):
-        game.wz_ranged = set()
-    game.wz_ranged.add(monster.id)
-
-
-def ranged_modifier(game, source):
-    return IntModifier(
-        kind=ModKind.DAMAGE,
-        layer=DamageLayer.PREVENT,
-        source=source,
-        description="Ranged: no DMG from counterattacks when it attacks",
-        applies=lambda q: (q.kind is _DamageKind.COMBAT and q.combat_attacker is not None
-                           and q.combat_attacker is q.target and has_ranged(game, q.target)),
-        apply=lambda damage, q: 0,
-    )
-
-
-# ---------------------------------------------------------------- soul
-
-@soul(
-    'ASGORE',
-    name="Asgore",
-    description=(
-        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
-        "Immune to {{KW:FATIGUE}}. {{KW:TURN_START}}: Draw an extra card if your hand isn't full and kill a "
-        "random damaged enemy monster.<br>"
-        "While you have less than half of your max {{HP}}, ally monsters have {{STATS:+1|+1}}.<br>"
-        "Bad Time Exclusive - Start with +40 {{HP}}. Ally monsters have {{STATS:+2|+2}} instead."
-    ),
-    image=ExistingImage("Asgore"),
-)
-class AsgoreSoul(Soul):
-    def game_start(self, ctx):
-        # Swap the 25 placeholder Dummies for his 120-card deck; deal the same number of cards to hand.
-        game = ctx.game
-        me = game.player(self.controller_id)
-        hand_size = len(me.hand.cards)
-        yield (HAND | DECK).erase()
-        for tid in ASGORE_DECK:
-            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
-        game.rng.shuffle(me.deck.cards)
-        for _ in range(min(hand_size, len(me.deck.cards))):
-            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
-
-    turn_start = (
-        Check(COUNT(HAND) < MAX_HAND_SIZE).to(YOU.draw_next())
-        >> ((ENEMY_MONSTERS & DAMAGED) >> RANDOM(1)).kill()
-    )
-
-    def iter_modifiers(self, game):
-        me_id = self.controller_id
-        yield IntModifier(
-            kind=ModKind.DAMAGE,
-            layer=DamageLayer.PREVENT,
-            source=self,
-            description="Asgore: immune to fatigue",
-            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
-            apply=lambda damage, q: 0,
-        )
-        yield ranged_modifier(game, self)
-
-
-# ---------------------------------------------------------------- artifacts
-
-@artifact(
-    ASGORE_ID + 101,
-    name="King of Monsters",
-    description=(
-        "Start with 1 counter. If you have less than half of your max {{HP}}, ally monsters have "
-        "{{STATS:+1|+1}} for each counter this has."
-    ),
-    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary or 2 non-Legendary artifacts
-    image=ExistingImage("Underground_Army"),
-    initial_counter=1,
-)
-class KingOfMonsters(Artifact):
-    def iter_modifiers(self, game):
-        me = game.player(self.controller_id)
-        if self.counter <= 0 or me.hp * 2 >= me.max_hp:
-            return
-        n = self.counter
-        mine = lambda q: getattr(q.monster, 'controller_id', None) == self.controller_id
-        yield IntModifier(kind=ModKind.ATTACK, layer=StatLayer.ADD, source=self,
-                          description=f"King of Monsters: +{n} ATK", applies=mine, apply=lambda v, q: v + n)
-        yield IntModifier(kind=ModKind.MAX_HP, layer=StatLayer.ADD, source=self,
-                          description=f"King of Monsters: +{n} HP", applies=mine, apply=lambda v, q: v + n)
-
-
-@artifact(
-    ASGORE_ID + 102,
-    name="Bad Time" + ZZ,
-    description=(
-        "At the start of the game, gain +40 {{HP}} and {{ARTIFACT:" + str(ASGORE_ID + 101) + "}} "
-        "gains +1 counter."
-    ),
-    rarity=ArtifactRarity.COMMON,
-    image=ExistingImage("Doom"),
-)
-class AsgoreBadTime(Artifact):
-    def game_start(self, ctx):
-        me = ctx.game.player(self.controller_id)
-        kom = next((a for a in me.artifacts if isinstance(a, KingOfMonsters)), None)
-        if kom is not None:
-            kom.counter += 1
-        yield YOU.buff(hp=+40)
-
-
-# ---------------------------------------------------------------- reworked commons (old designs, STORY)
-
-@card(
-    DOG_FOOD,
-    name="Dog Food" + ZZ,
-    description="{{KW:DUST}}: Summon a random {{TRIBE:DOG|1}}.",
-    rarity=CardRarity.STORY,
-    cost=5, attack=2, hp=3,
-    image=ExistingImage("Dog_Food"),
-)
-class AsgoreDogFood(Monster):
-    # Same as Sans's Bad Time Dog Food: no TOKEN or STORY Dogs.
-    dust = (
-        (CARD_LIBRARY & IS_MONSTER & HAS_TRIBE(Tribe.DOG) & NON_TOKEN & (RARITY != CardRarity.STORY))
-        >> RANDOM(1) >> GENERATE_CARD()
-    ).summon()
-
-
-@card(
-    RG1,
-    name="Royal Guard 1" + ZZ,
-    description="{{KW:DUST}}: Give all ally {{TRIBE:ROYAL_GUARD|2}} {{KW:TAUNT}}.",
-    rarity=CardRarity.STORY,
-    cost=9, attack=7, hp=10,
-    tribes=(Tribe.ROYAL_GUARD,),
-    image=ExistingImage("Royal_Guard_1"),
-)
-class AsgoreRoyalGuard1(Monster):
-    dust = (ALLY_MONSTERS & ROYAL_GUARD).add_keyword(TAUNT)
-
-
-@card(
-    RG2,
-    name="Royal Guard 2" + ZZ,
-    description="{{KW:DUST}}: Give all {{TRIBE:ROYAL_GUARD|2}} in your hand -2 {{COST}}.",
-    rarity=CardRarity.STORY,
-    cost=9, attack=10, hp=7,
-    tribes=(Tribe.ROYAL_GUARD,),
-    image=ExistingImage("Royal_Guard_2"),
-)
-class AsgoreRoyalGuard2(Monster):
-    dust = (HAND & ROYAL_GUARD).buff(cost=-2)
-
-
-@card(
-    RG4,
-    name="Royal Guard 4" + ZZ,
-    description="{{KW:DUST}}: Give all ally {{TRIBE:ROYAL_GUARD|2}} {{KW:RANGED}}.",
-    rarity=CardRarity.STORY,
-    cost=9, attack=9, hp=8,
-    tribes=(Tribe.ROYAL_GUARD,),
-    image=ExistingImage("Royal_Guard_4"),
-)
-class AsgoreRoyalGuard4(Monster):
-    def dust(self, ctx, **kwargs):
-        game = ctx.game
-        for m in list(game.player(self.controller_id).board.cards):
-            if m is not self and m.template.has_tribe(Tribe.ROYAL_GUARD):
-                give_ranged(game, m)
-        return
-        yield
-`;
-
-  // packages/boss-mode/py/toriel.py
-  var toriel_default = `"""
-Boss: Toriel (from UC's old Boss Mode, Season 43 / February 2020), for the Wizascript Boss Mode dev build.
-
-Boss setup (done by the dev script, not here): 30 HP, a placeholder deck of 25 Dummies, soul "TORIEL",
-artifact Heartache (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies for her
-real 100-card deck (TORIEL_DECK) and deals her a new opening hand of the same size.
-
-All her deck cards are real UC cards (no reworks). Text uses UC's markup (claude/boss-text-format.md).
-"""
-from deltacards.dsl.api import *
-from deltacards.model.enums import DamageKind as _DamageKind
-
-TORIEL_ID = 6_200_000
-Z = "\u200B"
-ZZZ = Z * 3  # Toriel's names use three zero-width spaces (Sans 1, Asgore 2)
-
-# Burn: Toriel's old boss-only status. UC's current kw-burn is a different, newer keyword, so ours has
-# its own id (BOSS_BURN) but shows as "Burn". UC's leftover status-burn (the card icon's hover text,
-# with $1 = the amount) is unused today; it's set to the Turn start version (user, 2026-12-01).
-WZ_KEYWORDS = {
-    'BOSS_BURN': ("Burn", "{{KW:TURN_START}}: Deal (x) {{DMG}} to this monster's owner."),
-}
-WZ_TEXT_EXTRA = {
-    'status-burn': "{{KW:TURN_START}}: Deal $1 {{DMG}} to its owner.",
-}
-try:
-    import wz_text  # provided by the dev script
-    for _id, (_name, _desc) in WZ_KEYWORDS.items():
-        _k = _id.lower().replace('_', '-')
-        wz_text.ENTRIES['kw-' + _k] = _name
-        wz_text.ENTRIES['kw-' + _k + '-desc'] = _desc
-    wz_text.ENTRIES.update(WZ_TEXT_EXTRA)
-except ImportError:
-    pass
-
-# Her 100-card deck (chosen by the deck study, claude/boss-toriel.md). All UC cards.
-TORIEL_DECK_COUNTS = {
-    2: 6, 4: 6, 6: 6, 3: 6, 5: 6, 1: 6, 147: 6,       # BASE: Froggit, Moldsmal, Vegetoid, Whimsun, Migosp, Dummy, Fuku Fire
-    7: 6, 108: 6, 18: 6, 125: 6,                      # COMMON: Loox, Rock, Pyrope, Heats Flamesman
-    216: 6,                                           # RARE: Fire Trap
-    53: 4, 271: 4, 104: 4, 751: 4,                    # EPIC: Napstablook, Chaos Duck, Grillby, Ruins Tree
-    59: 3, 8: 3, 61: 3,                               # LEGENDARY: Sans, Toriel, Asgore
-    65: 3,                                            # DETERMINATION: Frisk
-}
-TORIEL_DECK = [cid for cid, n in TORIEL_DECK_COUNTS.items() for _ in range(n)]
-assert len(TORIEL_DECK) == 100, len(TORIEL_DECK)
-
-
-# ---------------------------------------------------------------- Burn (stacking)
-# Kept as {monster id: amount} on the game (game.wz_burn), so card snapshots can show it; only monsters
-# on the board count, and a monster that leaves the board loses it. Silence removes it.
-
-def burn_of(game, monster):
-    if monster is None or getattr(monster, 'zone', None) is not CardZone.BOARD or getattr(monster, 'silenced', False):
-        return 0
-    return getattr(game, 'wz_burn', {}).get(monster.id, 0)
-
-
-def add_burn(game, monster, amount):
-    if not hasattr(game, 'wz_burn'):
-        game.wz_burn = {}
-    game.wz_burn[monster.id] = burn_of(game, monster) + amount
-
-
-def _purge_burn(game):
-    burns = getattr(game, 'wz_burn', None)
-    if not burns:
-        return
-    for mid in list(burns):
-        m = game.entity(mid)
-        if m is None or getattr(m, 'zone', None) is not CardZone.BOARD or getattr(m, 'silenced', False):
-            del burns[mid]
-
-
-# The engine only runs Turn Start abilities of the player whose turn it is; Burn is on the *player's*
-# monsters and fires at THEIR turn start. So the turn-start window is wrapped once per session: after
-# the turn's draw, each burned monster on that player's board deals its Burn to its owner.
-import deltacards.engine.timing_windows as _tw
-from deltacards.actions.standard import Hit as _Hit, DrawNext as _DrawNext
-if not getattr(_tw.run_player_start_turn_window, '_wz_burn', False):
-    _wz_orig_start = _tw.run_player_start_turn_window
-
-    def _wz_start_turn_window(ctx, player):
-        gen = _wz_orig_start(ctx, player)
-        sent = None
-        while True:
-            try:
-                item = gen.send(sent)
-            except StopIteration:
-                return
-            sent = yield item
-            if isinstance(item, _DrawNext):
-                game = ctx.game
-                _purge_burn(game)
-                for m in list(player.board.cards):
-                    n = burn_of(game, m)
-                    if n > 0:
-                        yield _Hit(target=player, damage=n)
-
-    _wz_start_turn_window._wz_burn = True
-    _tw.run_player_start_turn_window = _wz_start_turn_window
-
-
-# ---------------------------------------------------------------- soul
-
-def _swap_in_deck(self, ctx, deck_ids):
-    # Swap the 25 placeholder Dummies for the real deck (only if hand + deck are all placeholders).
-    game = ctx.game
-    me = game.player(self.controller_id)
-    cards = list(me.hand.cards) + list(me.deck.cards)
-    if not cards or any(c.template.id != 1 for c in cards) or len(cards) != 25:
-        return
-    hand_size = len(me.hand.cards)
-    yield (HAND | DECK).erase()
-    for tid in deck_ids:
-        me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
-    game.rng.shuffle(me.deck.cards)
-    for _ in range(min(hand_size, len(me.deck.cards))):
-        game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
-
-
-@soul(
-    'TORIEL',
-    name="Toriel",
-    description=(
-        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
-        "Immune to {{KW:FATIGUE}}. {{KW:TURN_START}}: Draw an extra card if your hand isn't full.<br>"
-        "{{KW:TURN_END}}: Give 1 {{KW:BOSS_BURN}} to all enemy monsters.<br>"
-        "Bad Time Exclusive - Start with +30 {{HP}}. Give 2 {{KW:BOSS_BURN}} instead."
-    ),
-    image=ExistingImage("Toriel"),
-)
-class TorielSoul(Soul):
-    def game_start(self, ctx):
-        yield from _swap_in_deck(self, ctx, TORIEL_DECK)
-
-    turn_start = Check(COUNT(HAND) < MAX_HAND_SIZE).to(YOU.draw_next())
-
-    def iter_modifiers(self, game):
-        me_id = self.controller_id
-        yield IntModifier(
-            kind=ModKind.DAMAGE,
-            layer=DamageLayer.PREVENT,
-            source=self,
-            description="Toriel: immune to fatigue",
-            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
-            apply=lambda damage, q: 0,
-        )
-
-
-# ---------------------------------------------------------------- artifacts
-
-@artifact(
-    TORIEL_ID + 101,
-    name="Heartache",   # renamed from Heartburn (user, 2026-12-03)
-    description=(
-        "Start with 1 counter. {{KW:TURN_END}}: Give 1 {{KW:BOSS_BURN}} to all enemy monsters "
-        "for each counter this has."
-    ),
-    rarity=ArtifactRarity.LEGENDARY,
-    image=ExistingImage("Burnt_Pan"),
-    initial_counter=1,
-)
-class Heartburn(Artifact):
-    def turn_end(self, ctx, **kwargs):
-        game = ctx.game
-        n = self.counter
-        if n <= 0:
-            return
-        _purge_burn(game)
-        enemy = game.player(self.controller_id).opponent
-        for m in list(enemy.board.cards):
-            if not getattr(m, 'silenced', False):
-                add_burn(game, m, n)
-        return
-        yield
-
-
-@artifact(
-    TORIEL_ID + 102,
-    name="Bad Time" + ZZZ,
-    description=(
-        "At the start of the game, gain +30 {{HP}} and give your {{ARTIFACT:" + str(TORIEL_ID + 101) + "}} "
-        "+1 counter."
-    ),
-    rarity=ArtifactRarity.COMMON,
-    image=ExistingImage("Doom"),
-)
-class TorielBadTime(Artifact):
-    def game_start(self, ctx):
-        me = ctx.game.player(self.controller_id)
-        hb = next((a for a in me.artifacts if isinstance(a, Heartburn)), None)
-        if hb is not None:
-            hb.counter += 1
-        yield YOU.buff(hp=+30)
-`;
-
-  // packages/boss-mode/py/jevil.py
-  var jevil_default = `"""
-Boss: Jevil (from UC's old Boss Mode, Season 45 / April 2020), for the Wizascript Boss Mode dev build.
-
-Boss setup (done by the dev script, not here): 42 HP, a placeholder deck of 25 Dummies, soul "JEVIL",
-artifact Chaos!!! (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies for
-102 RANDOM picks (repeats allowed) from JEVIL_POOL, so every encounter gets a different deck
-(the match seed is random), and deals him a new opening hand of the same size.
-
-Text uses UC's markup (claude/boss-text-format.md).
-"""
-from deltacards.dsl.api import *
-from deltacards.actions.standard import Cast
-from deltacards.model.enums import DamageKind as _DamageKind
-
-JEVIL_ID = 6_300_000
-Z = "\\u200b"
-Z4 = Z * 4  # Jevil's names use four zero-width spaces (Sans 1, Asgore 2, Toriel 3)
-
-# Every DELTARUNE card with id < 465, no TOKENs: 91 cards (84 monsters, 7 spells), listed by the
-# user's console command on the live site, 2026-12-01 (claude/tools/boss-jevil-pool.json).
-JEVIL_POOL = [302, 307, 377, 391, 396, 240, 274, 294, 295, 296, 297, 298, 299, 300, 301, 303, 306, 308, 309, 310, 311, 312, 314, 317, 373, 389, 390, 392, 393, 397, 407, 421, 434, 436, 450, 275, 276, 277, 278, 279, 281, 282, 285, 286, 288, 289, 290, 291, 292, 293, 381, 384, 385, 386, 394, 395, 410, 411, 412, 413, 414, 423, 441, 266, 267, 271, 272, 313, 318, 378, 416, 417, 418, 425, 426, 443, 265, 273, 287, 419, 444, 263, 264, 280, 453, 454, 455, 456, 457, 458, 460]
-assert len(JEVIL_POOL) == 91
-JEVIL_DECK_SIZE = 102
-
-# The Chaos Weapon tribe (TOKEN spells). Checked against the catalog at runtime (tribe CHAOS_WEAPON,
-# not an "all tribes" card), like the engine's own Jevil card does.
-CHAOS_WEAPON_IDS = (445, 446, 447, 448, 449, 715)  # Devilsknife, Diamond/Club/Heart/Spade Chaos, Jevilstail
-
-
-def chaos_weapon_names(game, exclude=()):
-    out = []
-    for cid in CHAOS_WEAPON_IDS:
-        t = game.content.cards.get(cid)
-        if t is None or not t.has_tribe(Tribe.CHAOS_WEAPON) or t.has_tribe(Tribe.ALL):
-            continue
-        if cid not in exclude:
-            out.append((cid, t.name))
-    return out
-
-
-def cast_random_chaos_weapon(game, exclude=()):
-    """Pick a random Chaos Weapon (optionally not one of \`exclude\`) \u2192 (id, Cast action) or (None, None)."""
-    options = chaos_weapon_names(game, exclude)
-    if not options:
-        return None, None
-    cid, name = game.rng.choice(options)
-    return cid, Cast(card=GENERATE_CARD(name), controller=YOU)
-
-
-# ---------------------------------------------------------------- soul
-
-@soul(
-    'JEVIL',
-    name="Jevil",
-    description=(
-        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
-        "Immune to {{KW:FATIGUE}}. The World's Revolving!<br>"
-        "{{KW:TURN_END}}: Cast a random {{TRIBE:CHAOS_WEAPON|1}}.<br>"
-        "Bad Time Exclusive - Start with +27 {{HP}}. {{KW:TURN_END}}: Also cast a second, different "
-        "{{TRIBE:CHAOS_WEAPON|1}}."
-    ),
-    image=ExistingImage("Jevil"),
-)
-class JevilSoul(Soul):
-    def game_start(self, ctx):
-        # Swap the 25 placeholder Dummies for 102 random picks from the pool (only if hand + deck are
-        # exactly the 25 placeholders, so a test or the simulator can hand him a deck directly).
-        game = ctx.game
-        me = game.player(self.controller_id)
-        cards = list(me.hand.cards) + list(me.deck.cards)
-        if len(cards) != 25 or any(c.template.id != 1 for c in cards):
-            return
-        hand_size = len(me.hand.cards)
-        yield (HAND | DECK).erase()
-        picks = [game.rng.choice(JEVIL_POOL) for _ in range(JEVIL_DECK_SIZE)]
-        game.wz_jevil_deck = list(picks)
-        for tid in picks:
-            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
-        for _ in range(min(hand_size, len(me.deck.cards))):
-            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
-
-    def iter_modifiers(self, game):
-        me_id = self.controller_id
-        yield IntModifier(
-            kind=ModKind.DAMAGE,
-            layer=DamageLayer.PREVENT,
-            source=self,
-            description="Jevil: immune to fatigue",
-            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
-            apply=lambda damage, q: 0,
-        )
-
-
-# ---------------------------------------------------------------- artifacts
-
-@artifact(
-    JEVIL_ID + 101,
-    name="Chaos!!!",
-    description="{{KW:TURN_END}}: Cast a random {{TRIBE:CHAOS_WEAPON|1}}.",
-    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary or 2 non-Legendary artifacts
-    image=ExistingImage("Gachapon"),
-)
-class ChaosArtifact(Artifact):
-    def turn_end(self, ctx, **kwargs):
-        game = ctx.game
-        cid, action = cast_random_chaos_weapon(game)
-        self.wz_cast_turn = game.turn
-        self.wz_cast_id = cid
-        if action is not None:
-            yield action
-
-
-@artifact(
-    JEVIL_ID + 102,
-    name="Bad Time" + Z4,
-    description=(
-        "At the start of the game, you gain +27 {{HP}}. {{KW:TURN_END}}: Cast a random "
-        "{{TRIBE:CHAOS_WEAPON|1}} not cast by {{ARTIFACT:" + str(JEVIL_ID + 101) + "}} this turn."
-    ),
-    rarity=ArtifactRarity.COMMON,
-    image=ExistingImage("Doom"),
-)
-class JevilBadTime(Artifact):
-    def game_start(self, ctx):
-        yield YOU.buff(hp=+27)
-
-    def turn_end(self, ctx, **kwargs):
-        # Artifacts run in order, and Bad Time comes after Chaos!!!, so its pick for this turn is known.
-        game = ctx.game
-        me = game.player(self.controller_id)
-        chaos = next((a for a in me.artifacts if isinstance(a, ChaosArtifact)), None)
-        exclude = ()
-        if chaos is not None and getattr(chaos, 'wz_cast_turn', None) == game.turn and getattr(chaos, 'wz_cast_id', None):
-            exclude = (chaos.wz_cast_id,)
-        cid, action = cast_random_chaos_weapon(game, exclude)
-        self.wz_cast_id = cid
-        if action is not None:
-            yield action
-`;
-
-  // packages/boss-mode/py/muffet.py
-  var muffet_default = `"""
-Boss: Muffet (from UC's old Boss Mode, Season 47 / June 2020), for the Wizascript Boss Mode dev build.
-
-Boss setup (done by the dev script, not here): 40 HP, a placeholder deck of 25 Dummies, soul "MUFFET",
-artifact Spider Dance (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies for
-her real 92-card deck (MUFFET_DECK, option E of the deck study) and deals her a new opening hand.
-
-Text uses UC's markup (claude/boss-text-format.md). Wording to be revisited (user, 2026-12-01).
-"""
-from deltacards.dsl.api import *
-from deltacards.model.enums import DamageKind as _DamageKind
-
-MUFFET_ID = 6_400_000
-Z = "\u200B"
-Z5 = Z * 5  # Muffet's names use five zero-width spaces (Sans 1, Asgore 2, Toriel 3, Jevil 4)
-
-# 92 cards: option E of the deck study (claude/boss-muffet.md).
-MUFFET_DECK_COUNTS = {
-    115: 10,   # Spider
-    478: 14,   # Spider Bakery
-    477: 10,   # Spider Flower
-    473: 12,   # Spider Reporter
-    103: 12,   # Muffet's Pet
-    474: 8,    # Spider Sign
-    55: 4,     # Muffet
-    476: 11,   # Spider Croissant
-    475: 11,   # Spider Donut
-}
-MUFFET_DECK = [cid for cid, n in MUFFET_DECK_COUNTS.items() for _ in range(n)]
-assert len(MUFFET_DECK) == 92, len(MUFFET_DECK)
-
-# Spider Shindig: each ally Arachnid ON THE BOARD gets +X/+X for every OTHER Arachnid on the board
-# (X = the artifact's counters). "Other" counts BOTH boards and never the monster itself (user,
-# 2026-12-01): a lone Spider gets nothing; a Spider facing one enemy Spider gets +1/+1 per counter.
-# SHINDIG_COUNTS_ENEMY_BOARD = False would count only her own board (kept for balance tests).
-SHINDIG_COUNTS_ENEMY_BOARD = True
-
-
-def _is_arachnid(m):
-    return m is not None and m.template.has_tribe(Tribe.ARACHNID)
-
-
-def arachnids_on_board(game, controller_id=None):
-    out = []
-    for p in game.players.values():
-        if controller_id is not None and p.id != controller_id:
-            continue
-        out.extend(m for m in p.board.cards if _is_arachnid(m))
-    return out
-
-
-# ---------------------------------------------------------------- soul
-
-@soul(
-    'MUFFET',
-    name="Muffet",
-    description=(
-        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03);
-        # worded like UC's own soul-monster-desc (Muffet's original passive).
-        "Immune to {{KW:FATIGUE}}. Ally {{TRIBE:ARACHNID|2}} have {{STATS:+1|+1}} for each other "
-        "{{TRIBE:ARACHNID|1}} on the board. {{KW:TURN_START}}: Add a {{CARD:115|1}} to both decks.<br>"
-        "Bad Time Exclusive - Start with +20 {{HP}}. Ally {{TRIBE:ARACHNID|2}} have {{STATS:+2|+2}} instead."
-    ),
-    image=ExistingImage("Muffet"),
-)
-class MuffetSoul(Soul):
-    def game_start(self, ctx):
-        # Swap the 25 placeholder Dummies for her deck (only if they are exactly that).
-        game = ctx.game
-        me = game.player(self.controller_id)
-        cards = list(me.hand.cards) + list(me.deck.cards)
-        if len(cards) != 25 or any(c.template.id != 1 for c in cards):
-            return
-        hand_size = len(me.hand.cards)
-        yield (HAND | DECK).erase()
-        for tid in MUFFET_DECK:
-            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
-        game.rng.shuffle(me.deck.cards)
-        for _ in range(min(hand_size, len(me.deck.cards))):
-            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
-
-    turn_start = (
-        GENERATE_CARD("Spider").to_deck()
-        >> GENERATE_CARD("Spider", controller=OPPONENT).to_deck()
-    )
-
-    def iter_modifiers(self, game):
-        me_id = self.controller_id
-        yield IntModifier(
-            kind=ModKind.DAMAGE,
-            layer=DamageLayer.PREVENT,
-            source=self,
-            description="Muffet: immune to fatigue",
-            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
-            apply=lambda damage, q: 0,
-        )
-
-
-# ---------------------------------------------------------------- artifacts
-
-@artifact(
-    MUFFET_ID + 101,
-    name="Spider Dance",   # renamed from Spider Shindig (user, 2026-12-03)
-    description=(
-        "Start with 1 counter. For each other {{TRIBE:ARACHNID|1}}, ally {{TRIBE:ARACHNID|2}} gain "
-        "{{ATK}} and {{HP}} equal to the number of counters this has."
-    ),
-    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary or 2 non-Legendary artifacts
-    image=ExistingImage("Seedlings"),
-    initial_counter=1,
-)
-class SpiderShindig(Artifact):
-    def iter_modifiers(self, game):
-        x = self.counter
-        if x <= 0:
-            return
-        scope = None if SHINDIG_COUNTS_ENEMY_BOARD else self.controller_id
-        total = len(arachnids_on_board(game, scope))
-        if total < 2:
-            return   # no ally Arachnid has another Arachnid to count
-        me_id = self.controller_id
-
-        def applies(q):
-            m = q.monster
-            return (getattr(m, 'controller_id', None) == me_id and _is_arachnid(m)
-                    and getattr(m, 'zone', None) is CardZone.BOARD)
-
-        def bonus(q):
-            return x * (total - 1)   # every other Arachnid (the monster itself is one of \`total\`)
-
-        yield IntModifier(kind=ModKind.ATTACK, layer=StatLayer.ADD, source=self,
-                          description="Spider Dance: ATK", applies=applies, apply=lambda v, q: v + bonus(q))
-        yield IntModifier(kind=ModKind.MAX_HP, layer=StatLayer.ADD, source=self,
-                          description="Spider Dance: HP", applies=applies, apply=lambda v, q: v + bonus(q))
-
-
-@artifact(
-    MUFFET_ID + 102,
-    name="Bad Time" + Z5,
-    description=(
-        "At the start of the game, gain +20 {{HP}} and give {{ARTIFACT:" + str(MUFFET_ID + 101) + "}} "
-        "+1 counter."
-    ),
-    rarity=ArtifactRarity.COMMON,
-    image=ExistingImage("Doom"),
-)
-class MuffetBadTime(Artifact):
-    def game_start(self, ctx):
-        me = ctx.game.player(self.controller_id)
-        sh = next((a for a in me.artifacts if isinstance(a, SpiderShindig)), None)
-        if sh is not None:
-            sh.counter += 1
-        yield YOU.buff(hp=+20)
-`;
-
-  // packages/boss-mode/py/omega.py
-  var omega_default = `"""
-Boss: Omega Flowey (from UC's old Boss Mode, Season 46 / May 2020), for the Wizascript Boss Mode dev build.
-
-Boss setup (done by the dev script, not here): 30 HP, a placeholder deck of 25 Dummies, soul "OMEGA_FLOWEY",
-artifact Your Best Nightmare (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies
-for his real 100-card Plant deck (OMEGA_DECK) and deals him a new opening hand.
-
-Save / Load (rules from a recorded UC match + the user, 2026-12-02; claude/boss-omega-flowey.md):
-- Save stores BOTH boards: every monster's slot, controller/owner, base stats, buffs, damage taken,
-  keywords, statuses (with counters), abilities, caught card, creator info (Generated stays as it
-  was), age and whether it has attacked. One save per game; a new Save overwrites the old one.
-- Load silently removes every monster on the board (no death, no Dust, no dustpile) and puts the
-  saved ones back as new instances in their slots. Nothing replays (no Magic/summon effects).
-  HP, gold, hands, decks and dustpiles are untouched. Without a save, Load does nothing.
-- Design (user, 0.22.0): Save/Load "at will". No cards are handed out. On his turn the bot rolls for a
-  Save or a Load whenever the board changes (chances from the margin, see below); when a roll hits, a
-  0-cost Save/Load spell is put in his hand and cast at once, so you see it played.
-  Soul: immune to Fatigue (+ flavor). Your Best Nightmare: "Can Save/Load at will" (it makes his
-  Save/Load cost 0; the deciding is the bot's). Bad Time: +30 HP, lower thresholds ("relentless").
-- The "FILE SAVED" / "FILE LOADED" animations and the load sound are added by the dev script when one of
-  these spells is played (game.js already has them).
-
-Bot rule (on top of the engine's random SimpleAI), on his turn, at each decision where the board changed
-since his last roll (game events: plays, attacks, deaths\u2026):
-- Points per monster: 0.5 per ATK and per current HP, plus keyword points (KEYWORD_POINTS, _status_points);
-  his monsters that can still attack this turn get +READY_POINTS. His points also get EMPTY_MINE (-0.5)
-  per empty slot of his and FILLED_YOURS (-1.0) per filled slot of the player's. Margin = his \u2212 the player's.
-- Load roll: if the saved board's margin beats the margin now (by more than LOAD_GAIN), chance by deficit:
-  0 at LOAD_MIN or less, 1 at LOAD_MAX or more, linear between. On a hit he first makes every attack he
-  still can (face first), then Loads.
-- Save roll: if the margin now is at least the saved one (or no save), and he hasn't Loaded this turn:
-  chance by margin between SAVE_MIN and SAVE_MAX.
-- Decay (0.23.1): a chance, rolled once at his next turn start, to Save the board as it is (any margin):
-  DECAY_STEP per Load of the same save after the first (Normal 100 %, Bad Time 33 %), plus FLIP_MID (5 %)
-  per successful Save/Load roll at 50\u201375 % and FLIP_HIGH (10 %) above 75 %. A Save of a different board
-  resets it (its own flip bonus then counts for the new save).
-- At most MAX_SAVES_PER_TURN (1) Save and MAX_LOADS_PER_TURN (1) Load cast per turn (0.22.1).
-- Thresholds per mode: NORMAL_TUNE (Save sure at +7.5, Load sure at -7.5), BADTIME_TUNE (\xB112.5). The dev script's start
-  window can override any of them per match (tune()).
-"""
-from dataclasses import replace as _replace
-from deltacards.dsl.api import *
-from deltacards.model.enums import DamageKind as _DamageKind, CardKeyword, CardStatusId
-
-OMEGA_ID = 6_500_000
-Z = "\u200B"
-Z6 = Z * 6  # Omega Flowey's names use six zero-width spaces (Sans 1 \u2026 Muffet 5)
-
-# ---- Bot tuning (margin = his points \u2212 the player's points) ----
-# Save: never at a margin \u2264 SAVE_MIN; always at \u2265 SAVE_MAX; in between, a chance that rises linearly.
-# Load: uses the deficit (\u2212margin): never at a deficit \u2264 LOAD_MIN; always at \u2265 LOAD_MAX; linear in between.
-# With MIN == MAX it's a hard line. Rolled once per board change during his turn.
-# Defaults per mode below (user, 0.23.2: \xB17.5 Normal, \xB112.5 Bad Time \u2014 swapped from 0.22.2). On top of that, Save never overwrites a save with a better margin, and Load only happens when the saved
-# board's margin beats the margin now by more than LOAD_GAIN.
-NORMAL_TUNE = {'SAVE_MIN': 0.0, 'SAVE_MAX': 7.5, 'LOAD_MIN': 0.0, 'LOAD_MAX': 7.5,
-               'DECAY_STEP': 1.0, 'FLIP_MID': 0.05, 'FLIP_HIGH': 0.10}
-BADTIME_TUNE = {'SAVE_MIN': 0.0, 'SAVE_MAX': 12.5, 'LOAD_MIN': 0.0, 'LOAD_MAX': 12.5,
-                'DECAY_STEP': 0.33, 'FLIP_MID': 0.05, 'FLIP_HIGH': 0.10}
-OVERRIDES = {}       # set by tune() from the dev script's start window (per match)
-LOAD_GAIN = 0.0
-# Decay (anti-stagnation, see decay_chance): DECAY_STEP per repeat Load of the same save (per mode above);
-# every successful Save/Load roll also adds FLIP_MID if its chance was 50\u201375 %, FLIP_HIGH if above 75 %.
-MAX_SAVES_PER_TURN = 1   # user, 0.22.1 (balance; not listed on the cards)
-MAX_LOADS_PER_TURN = 1
-READY_POINTS = 1.0   # his monsters that can still attack this turn
-EMPTY_MINE = -0.5    # each empty slot on his board (counted in his points)
-FILLED_YOURS = -1.0  # each filled slot on the player's board (also counted in his points; user, 0.23.2)
-
-SAVE_ID = OMEGA_ID + 1
-LOAD_ID = OMEGA_ID + 2
-
-# 100 cards (user, 2026-12-02): the 11 wiki cards + Plant support. claude/boss-omega-flowey.md.
-OMEGA_DECK_COUNTS = {
-    451: 7,    # Red Flower (token)
-    375: 5,    # Green Clover (token)
-    462: 6,    # Blue Rose (token)
-    300: 6,    # Flower Jar
-    317: 6,    # Flower Can
-    26: 6,     # Parsnik
-    228: 6,    # Tree
-    308: 6,    # Donation Stump
-    278: 6,    # Dark Candy Tree
-    272: 5,    # Gardener Asgore
-    54: 3,     # Flowey
-    435: 3,    # Ficus Licker
-    188: 3,    # Bridge Seed
-    421: 2,    # Asgore's Truck
-    477: 2,    # Spider Flower
-    303: 4,    # Red Bush
-    392: 4,    # Ghost Tree
-    136: 3,    # Cactus
-    6: 1,      # Vegetoid
-    251: 2,    # Ragel
-    105: 2,    # Echo Flower
-    422: 3,    # Flower Fingers
-    242: 3,    # Burger Bush
-    307: 3,    # Bloody Tree
-    36: 2,     # Snowdrake's Mom
-    424: 1,    # Christmas Tree
-}
-OMEGA_DECK = [cid for cid, n in OMEGA_DECK_COUNTS.items() for _ in range(n)]
-assert len(OMEGA_DECK) == 100, len(OMEGA_DECK)
-
-
-# ---------------------------------------------------------------- save / load
-
-def _players(game):
-    return list(game.players.values()) if isinstance(game.players, dict) else list(game.players)
-
-
-def save_board(game):
-    """Snapshot both boards (values, not live cards) and store it as the game's one save."""
-    snap = []
-    for pl in _players(game):
-        for pos in range(pl.board.MAX_CARDS):
-            c = pl.board[pos]
-            if c is None:
-                continue
-            snap.append(dict(
-                tid=c.template.id, ctrl=c.controller_id, owner=c.owner_id, pos=pos,
-                base=_replace(c.base), buffs=_replace(c.buffs), keywords=c.keywords,
-                statuses=dict(c.statuses), abilities=set(c.active_abilities), caught=c.caught_card,
-                hp_missing=c.hp_missing, age=c.age, attacked=c.has_attacked,
-                creator_id=c.creator_id, creator_bi=c.creator_base_identity,
-                attack=c.attack, hp=c.hp,            # for the bot's board score only
-            ))
-    # Decay (user, 0.23.0): a Save of a different board resets the count of Loads of the save.
-    sig = tuple(sorted((d['ctrl'].value if hasattr(d['ctrl'], 'value') else d['ctrl'], d['pos'], d['tid'],
-                        d['attack'], d['hp'], int(d['keywords']),
-                        tuple(sorted((k.value, v) for k, v in d['statuses'].items())), d['attacked']) for d in snap))
-    if sig != getattr(game, 'wz_saved_sig', None):
-        game.wz_omega_save_loads = 0
-        game.wz_omega_flip_bonus = 0.0
-    game.wz_saved_sig = sig
-    p = getattr(game, 'wz_omega_pending_flip', None)
-    if p is not None:                       # this Save came from a roll: its flip bonus counts for the new save
-        game.wz_omega_pending_flip = None
-        add_flip_bonus(game, p)
-    game.wz_saved_board = snap
-    game.wz_saved_turn = game.turn
-    return snap
-
-
-def decay_chance(game):
-    """Chance of a forced Save at his next turn start (user, 0.23.1):
-    DECAY_STEP \xD7 (Loads of the same save \u2212 1) + what his successful Save/Load rolls added (flip bonus).
-    Normal: 2nd Load \u2192 100 %. Bad Time: 33 % per repeat Load. Capped at 100 %."""
-    n = getattr(game, 'wz_omega_save_loads', 0) or 0
-    step = thresholds(game).get('DECAY_STEP', 1.0)
-    return min(1.0, step * max(0, n - 1) + (getattr(game, 'wz_omega_flip_bonus', 0.0) or 0.0))
-
-
-def add_flip_bonus(game, p):
-    """A successful Save/Load roll that was likely adds a little decay: 50\u201375 % \u2192 FLIP_MID, > 75 % \u2192 FLIP_HIGH."""
-    t = thresholds(game)
-    add = t.get('FLIP_HIGH', 0.10) if p > 0.75 else t.get('FLIP_MID', 0.05) if p >= 0.5 else 0.0
-    game.wz_omega_flip_bonus = (getattr(game, 'wz_omega_flip_bonus', 0.0) or 0.0) + add
-    return add
-
-
-def load_board(game):
-    """Replace both boards with the saved one. Returns False if there is no save."""
-    snap = getattr(game, 'wz_saved_board', None)
-    if snap is None:
-        return False
-    for pl in _players(game):                      # silent removal: no death, no Dust, no dustpile
-        for pos in range(pl.board.MAX_CARDS):
-            c = pl.board[pos]
-            if c is not None:
-                game.move_card(c, c.controller_id, CardZone.ERASED)
-    for s in snap:
-        c = game.create_card(s['tid'], controller_id=s['ctrl'],
-                             creator_id=s['creator_id'], creator_base_identity=s['creator_bi'])
-        game.move_card(c, s['ctrl'], CardZone.BOARD, pos=s['pos'])
-        c.owner_id = s['owner']
-        c.base = _replace(s['base'])
-        c.buffs = _replace(s['buffs'])
-        c.keywords = s['keywords']
-        c.statuses = dict(s['statuses'])
-        c.active_abilities = set(s['abilities'])
-        c.caught_card = s['caught']
-        c.hp_missing = s['hp_missing']
-        c.age = s['age']
-        c.has_attacked = s['attacked']
-    game.rules.invalidate()
-    return True
-
-
-# ---- board points (user, 2026-12-02): 0.5 per stat point (ATK + current HP) + keyword points ----
-KEYWORD_POINTS = {
-    CardKeyword.CHARGE: 2.0, CardKeyword.INVULNERABLE: 2.0,
-    CardKeyword.TRANSPARENCY: 1.5, CardKeyword.ARMOR: 1.5,
-    CardKeyword.TAUNT: 1.0, CardKeyword.HASTE: 1.0, CardKeyword.DARKSPAWN: 1.0, CardKeyword.CANDY: 1.0,
-    CardKeyword.KR: -0.5, CardKeyword.SILENCED: -0.5,
-    CardKeyword.WANTED: -1.0,
-    CardKeyword.DISARMED: -1.5,
-    # Flowery Power: 0 (ignored)
-}
-
-
-def _status_points(statuses, burn=0):
-    pts = 0.0
-    for sid, n in statuses.items():
-        n = n if isinstance(n, int) and n > 0 else (1 if n is None else 0)
-        if n <= 0:
-            continue
-        if sid is CardStatusId.DODGE:
-            pts += 1.5 + (n - 1) * 1.0          # +1 for each Dodge beyond 1
-        elif sid is CardStatusId.MOLD_SPORE:
-            pts -= 0.5 * n                       # -0.5 each
-        elif sid is CardStatusId.PARALYZED:
-            pts -= 1.0
-        # Loop: 0
-    if burn > 0:
-        pts -= 1.5 + (burn - 1) * 1.0            # Burn (Toriel's): -1 for each beyond 1
-    return pts
-
-
-def _keyword_points(keywords):
-    return sum(v for k, v in KEYWORD_POINTS.items() if keywords & k)
-
-
-def can_still_attack(game, c):
-    """Can this monster still attack this turn? (only during its controller's turn)"""
-    pl = game.player(c.controller_id)
-    if game.turn_player.id != pl.id:
-        return False
-    for defender in [pl.opponent, *pl.opponent.board.cards]:
-        ok, _ = game.can_attack(attacker_id=c.id, defender_id=defender.id, initiated_by_player=pl)
-        if ok:
-            return True
-    return False
-
-
-def monster_points(game, c, ready_bonus_for=None):
-    burn = (getattr(game, 'wz_burn', None) or {}).get(c.id, 0)
-    pts = 0.5 * (c.attack + c.hp) + _keyword_points(c.keywords) + _status_points(c.statuses, burn)
-    if ready_bonus_for is not None and c.controller_id == ready_bonus_for and can_still_attack(game, c):
-        pts += READY_POINTS
-    return pts
-
-
-def _empty_slots(pl):
-    return pl.board.MAX_CARDS - sum(1 for c in pl.board.cards if c is not None)
-
-
-def side_points(game, player_id, boss_id=None):
-    """boss_id = the boss: his monsters that can still attack get +READY_POINTS, and his points include the
-    slot terms (EMPTY_MINE per empty slot of his, FILLED_YOURS per filled slot of the player's)."""
-    pl = game.player(player_id)
-    total = sum(monster_points(game, c, boss_id) for c in pl.board.cards if c is not None)
-    if boss_id is not None and player_id == boss_id:
-        total += EMPTY_MINE * _empty_slots(pl) + FILLED_YOURS * (pl.opponent.board.MAX_CARDS - _empty_slots(pl.opponent))
-    return total
-
-
-def _saved_ready(s):
-    # A saved monster that hadn't attacked, has ATK and isn't Paralyzed/Disarmed can attack again after a Load.
-    para = (s['statuses'].get(CardStatusId.PARALYZED) or 0) > 0
-    return not s['attacked'] and s['attack'] > 0 and not para and not (s['keywords'] & CardKeyword.DISARMED)
-
-
-def saved_side_points(game, player_id, boss_id=None):
-    snap = getattr(game, 'wz_saved_board', None)
-    if snap is None:
-        return None
-    total = 0.0
-    for s in snap:
-        if s['ctrl'] != player_id:
-            continue
-        total += 0.5 * (s['attack'] + s['hp']) + _keyword_points(s['keywords']) + _status_points(s['statuses'])
-        if boss_id is not None and s['ctrl'] == boss_id and _saved_ready(s):
-            total += READY_POINTS
-    if boss_id is not None and player_id == boss_id:
-        size = game.player(boss_id).board.MAX_CARDS
-        mine = sum(1 for s in snap if s['ctrl'] == boss_id)
-        yours = sum(1 for s in snap if s['ctrl'] != boss_id)
-        total += EMPTY_MINE * (size - mine) + FILLED_YOURS * yours
-    return total
-
-
-def _other(game, me_id):
-    return next(pl.id for pl in _players(game) if pl.id != me_id)
-
-
-def board_score_now(game, me_id):
-    """His points minus the player's points (the margin)."""
-    return side_points(game, me_id, me_id) - side_points(game, _other(game, me_id), me_id)
-
-
-def board_score_saved(game, me_id):
-    if getattr(game, 'wz_saved_board', None) is None:
-        return None
-    return saved_side_points(game, me_id, me_id) - saved_side_points(game, _other(game, me_id), me_id)
-
-
-def _chance(x, lo, hi):
-    """0 at x <= lo, 1 at x >= hi, linear in between (lo == hi: a hard line at lo, exclusive)."""
-    if x <= lo:
-        return 0.0
-    if hi <= lo or x >= hi:
-        return 1.0
-    return (x - lo) / (hi - lo)
-
-
-def points_summary(game, me_id):
-    """For the dev script's debug overlay."""
-    other = _other(game, me_id)
-    out = {'boss': round(side_points(game, me_id, me_id), 1), 'you': round(side_points(game, other, me_id), 1), 'saved': None}
-    if getattr(game, 'wz_saved_board', None) is not None:
-        out['saved'] = {'boss': round(saved_side_points(game, me_id, me_id), 1), 'you': round(saved_side_points(game, other, me_id), 1)}
-    out['last'] = getattr(game, 'wz_omega_last', None)
-    t = thresholds(game)
-    out['tune'] = [t['SAVE_MIN'], t['SAVE_MAX'], t['LOAD_MIN'], t['LOAD_MAX']]
-    out['decay'] = [getattr(game, 'wz_omega_save_loads', 0) or 0, round(decay_chance(game) * 100),
-                    round((getattr(game, 'wz_omega_flip_bonus', 0.0) or 0.0) * 100)]
-    return out
-
-
-def tune(values):
-    """Dev script: override thresholds for the next match ({'SAVE_MAX': 6, ...}; None/missing = mode default)."""
-    OVERRIDES.clear()
-    for k in ('SAVE_MIN', 'SAVE_MAX', 'LOAD_MIN', 'LOAD_MAX', 'DECAY_STEP', 'FLIP_MID', 'FLIP_HIGH'):
-        if values.get(k) is not None:
-            v = float(values[k])
-            OVERRIDES[k] = abs(v) if k.startswith('LOAD') else v   # Load may be typed as a margin (-12.5)
-    return dict(OVERRIDES)
-
-
-def thresholds(game):
-    t = getattr(game, 'wz_omega_tune', None)
-    if t is None:
-        t = dict(NORMAL_TUNE)
-        t.update(OVERRIDES)
-    return t
-
-
-# ---------------------------------------------------------------- the Save / Load cards
-
-@card(
-    SAVE_ID,
-    name="Save" + Z6,
-    description="Save the board.",
-    rarity=CardRarity.TOKEN,
-    cost=0,
-    image=ExistingImage("Omega_Flowey"),
-)
-class OmegaSave(Spell):
-    def magic(self, ctx, **kwargs):
-        save_board(ctx.game)
-        return
-        yield
-
-
-@card(
-    LOAD_ID,
-    name="Load" + Z6,
-    description="Load the saved board.",
-    rarity=CardRarity.TOKEN,
-    cost=13,   # like UC's Load (#358); the ones Your Best Nightmare gives cost 0
-    image=ExistingImage("Load"),
-)
-class OmegaLoad(Spell):
-    def magic(self, ctx, **kwargs):
-        load_board(ctx.game)
-        return
-        yield
-
-
-# ---------------------------------------------------------------- soul
-
-@soul(
-    'OMEGA_FLOWEY',
-    name="Omega Flowey",
-    description=(
-        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
-        "Immune to {{KW:FATIGUE}}. Can {{CARD:" + str(SAVE_ID) + "|1}} and {{CARD:" + str(LOAD_ID) + "|1}} at will. "
-        "HAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHA<br>"
-        "Bad Time Exclusive - Start with +30 {{HP}}. Your attacks are relentless."
-    ),
-    image=ExistingImage("Omega_Flowey"),
-)
-class OmegaSoul(Soul):
-    def game_start(self, ctx):
-        # Swap the 25 placeholder Dummies for his deck (only if they are exactly that).
-        game = ctx.game
-        me = game.player(self.controller_id)
-        cards = list(me.hand.cards) + list(me.deck.cards)
-        if len(cards) != 25 or any(c.template.id != 1 for c in cards):
-            return
-        hand_size = len(me.hand.cards)
-        game.wz_points_fn = lambda: points_summary(game, me.id)   # debug overlay (dev script)
-        game.wz_omega_pid = me.id
-        bad = any(getattr(a, 'definition_id', None) == OMEGA_ID + 102 for a in me.artifacts)
-        t = dict(BADTIME_TUNE if bad else NORMAL_TUNE)
-        t.update(OVERRIDES)
-        game.wz_omega_tune = t
-        yield (HAND | DECK).erase()
-        for tid in OMEGA_DECK:
-            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
-        game.rng.shuffle(me.deck.cards)
-        for _ in range(min(hand_size, len(me.deck.cards))):
-            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
-
-    def iter_modifiers(self, game):
-        me_id = self.controller_id
-        yield IntModifier(
-            kind=ModKind.DAMAGE,
-            layer=DamageLayer.PREVENT,
-            source=self,
-            description="Omega Flowey: immune to fatigue",
-            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
-            apply=lambda damage, q: 0,
-        )
-
-
-# ---------------------------------------------------------------- artifacts
-
-@artifact(
-    OMEGA_ID + 101,
-    name="Your Best Nightmare",
-    description="Can {{CARD:" + str(SAVE_ID) + "|1}}/{{CARD:" + str(LOAD_ID) + "|1}} at will.",
-    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary or 2 non-Legendary artifacts
-    image=ExistingImage("Save"),       # UC's old Save artifact (#33); check it shows live
-)
-class YourBestNightmare(Artifact):
-    # User's design (0.22.0): Save/Load "at will". The bot decides (see the bot rule); this only makes his
-    # Save/Load cost 0 (Load's base cost is 13, like UC's).
-    def iter_modifiers(self, game):
-        me_id = self.controller_id
-        yield IntModifier(
-            kind=ModKind.COST,
-            layer=CostLayer.SET,
-            source=self,
-            description="Your Best Nightmare: your Save/Load cost 0",
-            applies=lambda q: getattr(q.card, 'controller_id', None) == me_id
-                              and q.card.template.id in (SAVE_ID, LOAD_ID, 358),
-            apply=lambda cost, q: 0,
-        )
-
-
-@artifact(
-    OMEGA_ID + 102,
-    name="Bad Time" + Z6,
-    description="At the start of the game, gain +30 {{HP}}. Your attacks are relentless.",
-    rarity=ArtifactRarity.COMMON,
-    image=ExistingImage("Doom"),
-)
-class OmegaBadTime(Artifact):
-    # "Your attacks are relentless" (user, 0.22.0): lower Save/Load thresholds (BADTIME_TUNE). +30 HP (0.22.1).
-    def game_start(self, ctx):
-        yield YOU.buff(hp=+30)
-
-
-# ---------------------------------------------------------------- a player as Omega Flowey (1.10.0, py/duel.py)
-# The player makes every choice but these: when the board is Saved and Loaded. The same rolls as the bot's, taken whenever the
-# board has changed in his turn. A Save is cast at once. A Load waits until he ends his turn: then the save is loaded and the
-# turn goes on, so he can still attack twice, as the bot does. Both return the id of the card to play, or None.
-
-def _human_cast(game, me, tid):
-    if len(me.hand) >= MAX_HAND_SIZE:
-        return None
-    c = game.create_card(tid, controller_id=me.id, zone=CardZone.DECK)
-    me.deck.add(c)
-    game.move_card(c, me.id, CardZone.HAND)
-    game.rules.invalidate()
-    return c.id
-
-
-def _human_used(game, pid):
-    used = getattr(game, 'wz_omega_used', None)
-    if used is None or used[0] != (game.turn, pid):
-        used = game.wz_omega_used = [(game.turn, pid), {'save': 0, 'load': 0}]
-    return used[1]
-
-
-def human_save(game, pid):
-    me, used, turn = game.player(pid), _human_used(game, pid), (game.turn, pid)
-    roll = lambda p: p > 0 and game.rng.randint(0, 9999) < p * 10000
-    t, now, saved = thresholds(game), board_score_now(game, pid), board_score_saved(game, pid)
-    if getattr(game, 'wz_omega_decay_turn', None) != turn:      # (as the bot: once per turn, see decay_chance)
-        game.wz_omega_decay_turn = turn
-        if used['save'] < MAX_SAVES_PER_TURN and saved is not None and roll(decay_chance(game)):
-            card = _human_cast(game, me, SAVE_ID)
-            if card is not None:
-                used['save'] += 1
-                game.wz_omega_rollkey = None
-                return card
-    key = (game.turn, round(now, 2), None if saved is None else round(saved, 2))
-    if getattr(game, 'wz_omega_rollkey', None) == key:
-        return None                                              # the board is as it was at the last roll
-    game.wz_omega_rollkey = key
-    if used['load'] < MAX_LOADS_PER_TURN and saved is not None and saved > now + LOAD_GAIN:
-        p = _chance(-now, t['LOAD_MIN'], t['LOAD_MAX'])
-        if getattr(game, 'wz_omega_pending_load', None) != turn and roll(p):
-            game.wz_omega_pending_load, game.wz_omega_pending_p = turn, p
-        return None
-    if used['save'] < MAX_SAVES_PER_TURN and getattr(game, 'wz_omega_loaded', None) != turn and (saved is None or now >= saved):
-        p = _chance(now, t['SAVE_MIN'], t['SAVE_MAX'])
-        if roll(p):
-            card = _human_cast(game, me, SAVE_ID)
-            if card is not None:
-                used['save'] += 1
-                game.wz_omega_pending_flip = p
-                return card
-    return None
-
-
-def human_load(game, pid):
-    me, used, turn = game.player(pid), _human_used(game, pid), (game.turn, pid)
-    if getattr(game, 'wz_omega_pending_load', None) != turn or used['load'] >= MAX_LOADS_PER_TURN:
-        return None
-    game.wz_omega_pending_load = None
-    saved = board_score_saved(game, pid)
-    if saved is None or saved <= board_score_now(game, pid) + LOAD_GAIN:
-        return None                                              # what he played since is better than the save
-    card = _human_cast(game, me, LOAD_ID)
-    if card is not None:
-        game.wz_omega_save_loads = (getattr(game, 'wz_omega_save_loads', 0) or 0) + 1
-        add_flip_bonus(game, getattr(game, 'wz_omega_pending_p', 0.0))
-        game.wz_omega_loaded = turn
-        used['load'] += 1
-        game.wz_omega_rollkey = None
-    return card
-
-
-# ---------------------------------------------------------------- bot rule (runtime patch)
-
-def _patch_simple_ai():
-    from deltacards.ai.simple import SimpleAI
-    from deltacards.model.requests import PlaySpell, EndTurn, PlayerActionResponse, Attack
-    if getattr(SimpleAI, '_wz_omega_patched', False):
-        return
-    orig = SimpleAI.choose_player_action_response
-
-    def choose(self, runner, request):
-        game = runner.game
-        pid = request.player_id
-        if pid != getattr(game, 'wz_omega_pid', None):
-            return orig(self, runner, request)
-        legal = runner.legal_player_actions(pid)
-        me = game.player(pid)
-
-        def answer(action, what=None):
-            if what:
-                counts = getattr(game, 'wz_omega_counts', None) or {'save': 0, 'load': 0}
-                counts[what] += 1
-                game.wz_omega_counts = counts
-            return PlayerActionResponse(request_id=request.request_id, player_id=pid, action=action)
-
-        def cast(tid):
-            # Put a 0-cost Save/Load in his hand and play it right away (you see it cast).
-            if len(me.hand) >= MAX_HAND_SIZE:
-                return None
-            c = game.create_card(tid, controller_id=pid, zone=CardZone.DECK)
-            me.deck.add(c)
-            game.move_card(c, pid, CardZone.HAND)
-            game.rules.invalidate()
-            return PlaySpell(card_id=c.id)
-
-        last_p = [0.0]
-
-        def roll(p):
-            last_p[0] = p
-            return p > 0 and game.rng.randint(0, 9999) < p * 10000
-
-        # At most 1 Save and 1 Load cast per turn (user, 0.22.1; not in the card text).
-        used = getattr(game, 'wz_omega_used', None)
-        if used is None or used[0] != (game.turn, pid):
-            used = game.wz_omega_used = [(game.turn, pid), {'save': 0, 'load': 0}]
-        can_save = used[1]['save'] < MAX_SAVES_PER_TURN
-        can_load = used[1]['load'] < MAX_LOADS_PER_TURN
-
-        t = thresholds(game)
-        now = board_score_now(game, pid)
-        saved = board_score_saved(game, pid)
-        pending = getattr(game, 'wz_omega_pending_load', None) == (game.turn, pid)
-
-        # Decay (user, 0.23.0): once per turn, at his first decision, the more often he has Loaded the same
-        # save, the likelier he "accidentally" Saves the board as it is now (whatever its margin), which
-        # replaces the save and resets the count. Keeps him from Loading one strong board forever.
-        decay_key = (game.turn, pid)
-        if getattr(game, 'wz_omega_decay_turn', None) != decay_key:
-            game.wz_omega_decay_turn = decay_key
-            p = decay_chance(game)
-            if can_save and saved is not None and p > 0 and roll(p):
-                play = cast(SAVE_ID)
-                if play is not None:
-                    used[1]['save'] += 1
-                    game.wz_omega_last = ['save (decay)', game.turn, round(saved, 1), round(now, 1)]
-                    game.wz_omega_rollkey = None
-                    return answer(play, 'save')
-        key = (game.turn, round(now, 2), None if saved is None else round(saved, 2))
-        fresh = getattr(game, 'wz_omega_rollkey', None) != key      # the board changed since the last roll
-        game.wz_omega_rollkey = key
-
-        # Load: roll (or carry on with a Load already decided this turn).
-        if can_load and (pending or (fresh and saved is not None and saved > now + LOAD_GAIN
-                       and roll(_chance(-now, t['LOAD_MIN'], t['LOAD_MAX'])))):
-            attacks = [a for a in legal if isinstance(a, Attack)]
-            if attacks:                      # every attack first, at the player's face when possible
-                if not pending:
-                    game.wz_omega_pending_p = last_p[0]
-                game.wz_omega_pending_load = (game.turn, pid)
-                face_id = me.opponent.id
-                face = [a for a in attacks if a.defender_id == face_id]
-                return answer(game.rng.choice(face or attacks))
-            load_p = getattr(game, 'wz_omega_pending_p', 0.0) if pending else last_p[0]
-            game.wz_omega_pending_load = None
-            play = cast(LOAD_ID)
-            if play is not None:
-                game.wz_omega_save_loads = (getattr(game, 'wz_omega_save_loads', 0) or 0) + 1
-                add_flip_bonus(game, load_p)
-                game.wz_omega_loaded = (game.turn, pid)
-                used[1]['load'] += 1
-                game.wz_omega_last = ['load', game.turn, None if saved is None else round(saved, 1), round(now, 1)]
-                game.wz_omega_rollkey = None     # the board is about to change: roll again after
-                return answer(play, 'load')
-        # Save: roll, unless he Loaded this turn or the save has a better margin.
-        elif (can_save and fresh and getattr(game, 'wz_omega_loaded', None) != (game.turn, pid)
-              and (saved is None or now >= saved)
-              and roll(_chance(now, t['SAVE_MIN'], t['SAVE_MAX']))):
-            play = cast(SAVE_ID)
-            if play is not None:
-                used[1]['save'] += 1
-                game.wz_omega_pending_flip = last_p[0]     # added after the Save resolves (it may reset)
-                game.wz_omega_last = ['save', game.turn, None if saved is None else round(saved, 1), round(now, 1)]
-                return answer(play, 'save')
-        return orig(self, runner, request)
-
-    SimpleAI.choose_player_action_response = choose
-    SimpleAI._wz_omega_patched = True
-
-
-_patch_simple_ai()
-`;
-
-  // packages/boss-mode/py/gallery.py
-  var gallery_default = `"""
-Secret boss: the Gallery (the Card Gallery's own boss), for Wizascript Boss Mode.
-
-Not on the Boss Mode tab: it's reached from one player's name (see secret.js). Its cards are the Card
-Gallery's tagged cards, built as Deltacards content on the \`boss\` branch (gallery-boss/cards.py, with the
-registry gallery-boss/pool.json); runtime.js fetches both at match start, plus each card's art from the
-gallery branch, and writes them next to this file:
-  /dc/custom_content/gallery_cards.py, /dc/custom_content/gallery_pool.json, /dc/custom_content/art/*.png
-
-Boss setup (match.py WZ_BOSSES): a placeholder deck of 25 Dummies, soul GALLERY, the hidden Balance
-artifact (the passive), plus gallery artifacts picked at match start (pick_artifacts). At game start the
-soul swaps the Dummies for a deck built from the pool (build_deck): 1 random DT card (with its quest),
-then random non-DT cards at their maximum legal copies until 25.
-
-Ids: 7_100_900+ (the gallery cards themselves use 7_100_001\u2026 and must stay below 900).
-Text uses UC's markup (claude/boss-text-format.md).
-"""
-import json as _json
-from deltacards.dsl.api import *
-
-GALLERY_ID = 7_100_900
-POOL_PATH = '/dc/custom_content/gallery_pool.json'
-DECK_SIZE = 25
-DUMMY = 1
-
-BASE_HP = 15
-PASSIVE = (
-    "At the start of the game, gain {{HP}} equal to the number of cards in your deck.<br>"
-    "{{KW:TURN_END}}: Give all cards without {{KW:BALANCE}} in your hand +1 {{KW:BALANCE}}.<br>"
-    "Bad Time Exclusive - The Power of Cardifacts Shines within you!"
-)
-END_LINE = ('gallery-end', "You Created This.")
-
-# Keywords UC doesn't have (kw-<id> = name, kw-<id>-desc = its description; underlined + clickable).
-WZ_KEYWORDS = {
-    'BALANCE': ("Balance", "Balance. {{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter (max 3)."),
-}
-try:
-    import wz_text
-    for _id, (_name, _desc) in WZ_KEYWORDS.items():
-        _k = 'kw-' + _id.lower().replace('_', '-')
-        wz_text.ENTRIES[_k] = _name
-        wz_text.ENTRIES[_k + '-desc'] = _desc
-        wz_text.ENTRIES['status-' + _id.lower().replace('_', '-')] = _desc   # hover text of the card icon (images/powers/Balance.png)
-    wz_text.ENTRIES[END_LINE[0]] = END_LINE[1]
-except ImportError:
-    pass
-
-
-# ---------------------------------------------------------------- the pool and the deck
-
-def load_pool(path=POOL_PATH):
-    """The registry's entries (gallery-boss/pool.json), or [] when it isn't there."""
-    try:
-        with open(path, encoding='utf-8') as f:
-            return list(_json.load(f).get('cards') or [])
-    except Exception:  # noqa: BLE001
-        return []
-
-
-def _is_dt(entry):
-    return str(entry.get('rarity') or '').endswith('DETERMINATION')
-
-
-def build_deck(cards, rng, size=DECK_SIZE):
-    """(card ids, quest artifact ids) for the boss's deck.
-
-    1 random DT card from the pool (its quest too), then random non-DT cards at their maximum legal
-    copies (pool.json "copies": Legendary 1, Epic 2, Rare/Common/Base 3) until \`size\`. A card whose
-    copies would overshoot is skipped for one that fits; the last slots are filled with fewer copies
-    when nothing fits. A pool too small for 25 repeats cards (and an empty one gives Dummies)."""
-    usable = [c for c in cards if c.get('deck') and c.get('id') and (c.get('copies') or 0) > 0]
-    dts = [c for c in usable if _is_dt(c)]
-    rest = [c for c in usable if not _is_dt(c)]
-    ids, quests = [], []
-
-    def take(c, n):
-        ids.extend([c['id']] * n)
-        if c.get('quest') and c['quest'] not in quests:
-            quests.append(c['quest'])
-
-    if dts:
-        take(rng.choice(dts), 1)
-    order = list(rest)
-    rng.shuffle(order)
-    skipped = []
-    for c in order:
-        room = size - len(ids)
-        if room <= 0:
-            break
-        if c['copies'] <= room:
-            take(c, c['copies'])
-        else:
-            skipped.append(c)
-    for c in skipped:
-        room = size - len(ids)
-        if room <= 0:
-            break
-        take(c, min(c['copies'], room))
-    while len(ids) < size and rest:
-        take(rng.choice(rest), 1)
-    while len(ids) < size:
-        ids.append(DUMMY)
-    return ids, quests
-
-
-def build_all(cards):
-    """Bad Time: every deck card of the pool once (DTs included), and every quest they start."""
-    ids, quests = [], []
-    for c in cards:
-        if c.get('deck') and c.get('id') and (c.get('copies') or 0) > 0:
-            ids.append(c['id'])
-            if c.get('quest') and c['quest'] not in quests:
-                quests.append(c['quest'])
-    return (ids or [DUMMY] * DECK_SIZE), quests
-
-
-def all_artifacts(cards):
-    """Bad Time: every tagged non-token gallery artifact."""
-    return [c['artifact'] for c in cards if c.get('artifact') and c.get('boss')]
-
-
-def pick_artifacts(cards, rng):
-    """The boss's own artifacts from the tagged non-token gallery artifacts ("boss": true), by UC's
-    rule: one Legendary, or two others (one when only one is tagged)."""
-    arts = [c for c in cards if c.get('artifact') and c.get('boss')]
-    legs = [c['artifact'] for c in arts if str(c.get('rarity') or '').endswith('LEGENDARY')]
-    others = [c['artifact'] for c in arts if c['artifact'] not in legs]
-    options = [[a] for a in legs]
-    if len(others) >= 2:
-        options += [[a, b] for i, a in enumerate(others) for b in others[i + 1:]]
-    elif others:
-        options.append(list(others))
-    return list(rng.choice(options)) if options else []
-
-
-# ---------------------------------------------------------------- dialogue (portraits come later)
-# A line is a translation key (its text in wz_text.ENTRIES) and a portrait (/images/portraits/<avatar>.png).
-# say() queues it; match.py sends it to the page as UC's own getDialog right after that engine step.
-
-LINES = {}  # key -> (text, avatar); filled in when the portraits are there
-
-
-def say(game, key, *, force=False):
-    text, avatar = LINES.get(key, (None, None))
-    if text is None:
-        return
-    try:
-        import wz_text
-        wz_text.ENTRIES[key] = text
-    except ImportError:
-        pass
-    q = getattr(game, 'wz_dialogs', None)
-    if q is None:
-        q = game.wz_dialogs = []
-    q.append({'translationId': key, 'avatar': avatar, 'sound': None, 'force': bool(force)})
-
-
-# ---------------------------------------------------------------- soul
-
-@soul(
-    'GALLERY',
-    name="Gallery",
-    description=PASSIVE,
-    image=ExistingImage("Gallery"),
-)
-class GallerySoul(Soul):
-    def game_start(self, ctx):
-        # Swap the 25 placeholder Dummies for the gallery deck (only when hand + deck are exactly those
-        # placeholders, so a test can hand the boss a deck directly). Gallery artifacts' own game start
-        # (e.g. The SOUL's ACT Button) may already be in hand: only the Dummies go.
-        game = ctx.game
-        me = game.player(self.controller_id)
-        dummies = [c for c in list(me.hand.cards) + list(me.deck.cards) if c.template.id == DUMMY]
-        if len(dummies) != DECK_SIZE:
-            return
-        in_hand = sum(1 for c in me.hand.cards if c.template.id == DUMMY)
-        yield ((HAND | DECK) & (TEMPLATE_ID == DUMMY)).erase()
-        hard = getattr(game, 'wz_boss_modes', {}).get(me.id, getattr(game, 'wz_boss_mode', 'normal')) == 'badtime'
-        ids, quests = build_all(load_pool()) if hard else build_deck(load_pool(), game.rng)
-        game.rng.shuffle(ids)
-        game.wz_gallery_deck = list(ids)
-        game.wz_balance = {}
-        for tid in ids:
-            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
-        for _ in range(min(in_hand, len(me.deck.cards))):
-            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
-        # +1 HP for every card in the deck (the whole new deck, the opening hand included).
-        me.max_hp += len(ids)
-        me.hp += len(ids)
-        game.wz_boss_max_hp = me.max_hp
-        # Cards added this way don't get their own game start: the quests are added here.
-        for qid in quests:
-            t = game.content.artifacts.get(qid)
-            if t is not None:
-                yield YOU.add_artifact(ARTIFACT_BY_NAME(t.name))
-
-
-# ---------------------------------------------------------------- the passive (hidden artifact)
-
-@artifact(
-    GALLERY_ID + 1,
-    name="Balance",
-    description=PASSIVE,
-    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary (gallery artifacts are extras)
-    image=ExistingImage("Doom"),
-)
-class Balance(Artifact):
-    def turn_end(self, ctx, **kwargs):
-        game = ctx.game
-        me = game.player(self.controller_id)
-        bal = getattr(game, 'wz_balance', None)
-        if bal is None:
-            bal = game.wz_balance = {}
-        # Balance (X) on each card that already has it: in hand with 3+ counters, -1 cost (never below 0);
-        # otherwise +1 counter, max 3 (wherever the card is). Then the passive: cards in hand without Balance get
-        # Balance (1) (so a card's own Balance first acts at the next turn end).
-        for cid in list(bal):
-            c = game.entity(cid)
-            if c is None or getattr(c, 'controller_id', None) != self.controller_id:
-                continue
-            if c.zone is CardZone.HAND and bal[cid] >= 3:
-                if c.cost > 0:
-                    yield RESOLVE_ENTITY(cid).buff(cost=-1, min_cost=0)
-            else:
-                bal[cid] = min(bal[cid] + 1, 3)     # "(max 3)" (user, 2026-12-06)
-        for c in list(me.hand.cards):
-            if c.id not in bal:
-                bal[c.id] = 1
-
-
-BLUEPRINT_GROUP = 0   # card test: which 20 gallery cards Pick a Blueprint shows (set by the page's dropdown)
-SPAWN = None          # card test (1.9.2): what the next add-card command spawns instead of playing
-                      # Pick a Blueprint: {'card': id, 'cost'/'attack'/'hp': n or None} or {'artifact': id}
-                      # (set by match.py wz_spawn; run by match.py's add-card patch through spawn_effect)
-GROUP_SIZE = 20
-
-# ---------------------------------------------------------------- card test mode (Boss Mode tab: Test gallery cards)
-# The "+ Custom card" button plays this (the engine's add-card command plays a card by this name): pick
-# any gallery card for your hand; a card with a quest also starts that quest, as it would from the deck.
-
-def _start_quest_for(ctx):
-    picked = CHOICE_SELECTED.eval_optional_one(ctx=ctx)
-    if picked is None:
-        return None
-    entry = next((c for c in load_pool() if c.get('id') == picked.template.id), None)
-    qid = entry and entry.get('quest')
-    me = ctx.game.player(ctx.source.controller_id)
-    if not qid or any(getattr(a, 'definition_id', None) == qid for a in me.artifacts):
-        return None
-    t = ctx.game.content.artifacts.get(qid)
-    return YOU.add_artifact(ARTIFACT_BY_NAME(t.name)) if t is not None else None
-
-
-def _script(fn):
-    from deltacards.engine.effects import EffectBase, EffectResult, effectify
-
-    class Script(EffectBase):
-        def __call__(self, *, ctx, **kwargs):
-            out = fn(ctx)
-            if out is not None:
-                return (yield from effectify(out)(ctx=ctx, **kwargs))
-            return EffectResult(success=True)
-            yield  # noqa (a generator)
-    return Script()
-
-
-@card(
-    GALLERY_ID + 50,
-    name="Pick a Blueprint",
-    description="Look at the 20 gallery cards picked next to the button. Choose one to add to your hand (its quest starts too). Earn {{GOLD}} equal to its {{COST}}.",
-    rarity=CardRarity.TOKEN,
-    cost=0,
-    image=ExistingImage("Create_a_Machine"),
-)
-class PickABlueprint(Spell):
-    magic = _script(lambda ctx: _blueprint_choice(ctx))
-
-
-def _quest_of(card_id):
-    entry = next((c for c in load_pool() if c.get('id') == card_id), None)
-    return entry and entry.get('quest')
-
-
-def spawn_effect(game, spec):
-    """The page's spawner (1.9.2): an effect adding a card (with new base stats) to your hand, or an
-    artifact to yours. match.py runs it in place of the add-card command when SPAWN is set, so no
-    card is played for it and a full hand only stops cards. None when the id isn't in the engine."""
-    if spec.get('artifact'):
-        t = game.content.artifacts.get(int(spec['artifact']))
-        # (AddArtifact itself skips one you already have)
-        return YOU.add_artifact(ARTIFACT_BY_NAME(t.name)) if t is not None else None
-    tid = int(spec.get('card') or 0)
-    try:
-        game.content.cards.get(tid)   # (raises for an id the engine doesn't have)
-    except KeyError:
-        return None
-    stats = {k: max(0, min(99, int(spec[k]))) for k in ('cost', 'attack', 'hp') if spec.get(k) is not None}
-    eff = ((CARD_LIBRARY & (TEMPLATE_ID == tid)) >> GENERATE_CARD(creator=None)).to_hand()
-    if stats:
-        eff = eff.to(HAND[-1].set_base_stats(**stats))
-    qid = _quest_of(tid)
-    q = game.content.artifacts.get(qid) if qid else None
-    if q is not None:
-        eff = eff >> YOU.add_artifact(ARTIFACT_BY_NAME(q.name))
-    return eff
-
-
-def _group_ids():
-    """This group's 20 gallery card ids (in id order, the same order as the page's dropdown)."""
-    ids = sorted(c['id'] for c in load_pool() if c.get('id'))
-    if not ids:
-        return []
-    g = max(0, min(BLUEPRINT_GROUP, (len(ids) - 1) // GROUP_SIZE))
-    return ids[g * GROUP_SIZE:(g + 1) * GROUP_SIZE]
-
-
-def _blueprint_choice(ctx):
-    ids = _group_ids()
-    if not ids:
-        return None
-    return YOU.choose(
-        (CARD_LIBRARY & IS_CUSTOM_CONTENT & (TEMPLATE_ID >= ids[0]) & (TEMPLATE_ID <= ids[-1])) >> GENERATE_CARD()
-    ).to(
-        CHOICE_SELECTED.to_hand()
-        >> YOU.earn_gold(CHOICE_SELECTED.cost)
-        >> _script(_start_quest_for)
-    )
-`;
+  async function engineFiles({ list, files, base }, get, onProgress = () => {
+  }) {
+    const out = new Map(list.map((p) => [p, files[p]])), missing = list.filter((p) => files[p] === void 0);
+    let i = 0, done = 0;
+    const some = async () => {
+      while (i < missing.length) {
+        const p = missing[i++];
+        out.set(p, await get(SOURCES.map((at2) => at2(p, base))));
+        onProgress(++done / missing.length);
+      }
+    };
+    await Promise.all(Array.from({ length: 12 }, some));
+    return out;
+  }
 
   // packages/boss-mode/py/ai.py
   var ai_default = `"""Wizascript boss AI: turn simulation ("lookahead"), like Undercards' own CPUs.
@@ -9994,6 +7731,2527 @@ _BLD.make_scripted_type = _i27_make_scripted_type
 WZ_EXT_VERSION = 21
 `;
 
+  // packages/boss-mode/saved-engine.js
+  var PYODIDE = "314.0.8";
+  var CDNJS = `https://cdnjs.cloudflare.com/ajax/libs/pyodide/${PYODIDE}/`;
+  var JSDELIVR = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE}/full/`;
+  var PYTHON = [
+    { script: `${CDNJS}pyodide.js`, opts: { indexURL: CDNJS, stdLibURL: `${JSDELIVR}python_stdlib.zip`, lockFileURL: `${JSDELIVR}pyodide-lock.json` } },
+    { script: `${JSDELIVR}pyodide.js`, opts: { indexURL: JSDELIVR } }
+  ];
+  var FORMAT = 1;
+  var STORE2 = "wizascript-started";
+  var AT = "https://wz-engine.invalid/started/";
+  var LS = "underscript.plugin.Wizascript.deltacards.savedEngine.";
+  var stored = (k) => {
+    try {
+      return localStorage.getItem(LS + k);
+    } catch (e) {
+      return null;
+    }
+  };
+  var switchedOff = () => stored("off") === "1";
+  var sha = async (text2) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text2)))].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+  var cardData = (cards) => JSON.stringify(cards.map((c) => [c.fixedId, c.typeCard, c.name, c.image, c.rarity, c.cost, c.attack, c.hp, c.extension, c.tribes, (c.soul || {}).name, (c.statuses || []).map((s) => [s.name, s.counter])]).sort((a, b) => a[0] - b[0]));
+  var coreOf = (engineId, cards) => sha([FORMAT, PYODIDE, engineId, setup_default, match_default, ai_default, wz_ir_ext_default, cardData(cards)].join("\n"));
+  var poolOf = ([cardsPy, poolText]) => sha(`${cardsPy}
+${poolText}`);
+  function ourFiles(cardsJson) {
+    return [["/dc/AllCards.json", cardsJson], ["/dc/wz_ai.py", ai_default], ["/dc/wz_ir_ext.py", wz_ir_ext_default]];
+  }
+  var START = [setup_default, match_default];
+  var BLANK_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  function galleryFolder([cardsPy], has = () => true) {
+    const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
+    const out = [["/dc/wz_gallery/gallery_cards.py", cardsPy]];
+    const cards = /* @__PURE__ */ new Map();
+    for (const m of cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)) {
+      const key = `${m[1]}-${m[2]}`;
+      if (cards.has(key)) continue;
+      const file = has(key) ? new Uint8Array([...blank, ...new TextEncoder().encode(key)]) : blank;
+      cards.set(key, file);
+      out.push([`/dc/wz_gallery/art/${key}.png`, file]);
+    }
+    return { files: out, cards };
+  }
+  var tries = (what, core) => {
+    const write = (n2) => {
+      try {
+        if (n2) localStorage.setItem(LS + what, `${core}:${n2}`);
+        else localStorage.removeItem(LS + what);
+      } catch (e) {
+      }
+    };
+    const [c, n] = (stored(what) || "").split(":");
+    const was = c === core ? Number(n) || 0 : 0;
+    const closed = () => write(was);
+    return { tooMany: was >= 2, begin() {
+      write(was + 1);
+      window.addEventListener("pagehide", closed);
+    }, end(ok, why = "") {
+      window.removeEventListener("pagehide", closed);
+      write(ok ? 0 : /fetch|network|dynamically imported|module script/i.test(why) ? was : was + 1);
+    } };
+  };
+  async function peekSaved() {
+    try {
+      if (!await caches.has(STORE2)) return null;
+      const list = (await (await caches.open(STORE2)).keys()).map((k) => /\/started\/([0-9a-f]{24})\/([0-9a-f]{24}|none)$/.exec(k.url)).filter(Boolean);
+      const m = list[list.length - 1];
+      return m ? { core: m[1], pool: m[2] === "none" ? null : m[2], url: m.input } : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  async function readSaved(kept) {
+    const r = await (await caches.open(STORE2)).match(kept.url);
+    if (!r) throw new Error("not there any more");
+    return new Response(r.headers.get("x-wz-zip") === "gzip" ? r.body.pipeThrough(new DecompressionStream("gzip")) : r.body).arrayBuffer();
+  }
+  async function forgetSaved() {
+    try {
+      await caches.delete(STORE2);
+    } catch (e) {
+    }
+  }
+  async function startSaved(W, kept, bytes, { opts }) {
+    const t = tries("start", kept.core);
+    if (t.tooMany) throw new Error("it stopped the page before");
+    t.begin();
+    try {
+      const grown = async (settings) => {
+        const { default: make2 } = await W.Function("u", "return import(u)")(`${opts.indexURL}pyodide.asm.mjs`);
+        const m = await make2(settings);
+        if (bytes.byteLength > m.HEAP8.length) m.growMemory(bytes.byteLength + 65536);
+        return m;
+      };
+      const py = await W.loadPyodide({ ...opts, _loadSnapshot: bytes, createPyodideModule: grown });
+      if (String(py.globals.get("WZ_SAVED")) !== kept.core) throw new Error("not the one it says it is");
+      try {
+        const c = py._api.config;
+        c._loadSnapshot = c.createPyodideModule = null;
+      } catch (e) {
+      }
+      py.runPython("import random\nrandom.seed()");
+      t.end(true);
+      return py;
+    } catch (e) {
+      t.end(false, String(e));
+      throw e;
+    }
+  }
+  var WORKER = `onmessage = async ({ data: d }) => {
+  const t0 = performance.now(); let step = 'Python';
+  try {
+    const { loadPyodide } = await import(d.opts.indexURL + 'pyodide.mjs');
+    const py = await loadPyodide(Object.assign({}, d.opts, { _makeSnapshot: true }));
+    step = 'engine';
+    for (const [p, x] of d.files) { py.FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); py.FS.writeFile(p, x); }
+    for (const code of d.run) await py.runPythonAsync(code);
+    step = 'saving';
+    const bytes = py.makeMemorySnapshot(); const zip = typeof CompressionStream === 'function' ? 'gzip' : 'none';
+    let body = new Blob([bytes]).stream(); if (zip === 'gzip') body = body.pipeThrough(new CompressionStream('gzip'));
+    const box = await caches.open(d.store); await box.put(d.at, new Response(body, { headers: { 'x-wz-zip': zip } }));
+    for (const k of await box.keys()) if (k.url !== d.at) await box.delete(k);
+    postMessage({ ok: true, ms: Math.round(performance.now() - t0), mb: Math.round(bytes.length / 1e5) / 10 });
+  } catch (e) { postMessage({ ok: false, why: step + ': ' + String((e && e.message) || e).slice(0, 300) }); }
+};`;
+  var fits = (kept, core, pool) => !!kept && kept.core === core && (!pool || kept.pool === pool);
+  var making2 = null;
+  function makeSaved(W, o) {
+    return making2 = making2 || make(W, o).finally(() => {
+      making2 = null;
+    });
+  }
+  async function make(W, { files, cards, core, gallery = null, python = PYTHON[0], note = () => {
+  } }) {
+    if (typeof W.Worker !== "function" || (navigator.deviceMemory || 8) < 3) return false;
+    const pool = gallery ? await poolOf(gallery) : null;
+    if (fits(await peekSaved(), core, pool)) return true;
+    const t = tries("make", core);
+    if (t.tooMany || tries("start", core).tooMany) return false;
+    t.begin();
+    const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" }));
+    let worker2 = null;
+    try {
+      const all = [...[...files].map(([p, x]) => [`/dc/${p}`, x]), ...ourFiles(cards), ["/dc/custom_content/.keep", ""], ...gallery ? galleryFolder(gallery).files : []];
+      const run = [...START, gallery ? "wz_use_pool(True)\nwz_use_pool(False)" : "", `WZ_SAVED = '${core}'
+import gc
+gc.collect()`].filter(Boolean);
+      const said = await new Promise((ok, no) => {
+        worker2 = new W.Worker(url, { type: "module" });
+        worker2.onmessage = (e) => ok(e.data);
+        worker2.onerror = (e) => no(new Error(e.message || "the worker stopped"));
+        worker2.postMessage({ opts: python.opts, files: all, run, store: STORE2, at: `${AT}${core}/${pool || "none"}` });
+      });
+      note(said.ok ? "started engine saved" : "started engine not saved", said.ok ? { ms: said.ms, mb: said.mb, gallery: !!pool } : said.why);
+      t.end(said.ok, said.why);
+      return said.ok;
+    } catch (e) {
+      note("started engine not saved", String(e && e.message || e));
+      t.end(false, String(e));
+      return false;
+    } finally {
+      if (worker2) worker2.terminate();
+      URL.revokeObjectURL(url);
+    }
+  }
+  var ahead = null;
+  function prepareAhead(W, gallery = async () => null) {
+    if (!ahead) ahead = getAhead(W, gallery).catch((e) => {
+      console.warn("[Wizascript] Nothing was prepared for the next match.", e);
+      ahead = null;
+      return false;
+    });
+    return ahead;
+  }
+  async function getAhead(W, gallery) {
+    const line = navigator.connection;
+    if (switchedOff() || line && line.saveData) return false;
+    let cards = null;
+    try {
+      cards = JSON.parse(localStorage.getItem("allCards") || "null");
+    } catch (e) {
+    }
+    if (!Array.isArray(cards) || !cards.length) cards = Array.isArray(W.allCards) ? W.allCards : [];
+    cards = cards.filter((c) => c && c.fixedId < 15e5);
+    const engine = await findEngine(W);
+    const get = async (urls) => {
+      let why;
+      for (const u of urls) try {
+        const r = await fetch(u, { cache: "force-cache" });
+        if (r.ok) return await r.text();
+        why = r.status;
+      } catch (e) {
+        why = e;
+      }
+      throw new Error(String(why));
+    };
+    if (!cards.length) {
+      const { opts, script } = PYTHON[0];
+      const all = [script, `${opts.indexURL}pyodide.asm.mjs`, `${opts.indexURL}pyodide.asm.wasm`, opts.stdLibURL, opts.lockFileURL];
+      await Promise.all([engineFiles(engine, get), ...all.map(async (u) => (await fetch(u)).arrayBuffer())]);
+      return false;
+    }
+    const [core, files] = await Promise.all([coreOf(engine.id, cards), gallery()]);
+    const pool = files && await poolOf(files);
+    if (fits(await peekSaved(), core, pool)) return true;
+    fetch(PYTHON[0].script).catch(() => {
+    });
+    const mark = `${core}/${pool || "none"}`;
+    if (stored("ahead") === mark) return false;
+    try {
+      localStorage.setItem(LS + "ahead", mark);
+    } catch (e) {
+    }
+    return makeSaved(W, { files: await engineFiles(engine, get), cards: JSON.stringify(cards), core, gallery: files });
+  }
+
+  // packages/boss-mode/py/sans.py
+  var sans_default = `"""
+Boss: Sans (from UC's old Boss Mode), for the Wizascript Boss Mode dev build.
+
+Boss setup (done by the dev script, not here): HP 1/1, a placeholder deck of 25 Dummies (the soul
+erases hand and deck at game start), soul "SANS",
+artifacts Quick Step + Retaliation (Normal) or + Bad Time (Bad Time).
+
+Card names that copy a real card's name end with an invisible zero-width space (U+200B) \u2014 the
+engine refuses two cards with the same name, and to it "Bomb" and "Bomb\\u200b" differ. Other bosses
+can use two or more zero-width spaces to stay distinct. The dev script strips zero-width characters
+from everything sent to the screen (game.js builds file names, e.g. a card's theme, from the name).
+"""
+from deltacards.dsl.api import *
+from deltacards.actions.standard import PlayerEndTurnAction, Cast
+from deltacards.model.enums import DamageKind as _DamageKind
+from deltacards.actions.base import Action as _Action, Arg as _Arg, ActionOutcome as _Outcome, ActionCall as _Call
+from deltacards.actions.standard import TriggerAbility as _TriggerAbility
+
+
+class WzTriggerMagic(_Action):
+    """Trigger a summoned monster's Magic like a play would: a Magic that targets (Toriel, Bomb,
+    Mace\u2026) gets a random valid target, as when a spell is cast by an effect. If it needs a target
+    and there's none, the Magic is skipped (the play would have no target either)."""
+    target: _Arg['Entity'] = _Arg()
+
+    def execute(self, target, *, ctx, **kwargs):
+        game = ctx.game
+        if target.get_ability(MAGIC) is None:
+            return _Outcome(success=True)
+        chosen = None
+        if getattr(target, 'targets', None) is not None:
+            options = game.play_target_options(card=target, player=game.player(target.controller_id))
+            if not options:
+                return _Outcome(success=True)
+            chosen = game.rng.choice(options)
+        ctx.env['_auto_choose'] = True  # any choice inside the Magic is made at random
+        return _Outcome(success=True, action_calls=[
+            _Call(_TriggerAbility(target=target, ability=MAGIC), source=target, env={'target': chosen, '_auto_choose': True}),
+        ])
+
+SANS_ID = 6_000_000
+Z = "\\u200b"  # invisible name marker (see the module docstring)
+
+# Text formatting: descriptions use UC's own markup, rendered by UC's translation code on the page:
+# {{KW:X}} (underlined keyword, click for its description), {{DMG}} {{ATK}} {{HP}} {{COST}} {{GOLD}}
+# (colored), {{STATS:+1|+1}}, {{CARD:id|1}} (hover preview), {{ARTIFACT:id}} (underlined),
+# {{TRIBE:DOG|1}}, {{RARITY:X}}, {{SOUL:X}}. Keywords UC doesn't have are added here; the dev script
+# loads them into the page's translations (kw-<id> = name, kw-<id>-desc = its description).
+WZ_KEYWORDS = {
+    'FUTURE': ("Future", "This effect will trigger at the start of its owner's turn, (x) turns after this card is played."),
+}
+try:
+    import wz_text  # provided by the dev script
+    for _id, (_name, _desc) in WZ_KEYWORDS.items():
+        _k = 'kw-' + _id.lower().replace('_', '-')
+        wz_text.ENTRIES[_k] = _name
+        wz_text.ENTRIES[_k + '-desc'] = _desc
+except ImportError:
+    pass
+
+# What Retaliation summons, by the Quick Step counter value that was just reached.
+# 10 > 9 \u2192 [9], 9 > 8 \u2192 [8], \u2026, 1 > 0 \u2192 [0]. Names are summoned left to right into empty slots.
+WAVES_NORMAL = {
+    9: ["Ice", "Ice Cap", "Ice Cap", "Ice"],
+    8: ["Fuku Fire", "Fuku Fire", "Fuku Fire", "Grillby"],
+    7: ["Bomb" + Z] * 4,
+    6: ["Heats Flamesman" + Z] * 4,
+    5: ["Loren" + Z, "Loren" + Z, "Loren" + Z, "Papyrus Statue" + Z],
+    4: ["Mirror" + Z] * 4,
+    3: ["Fire Trap" + Z] * 4,
+    2: ["Apoca Duck" + Z] * 4,
+    1: ["Sad Dragon"] * 4,
+    0: ["Rock", "Rock", "Rock", "Sans"],
+}
+
+# Bad Time's waves (given by the user, 2026-11-30). A wave is either a list of monsters to summon,
+# or a dict: {'summon': [...], 'hand': [cards added to his hand], 'cast': [spells he casts]}.
+# Order: summon (and trigger Magic), then cast, then add to hand.
+WAVES_BAD_TIME = {
+    9: ["Mace" + Z, "Starwalker" + Z, "Starwalker" + Z, "Mace" + Z],
+    8: ["Tsunderplane" + Z] * 3 + ["Grillby"],
+    7: ["Bomb" + Z] * 3 + ["Big Bomb" + Z],
+    6: {'summon': ["Hand Receptionist"] * 4, 'hand': ["Penetration" + Z]},
+    5: ["Dog Food" + Z] * 4,
+    4: ["Mad Dummy" + Z] * 4,
+    3: ["G Follower 3" + Z] * 4,
+    2: ["Toriel"] * 4,
+    1: {'summon': ["Big Bob" + Z] * 4, 'cast': ["Last Dream" + Z]},
+    0: {'summon': ["Mirror" + Z, "The Heroine" + Z, "Sans" + Z, "Mirror" + Z],
+        'hand': ["Gaster Blaster"] * 4},  # + 1 from the DT Sans's Magic = 5 (user, 2026-11-30)
+}
+
+
+# ---------------------------------------------------------------- soul
+
+@soul(
+    'SANS',
+    name="Sans",
+    description=(
+        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
+        "Immune to {{KW:FATIGUE}}. {{KW:INVULNERABLE}} during your turn and while there are ally monsters "
+        "in play.<br>"
+        "Start with 10 {{ARTIFACT:" + str(SANS_ID + 101) + "}} counters. Before you would take {{DMG}} or lose "
+        "{{HP}}, spend one to negate it and end the opponent's turn.<br>"
+        "{{KW:TURN_START}}: If you spent a counter during the opponent's last turn, summon monsters/spells and "
+        "trigger their {{KW:MAGIC}} effects. If you can't, add a {{CARD:351|1}} to your hand instead.<br>"
+        "Bad Time Exclusive - {{KW:TURN_END}}: Deal 1 {{DMG}} to the opponent for each card in your hand."
+    ),
+    image=ExistingImage("Sans"),
+)
+class SansSoul(Soul):
+    # "Start with 0 cards in hand and deck": the engine needs a 25-card deck (and offers its top 3
+    # for the mulligan), so Sans gets 25 Dummies and erases his hand and deck when the game starts.
+    #
+    # Also at game start (a toggle, on by default; the dev script sets game.wz_double_deck): the
+    # player's deck is doubled \u2014 one extra copy of every card in their starting 25 goes into their
+    # deck, which is then shuffled, so they play with 50 cards (2x becomes 4x, DTs are duplicated).
+    def game_start(self, ctx):
+        game = ctx.game
+        if getattr(game, 'wz_double_deck', True):
+            opp = game.player(self.controller_id).opponent
+            for tid in list(opp.starting_deck_card_ids):
+                opp.deck.add(game.create_card(tid, controller_id=opp.id, zone=CardZone.DECK))
+            game.rng.shuffle(opp.deck.cards)
+        return (HAND | DECK).erase()
+
+    def _invulnerable(self, game):
+        me = game.player(self.controller_id)
+        return game.turn_player.id == self.controller_id or len(me.board.cards) > 0
+
+    def wz_prevent_hp_loss(self, player, hp, game):
+        """Invulnerable also covers losing HP without damage (e.g. Ceroba's "give the opponent -2 HP",
+        which fires after each of his monsters attacks, on his own turn): no HP lost, no counter spent.
+        (User, 2026-11-30: Ceroba could burn all 10 Quick Step counters in one of his turns.)"""
+        if player.id != self.controller_id or hp >= 0 or not self._invulnerable(game):
+            return None
+        return []
+
+    def iter_modifiers(self, game):
+        me_id = self.controller_id
+
+        def applies(q):
+            if getattr(q.target, 'id', None) != me_id:
+                return False
+            if q.kind is _DamageKind.FATIGUE:
+                return True
+            return self._invulnerable(game)
+
+        yield IntModifier(
+            kind=ModKind.DAMAGE,
+            layer=DamageLayer.PREVENT,
+            source=self,
+            description="Sans: immune to fatigue; invulnerable on his turn or with allies in play",
+            applies=applies,
+            apply=lambda damage, q: 0,
+        )
+
+
+# ---------------------------------------------------------------- artifacts
+
+@artifact(
+    SANS_ID + 101,
+    name="Quick Step",
+    description=(
+        "Start with 10 counters. Before you are about to take {{DMG}} or lose {{HP}}, spend a counter "
+        "to negate it and end the opponent's turn."
+    ),
+    rarity=ArtifactRarity.COMMON,
+    image=ExistingImage("Silver_Watch"),
+    initial_counter=10,
+)
+class QuickStep(Artifact):
+    def __init__(self, id, controller_id):
+        super().__init__(id, controller_id)
+        self.pending_wave = None  # the counter value just reached; Retaliation reads it
+
+    # Sans has 1 HP, so any DMG that gets through would kill him: negate it here.
+    def on_would_die(self, entity, game, **kwargs):
+        if getattr(entity, 'id', None) != self.controller_id or self.counter <= 0:
+            return None
+
+        # Anything that lowered his max HP is undone too (else he'd "survive" at 0/0).
+        entity.max_hp = max(entity.max_hp, getattr(game, 'wz_boss_hps', {}).get(self.controller_id, getattr(game, 'wz_boss_max_hp', 1)))
+        return [entity.actions.set_hp(entity.max_hp), *self._spend(game)]
+
+    def _spend(self, game):
+        self.pending_wave = self.counter - 1
+        actions = [SELF.update_artifact_counter(-1)]
+        tp = game.turn_player
+        if tp.id != self.controller_id and getattr(game, 'wz_ending', None) != (tp.id, tp.turn):
+            actions.append(PlayerEndTurnAction(player=game.turn_player))
+        return actions
+
+    def wz_prevent_hp_loss(self, player, hp, game):
+        """"Lose HP" that isn't damage (e.g. Ceroba: give the opponent -2 HP, a max-HP debuff):
+        if it would take him to 0, it never happens \u2014 a counter is spent instead."""
+        if player.id != self.controller_id or self.counter <= 0 or hp >= 0:
+            return None
+        if min(player.hp, max(player.max_hp + hp, 0)) > 0:
+            return None
+        return self._spend(game)
+
+
+# In a match between two players (py/duel.py), DMG at the end of a turn doesn't end that turn a second time: against another
+# Sans on Bad Time, each new end dealt its DMG again until all 10 counters were gone.
+import deltacards.actions.standard as _std
+if not getattr(_std.PlayerEndTurnAction.execute, '_wz_hooked', False):
+    _wz_orig_end = _std.PlayerEndTurnAction.execute
+
+    def _wz_end(self, player, *, ctx, **kwargs):
+        if hasattr(ctx.game, 'wz_boss_hps'):
+            ctx.game.wz_ending = (player.id, player.turn)
+        return _wz_orig_end(self, player, ctx=ctx, **kwargs)
+
+    _wz_end._wz_hooked = True
+    _std.PlayerEndTurnAction.execute = _wz_end
+
+
+# Hook for the above: Buff on a player asks that player's artifacts first. Installed once per Python
+# session (the catalog can be reloaded); it changes nothing unless an artifact has the method.
+import deltacards.actions.standard as _std
+if not getattr(_std.Buff.execute, '_wz_hooked', False):
+    _wz_orig_buff = _std.Buff.execute
+
+    def _wz_buff(self, target, cost, attack, hp, min_cost, min_attack, min_hp, *, ctx, **kwargs):
+        if isinstance(target, _std.Player) and hp < 0:
+            # The soul first (its Invulnerable costs nothing), then artifacts (Quick Step).
+            for src in [getattr(target, 'soul', None), *list(getattr(target, 'artifacts', ()) or ())]:
+                prevent = getattr(src, 'wz_prevent_hp_loss', None)
+                calls = prevent(target, hp, ctx.game) if prevent else None
+                if calls is not None:
+                    return _Outcome(success=True, action_calls=[_Call(c, source=src) for c in calls])
+        return _wz_orig_buff(self, target, cost, attack, hp, min_cost, min_attack, min_hp, ctx=ctx, **kwargs)
+
+    _wz_buff._wz_hooked = True
+    _std.Buff.execute = _wz_buff
+
+
+@artifact(
+    SANS_ID + 102,
+    name="Retaliation",
+    description=(
+        "{{KW:TURN_START}}: If you spent a {{ARTIFACT:" + str(SANS_ID + 101) + "}} counter during the opponent's last turn, "
+        "summon monsters/spells and trigger their {{KW:MAGIC}} effects. If you can't, "
+        "add a {{CARD:351|1}} to your hand instead."
+    ),
+    rarity=ArtifactRarity.COMMON,
+    image=ExistingImage("Spike_Band"),
+)
+class Retaliation(Artifact):
+    def turn_start(self, ctx, **kwargs):
+        game = ctx.game
+        me = game.player(self.controller_id)
+        quick_step = next((a for a in me.artifacts if isinstance(a, QuickStep)), None)
+        waves = WAVES_BAD_TIME if any(isinstance(a, BadTime) for a in me.artifacts) else WAVES_NORMAL
+        wave = None
+        if quick_step is not None and quick_step.pending_wave is not None:
+            wave = waves.get(quick_step.pending_wave)
+            quick_step.pending_wave = None
+
+        if not wave:
+            yield GENERATE_CARD("Gaster Blaster").to_hand()
+            return
+
+        if isinstance(wave, list):
+            wave = {'summon': wave}
+        for pos, name in enumerate(wave.get('summon', ())):
+            if me.board._cards[pos] is not None:
+                continue
+            res = yield GENERATE_CARD(name).summon(pos=pos)
+            for r in getattr(res, 'results', ()) or ():
+                if isinstance(r, MonsterSummonedResult):
+                    monster = game.entity(r.monster_id)
+                    yield WzTriggerMagic(target=monster)
+        for name in wave.get('cast', ()):
+            yield Cast(card=GENERATE_CARD(name), controller=YOU)
+        for name in wave.get('hand', ()):
+            yield GENERATE_CARD(name).to_hand()
+
+
+@artifact(
+    SANS_ID + 103,
+    name="Bad Time",
+    description="{{KW:TURN_END}}: Deal 1 {{DMG}} to the opponent for each card in your hand.",
+    rarity=ArtifactRarity.COMMON,
+    image=ExistingImage("Doom"),
+)
+class BadTime(Artifact):
+    turn_end = Check(COUNT(HAND) > 0).to(OPPONENT.hit(COUNT(HAND)))
+
+
+# ---------------------------------------------------------------- reworked cards (STORY)
+
+@card(
+    SANS_ID + 1,
+    name="Bomb" + Z,
+    description="{{KW:TURN_START}}: Sacrifice this to deal 3 {{DMG}} to all enemies.",
+    rarity=CardRarity.STORY,
+    cost=3, attack=1, hp=5,
+    image=ExistingImage("Bomb"),
+)
+class SansBomb(Monster):
+    def turn_start(self, ctx, **kwargs):
+        yield SELF.kill()
+        yield ENEMY_MONSTERS.hit(3)
+        yield OPPONENT.hit(3)
+
+
+@card(
+    SANS_ID + 2,
+    name="Heats Flamesman" + Z,
+    description="After an enemy monster is summoned, deal 1 {{DMG}} to it.",
+    rarity=CardRarity.STORY,
+    cost=4, attack=2, hp=4,
+    image=ExistingImage("Heats_Flamesman"),
+)
+class SansHeatsFlamesman(Monster):
+    @on_event(MonsterSummonedResult)
+    def on_enemy_summoned(self, res, game, **kwargs):
+        monster = game.entity(res.monster_id)
+        if monster is None or monster.controller_id == self.controller_id:
+            return None
+        return monster.actions.hit(1)
+
+
+@card(
+    SANS_ID + 3,
+    name="Loren" + Z,
+    description="After a monster dies, deal 1 {{DMG}} to the opponent.",
+    rarity=CardRarity.STORY,
+    cost=5, attack=3, hp=5,
+    image=ExistingImage("Loren"),
+)
+class SansLoren(Monster):
+    @on_event(MonsterKilledResult)
+    def on_monster_died(self, res, game, **kwargs):
+        return OPPONENT.hit(1)
+
+
+@card(
+    SANS_ID + 4,
+    name="Papyrus Statue" + Z,
+    description="{{KW:DISARMED}}. Enemy monsters take +1 {{DMG}}.",
+    rarity=CardRarity.STORY,
+    cost=6, attack=1, hp=5,
+    keywords=CardKeyword.DISARMED,
+    image=ExistingImage("Papyrus_Statue"),
+)
+class SansPapyrusStatue(Monster):
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.BOARD:
+            return
+
+        def applies(q):
+            return isinstance(q.target, Monster) and q.target.controller_id != self.controller_id
+
+        yield IntModifier(
+            kind=ModKind.DAMAGE,
+            layer=DamageLayer.ADD,
+            source=self,
+            description="Enemy monsters take +1 DMG",
+            applies=applies,
+            apply=lambda damage, q: damage + 1,
+        )
+
+
+@card(
+    SANS_ID + 5,
+    name="Mirror" + Z,
+    description=(
+        "{{KW:TAUNT}}. {{KW:DISARMED}}. After this takes {{DMG}}, deal an equal amount of {{DMG}} "
+        "to a random enemy monster."
+    ),
+    rarity=CardRarity.STORY,
+    cost=5, attack=1, hp=5,
+    keywords=CardKeyword.TAUNT | CardKeyword.DISARMED,
+    image=ExistingImage("Mirror"),
+)
+class SansMirror(Monster):
+    @on_event(EntityDamagedResult)
+    def on_damaged(self, res, game, **kwargs):
+        if res.target_id != self.id or res.amount <= 0:
+            return None
+        return (ENEMY_MONSTERS >> RANDOM(1)).hit(res.amount)
+
+
+@card(
+    SANS_ID + 6,
+    name="Fire Trap" + Z,
+    description="{{KW:TURN_END}}: Deal {{DMG}} to the opponent equal to the number of turns this has survived.",
+    rarity=CardRarity.STORY,
+    cost=4, attack=0, hp=6,
+    image=ExistingImage("Fire_Trap"),
+)
+class SansFireTrap(Monster):
+    def turn_end(self, ctx, **kwargs):
+        self.wz_turns_survived = getattr(self, 'wz_turns_survived', 0) + 1
+        yield OPPONENT.hit(self.wz_turns_survived)
+
+
+@card(
+    SANS_ID + 7,
+    name="Apoca Duck" + Z,
+    description="",
+    rarity=CardRarity.STORY,
+    cost=4, attack=5, hp=5,
+    image=ExistingImage("Apoca_Duck"),
+)
+class SansApocaDuck(Monster):
+    pass
+
+
+@card(
+    SANS_ID + 8,
+    name="Sans" + Z,
+    description="{{KW:DODGE}} (10). {{KW:MAGIC}} and {{KW:TURN_START}}: Add a {{CARD:351|1}} to your hand.",
+    rarity=CardRarity.DETERMINATION,
+    cost=5, attack=10, hp=10,
+    statuses={CardStatusId.DODGE: 10},
+    image=ExistingImage("Sans"),
+)
+class SansBadTime(Monster):
+    # Bad Time's final-wave Sans: UC's Sans (card 59) at 10/10 with Dodge (10), DETERMINATION rarity
+    # (the engine never silences DETERMINATION cards, and its theme plays like any DT card).
+    _effect = GENERATE_CARD("Gaster Blaster").to_hand()
+
+    magic = _effect
+    turn_start = _effect
+
+
+# ---------------------------------------------------------------- Bad Time's reworked cards (STORY)
+
+@card(
+    SANS_ID + 9,
+    name="Mace" + Z,
+    description="{{KW:DISARMED}}. {{KW:TAUNT}}. {{KW:DUST}}: Deal 4 {{DMG}} to its killer.",
+    rarity=CardRarity.STORY,
+    cost=3, attack=1, hp=4,
+    keywords=CardKeyword.DISARMED | CardKeyword.TAUNT,
+    image=ExistingImage("Mace"),
+)
+class SansMace(Monster):
+    dust = KILLER.hit(4)
+
+
+@card(
+    SANS_ID + 10,
+    name="Starwalker" + Z,
+    description=(
+        "{{KW:CHARGE}}. {{KW:TURBO}}: If you have at least 2 spells in your hand, "
+        "reduce this card's {{COST}} by 3."
+    ),
+    rarity=CardRarity.STORY,
+    cost=4, attack=3, hp=2,
+    keywords=CardKeyword.CHARGE,
+    image=ExistingImage("Starwalker"),
+)
+class SansStarwalker(Monster):
+    turbo = Check(COUNT(HAND & IS_SPELL) >= 2).to(SELF.buff(cost=-3))
+
+
+@card(
+    SANS_ID + 11,
+    name="Tsunderplane" + Z,
+    description="{{KW:HASTE}}. {{KW:DUST}}: Deal 1 {{DMG}} to all enemy monsters and 3 {{DMG}} to the opponent.",
+    rarity=CardRarity.STORY,
+    cost=9, attack=5, hp=3,
+    keywords=CardKeyword.HASTE,
+    image=ExistingImage("Tsunderplane"),
+)
+class SansTsunderplane(Monster):
+    dust = ENEMY_MONSTERS.hit(1) >> OPPONENT.hit(3)
+
+
+@card(
+    SANS_ID + 12,
+    name="Big Bomb" + Z,
+    description="{{KW:TURN_START}}: Kill all monsters. {{KW:DUST}}: Kill its killer.",
+    rarity=CardRarity.STORY,
+    cost=7, attack=1, hp=10,
+    image=ExistingImage("Big_Bomb"),
+)
+class SansBigBomb(Monster):
+    turn_start = ALL_MONSTERS.kill()
+    dust = Check(KILLER & IS_MONSTER).to(KILLER.kill())
+
+
+@card(
+    SANS_ID + 13,
+    name="Penetration" + Z,
+    description="{{KW:SILENCE}} all enemy monsters.",
+    rarity=CardRarity.STORY,
+    cost=2,
+    image=ExistingImage("Penetration"),
+)
+class SansPenetration(Spell):
+    magic = ENEMY_MONSTERS.silence()
+
+
+@card(
+    SANS_ID + 14,
+    name="Dog Food" + Z,
+    description="{{KW:DUST}}: Summon a random {{TRIBE:DOG|1}}.",
+    rarity=CardRarity.STORY,
+    cost=5, attack=2, hp=3,
+    image=ExistingImage("Dog_Food"),
+)
+class SansDogFood(Monster):
+    # "A random Dog": no TOKEN or STORY Dogs (user, 2026-11-30; the old "if it cost 2 or less, add a
+    # Dog Food to your deck" part was dropped \u2014 the cheap Dogs it was made for got reworked).
+    dust = (
+        (CARD_LIBRARY & IS_MONSTER & HAS_TRIBE(Tribe.DOG) & NON_TOKEN & (RARITY != CardRarity.STORY))
+        >> RANDOM(1) >> GENERATE_CARD()
+    ).summon()
+
+
+@card(
+    SANS_ID + 15,
+    name="Mad Dummy" + Z,
+    description="Can only be damaged by 4 or more {{DMG}}.",
+    rarity=CardRarity.STORY,
+    cost=6, attack=6, hp=1,
+    image=ExistingImage("Mad_Dummy"),
+)
+class SansMadDummy(Monster):
+    def iter_modifiers(self, game):
+        if self.zone is not CardZone.BOARD:
+            return
+        yield IntModifier(
+            kind=ModKind.DAMAGE,
+            layer=DamageLayer.THRESHOLD,
+            source=self,
+            description="Can only be damaged by 4 or more DMG.",
+            applies=lambda q: q.target is self,
+            apply=lambda damage, q: damage if damage >= 4 else 0,
+        )
+
+
+@card(
+    SANS_ID + 16,
+    name="G Follower 3" + Z,
+    description="{{KW:FUTURE}} (4): Kill a random enemy monster.",
+    rarity=CardRarity.STORY,
+    cost=8, attack=5, hp=6,
+    image=ExistingImage("G_Follower_3"),
+)
+class SansGFollower3(Monster):
+    # Future (X), an old UC keyword: a Magic-like effect that happens at the start of your turn,
+    # X turns after this was played. Counted on our own turn starts while on the board; once.
+    FUTURE = 4
+
+    def turn_start(self, ctx, **kwargs):
+        self.wz_future = getattr(self, 'wz_future', 0) + 1
+        if self.wz_future == self.FUTURE:
+            yield (ENEMY_MONSTERS >> RANDOM(1)).kill()
+
+
+@card(
+    SANS_ID + 17,
+    name="Big Bob" + Z,
+    description="After this survives {{DMG}}, summon a {{CARD:" + str(SANS_ID + 17) + "|1}} (keeps {{ATK}} buffs).",
+    rarity=CardRarity.STORY,
+    cost=3, attack=2, hp=3,
+    image=ExistingImage("Big_Bob"),
+)
+class SansBigBob(Monster):
+    @on_event(EntityDamagedResult)
+    def on_damaged(self, res, game, **kwargs):
+        if res.target_id != self.id or res.killed or self.zone is not CardZone.BOARD:
+            return None
+        bob = game.create_card(self.template.id, controller_id=self.controller_id)
+        bob.set_base_stats(attack=max(self.attack, bob.base.attack))
+        return bob.actions.summon()
+
+
+@card(
+    SANS_ID + 18,
+    name="Last Dream" + Z,
+    description="Give your monsters {{STATS:+1|+1}}. If you have 1 {{HP}}, give them {{STATS:+7|+7}} instead.",
+    rarity=CardRarity.STORY,
+    cost=4,
+    image=ExistingImage("Last_Dream"),
+)
+class SansLastDream(Spell):
+    magic = Check(YOU.hp == 1).to(
+        ALLY_MONSTERS.buff(attack=+7, hp=+7),
+        else_=ALLY_MONSTERS.buff(attack=+1, hp=+1),
+    )
+
+
+@card(
+    SANS_ID + 19,
+    name="The Heroine" + Z,
+    description="Instead of dying, return with {{STATS:-2|-2}} base stats.",
+    rarity=CardRarity.STORY,
+    cost=16, attack=10, hp=10,
+    image=ExistingImage("The_Heroine"),
+)
+class SansTheHeroine(Monster):
+    def on_would_die(self, entity, game, **kwargs):
+        if entity.id != self.id:
+            return None
+        if self.base.hp - 2 <= 0:
+            return None  # it revives until its base HP would hit 0 or lower
+        return [self.revive]
+
+    def revive(self, ctx, **kwargs):
+        base_attack = self.base.attack
+        base_hp = self.base.hp
+        self._reset()
+        self.set_base_stats(attack=max(base_attack - 2, 0), hp=base_hp - 2)
+`;
+
+  // packages/boss-mode/py/asgore.py
+  var asgore_default = `"""
+Boss: Asgore (from UC's old Boss Mode), for the Wizascript Boss Mode dev build.
+
+Boss setup (done by the dev script, not here): 60 HP, a placeholder deck of 25 Dummies, soul "ASGORE",
+artifact King of Monsters (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies
+for his real 120-card deck (ASGORE_DECK) and deals him a new opening hand of the same size.
+
+Names that copy a real card's name end with TWO zero-width spaces (Sans's cards use one).
+Text uses UC's markup (see claude/boss-text-format.md in the project).
+"""
+from deltacards.dsl.api import *
+from deltacards.model.enums import DamageKind as _DamageKind
+
+ASGORE_ID = 6_100_000
+Z = "\u200B"
+ZZ = Z * 2
+ROYAL_GUARD = HAS_TRIBE(Tribe.ROYAL_GUARD)
+
+WZ_KEYWORDS = {
+    'RANGED': ("Ranged", "This monster takes no {{DMG}} from counterattacks when it attacks."),
+}
+try:
+    import wz_text  # provided by the dev script
+    for _id, (_name, _desc) in WZ_KEYWORDS.items():
+        _k = _id.lower().replace('_', '-')
+        wz_text.ENTRIES['kw-' + _k] = _name
+        wz_text.ENTRIES['kw-' + _k + '-desc'] = _desc
+        wz_text.ENTRIES['status-' + _k] = _desc   # hover text of the card icon (images/powers/Ranged.png)
+except ImportError:
+    pass
+
+# His 120-card deck: "option B" of the deck study (claude/boss-asgore.md, chosen by the user 2026-11-30).
+# Reworked commons are this file's STORY cards (ids ASGORE_ID + n); the rest are UC's cards.
+DOG_FOOD, RG1, RG2, RG4 = ASGORE_ID + 1, ASGORE_ID + 2, ASGORE_ID + 3, ASGORE_ID + 4
+ASGORE_DECK_COUNTS = {
+    DOG_FOOD: 9, 253: 9, RG1: 8, RG2: 8, 315: 8, RG4: 8,       # Dog Food*, Bone Painting, Royal Guard 1*-4*
+    45: 9, 46: 8, 47: 8, 43: 8, 48: 8, 40: 8,                  # Doggo, Dogamy, Dogaressa, Lesser/Greater/Annoying Dog
+    442: 6,                                                    # Sand Dog
+    59: 3, 60: 3, 62: 3, 8: 3, 61: 3,                          # Sans, Papyrus, Undyne, Toriel, Asgore
+}
+ASGORE_DECK = [cid for cid, n in ASGORE_DECK_COUNTS.items() for _ in range(n)]
+assert len(ASGORE_DECK) == 120
+
+
+# ---------------------------------------------------------------- Ranged
+# A monster with Ranged takes no DMG from the counterattack when IT attacks (user, 2026-11-30): it still
+# deals its DMG; a monster attacking INTO it trades normally; spells/effects still hurt it. Granted
+# Ranged is kept as monster ids on the game (game.wz_ranged), so card snapshots can show the icon too;
+# Silence removes it. The dev script adds {name: 'Ranged'} to those monsters' statuses (UC draws
+# images/powers/Ranged.png).
+
+def has_ranged(game, monster):
+    return monster is not None and monster.id in getattr(game, 'wz_ranged', ()) and not getattr(monster, 'silenced', False)
+
+
+def give_ranged(game, monster):
+    if not hasattr(game, 'wz_ranged'):
+        game.wz_ranged = set()
+    game.wz_ranged.add(monster.id)
+
+
+def ranged_modifier(game, source):
+    return IntModifier(
+        kind=ModKind.DAMAGE,
+        layer=DamageLayer.PREVENT,
+        source=source,
+        description="Ranged: no DMG from counterattacks when it attacks",
+        applies=lambda q: (q.kind is _DamageKind.COMBAT and q.combat_attacker is not None
+                           and q.combat_attacker is q.target and has_ranged(game, q.target)),
+        apply=lambda damage, q: 0,
+    )
+
+
+# ---------------------------------------------------------------- soul
+
+@soul(
+    'ASGORE',
+    name="Asgore",
+    description=(
+        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
+        "Immune to {{KW:FATIGUE}}. {{KW:TURN_START}}: Draw an extra card if your hand isn't full and kill a "
+        "random damaged enemy monster.<br>"
+        "While you have less than half of your max {{HP}}, ally monsters have {{STATS:+1|+1}}.<br>"
+        "Bad Time Exclusive - Start with +40 {{HP}}. Ally monsters have {{STATS:+2|+2}} instead."
+    ),
+    image=ExistingImage("Asgore"),
+)
+class AsgoreSoul(Soul):
+    def game_start(self, ctx):
+        # Swap the 25 placeholder Dummies for his 120-card deck; deal the same number of cards to hand.
+        game = ctx.game
+        me = game.player(self.controller_id)
+        hand_size = len(me.hand.cards)
+        yield (HAND | DECK).erase()
+        for tid in ASGORE_DECK:
+            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
+        game.rng.shuffle(me.deck.cards)
+        for _ in range(min(hand_size, len(me.deck.cards))):
+            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
+
+    turn_start = (
+        Check(COUNT(HAND) < MAX_HAND_SIZE).to(YOU.draw_next())
+        >> ((ENEMY_MONSTERS & DAMAGED) >> RANDOM(1)).kill()
+    )
+
+    def iter_modifiers(self, game):
+        me_id = self.controller_id
+        yield IntModifier(
+            kind=ModKind.DAMAGE,
+            layer=DamageLayer.PREVENT,
+            source=self,
+            description="Asgore: immune to fatigue",
+            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
+            apply=lambda damage, q: 0,
+        )
+        yield ranged_modifier(game, self)
+
+
+# ---------------------------------------------------------------- artifacts
+
+@artifact(
+    ASGORE_ID + 101,
+    name="King of Monsters",
+    description=(
+        "Start with 1 counter. If you have less than half of your max {{HP}}, ally monsters have "
+        "{{STATS:+1|+1}} for each counter this has."
+    ),
+    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary or 2 non-Legendary artifacts
+    image=ExistingImage("Underground_Army"),
+    initial_counter=1,
+)
+class KingOfMonsters(Artifact):
+    def iter_modifiers(self, game):
+        me = game.player(self.controller_id)
+        if self.counter <= 0 or me.hp * 2 >= me.max_hp:
+            return
+        n = self.counter
+        mine = lambda q: getattr(q.monster, 'controller_id', None) == self.controller_id
+        yield IntModifier(kind=ModKind.ATTACK, layer=StatLayer.ADD, source=self,
+                          description=f"King of Monsters: +{n} ATK", applies=mine, apply=lambda v, q: v + n)
+        yield IntModifier(kind=ModKind.MAX_HP, layer=StatLayer.ADD, source=self,
+                          description=f"King of Monsters: +{n} HP", applies=mine, apply=lambda v, q: v + n)
+
+
+@artifact(
+    ASGORE_ID + 102,
+    name="Bad Time" + ZZ,
+    description=(
+        "At the start of the game, gain +40 {{HP}} and {{ARTIFACT:" + str(ASGORE_ID + 101) + "}} "
+        "gains +1 counter."
+    ),
+    rarity=ArtifactRarity.COMMON,
+    image=ExistingImage("Doom"),
+)
+class AsgoreBadTime(Artifact):
+    def game_start(self, ctx):
+        me = ctx.game.player(self.controller_id)
+        kom = next((a for a in me.artifacts if isinstance(a, KingOfMonsters)), None)
+        if kom is not None:
+            kom.counter += 1
+        yield YOU.buff(hp=+40)
+
+
+# ---------------------------------------------------------------- reworked commons (old designs, STORY)
+
+@card(
+    DOG_FOOD,
+    name="Dog Food" + ZZ,
+    description="{{KW:DUST}}: Summon a random {{TRIBE:DOG|1}}.",
+    rarity=CardRarity.STORY,
+    cost=5, attack=2, hp=3,
+    image=ExistingImage("Dog_Food"),
+)
+class AsgoreDogFood(Monster):
+    # Same as Sans's Bad Time Dog Food: no TOKEN or STORY Dogs.
+    dust = (
+        (CARD_LIBRARY & IS_MONSTER & HAS_TRIBE(Tribe.DOG) & NON_TOKEN & (RARITY != CardRarity.STORY))
+        >> RANDOM(1) >> GENERATE_CARD()
+    ).summon()
+
+
+@card(
+    RG1,
+    name="Royal Guard 1" + ZZ,
+    description="{{KW:DUST}}: Give all ally {{TRIBE:ROYAL_GUARD|2}} {{KW:TAUNT}}.",
+    rarity=CardRarity.STORY,
+    cost=9, attack=7, hp=10,
+    tribes=(Tribe.ROYAL_GUARD,),
+    image=ExistingImage("Royal_Guard_1"),
+)
+class AsgoreRoyalGuard1(Monster):
+    dust = (ALLY_MONSTERS & ROYAL_GUARD).add_keyword(TAUNT)
+
+
+@card(
+    RG2,
+    name="Royal Guard 2" + ZZ,
+    description="{{KW:DUST}}: Give all {{TRIBE:ROYAL_GUARD|2}} in your hand -2 {{COST}}.",
+    rarity=CardRarity.STORY,
+    cost=9, attack=10, hp=7,
+    tribes=(Tribe.ROYAL_GUARD,),
+    image=ExistingImage("Royal_Guard_2"),
+)
+class AsgoreRoyalGuard2(Monster):
+    dust = (HAND & ROYAL_GUARD).buff(cost=-2)
+
+
+@card(
+    RG4,
+    name="Royal Guard 4" + ZZ,
+    description="{{KW:DUST}}: Give all ally {{TRIBE:ROYAL_GUARD|2}} {{KW:RANGED}}.",
+    rarity=CardRarity.STORY,
+    cost=9, attack=9, hp=8,
+    tribes=(Tribe.ROYAL_GUARD,),
+    image=ExistingImage("Royal_Guard_4"),
+)
+class AsgoreRoyalGuard4(Monster):
+    def dust(self, ctx, **kwargs):
+        game = ctx.game
+        for m in list(game.player(self.controller_id).board.cards):
+            if m is not self and m.template.has_tribe(Tribe.ROYAL_GUARD):
+                give_ranged(game, m)
+        return
+        yield
+`;
+
+  // packages/boss-mode/py/toriel.py
+  var toriel_default = `"""
+Boss: Toriel (from UC's old Boss Mode, Season 43 / February 2020), for the Wizascript Boss Mode dev build.
+
+Boss setup (done by the dev script, not here): 30 HP, a placeholder deck of 25 Dummies, soul "TORIEL",
+artifact Heartache (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies for her
+real 100-card deck (TORIEL_DECK) and deals her a new opening hand of the same size.
+
+All her deck cards are real UC cards (no reworks). Text uses UC's markup (claude/boss-text-format.md).
+"""
+from deltacards.dsl.api import *
+from deltacards.model.enums import DamageKind as _DamageKind
+
+TORIEL_ID = 6_200_000
+Z = "\u200B"
+ZZZ = Z * 3  # Toriel's names use three zero-width spaces (Sans 1, Asgore 2)
+
+# Burn: Toriel's old boss-only status. UC's current kw-burn is a different, newer keyword, so ours has
+# its own id (BOSS_BURN) but shows as "Burn". UC's leftover status-burn (the card icon's hover text,
+# with $1 = the amount) is unused today; it's set to the Turn start version (user, 2026-12-01).
+WZ_KEYWORDS = {
+    'BOSS_BURN': ("Burn", "{{KW:TURN_START}}: Deal (x) {{DMG}} to this monster's owner."),
+}
+WZ_TEXT_EXTRA = {
+    'status-burn': "{{KW:TURN_START}}: Deal $1 {{DMG}} to its owner.",
+}
+try:
+    import wz_text  # provided by the dev script
+    for _id, (_name, _desc) in WZ_KEYWORDS.items():
+        _k = _id.lower().replace('_', '-')
+        wz_text.ENTRIES['kw-' + _k] = _name
+        wz_text.ENTRIES['kw-' + _k + '-desc'] = _desc
+    wz_text.ENTRIES.update(WZ_TEXT_EXTRA)
+except ImportError:
+    pass
+
+# Her 100-card deck (chosen by the deck study, claude/boss-toriel.md). All UC cards.
+TORIEL_DECK_COUNTS = {
+    2: 6, 4: 6, 6: 6, 3: 6, 5: 6, 1: 6, 147: 6,       # BASE: Froggit, Moldsmal, Vegetoid, Whimsun, Migosp, Dummy, Fuku Fire
+    7: 6, 108: 6, 18: 6, 125: 6,                      # COMMON: Loox, Rock, Pyrope, Heats Flamesman
+    216: 6,                                           # RARE: Fire Trap
+    53: 4, 271: 4, 104: 4, 751: 4,                    # EPIC: Napstablook, Chaos Duck, Grillby, Ruins Tree
+    59: 3, 8: 3, 61: 3,                               # LEGENDARY: Sans, Toriel, Asgore
+    65: 3,                                            # DETERMINATION: Frisk
+}
+TORIEL_DECK = [cid for cid, n in TORIEL_DECK_COUNTS.items() for _ in range(n)]
+assert len(TORIEL_DECK) == 100, len(TORIEL_DECK)
+
+
+# ---------------------------------------------------------------- Burn (stacking)
+# Kept as {monster id: amount} on the game (game.wz_burn), so card snapshots can show it; only monsters
+# on the board count, and a monster that leaves the board loses it. Silence removes it.
+
+def burn_of(game, monster):
+    if monster is None or getattr(monster, 'zone', None) is not CardZone.BOARD or getattr(monster, 'silenced', False):
+        return 0
+    return getattr(game, 'wz_burn', {}).get(monster.id, 0)
+
+
+def add_burn(game, monster, amount):
+    if not hasattr(game, 'wz_burn'):
+        game.wz_burn = {}
+    game.wz_burn[monster.id] = burn_of(game, monster) + amount
+
+
+def _purge_burn(game):
+    burns = getattr(game, 'wz_burn', None)
+    if not burns:
+        return
+    for mid in list(burns):
+        m = game.entity(mid)
+        if m is None or getattr(m, 'zone', None) is not CardZone.BOARD or getattr(m, 'silenced', False):
+            del burns[mid]
+
+
+# The engine only runs Turn Start abilities of the player whose turn it is; Burn is on the *player's*
+# monsters and fires at THEIR turn start. So the turn-start window is wrapped once per session: after
+# the turn's draw, each burned monster on that player's board deals its Burn to its owner.
+import deltacards.engine.timing_windows as _tw
+from deltacards.actions.standard import Hit as _Hit, DrawNext as _DrawNext
+if not getattr(_tw.run_player_start_turn_window, '_wz_burn', False):
+    _wz_orig_start = _tw.run_player_start_turn_window
+
+    def _wz_start_turn_window(ctx, player):
+        gen = _wz_orig_start(ctx, player)
+        sent = None
+        while True:
+            try:
+                item = gen.send(sent)
+            except StopIteration:
+                return
+            sent = yield item
+            if isinstance(item, _DrawNext):
+                game = ctx.game
+                _purge_burn(game)
+                for m in list(player.board.cards):
+                    n = burn_of(game, m)
+                    if n > 0:
+                        yield _Hit(target=player, damage=n)
+
+    _wz_start_turn_window._wz_burn = True
+    _tw.run_player_start_turn_window = _wz_start_turn_window
+
+
+# ---------------------------------------------------------------- soul
+
+def _swap_in_deck(self, ctx, deck_ids):
+    # Swap the 25 placeholder Dummies for the real deck (only if hand + deck are all placeholders).
+    game = ctx.game
+    me = game.player(self.controller_id)
+    cards = list(me.hand.cards) + list(me.deck.cards)
+    if not cards or any(c.template.id != 1 for c in cards) or len(cards) != 25:
+        return
+    hand_size = len(me.hand.cards)
+    yield (HAND | DECK).erase()
+    for tid in deck_ids:
+        me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
+    game.rng.shuffle(me.deck.cards)
+    for _ in range(min(hand_size, len(me.deck.cards))):
+        game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
+
+
+@soul(
+    'TORIEL',
+    name="Toriel",
+    description=(
+        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
+        "Immune to {{KW:FATIGUE}}. {{KW:TURN_START}}: Draw an extra card if your hand isn't full.<br>"
+        "{{KW:TURN_END}}: Give 1 {{KW:BOSS_BURN}} to all enemy monsters.<br>"
+        "Bad Time Exclusive - Start with +30 {{HP}}. Give 2 {{KW:BOSS_BURN}} instead."
+    ),
+    image=ExistingImage("Toriel"),
+)
+class TorielSoul(Soul):
+    def game_start(self, ctx):
+        yield from _swap_in_deck(self, ctx, TORIEL_DECK)
+
+    turn_start = Check(COUNT(HAND) < MAX_HAND_SIZE).to(YOU.draw_next())
+
+    def iter_modifiers(self, game):
+        me_id = self.controller_id
+        yield IntModifier(
+            kind=ModKind.DAMAGE,
+            layer=DamageLayer.PREVENT,
+            source=self,
+            description="Toriel: immune to fatigue",
+            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
+            apply=lambda damage, q: 0,
+        )
+
+
+# ---------------------------------------------------------------- artifacts
+
+@artifact(
+    TORIEL_ID + 101,
+    name="Heartache",   # renamed from Heartburn (user, 2026-12-03)
+    description=(
+        "Start with 1 counter. {{KW:TURN_END}}: Give 1 {{KW:BOSS_BURN}} to all enemy monsters "
+        "for each counter this has."
+    ),
+    rarity=ArtifactRarity.LEGENDARY,
+    image=ExistingImage("Burnt_Pan"),
+    initial_counter=1,
+)
+class Heartburn(Artifact):
+    def turn_end(self, ctx, **kwargs):
+        game = ctx.game
+        n = self.counter
+        if n <= 0:
+            return
+        _purge_burn(game)
+        enemy = game.player(self.controller_id).opponent
+        for m in list(enemy.board.cards):
+            if not getattr(m, 'silenced', False):
+                add_burn(game, m, n)
+        return
+        yield
+
+
+@artifact(
+    TORIEL_ID + 102,
+    name="Bad Time" + ZZZ,
+    description=(
+        "At the start of the game, gain +30 {{HP}} and give your {{ARTIFACT:" + str(TORIEL_ID + 101) + "}} "
+        "+1 counter."
+    ),
+    rarity=ArtifactRarity.COMMON,
+    image=ExistingImage("Doom"),
+)
+class TorielBadTime(Artifact):
+    def game_start(self, ctx):
+        me = ctx.game.player(self.controller_id)
+        hb = next((a for a in me.artifacts if isinstance(a, Heartburn)), None)
+        if hb is not None:
+            hb.counter += 1
+        yield YOU.buff(hp=+30)
+`;
+
+  // packages/boss-mode/py/jevil.py
+  var jevil_default = `"""
+Boss: Jevil (from UC's old Boss Mode, Season 45 / April 2020), for the Wizascript Boss Mode dev build.
+
+Boss setup (done by the dev script, not here): 42 HP, a placeholder deck of 25 Dummies, soul "JEVIL",
+artifact Chaos!!! (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies for
+102 RANDOM picks (repeats allowed) from JEVIL_POOL, so every encounter gets a different deck
+(the match seed is random), and deals him a new opening hand of the same size.
+
+Text uses UC's markup (claude/boss-text-format.md).
+"""
+from deltacards.dsl.api import *
+from deltacards.actions.standard import Cast
+from deltacards.model.enums import DamageKind as _DamageKind
+
+JEVIL_ID = 6_300_000
+Z = "\\u200b"
+Z4 = Z * 4  # Jevil's names use four zero-width spaces (Sans 1, Asgore 2, Toriel 3)
+
+# Every DELTARUNE card with id < 465, no TOKENs: 91 cards (84 monsters, 7 spells), listed by the
+# user's console command on the live site, 2026-12-01 (claude/tools/boss-jevil-pool.json).
+JEVIL_POOL = [302, 307, 377, 391, 396, 240, 274, 294, 295, 296, 297, 298, 299, 300, 301, 303, 306, 308, 309, 310, 311, 312, 314, 317, 373, 389, 390, 392, 393, 397, 407, 421, 434, 436, 450, 275, 276, 277, 278, 279, 281, 282, 285, 286, 288, 289, 290, 291, 292, 293, 381, 384, 385, 386, 394, 395, 410, 411, 412, 413, 414, 423, 441, 266, 267, 271, 272, 313, 318, 378, 416, 417, 418, 425, 426, 443, 265, 273, 287, 419, 444, 263, 264, 280, 453, 454, 455, 456, 457, 458, 460]
+assert len(JEVIL_POOL) == 91
+JEVIL_DECK_SIZE = 102
+
+# The Chaos Weapon tribe (TOKEN spells). Checked against the catalog at runtime (tribe CHAOS_WEAPON,
+# not an "all tribes" card), like the engine's own Jevil card does.
+CHAOS_WEAPON_IDS = (445, 446, 447, 448, 449, 715)  # Devilsknife, Diamond/Club/Heart/Spade Chaos, Jevilstail
+
+
+def chaos_weapon_names(game, exclude=()):
+    out = []
+    for cid in CHAOS_WEAPON_IDS:
+        t = game.content.cards.get(cid)
+        if t is None or not t.has_tribe(Tribe.CHAOS_WEAPON) or t.has_tribe(Tribe.ALL):
+            continue
+        if cid not in exclude:
+            out.append((cid, t.name))
+    return out
+
+
+def cast_random_chaos_weapon(game, exclude=()):
+    """Pick a random Chaos Weapon (optionally not one of \`exclude\`) \u2192 (id, Cast action) or (None, None)."""
+    options = chaos_weapon_names(game, exclude)
+    if not options:
+        return None, None
+    cid, name = game.rng.choice(options)
+    return cid, Cast(card=GENERATE_CARD(name), controller=YOU)
+
+
+# ---------------------------------------------------------------- soul
+
+@soul(
+    'JEVIL',
+    name="Jevil",
+    description=(
+        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
+        "Immune to {{KW:FATIGUE}}. The World's Revolving!<br>"
+        "{{KW:TURN_END}}: Cast a random {{TRIBE:CHAOS_WEAPON|1}}.<br>"
+        "Bad Time Exclusive - Start with +27 {{HP}}. {{KW:TURN_END}}: Also cast a second, different "
+        "{{TRIBE:CHAOS_WEAPON|1}}."
+    ),
+    image=ExistingImage("Jevil"),
+)
+class JevilSoul(Soul):
+    def game_start(self, ctx):
+        # Swap the 25 placeholder Dummies for 102 random picks from the pool (only if hand + deck are
+        # exactly the 25 placeholders, so a test or the simulator can hand him a deck directly).
+        game = ctx.game
+        me = game.player(self.controller_id)
+        cards = list(me.hand.cards) + list(me.deck.cards)
+        if len(cards) != 25 or any(c.template.id != 1 for c in cards):
+            return
+        hand_size = len(me.hand.cards)
+        yield (HAND | DECK).erase()
+        picks = [game.rng.choice(JEVIL_POOL) for _ in range(JEVIL_DECK_SIZE)]
+        game.wz_jevil_deck = list(picks)
+        for tid in picks:
+            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
+        for _ in range(min(hand_size, len(me.deck.cards))):
+            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
+
+    def iter_modifiers(self, game):
+        me_id = self.controller_id
+        yield IntModifier(
+            kind=ModKind.DAMAGE,
+            layer=DamageLayer.PREVENT,
+            source=self,
+            description="Jevil: immune to fatigue",
+            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
+            apply=lambda damage, q: 0,
+        )
+
+
+# ---------------------------------------------------------------- artifacts
+
+@artifact(
+    JEVIL_ID + 101,
+    name="Chaos!!!",
+    description="{{KW:TURN_END}}: Cast a random {{TRIBE:CHAOS_WEAPON|1}}.",
+    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary or 2 non-Legendary artifacts
+    image=ExistingImage("Gachapon"),
+)
+class ChaosArtifact(Artifact):
+    def turn_end(self, ctx, **kwargs):
+        game = ctx.game
+        cid, action = cast_random_chaos_weapon(game)
+        self.wz_cast_turn = game.turn
+        self.wz_cast_id = cid
+        if action is not None:
+            yield action
+
+
+@artifact(
+    JEVIL_ID + 102,
+    name="Bad Time" + Z4,
+    description=(
+        "At the start of the game, you gain +27 {{HP}}. {{KW:TURN_END}}: Cast a random "
+        "{{TRIBE:CHAOS_WEAPON|1}} not cast by {{ARTIFACT:" + str(JEVIL_ID + 101) + "}} this turn."
+    ),
+    rarity=ArtifactRarity.COMMON,
+    image=ExistingImage("Doom"),
+)
+class JevilBadTime(Artifact):
+    def game_start(self, ctx):
+        yield YOU.buff(hp=+27)
+
+    def turn_end(self, ctx, **kwargs):
+        # Artifacts run in order, and Bad Time comes after Chaos!!!, so its pick for this turn is known.
+        game = ctx.game
+        me = game.player(self.controller_id)
+        chaos = next((a for a in me.artifacts if isinstance(a, ChaosArtifact)), None)
+        exclude = ()
+        if chaos is not None and getattr(chaos, 'wz_cast_turn', None) == game.turn and getattr(chaos, 'wz_cast_id', None):
+            exclude = (chaos.wz_cast_id,)
+        cid, action = cast_random_chaos_weapon(game, exclude)
+        self.wz_cast_id = cid
+        if action is not None:
+            yield action
+`;
+
+  // packages/boss-mode/py/muffet.py
+  var muffet_default = `"""
+Boss: Muffet (from UC's old Boss Mode, Season 47 / June 2020), for the Wizascript Boss Mode dev build.
+
+Boss setup (done by the dev script, not here): 40 HP, a placeholder deck of 25 Dummies, soul "MUFFET",
+artifact Spider Dance (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies for
+her real 92-card deck (MUFFET_DECK, option E of the deck study) and deals her a new opening hand.
+
+Text uses UC's markup (claude/boss-text-format.md). Wording to be revisited (user, 2026-12-01).
+"""
+from deltacards.dsl.api import *
+from deltacards.model.enums import DamageKind as _DamageKind
+
+MUFFET_ID = 6_400_000
+Z = "\u200B"
+Z5 = Z * 5  # Muffet's names use five zero-width spaces (Sans 1, Asgore 2, Toriel 3, Jevil 4)
+
+# 92 cards: option E of the deck study (claude/boss-muffet.md).
+MUFFET_DECK_COUNTS = {
+    115: 10,   # Spider
+    478: 14,   # Spider Bakery
+    477: 10,   # Spider Flower
+    473: 12,   # Spider Reporter
+    103: 12,   # Muffet's Pet
+    474: 8,    # Spider Sign
+    55: 4,     # Muffet
+    476: 11,   # Spider Croissant
+    475: 11,   # Spider Donut
+}
+MUFFET_DECK = [cid for cid, n in MUFFET_DECK_COUNTS.items() for _ in range(n)]
+assert len(MUFFET_DECK) == 92, len(MUFFET_DECK)
+
+# Spider Shindig: each ally Arachnid ON THE BOARD gets +X/+X for every OTHER Arachnid on the board
+# (X = the artifact's counters). "Other" counts BOTH boards and never the monster itself (user,
+# 2026-12-01): a lone Spider gets nothing; a Spider facing one enemy Spider gets +1/+1 per counter.
+# SHINDIG_COUNTS_ENEMY_BOARD = False would count only her own board (kept for balance tests).
+SHINDIG_COUNTS_ENEMY_BOARD = True
+
+
+def _is_arachnid(m):
+    return m is not None and m.template.has_tribe(Tribe.ARACHNID)
+
+
+def arachnids_on_board(game, controller_id=None):
+    out = []
+    for p in game.players.values():
+        if controller_id is not None and p.id != controller_id:
+            continue
+        out.extend(m for m in p.board.cards if _is_arachnid(m))
+    return out
+
+
+# ---------------------------------------------------------------- soul
+
+@soul(
+    'MUFFET',
+    name="Muffet",
+    description=(
+        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03);
+        # worded like UC's own soul-monster-desc (Muffet's original passive).
+        "Immune to {{KW:FATIGUE}}. Ally {{TRIBE:ARACHNID|2}} have {{STATS:+1|+1}} for each other "
+        "{{TRIBE:ARACHNID|1}} on the board. {{KW:TURN_START}}: Add a {{CARD:115|1}} to both decks.<br>"
+        "Bad Time Exclusive - Start with +20 {{HP}}. Ally {{TRIBE:ARACHNID|2}} have {{STATS:+2|+2}} instead."
+    ),
+    image=ExistingImage("Muffet"),
+)
+class MuffetSoul(Soul):
+    def game_start(self, ctx):
+        # Swap the 25 placeholder Dummies for her deck (only if they are exactly that).
+        game = ctx.game
+        me = game.player(self.controller_id)
+        cards = list(me.hand.cards) + list(me.deck.cards)
+        if len(cards) != 25 or any(c.template.id != 1 for c in cards):
+            return
+        hand_size = len(me.hand.cards)
+        yield (HAND | DECK).erase()
+        for tid in MUFFET_DECK:
+            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
+        game.rng.shuffle(me.deck.cards)
+        for _ in range(min(hand_size, len(me.deck.cards))):
+            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
+
+    turn_start = (
+        GENERATE_CARD("Spider").to_deck()
+        >> GENERATE_CARD("Spider", controller=OPPONENT).to_deck()
+    )
+
+    def iter_modifiers(self, game):
+        me_id = self.controller_id
+        yield IntModifier(
+            kind=ModKind.DAMAGE,
+            layer=DamageLayer.PREVENT,
+            source=self,
+            description="Muffet: immune to fatigue",
+            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
+            apply=lambda damage, q: 0,
+        )
+
+
+# ---------------------------------------------------------------- artifacts
+
+@artifact(
+    MUFFET_ID + 101,
+    name="Spider Dance",   # renamed from Spider Shindig (user, 2026-12-03)
+    description=(
+        "Start with 1 counter. For each other {{TRIBE:ARACHNID|1}}, ally {{TRIBE:ARACHNID|2}} gain "
+        "{{ATK}} and {{HP}} equal to the number of counters this has."
+    ),
+    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary or 2 non-Legendary artifacts
+    image=ExistingImage("Seedlings"),
+    initial_counter=1,
+)
+class SpiderShindig(Artifact):
+    def iter_modifiers(self, game):
+        x = self.counter
+        if x <= 0:
+            return
+        scope = None if SHINDIG_COUNTS_ENEMY_BOARD else self.controller_id
+        total = len(arachnids_on_board(game, scope))
+        if total < 2:
+            return   # no ally Arachnid has another Arachnid to count
+        me_id = self.controller_id
+
+        def applies(q):
+            m = q.monster
+            return (getattr(m, 'controller_id', None) == me_id and _is_arachnid(m)
+                    and getattr(m, 'zone', None) is CardZone.BOARD)
+
+        def bonus(q):
+            return x * (total - 1)   # every other Arachnid (the monster itself is one of \`total\`)
+
+        yield IntModifier(kind=ModKind.ATTACK, layer=StatLayer.ADD, source=self,
+                          description="Spider Dance: ATK", applies=applies, apply=lambda v, q: v + bonus(q))
+        yield IntModifier(kind=ModKind.MAX_HP, layer=StatLayer.ADD, source=self,
+                          description="Spider Dance: HP", applies=applies, apply=lambda v, q: v + bonus(q))
+
+
+@artifact(
+    MUFFET_ID + 102,
+    name="Bad Time" + Z5,
+    description=(
+        "At the start of the game, gain +20 {{HP}} and give {{ARTIFACT:" + str(MUFFET_ID + 101) + "}} "
+        "+1 counter."
+    ),
+    rarity=ArtifactRarity.COMMON,
+    image=ExistingImage("Doom"),
+)
+class MuffetBadTime(Artifact):
+    def game_start(self, ctx):
+        me = ctx.game.player(self.controller_id)
+        sh = next((a for a in me.artifacts if isinstance(a, SpiderShindig)), None)
+        if sh is not None:
+            sh.counter += 1
+        yield YOU.buff(hp=+20)
+`;
+
+  // packages/boss-mode/py/omega.py
+  var omega_default = `"""
+Boss: Omega Flowey (from UC's old Boss Mode, Season 46 / May 2020), for the Wizascript Boss Mode dev build.
+
+Boss setup (done by the dev script, not here): 30 HP, a placeholder deck of 25 Dummies, soul "OMEGA_FLOWEY",
+artifact Your Best Nightmare (Normal) or + Bad Time (Bad Time). At game start the soul swaps the Dummies
+for his real 100-card Plant deck (OMEGA_DECK) and deals him a new opening hand.
+
+Save / Load (rules from a recorded UC match + the user, 2026-12-02; claude/boss-omega-flowey.md):
+- Save stores BOTH boards: every monster's slot, controller/owner, base stats, buffs, damage taken,
+  keywords, statuses (with counters), abilities, caught card, creator info (Generated stays as it
+  was), age and whether it has attacked. One save per game; a new Save overwrites the old one.
+- Load silently removes every monster on the board (no death, no Dust, no dustpile) and puts the
+  saved ones back as new instances in their slots. Nothing replays (no Magic/summon effects).
+  HP, gold, hands, decks and dustpiles are untouched. Without a save, Load does nothing.
+- Design (user, 0.22.0): Save/Load "at will". No cards are handed out. On his turn the bot rolls for a
+  Save or a Load whenever the board changes (chances from the margin, see below); when a roll hits, a
+  0-cost Save/Load spell is put in his hand and cast at once, so you see it played.
+  Soul: immune to Fatigue (+ flavor). Your Best Nightmare: "Can Save/Load at will" (it makes his
+  Save/Load cost 0; the deciding is the bot's). Bad Time: +30 HP, lower thresholds ("relentless").
+- The "FILE SAVED" / "FILE LOADED" animations and the load sound are added by the dev script when one of
+  these spells is played (game.js already has them).
+
+Bot rule (on top of the engine's random SimpleAI), on his turn, at each decision where the board changed
+since his last roll (game events: plays, attacks, deaths\u2026):
+- Points per monster: 0.5 per ATK and per current HP, plus keyword points (KEYWORD_POINTS, _status_points);
+  his monsters that can still attack this turn get +READY_POINTS. His points also get EMPTY_MINE (-0.5)
+  per empty slot of his and FILLED_YOURS (-1.0) per filled slot of the player's. Margin = his \u2212 the player's.
+- Load roll: if the saved board's margin beats the margin now (by more than LOAD_GAIN), chance by deficit:
+  0 at LOAD_MIN or less, 1 at LOAD_MAX or more, linear between. On a hit he first makes every attack he
+  still can (face first), then Loads.
+- Save roll: if the margin now is at least the saved one (or no save), and he hasn't Loaded this turn:
+  chance by margin between SAVE_MIN and SAVE_MAX.
+- Decay (0.23.1): a chance, rolled once at his next turn start, to Save the board as it is (any margin):
+  DECAY_STEP per Load of the same save after the first (Normal 100 %, Bad Time 33 %), plus FLIP_MID (5 %)
+  per successful Save/Load roll at 50\u201375 % and FLIP_HIGH (10 %) above 75 %. A Save of a different board
+  resets it (its own flip bonus then counts for the new save).
+- At most MAX_SAVES_PER_TURN (1) Save and MAX_LOADS_PER_TURN (1) Load cast per turn (0.22.1).
+- Thresholds per mode: NORMAL_TUNE (Save sure at +7.5, Load sure at -7.5), BADTIME_TUNE (\xB112.5). The dev script's start
+  window can override any of them per match (tune()).
+"""
+from dataclasses import replace as _replace
+from deltacards.dsl.api import *
+from deltacards.model.enums import DamageKind as _DamageKind, CardKeyword, CardStatusId
+
+OMEGA_ID = 6_500_000
+Z = "\u200B"
+Z6 = Z * 6  # Omega Flowey's names use six zero-width spaces (Sans 1 \u2026 Muffet 5)
+
+# ---- Bot tuning (margin = his points \u2212 the player's points) ----
+# Save: never at a margin \u2264 SAVE_MIN; always at \u2265 SAVE_MAX; in between, a chance that rises linearly.
+# Load: uses the deficit (\u2212margin): never at a deficit \u2264 LOAD_MIN; always at \u2265 LOAD_MAX; linear in between.
+# With MIN == MAX it's a hard line. Rolled once per board change during his turn.
+# Defaults per mode below (user, 0.23.2: \xB17.5 Normal, \xB112.5 Bad Time \u2014 swapped from 0.22.2). On top of that, Save never overwrites a save with a better margin, and Load only happens when the saved
+# board's margin beats the margin now by more than LOAD_GAIN.
+NORMAL_TUNE = {'SAVE_MIN': 0.0, 'SAVE_MAX': 7.5, 'LOAD_MIN': 0.0, 'LOAD_MAX': 7.5,
+               'DECAY_STEP': 1.0, 'FLIP_MID': 0.05, 'FLIP_HIGH': 0.10}
+BADTIME_TUNE = {'SAVE_MIN': 0.0, 'SAVE_MAX': 12.5, 'LOAD_MIN': 0.0, 'LOAD_MAX': 12.5,
+                'DECAY_STEP': 0.33, 'FLIP_MID': 0.05, 'FLIP_HIGH': 0.10}
+OVERRIDES = {}       # set by tune() from the dev script's start window (per match)
+LOAD_GAIN = 0.0
+# Decay (anti-stagnation, see decay_chance): DECAY_STEP per repeat Load of the same save (per mode above);
+# every successful Save/Load roll also adds FLIP_MID if its chance was 50\u201375 %, FLIP_HIGH if above 75 %.
+MAX_SAVES_PER_TURN = 1   # user, 0.22.1 (balance; not listed on the cards)
+MAX_LOADS_PER_TURN = 1
+READY_POINTS = 1.0   # his monsters that can still attack this turn
+EMPTY_MINE = -0.5    # each empty slot on his board (counted in his points)
+FILLED_YOURS = -1.0  # each filled slot on the player's board (also counted in his points; user, 0.23.2)
+
+SAVE_ID = OMEGA_ID + 1
+LOAD_ID = OMEGA_ID + 2
+
+# 100 cards (user, 2026-12-02): the 11 wiki cards + Plant support. claude/boss-omega-flowey.md.
+OMEGA_DECK_COUNTS = {
+    451: 7,    # Red Flower (token)
+    375: 5,    # Green Clover (token)
+    462: 6,    # Blue Rose (token)
+    300: 6,    # Flower Jar
+    317: 6,    # Flower Can
+    26: 6,     # Parsnik
+    228: 6,    # Tree
+    308: 6,    # Donation Stump
+    278: 6,    # Dark Candy Tree
+    272: 5,    # Gardener Asgore
+    54: 3,     # Flowey
+    435: 3,    # Ficus Licker
+    188: 3,    # Bridge Seed
+    421: 2,    # Asgore's Truck
+    477: 2,    # Spider Flower
+    303: 4,    # Red Bush
+    392: 4,    # Ghost Tree
+    136: 3,    # Cactus
+    6: 1,      # Vegetoid
+    251: 2,    # Ragel
+    105: 2,    # Echo Flower
+    422: 3,    # Flower Fingers
+    242: 3,    # Burger Bush
+    307: 3,    # Bloody Tree
+    36: 2,     # Snowdrake's Mom
+    424: 1,    # Christmas Tree
+}
+OMEGA_DECK = [cid for cid, n in OMEGA_DECK_COUNTS.items() for _ in range(n)]
+assert len(OMEGA_DECK) == 100, len(OMEGA_DECK)
+
+
+# ---------------------------------------------------------------- save / load
+
+def _players(game):
+    return list(game.players.values()) if isinstance(game.players, dict) else list(game.players)
+
+
+def save_board(game):
+    """Snapshot both boards (values, not live cards) and store it as the game's one save."""
+    snap = []
+    for pl in _players(game):
+        for pos in range(pl.board.MAX_CARDS):
+            c = pl.board[pos]
+            if c is None:
+                continue
+            snap.append(dict(
+                tid=c.template.id, ctrl=c.controller_id, owner=c.owner_id, pos=pos,
+                base=_replace(c.base), buffs=_replace(c.buffs), keywords=c.keywords,
+                statuses=dict(c.statuses), abilities=set(c.active_abilities), caught=c.caught_card,
+                hp_missing=c.hp_missing, age=c.age, attacked=c.has_attacked,
+                creator_id=c.creator_id, creator_bi=c.creator_base_identity,
+                attack=c.attack, hp=c.hp,            # for the bot's board score only
+            ))
+    # Decay (user, 0.23.0): a Save of a different board resets the count of Loads of the save.
+    sig = tuple(sorted((d['ctrl'].value if hasattr(d['ctrl'], 'value') else d['ctrl'], d['pos'], d['tid'],
+                        d['attack'], d['hp'], int(d['keywords']),
+                        tuple(sorted((k.value, v) for k, v in d['statuses'].items())), d['attacked']) for d in snap))
+    if sig != getattr(game, 'wz_saved_sig', None):
+        game.wz_omega_save_loads = 0
+        game.wz_omega_flip_bonus = 0.0
+    game.wz_saved_sig = sig
+    p = getattr(game, 'wz_omega_pending_flip', None)
+    if p is not None:                       # this Save came from a roll: its flip bonus counts for the new save
+        game.wz_omega_pending_flip = None
+        add_flip_bonus(game, p)
+    game.wz_saved_board = snap
+    game.wz_saved_turn = game.turn
+    return snap
+
+
+def decay_chance(game):
+    """Chance of a forced Save at his next turn start (user, 0.23.1):
+    DECAY_STEP \xD7 (Loads of the same save \u2212 1) + what his successful Save/Load rolls added (flip bonus).
+    Normal: 2nd Load \u2192 100 %. Bad Time: 33 % per repeat Load. Capped at 100 %."""
+    n = getattr(game, 'wz_omega_save_loads', 0) or 0
+    step = thresholds(game).get('DECAY_STEP', 1.0)
+    return min(1.0, step * max(0, n - 1) + (getattr(game, 'wz_omega_flip_bonus', 0.0) or 0.0))
+
+
+def add_flip_bonus(game, p):
+    """A successful Save/Load roll that was likely adds a little decay: 50\u201375 % \u2192 FLIP_MID, > 75 % \u2192 FLIP_HIGH."""
+    t = thresholds(game)
+    add = t.get('FLIP_HIGH', 0.10) if p > 0.75 else t.get('FLIP_MID', 0.05) if p >= 0.5 else 0.0
+    game.wz_omega_flip_bonus = (getattr(game, 'wz_omega_flip_bonus', 0.0) or 0.0) + add
+    return add
+
+
+def load_board(game):
+    """Replace both boards with the saved one. Returns False if there is no save."""
+    snap = getattr(game, 'wz_saved_board', None)
+    if snap is None:
+        return False
+    for pl in _players(game):                      # silent removal: no death, no Dust, no dustpile
+        for pos in range(pl.board.MAX_CARDS):
+            c = pl.board[pos]
+            if c is not None:
+                game.move_card(c, c.controller_id, CardZone.ERASED)
+    for s in snap:
+        c = game.create_card(s['tid'], controller_id=s['ctrl'],
+                             creator_id=s['creator_id'], creator_base_identity=s['creator_bi'])
+        game.move_card(c, s['ctrl'], CardZone.BOARD, pos=s['pos'])
+        c.owner_id = s['owner']
+        c.base = _replace(s['base'])
+        c.buffs = _replace(s['buffs'])
+        c.keywords = s['keywords']
+        c.statuses = dict(s['statuses'])
+        c.active_abilities = set(s['abilities'])
+        c.caught_card = s['caught']
+        c.hp_missing = s['hp_missing']
+        c.age = s['age']
+        c.has_attacked = s['attacked']
+    game.rules.invalidate()
+    return True
+
+
+# ---- board points (user, 2026-12-02): 0.5 per stat point (ATK + current HP) + keyword points ----
+KEYWORD_POINTS = {
+    CardKeyword.CHARGE: 2.0, CardKeyword.INVULNERABLE: 2.0,
+    CardKeyword.TRANSPARENCY: 1.5, CardKeyword.ARMOR: 1.5,
+    CardKeyword.TAUNT: 1.0, CardKeyword.HASTE: 1.0, CardKeyword.DARKSPAWN: 1.0, CardKeyword.CANDY: 1.0,
+    CardKeyword.KR: -0.5, CardKeyword.SILENCED: -0.5,
+    CardKeyword.WANTED: -1.0,
+    CardKeyword.DISARMED: -1.5,
+    # Flowery Power: 0 (ignored)
+}
+
+
+def _status_points(statuses, burn=0):
+    pts = 0.0
+    for sid, n in statuses.items():
+        n = n if isinstance(n, int) and n > 0 else (1 if n is None else 0)
+        if n <= 0:
+            continue
+        if sid is CardStatusId.DODGE:
+            pts += 1.5 + (n - 1) * 1.0          # +1 for each Dodge beyond 1
+        elif sid is CardStatusId.MOLD_SPORE:
+            pts -= 0.5 * n                       # -0.5 each
+        elif sid is CardStatusId.PARALYZED:
+            pts -= 1.0
+        # Loop: 0
+    if burn > 0:
+        pts -= 1.5 + (burn - 1) * 1.0            # Burn (Toriel's): -1 for each beyond 1
+    return pts
+
+
+def _keyword_points(keywords):
+    return sum(v for k, v in KEYWORD_POINTS.items() if keywords & k)
+
+
+def can_still_attack(game, c):
+    """Can this monster still attack this turn? (only during its controller's turn)"""
+    pl = game.player(c.controller_id)
+    if game.turn_player.id != pl.id:
+        return False
+    for defender in [pl.opponent, *pl.opponent.board.cards]:
+        ok, _ = game.can_attack(attacker_id=c.id, defender_id=defender.id, initiated_by_player=pl)
+        if ok:
+            return True
+    return False
+
+
+def monster_points(game, c, ready_bonus_for=None):
+    burn = (getattr(game, 'wz_burn', None) or {}).get(c.id, 0)
+    pts = 0.5 * (c.attack + c.hp) + _keyword_points(c.keywords) + _status_points(c.statuses, burn)
+    if ready_bonus_for is not None and c.controller_id == ready_bonus_for and can_still_attack(game, c):
+        pts += READY_POINTS
+    return pts
+
+
+def _empty_slots(pl):
+    return pl.board.MAX_CARDS - sum(1 for c in pl.board.cards if c is not None)
+
+
+def side_points(game, player_id, boss_id=None):
+    """boss_id = the boss: his monsters that can still attack get +READY_POINTS, and his points include the
+    slot terms (EMPTY_MINE per empty slot of his, FILLED_YOURS per filled slot of the player's)."""
+    pl = game.player(player_id)
+    total = sum(monster_points(game, c, boss_id) for c in pl.board.cards if c is not None)
+    if boss_id is not None and player_id == boss_id:
+        total += EMPTY_MINE * _empty_slots(pl) + FILLED_YOURS * (pl.opponent.board.MAX_CARDS - _empty_slots(pl.opponent))
+    return total
+
+
+def _saved_ready(s):
+    # A saved monster that hadn't attacked, has ATK and isn't Paralyzed/Disarmed can attack again after a Load.
+    para = (s['statuses'].get(CardStatusId.PARALYZED) or 0) > 0
+    return not s['attacked'] and s['attack'] > 0 and not para and not (s['keywords'] & CardKeyword.DISARMED)
+
+
+def saved_side_points(game, player_id, boss_id=None):
+    snap = getattr(game, 'wz_saved_board', None)
+    if snap is None:
+        return None
+    total = 0.0
+    for s in snap:
+        if s['ctrl'] != player_id:
+            continue
+        total += 0.5 * (s['attack'] + s['hp']) + _keyword_points(s['keywords']) + _status_points(s['statuses'])
+        if boss_id is not None and s['ctrl'] == boss_id and _saved_ready(s):
+            total += READY_POINTS
+    if boss_id is not None and player_id == boss_id:
+        size = game.player(boss_id).board.MAX_CARDS
+        mine = sum(1 for s in snap if s['ctrl'] == boss_id)
+        yours = sum(1 for s in snap if s['ctrl'] != boss_id)
+        total += EMPTY_MINE * (size - mine) + FILLED_YOURS * yours
+    return total
+
+
+def _other(game, me_id):
+    return next(pl.id for pl in _players(game) if pl.id != me_id)
+
+
+def board_score_now(game, me_id):
+    """His points minus the player's points (the margin)."""
+    return side_points(game, me_id, me_id) - side_points(game, _other(game, me_id), me_id)
+
+
+def board_score_saved(game, me_id):
+    if getattr(game, 'wz_saved_board', None) is None:
+        return None
+    return saved_side_points(game, me_id, me_id) - saved_side_points(game, _other(game, me_id), me_id)
+
+
+def _chance(x, lo, hi):
+    """0 at x <= lo, 1 at x >= hi, linear in between (lo == hi: a hard line at lo, exclusive)."""
+    if x <= lo:
+        return 0.0
+    if hi <= lo or x >= hi:
+        return 1.0
+    return (x - lo) / (hi - lo)
+
+
+def points_summary(game, me_id):
+    """For the dev script's debug overlay."""
+    other = _other(game, me_id)
+    out = {'boss': round(side_points(game, me_id, me_id), 1), 'you': round(side_points(game, other, me_id), 1), 'saved': None}
+    if getattr(game, 'wz_saved_board', None) is not None:
+        out['saved'] = {'boss': round(saved_side_points(game, me_id, me_id), 1), 'you': round(saved_side_points(game, other, me_id), 1)}
+    out['last'] = getattr(game, 'wz_omega_last', None)
+    t = thresholds(game)
+    out['tune'] = [t['SAVE_MIN'], t['SAVE_MAX'], t['LOAD_MIN'], t['LOAD_MAX']]
+    out['decay'] = [getattr(game, 'wz_omega_save_loads', 0) or 0, round(decay_chance(game) * 100),
+                    round((getattr(game, 'wz_omega_flip_bonus', 0.0) or 0.0) * 100)]
+    return out
+
+
+def tune(values):
+    """Dev script: override thresholds for the next match ({'SAVE_MAX': 6, ...}; None/missing = mode default)."""
+    OVERRIDES.clear()
+    for k in ('SAVE_MIN', 'SAVE_MAX', 'LOAD_MIN', 'LOAD_MAX', 'DECAY_STEP', 'FLIP_MID', 'FLIP_HIGH'):
+        if values.get(k) is not None:
+            v = float(values[k])
+            OVERRIDES[k] = abs(v) if k.startswith('LOAD') else v   # Load may be typed as a margin (-12.5)
+    return dict(OVERRIDES)
+
+
+def thresholds(game):
+    t = getattr(game, 'wz_omega_tune', None)
+    if t is None:
+        t = dict(NORMAL_TUNE)
+        t.update(OVERRIDES)
+    return t
+
+
+# ---------------------------------------------------------------- the Save / Load cards
+
+@card(
+    SAVE_ID,
+    name="Save" + Z6,
+    description="Save the board.",
+    rarity=CardRarity.TOKEN,
+    cost=0,
+    image=ExistingImage("Omega_Flowey"),
+)
+class OmegaSave(Spell):
+    def magic(self, ctx, **kwargs):
+        save_board(ctx.game)
+        return
+        yield
+
+
+@card(
+    LOAD_ID,
+    name="Load" + Z6,
+    description="Load the saved board.",
+    rarity=CardRarity.TOKEN,
+    cost=13,   # like UC's Load (#358); the ones Your Best Nightmare gives cost 0
+    image=ExistingImage("Load"),
+)
+class OmegaLoad(Spell):
+    def magic(self, ctx, **kwargs):
+        load_board(ctx.game)
+        return
+        yield
+
+
+# ---------------------------------------------------------------- soul
+
+@soul(
+    'OMEGA_FLOWEY',
+    name="Omega Flowey",
+    description=(
+        # Soul text carries the artifacts' effects while the artifacts are hidden (user, 2026-12-03).
+        "Immune to {{KW:FATIGUE}}. Can {{CARD:" + str(SAVE_ID) + "|1}} and {{CARD:" + str(LOAD_ID) + "|1}} at will. "
+        "HAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHAHA<br>"
+        "Bad Time Exclusive - Start with +30 {{HP}}. Your attacks are relentless."
+    ),
+    image=ExistingImage("Omega_Flowey"),
+)
+class OmegaSoul(Soul):
+    def game_start(self, ctx):
+        # Swap the 25 placeholder Dummies for his deck (only if they are exactly that).
+        game = ctx.game
+        me = game.player(self.controller_id)
+        cards = list(me.hand.cards) + list(me.deck.cards)
+        if len(cards) != 25 or any(c.template.id != 1 for c in cards):
+            return
+        hand_size = len(me.hand.cards)
+        game.wz_points_fn = lambda: points_summary(game, me.id)   # debug overlay (dev script)
+        game.wz_omega_pid = me.id
+        bad = any(getattr(a, 'definition_id', None) == OMEGA_ID + 102 for a in me.artifacts)
+        t = dict(BADTIME_TUNE if bad else NORMAL_TUNE)
+        t.update(OVERRIDES)
+        game.wz_omega_tune = t
+        yield (HAND | DECK).erase()
+        for tid in OMEGA_DECK:
+            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
+        game.rng.shuffle(me.deck.cards)
+        for _ in range(min(hand_size, len(me.deck.cards))):
+            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
+
+    def iter_modifiers(self, game):
+        me_id = self.controller_id
+        yield IntModifier(
+            kind=ModKind.DAMAGE,
+            layer=DamageLayer.PREVENT,
+            source=self,
+            description="Omega Flowey: immune to fatigue",
+            applies=lambda q: getattr(q.target, 'id', None) == me_id and q.kind is _DamageKind.FATIGUE,
+            apply=lambda damage, q: 0,
+        )
+
+
+# ---------------------------------------------------------------- artifacts
+
+@artifact(
+    OMEGA_ID + 101,
+    name="Your Best Nightmare",
+    description="Can {{CARD:" + str(SAVE_ID) + "|1}}/{{CARD:" + str(LOAD_ID) + "|1}} at will.",
+    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary or 2 non-Legendary artifacts
+    image=ExistingImage("Save"),       # UC's old Save artifact (#33); check it shows live
+)
+class YourBestNightmare(Artifact):
+    # User's design (0.22.0): Save/Load "at will". The bot decides (see the bot rule); this only makes his
+    # Save/Load cost 0 (Load's base cost is 13, like UC's).
+    def iter_modifiers(self, game):
+        me_id = self.controller_id
+        yield IntModifier(
+            kind=ModKind.COST,
+            layer=CostLayer.SET,
+            source=self,
+            description="Your Best Nightmare: your Save/Load cost 0",
+            applies=lambda q: getattr(q.card, 'controller_id', None) == me_id
+                              and q.card.template.id in (SAVE_ID, LOAD_ID, 358),
+            apply=lambda cost, q: 0,
+        )
+
+
+@artifact(
+    OMEGA_ID + 102,
+    name="Bad Time" + Z6,
+    description="At the start of the game, gain +30 {{HP}}. Your attacks are relentless.",
+    rarity=ArtifactRarity.COMMON,
+    image=ExistingImage("Doom"),
+)
+class OmegaBadTime(Artifact):
+    # "Your attacks are relentless" (user, 0.22.0): lower Save/Load thresholds (BADTIME_TUNE). +30 HP (0.22.1).
+    def game_start(self, ctx):
+        yield YOU.buff(hp=+30)
+
+
+# ---------------------------------------------------------------- a player as Omega Flowey (1.10.0, py/duel.py)
+# The player makes every choice but these: when the board is Saved and Loaded. The same rolls as the bot's, taken whenever the
+# board has changed in his turn. A Save is cast at once. A Load waits until he ends his turn: then the save is loaded and the
+# turn goes on, so he can still attack twice, as the bot does. Both return the id of the card to play, or None.
+
+def _human_cast(game, me, tid):
+    if len(me.hand) >= MAX_HAND_SIZE:
+        return None
+    c = game.create_card(tid, controller_id=me.id, zone=CardZone.DECK)
+    me.deck.add(c)
+    game.move_card(c, me.id, CardZone.HAND)
+    game.rules.invalidate()
+    return c.id
+
+
+def _human_used(game, pid):
+    used = getattr(game, 'wz_omega_used', None)
+    if used is None or used[0] != (game.turn, pid):
+        used = game.wz_omega_used = [(game.turn, pid), {'save': 0, 'load': 0}]
+    return used[1]
+
+
+def human_save(game, pid):
+    me, used, turn = game.player(pid), _human_used(game, pid), (game.turn, pid)
+    roll = lambda p: p > 0 and game.rng.randint(0, 9999) < p * 10000
+    t, now, saved = thresholds(game), board_score_now(game, pid), board_score_saved(game, pid)
+    if getattr(game, 'wz_omega_decay_turn', None) != turn:      # (as the bot: once per turn, see decay_chance)
+        game.wz_omega_decay_turn = turn
+        if used['save'] < MAX_SAVES_PER_TURN and saved is not None and roll(decay_chance(game)):
+            card = _human_cast(game, me, SAVE_ID)
+            if card is not None:
+                used['save'] += 1
+                game.wz_omega_rollkey = None
+                return card
+    key = (game.turn, round(now, 2), None if saved is None else round(saved, 2))
+    if getattr(game, 'wz_omega_rollkey', None) == key:
+        return None                                              # the board is as it was at the last roll
+    game.wz_omega_rollkey = key
+    if used['load'] < MAX_LOADS_PER_TURN and saved is not None and saved > now + LOAD_GAIN:
+        p = _chance(-now, t['LOAD_MIN'], t['LOAD_MAX'])
+        if getattr(game, 'wz_omega_pending_load', None) != turn and roll(p):
+            game.wz_omega_pending_load, game.wz_omega_pending_p = turn, p
+        return None
+    if used['save'] < MAX_SAVES_PER_TURN and getattr(game, 'wz_omega_loaded', None) != turn and (saved is None or now >= saved):
+        p = _chance(now, t['SAVE_MIN'], t['SAVE_MAX'])
+        if roll(p):
+            card = _human_cast(game, me, SAVE_ID)
+            if card is not None:
+                used['save'] += 1
+                game.wz_omega_pending_flip = p
+                return card
+    return None
+
+
+def human_load(game, pid):
+    me, used, turn = game.player(pid), _human_used(game, pid), (game.turn, pid)
+    if getattr(game, 'wz_omega_pending_load', None) != turn or used['load'] >= MAX_LOADS_PER_TURN:
+        return None
+    game.wz_omega_pending_load = None
+    saved = board_score_saved(game, pid)
+    if saved is None or saved <= board_score_now(game, pid) + LOAD_GAIN:
+        return None                                              # what he played since is better than the save
+    card = _human_cast(game, me, LOAD_ID)
+    if card is not None:
+        game.wz_omega_save_loads = (getattr(game, 'wz_omega_save_loads', 0) or 0) + 1
+        add_flip_bonus(game, getattr(game, 'wz_omega_pending_p', 0.0))
+        game.wz_omega_loaded = turn
+        used['load'] += 1
+        game.wz_omega_rollkey = None
+    return card
+
+
+# ---------------------------------------------------------------- bot rule (runtime patch)
+
+def _patch_simple_ai():
+    from deltacards.ai.simple import SimpleAI
+    from deltacards.model.requests import PlaySpell, EndTurn, PlayerActionResponse, Attack
+    if getattr(SimpleAI, '_wz_omega_patched', False):
+        return
+    orig = SimpleAI.choose_player_action_response
+
+    def choose(self, runner, request):
+        game = runner.game
+        pid = request.player_id
+        if pid != getattr(game, 'wz_omega_pid', None):
+            return orig(self, runner, request)
+        legal = runner.legal_player_actions(pid)
+        me = game.player(pid)
+
+        def answer(action, what=None):
+            if what:
+                counts = getattr(game, 'wz_omega_counts', None) or {'save': 0, 'load': 0}
+                counts[what] += 1
+                game.wz_omega_counts = counts
+            return PlayerActionResponse(request_id=request.request_id, player_id=pid, action=action)
+
+        def cast(tid):
+            # Put a 0-cost Save/Load in his hand and play it right away (you see it cast).
+            if len(me.hand) >= MAX_HAND_SIZE:
+                return None
+            c = game.create_card(tid, controller_id=pid, zone=CardZone.DECK)
+            me.deck.add(c)
+            game.move_card(c, pid, CardZone.HAND)
+            game.rules.invalidate()
+            return PlaySpell(card_id=c.id)
+
+        last_p = [0.0]
+
+        def roll(p):
+            last_p[0] = p
+            return p > 0 and game.rng.randint(0, 9999) < p * 10000
+
+        # At most 1 Save and 1 Load cast per turn (user, 0.22.1; not in the card text).
+        used = getattr(game, 'wz_omega_used', None)
+        if used is None or used[0] != (game.turn, pid):
+            used = game.wz_omega_used = [(game.turn, pid), {'save': 0, 'load': 0}]
+        can_save = used[1]['save'] < MAX_SAVES_PER_TURN
+        can_load = used[1]['load'] < MAX_LOADS_PER_TURN
+
+        t = thresholds(game)
+        now = board_score_now(game, pid)
+        saved = board_score_saved(game, pid)
+        pending = getattr(game, 'wz_omega_pending_load', None) == (game.turn, pid)
+
+        # Decay (user, 0.23.0): once per turn, at his first decision, the more often he has Loaded the same
+        # save, the likelier he "accidentally" Saves the board as it is now (whatever its margin), which
+        # replaces the save and resets the count. Keeps him from Loading one strong board forever.
+        decay_key = (game.turn, pid)
+        if getattr(game, 'wz_omega_decay_turn', None) != decay_key:
+            game.wz_omega_decay_turn = decay_key
+            p = decay_chance(game)
+            if can_save and saved is not None and p > 0 and roll(p):
+                play = cast(SAVE_ID)
+                if play is not None:
+                    used[1]['save'] += 1
+                    game.wz_omega_last = ['save (decay)', game.turn, round(saved, 1), round(now, 1)]
+                    game.wz_omega_rollkey = None
+                    return answer(play, 'save')
+        key = (game.turn, round(now, 2), None if saved is None else round(saved, 2))
+        fresh = getattr(game, 'wz_omega_rollkey', None) != key      # the board changed since the last roll
+        game.wz_omega_rollkey = key
+
+        # Load: roll (or carry on with a Load already decided this turn).
+        if can_load and (pending or (fresh and saved is not None and saved > now + LOAD_GAIN
+                       and roll(_chance(-now, t['LOAD_MIN'], t['LOAD_MAX'])))):
+            attacks = [a for a in legal if isinstance(a, Attack)]
+            if attacks:                      # every attack first, at the player's face when possible
+                if not pending:
+                    game.wz_omega_pending_p = last_p[0]
+                game.wz_omega_pending_load = (game.turn, pid)
+                face_id = me.opponent.id
+                face = [a for a in attacks if a.defender_id == face_id]
+                return answer(game.rng.choice(face or attacks))
+            load_p = getattr(game, 'wz_omega_pending_p', 0.0) if pending else last_p[0]
+            game.wz_omega_pending_load = None
+            play = cast(LOAD_ID)
+            if play is not None:
+                game.wz_omega_save_loads = (getattr(game, 'wz_omega_save_loads', 0) or 0) + 1
+                add_flip_bonus(game, load_p)
+                game.wz_omega_loaded = (game.turn, pid)
+                used[1]['load'] += 1
+                game.wz_omega_last = ['load', game.turn, None if saved is None else round(saved, 1), round(now, 1)]
+                game.wz_omega_rollkey = None     # the board is about to change: roll again after
+                return answer(play, 'load')
+        # Save: roll, unless he Loaded this turn or the save has a better margin.
+        elif (can_save and fresh and getattr(game, 'wz_omega_loaded', None) != (game.turn, pid)
+              and (saved is None or now >= saved)
+              and roll(_chance(now, t['SAVE_MIN'], t['SAVE_MAX']))):
+            play = cast(SAVE_ID)
+            if play is not None:
+                used[1]['save'] += 1
+                game.wz_omega_pending_flip = last_p[0]     # added after the Save resolves (it may reset)
+                game.wz_omega_last = ['save', game.turn, None if saved is None else round(saved, 1), round(now, 1)]
+                return answer(play, 'save')
+        return orig(self, runner, request)
+
+    SimpleAI.choose_player_action_response = choose
+    SimpleAI._wz_omega_patched = True
+
+
+_patch_simple_ai()
+`;
+
+  // packages/boss-mode/py/gallery.py
+  var gallery_default = `"""
+Secret boss: the Gallery (the Card Gallery's own boss), for Wizascript Boss Mode.
+
+Not on the Boss Mode tab: it's reached from one player's name (see secret.js). Its cards are the Card
+Gallery's tagged cards, built as Deltacards content on the \`boss\` branch (gallery-boss/cards.py, with the
+registry gallery-boss/pool.json); runtime.js fetches both at match start, plus each card's art from the
+gallery branch, and writes them next to this file:
+  /dc/custom_content/gallery_cards.py, /dc/custom_content/gallery_pool.json, /dc/custom_content/art/*.png
+
+Boss setup (match.py WZ_BOSSES): a placeholder deck of 25 Dummies, soul GALLERY, the hidden Balance
+artifact (the passive), plus gallery artifacts picked at match start (pick_artifacts). At game start the
+soul swaps the Dummies for a deck built from the pool (build_deck): 1 random DT card (with its quest),
+then random non-DT cards at their maximum legal copies until 25.
+
+Ids: 7_100_900+ (the gallery cards themselves use 7_100_001\u2026 and must stay below 900).
+Text uses UC's markup (claude/boss-text-format.md).
+"""
+import json as _json
+from deltacards.dsl.api import *
+
+GALLERY_ID = 7_100_900
+POOL_PATH = '/dc/custom_content/gallery_pool.json'
+DECK_SIZE = 25
+DUMMY = 1
+
+BASE_HP = 15
+PASSIVE = (
+    "At the start of the game, gain {{HP}} equal to the number of cards in your deck.<br>"
+    "{{KW:TURN_END}}: Give all cards without {{KW:BALANCE}} in your hand +1 {{KW:BALANCE}}.<br>"
+    "Bad Time Exclusive - The Power of Cardifacts Shines within you!"
+)
+END_LINE = ('gallery-end', "You Created This.")
+
+# Keywords UC doesn't have (kw-<id> = name, kw-<id>-desc = its description; underlined + clickable).
+WZ_KEYWORDS = {
+    'BALANCE': ("Balance", "Balance. {{KW:TURN_END}}: If this has 3+ counters and is in your hand, give it -1 {{COST}}. Otherwise, gain a counter (max 3)."),
+}
+try:
+    import wz_text
+    for _id, (_name, _desc) in WZ_KEYWORDS.items():
+        _k = 'kw-' + _id.lower().replace('_', '-')
+        wz_text.ENTRIES[_k] = _name
+        wz_text.ENTRIES[_k + '-desc'] = _desc
+        wz_text.ENTRIES['status-' + _id.lower().replace('_', '-')] = _desc   # hover text of the card icon (images/powers/Balance.png)
+    wz_text.ENTRIES[END_LINE[0]] = END_LINE[1]
+except ImportError:
+    pass
+
+
+# ---------------------------------------------------------------- the pool and the deck
+
+def load_pool(path=POOL_PATH):
+    """The registry's entries (gallery-boss/pool.json), or [] when it isn't there."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            return list(_json.load(f).get('cards') or [])
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _is_dt(entry):
+    return str(entry.get('rarity') or '').endswith('DETERMINATION')
+
+
+def build_deck(cards, rng, size=DECK_SIZE):
+    """(card ids, quest artifact ids) for the boss's deck.
+
+    1 random DT card from the pool (its quest too), then random non-DT cards at their maximum legal
+    copies (pool.json "copies": Legendary 1, Epic 2, Rare/Common/Base 3) until \`size\`. A card whose
+    copies would overshoot is skipped for one that fits; the last slots are filled with fewer copies
+    when nothing fits. A pool too small for 25 repeats cards (and an empty one gives Dummies)."""
+    usable = [c for c in cards if c.get('deck') and c.get('id') and (c.get('copies') or 0) > 0]
+    dts = [c for c in usable if _is_dt(c)]
+    rest = [c for c in usable if not _is_dt(c)]
+    ids, quests = [], []
+
+    def take(c, n):
+        ids.extend([c['id']] * n)
+        if c.get('quest') and c['quest'] not in quests:
+            quests.append(c['quest'])
+
+    if dts:
+        take(rng.choice(dts), 1)
+    order = list(rest)
+    rng.shuffle(order)
+    skipped = []
+    for c in order:
+        room = size - len(ids)
+        if room <= 0:
+            break
+        if c['copies'] <= room:
+            take(c, c['copies'])
+        else:
+            skipped.append(c)
+    for c in skipped:
+        room = size - len(ids)
+        if room <= 0:
+            break
+        take(c, min(c['copies'], room))
+    while len(ids) < size and rest:
+        take(rng.choice(rest), 1)
+    while len(ids) < size:
+        ids.append(DUMMY)
+    return ids, quests
+
+
+def build_all(cards):
+    """Bad Time: every deck card of the pool once (DTs included), and every quest they start."""
+    ids, quests = [], []
+    for c in cards:
+        if c.get('deck') and c.get('id') and (c.get('copies') or 0) > 0:
+            ids.append(c['id'])
+            if c.get('quest') and c['quest'] not in quests:
+                quests.append(c['quest'])
+    return (ids or [DUMMY] * DECK_SIZE), quests
+
+
+def all_artifacts(cards):
+    """Bad Time: every tagged non-token gallery artifact."""
+    return [c['artifact'] for c in cards if c.get('artifact') and c.get('boss')]
+
+
+def pick_artifacts(cards, rng):
+    """The boss's own artifacts from the tagged non-token gallery artifacts ("boss": true), by UC's
+    rule: one Legendary, or two others (one when only one is tagged)."""
+    arts = [c for c in cards if c.get('artifact') and c.get('boss')]
+    legs = [c['artifact'] for c in arts if str(c.get('rarity') or '').endswith('LEGENDARY')]
+    others = [c['artifact'] for c in arts if c['artifact'] not in legs]
+    options = [[a] for a in legs]
+    if len(others) >= 2:
+        options += [[a, b] for i, a in enumerate(others) for b in others[i + 1:]]
+    elif others:
+        options.append(list(others))
+    return list(rng.choice(options)) if options else []
+
+
+# ---------------------------------------------------------------- dialogue (portraits come later)
+# A line is a translation key (its text in wz_text.ENTRIES) and a portrait (/images/portraits/<avatar>.png).
+# say() queues it; match.py sends it to the page as UC's own getDialog right after that engine step.
+
+LINES = {}  # key -> (text, avatar); filled in when the portraits are there
+
+
+def say(game, key, *, force=False):
+    text, avatar = LINES.get(key, (None, None))
+    if text is None:
+        return
+    try:
+        import wz_text
+        wz_text.ENTRIES[key] = text
+    except ImportError:
+        pass
+    q = getattr(game, 'wz_dialogs', None)
+    if q is None:
+        q = game.wz_dialogs = []
+    q.append({'translationId': key, 'avatar': avatar, 'sound': None, 'force': bool(force)})
+
+
+# ---------------------------------------------------------------- soul
+
+@soul(
+    'GALLERY',
+    name="Gallery",
+    description=PASSIVE,
+    image=ExistingImage("Gallery"),
+)
+class GallerySoul(Soul):
+    def game_start(self, ctx):
+        # Swap the 25 placeholder Dummies for the gallery deck (only when hand + deck are exactly those
+        # placeholders, so a test can hand the boss a deck directly). Gallery artifacts' own game start
+        # (e.g. The SOUL's ACT Button) may already be in hand: only the Dummies go.
+        game = ctx.game
+        me = game.player(self.controller_id)
+        dummies = [c for c in list(me.hand.cards) + list(me.deck.cards) if c.template.id == DUMMY]
+        if len(dummies) != DECK_SIZE:
+            return
+        in_hand = sum(1 for c in me.hand.cards if c.template.id == DUMMY)
+        yield ((HAND | DECK) & (TEMPLATE_ID == DUMMY)).erase()
+        hard = getattr(game, 'wz_boss_modes', {}).get(me.id, getattr(game, 'wz_boss_mode', 'normal')) == 'badtime'
+        ids, quests = build_all(load_pool()) if hard else build_deck(load_pool(), game.rng)
+        game.rng.shuffle(ids)
+        game.wz_gallery_deck = list(ids)
+        game.wz_balance = {}
+        for tid in ids:
+            me.deck.add(game.create_card(tid, controller_id=me.id, zone=CardZone.DECK))
+        for _ in range(min(in_hand, len(me.deck.cards))):
+            game.move_card(me.deck.cards[0], me.id, CardZone.HAND)
+        # +1 HP for every card in the deck (the whole new deck, the opening hand included).
+        me.max_hp += len(ids)
+        me.hp += len(ids)
+        game.wz_boss_max_hp = me.max_hp
+        # Cards added this way don't get their own game start: the quests are added here.
+        for qid in quests:
+            t = game.content.artifacts.get(qid)
+            if t is not None:
+                yield YOU.add_artifact(ARTIFACT_BY_NAME(t.name))
+
+
+# ---------------------------------------------------------------- the passive (hidden artifact)
+
+@artifact(
+    GALLERY_ID + 1,
+    name="Balance",
+    description=PASSIVE,
+    rarity=ArtifactRarity.LEGENDARY,   # the deck check needs 1 Legendary (gallery artifacts are extras)
+    image=ExistingImage("Doom"),
+)
+class Balance(Artifact):
+    def turn_end(self, ctx, **kwargs):
+        game = ctx.game
+        me = game.player(self.controller_id)
+        bal = getattr(game, 'wz_balance', None)
+        if bal is None:
+            bal = game.wz_balance = {}
+        # Balance (X) on each card that already has it: in hand with 3+ counters, -1 cost (never below 0);
+        # otherwise +1 counter, max 3 (wherever the card is). Then the passive: cards in hand without Balance get
+        # Balance (1) (so a card's own Balance first acts at the next turn end).
+        for cid in list(bal):
+            c = game.entity(cid)
+            if c is None or getattr(c, 'controller_id', None) != self.controller_id:
+                continue
+            if c.zone is CardZone.HAND and bal[cid] >= 3:
+                if c.cost > 0:
+                    yield RESOLVE_ENTITY(cid).buff(cost=-1, min_cost=0)
+            else:
+                bal[cid] = min(bal[cid] + 1, 3)     # "(max 3)" (user, 2026-12-06)
+        for c in list(me.hand.cards):
+            if c.id not in bal:
+                bal[c.id] = 1
+
+
+BLUEPRINT_GROUP = 0   # card test: which 20 gallery cards Pick a Blueprint shows (set by the page's dropdown)
+SPAWN = None          # card test (1.9.2): what the next add-card command spawns instead of playing
+                      # Pick a Blueprint: {'card': id, 'cost'/'attack'/'hp': n or None} or {'artifact': id}
+                      # (set by match.py wz_spawn; run by match.py's add-card patch through spawn_effect)
+GROUP_SIZE = 20
+
+# ---------------------------------------------------------------- card test mode (Boss Mode tab: Test gallery cards)
+# The "+ Custom card" button plays this (the engine's add-card command plays a card by this name): pick
+# any gallery card for your hand; a card with a quest also starts that quest, as it would from the deck.
+
+def _start_quest_for(ctx):
+    picked = CHOICE_SELECTED.eval_optional_one(ctx=ctx)
+    if picked is None:
+        return None
+    entry = next((c for c in load_pool() if c.get('id') == picked.template.id), None)
+    qid = entry and entry.get('quest')
+    me = ctx.game.player(ctx.source.controller_id)
+    if not qid or any(getattr(a, 'definition_id', None) == qid for a in me.artifacts):
+        return None
+    t = ctx.game.content.artifacts.get(qid)
+    return YOU.add_artifact(ARTIFACT_BY_NAME(t.name)) if t is not None else None
+
+
+def _script(fn):
+    from deltacards.engine.effects import EffectBase, EffectResult, effectify
+
+    class Script(EffectBase):
+        def __call__(self, *, ctx, **kwargs):
+            out = fn(ctx)
+            if out is not None:
+                return (yield from effectify(out)(ctx=ctx, **kwargs))
+            return EffectResult(success=True)
+            yield  # noqa (a generator)
+    return Script()
+
+
+@card(
+    GALLERY_ID + 50,
+    name="Pick a Blueprint",
+    description="Look at the 20 gallery cards picked next to the button. Choose one to add to your hand (its quest starts too). Earn {{GOLD}} equal to its {{COST}}.",
+    rarity=CardRarity.TOKEN,
+    cost=0,
+    image=ExistingImage("Create_a_Machine"),
+)
+class PickABlueprint(Spell):
+    magic = _script(lambda ctx: _blueprint_choice(ctx))
+
+
+def _quest_of(card_id):
+    entry = next((c for c in load_pool() if c.get('id') == card_id), None)
+    return entry and entry.get('quest')
+
+
+def spawn_effect(game, spec):
+    """The page's spawner (1.9.2): an effect adding a card (with new base stats) to your hand, or an
+    artifact to yours. match.py runs it in place of the add-card command when SPAWN is set, so no
+    card is played for it and a full hand only stops cards. None when the id isn't in the engine."""
+    if spec.get('artifact'):
+        t = game.content.artifacts.get(int(spec['artifact']))
+        # (AddArtifact itself skips one you already have)
+        return YOU.add_artifact(ARTIFACT_BY_NAME(t.name)) if t is not None else None
+    tid = int(spec.get('card') or 0)
+    try:
+        game.content.cards.get(tid)   # (raises for an id the engine doesn't have)
+    except KeyError:
+        return None
+    stats = {k: max(0, min(99, int(spec[k]))) for k in ('cost', 'attack', 'hp') if spec.get(k) is not None}
+    eff = ((CARD_LIBRARY & (TEMPLATE_ID == tid)) >> GENERATE_CARD(creator=None)).to_hand()
+    if stats:
+        eff = eff.to(HAND[-1].set_base_stats(**stats))
+    qid = _quest_of(tid)
+    q = game.content.artifacts.get(qid) if qid else None
+    if q is not None:
+        eff = eff >> YOU.add_artifact(ARTIFACT_BY_NAME(q.name))
+    return eff
+
+
+def _group_ids():
+    """This group's 20 gallery card ids (in id order, the same order as the page's dropdown)."""
+    ids = sorted(c['id'] for c in load_pool() if c.get('id'))
+    if not ids:
+        return []
+    g = max(0, min(BLUEPRINT_GROUP, (len(ids) - 1) // GROUP_SIZE))
+    return ids[g * GROUP_SIZE:(g + 1) * GROUP_SIZE]
+
+
+def _blueprint_choice(ctx):
+    ids = _group_ids()
+    if not ids:
+        return None
+    return YOU.choose(
+        (CARD_LIBRARY & IS_CUSTOM_CONTENT & (TEMPLATE_ID >= ids[0]) & (TEMPLATE_ID <= ids[-1])) >> GENERATE_CARD()
+    ).to(
+        CHOICE_SELECTED.to_hand()
+        >> YOU.earn_gold(CHOICE_SELECTED.cost)
+        >> _script(_start_quest_for)
+    )
+`;
+
   // packages/boss-mode/assets/wiza-avatar.png
   var wiza_avatar_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAEvUlEQVR42u2by28bVRSHPX6P7bROHDe283CaphVpGspDTRM10AV9CJAAgdpFdyyR2j+ADQs2SEgUiRWI7pCKukAIWiEkREVDaAWCRq77SuM82iRNnNhJ/Ixn/GLZ+e6i/4DP7D57PGP/fH/nnHvuHW3mxy+bNsvhdWlWtLkcdrDT6QU3G0BbzTTARjkP3khvgadnV8HXkwnw4gavV6xUyQbf18w6uN7gF/R4dTB/XQseIkCrC6CdPTHWpCL0zJ72NvDhkSHwyVOv0/MNevSLry6DJ2/fBg8PHgS/MrgffHx0BNweCoLX1hhDllZXwMn7D8BTiRkZASKACGBJ64eH6cFSMQcOhzvBn339PXhw4iQ4V9gBX/n1D/ClTz8Gv33mOL9Rg/9JfjHNOmJlg3m9XAGPxGLgHp+PvyfUKyNABBABLDHgw/dP44WAj7V+qcCYsF0ywZcvfQMe6qLnAm5qHA25wZv3F8DpHO937bffwXcSPH+ov4t1RbwHHO+l5/tiMhcQAUQAawzw6PT85F83WTvf+BOcKlOz0QjrBHfmCbg/shv87z+PwA8rU7ze+AT4rSPjzOt6O7hcKYLnU0n+w40C6wZ/UEaACCACWGLAk8fzLMWr7KkdPPQi+OqVn8An9jLvGln2A8biUfAvN66DD3UHwP6kX5krvAuORHeBVxb4/Qv5DnClUgbfnVuQESACiACWGBAf6MYLsV7m9aVtB+cC337H+bXO95dqXFfocDY5N9AYY7KGB1x1kGcS/4EPvDBIz7dxblFX7m8YrEN+mJqUESACiADPDi334BpMulympz44+xH48/Pn6LkZ9vmX19jDqzYZAzZrdSVP8/3kIvv8PfG9rAMGyJk0e4TL61wXCAdZ+4/vk36ACCACWGPAqWOvwoRvjL2EE96Z4Nqcu8j1/kfT99gvmJ9X5us7iufJSnvB5nZxbhD0Mya99t6b4GJ2G+woK/sJCuwHlEo5GQEigAhgmQtc/OQCXgh5uT/AyNAzDifzaKCN+wcisaiy1sieXWGL19tKM+9rXtYFu2JxsE+pKwoGY4pZIjer5nP/c7GACNDqMcCoMa/vVLxKnz1FTyr77NYy6+DJm+zzu5zM4319/WCvl/cbPXoU3BlmjHl4h31/3cceYrVUYt1hMgYYyh4osYAI0OpzgVs/X0RiXUjc5Xy8aw94fe4xPehxglc3OD+fTc0xb1foSbcSA5wae3q+gE9Zt2AdsNvnAnco59s19ixNm0NGgAggAljrAKVW9geY5+tNzq8bTubZup15vruXe3bSmQy4VuDnjSrXEhu0uK2unG8qPcVsnvsE/fsGwB4HY0Q+l5cRIAKIANZHgFzM400bPb+ezip5lee3edzPfcboyDA9uZ3fVNYNWJvXlWeCZlNL4GA0xDpCZ8zR/Zw75JT+Q1GpQ8QCIkCrx4C64mm7n3tw9neyx6cp6++hHu4Rir58TPH8U9YBTXrctsk64d7ULcaYIPf/d4S5blBR6pinK4wx+QJ7kqb6e8UCIkCLxwCb4onOCD3tMllr63bu4cn8zT0801e5D9A0ysozRVzL00qsO7wh5vG+4QOsUzRTeXZZU+YejAHFHV7fobtkBIgAIsCz43+G1JYtQGRe0AAAAABJRU5ErkJggg==";
 
@@ -10436,7 +10694,7 @@ WZ_EXT_VERSION = 21
   }
 
   // packages/boss-mode/watch-host.js
-  var LS = "underscript.plugin.Wizascript.bossMode.";
+  var LS2 = "underscript.plugin.Wizascript.bossMode.";
   var MIN_GAP = 250;
   var MAX_FRAME = 2e5;
   var RETRIES = [2e3, 5e3, 1e4];
@@ -10458,7 +10716,7 @@ WZ_EXT_VERSION = 21
     return m ? m[1] : "?";
   };
   function watchAllowed() {
-    const v = localStorage.getItem(LS + "allowWatch");
+    const v = localStorage.getItem(LS2 + "allowWatch");
     return v === null || v === "1" || v === "true";
   }
   function createWatchHost(opts) {
@@ -10467,7 +10725,7 @@ WZ_EXT_VERSION = 21
     const counts = { p: 0, b: 0 };
     const buf = { p: [], b: [] };
     let ws = null, room = null, token = null, base = null;
-    let stopped = false, ended = false, tries = 0, timer = null, lastSent = 0, pingTimer = null;
+    let stopped = false, ended = false, tries2 = 0, timer = null, lastSent = 0, pingTimer = null;
     const snapping = /* @__PURE__ */ new Set();
     let badge = null;
     const open = (ws2) => ws2 && ws2.readyState === 1;
@@ -10569,7 +10827,7 @@ WZ_EXT_VERSION = 21
         return;
       }
       ws.onopen = () => {
-        tries = 0;
+        tries2 = 0;
         clearInterval(pingTimer);
         pingTimer = setInterval(() => {
           if (open(ws)) ws.send("ping");
@@ -10594,12 +10852,12 @@ WZ_EXT_VERSION = 21
         clearInterval(pingTimer);
         if (stopped || ended) return;
         setCounts({ p: 0, b: 0 });
-        if (ev.code >= 4e3 || tries >= RETRIES.length) {
+        if (ev.code >= 4e3 || tries2 >= RETRIES.length) {
           note("watch: closed", ev.code);
           stop();
           return;
         }
-        setTimeout(connect, RETRIES[tries++]);
+        setTimeout(connect, RETRIES[tries2++]);
       };
     }
     function stop() {
@@ -11139,11 +11397,11 @@ WZ_EXT_VERSION = 21
     if (typeof open !== "function" || open.__wzLink) return;
     W.openSettings = function(...a) {
       const out = open.apply(this, a);
-      let tries = 0;
+      let tries2 = 0;
       const put = () => {
         const box2 = W.document.getElementById("gameLink");
         if (!box2) {
-          if (tries++ < 20) setTimeout(put, 50);
+          if (tries2++ < 20) setTimeout(put, 50);
           return;
         }
         const link = url();
@@ -11392,7 +11650,7 @@ WZ_EXT_VERSION = 21
   var WAITS2 = [500, 1500, 3e3, 5e3, 8e3, 1e4, 15e3];
   function connectRoom({ WebSocket, room, token, on }) {
     let ws = null;
-    let tries = 0;
+    let tries2 = 0;
     let closed = false;
     let last = 0;
     let ping = null;
@@ -11425,7 +11683,7 @@ WZ_EXT_VERSION = 21
       const mine2 = new WebSocket(`${base}/v1/duel/room/${room}?token=${token}`);
       ws = mine2;
       mine2.onopen = () => {
-        tries = 0;
+        tries2 = 0;
         clearInterval(ping);
         ping = setInterval(() => {
           if (open()) ws.send("ping");
@@ -11466,13 +11724,13 @@ WZ_EXT_VERSION = 21
           on({ t: "stop", why: why === "gone" && ENDS.includes(ev.reason) ? ev.reason : why });
           return;
         }
-        if (tries >= WAITS2.length || ev.code === 4008) {
+        if (tries2 >= WAITS2.length || ev.code === 4008) {
           stop();
           on({ t: "stop", why: "offline" });
           return;
         }
         on({ t: "line", up: false });
-        setTimeout(connect, WAITS2[tries++]);
+        setTimeout(connect, WAITS2[tries2++]);
       };
     }
     connect();
@@ -11679,24 +11937,18 @@ WZ_EXT_VERSION = 21
   }
 
   // packages/boss-mode/runtime.js
-  var LS2 = "underscript.plugin.Wizascript.";
+  var LS3 = "underscript.plugin.Wizascript.";
   var lsOn = (key) => {
-    const v = localStorage.getItem(LS2 + key);
+    const v = localStorage.getItem(LS3 + key);
     return v === "1" || v === "true";
   };
   function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, version }) {
     const deckSoul = deckRef ? deckRef.soul : "";
     const dcDeck = !!(deckRef && deckRef.dc);
     const VERSION2 = version;
-    const PYODIDE_CDNJS = "https://cdnjs.cloudflare.com/ajax/libs/pyodide/314.0.8/";
-    const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
     let engineId = "";
-    const DC_SOURCES = [
-      (p, sha) => `https://raw.githubusercontent.com/rashidsh/deltacards/${sha}/${p}`,
-      (p, sha) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${sha}/${p}`
-    ];
     const BOSS_FILES = { sans: sans_default, asgore: asgore_default, toriel: toriel_default, jevil: jevil_default, muffet: muffet_default, omega: omega_default, gallery: gallery_default, gallerytest: gallery_default };
-    const STORE2 = "wzBossDev.";
+    const STORE3 = "wzBossDev.";
     const boss = duelRoom ? { id: "duel", name: "Deltacards Match" } : bossById(bossId);
     const bossName2 = boss ? boss.name : "Boss";
     const isGallery = bossId === "gallery" || bossId === "gallerytest";
@@ -12464,41 +12716,31 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         (document.head || document.documentElement).append(s);
       });
     }
-    async function fetchText(path, sha) {
-      return retry(async () => {
-        let last;
-        for (const src of DC_SOURCES) {
-          try {
-            return await askText(src(path, sha), { cache: "force-cache" });
-          } catch (e) {
-            last = e;
-          }
+    const fileFrom = (urls) => retry(async () => {
+      let last;
+      for (const u of urls) {
+        try {
+          return await askText(u, { cache: "force-cache" });
+        } catch (e) {
+          last = e;
         }
-        throw last;
-      }).catch((e) => {
-        note("engine file failed", String(e));
-        throw new Error(DOWNLOAD_ERROR);
-      });
-    }
-    async function fetchEngineFiles(onProgress) {
+      }
+      throw last;
+    }).catch((e) => {
+      note("engine file failed", String(e));
+      throw new Error(DOWNLOAD_ERROR);
+    });
+    let sameAsNew = true;
+    async function whichEngine() {
       const match = duelRoom && runningMatch();
-      const engine = await findEngine(W, { note, want: match && match.room === duelRoom ? match.engine : null });
+      const want = match && match.room === duelRoom ? match.engine : null;
+      const engine = await findEngine(W, { note, want });
+      sameAsNew = !want;
       engineId = engine.id;
       stats.engine = engine.id;
       const shown = document.getElementById("wzb-engine");
       if (shown) shown.textContent = engineId;
-      const out = /* @__PURE__ */ new Map();
-      const { list, files, base } = engine;
-      let i = 0, done = 0;
-      const worker2 = async () => {
-        while (i < list.length) {
-          const p = list[i++];
-          out.set(p, files[p] !== void 0 ? files[p] : await fetchText(p, base));
-          onProgress(++done / list.length);
-        }
-      };
-      await Promise.all(Array.from({ length: 12 }, worker2));
-      return out;
+      return engine;
     }
     async function waitForAllCards() {
       for (; ; ) {
@@ -12507,60 +12749,136 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         await sleep2(100);
       }
     }
+    let python = null;
+    let poolIn = null;
+    let poolBefore = false;
+    async function loadPython() {
+      if (typeof W.loadPyodide === "function") {
+        python = PYTHON[0];
+        return python;
+      }
+      try {
+        await loadScript(PYTHON[0].script);
+        python = PYTHON[0];
+      } catch (e) {
+        note("pyodide: cdnjs didn't answer, trying jsDelivr", String(e));
+        await retry(() => loadScript(PYTHON[1].script)).catch(() => {
+          throw new Error(DOWNLOAD_ERROR);
+        });
+        python = PYTHON[1];
+      }
+      return python;
+    }
+    const writeFiles = (list) => {
+      const made = /* @__PURE__ */ new Set();
+      for (const [p, x] of list) {
+        const dir = p.slice(0, p.lastIndexOf("/"));
+        if (!made.has(dir)) {
+          py.FS.mkdirTree(dir);
+          made.add(dir);
+        }
+        py.FS.writeFile(p, x);
+      }
+    };
+    const engineRoom = (files, cards) => {
+      py.FS.mkdirTree("/dc/custom_content");
+      writeFiles([...[...files].map(([p, x]) => [`/dc/${p}`, x]), ...ourFiles(cards)]);
+    };
+    async function bootSaved(engineP, cardsP) {
+      const kept = await peekSaved();
+      if (!kept) return false;
+      setStage("Loading the engine\u2026", 0.1);
+      const same = Promise.all([engineP, cardsP]).then(async ([engine, cards]) => kept.core === await cards.core(engine.id) && (!kept.pool || !(usesGallery || duelRoom) || kept.pool === await poolOf(await galleryFiles())));
+      const bytesP = readSaved(kept);
+      let bytes = null;
+      bytesP.catch(() => {
+      });
+      try {
+        const [ok, from] = await Promise.all([same, loadPython()]);
+        if (!ok) {
+          poolBefore = !!kept.pool;
+          note("saved engine: something in it is newer now");
+          return false;
+        }
+        setStage("Loading the engine\u2026", 0.4);
+        const [files, cards] = await Promise.all([engineP.then((e) => engineFiles(e, fileFrom)), cardsP]);
+        try {
+          bytes = await bytesP;
+          py = await startSaved(W, kept, bytes, from);
+        } catch (e) {
+          py = null;
+          note("saved engine doesn't start", String(e && e.message || e));
+          await forgetSaved();
+          return false;
+        }
+        engineRoom(files, cards.json);
+        poolIn = kept.pool;
+        stats.times.saved = Math.round(performance.now() - t0);
+        note("saved engine started", { gallery: !!kept.pool, mb: Math.round(bytes.byteLength / 1e5) / 10 });
+        return true;
+      } catch (e) {
+        note("saved engine not used", String(e && e.message || e));
+        return false;
+      }
+    }
+    async function bootFresh(engineP, cardsP) {
+      setStage("Loading Python (first time: ~6 MB, then kept)\u2026", 0.05);
+      const from = await loadPython();
+      const pyP = W.loadPyodide({ ...from.opts }).catch((e) => {
+        note("pyodide files: trying jsDelivr", String(e));
+        python = PYTHON[1];
+        return retry(() => W.loadPyodide({ ...PYTHON[1].opts }));
+      }).catch((e) => {
+        note("pyodide failed", String(e));
+        throw new Error(/fetch|network|load/i.test(String(e)) ? DOWNLOAD_ERROR : String(e && e.message || e));
+      });
+      setStage("Loading the engine\u2026", 0.15);
+      const filesP = engineP.then((engine) => engineFiles(engine, fileFrom, (f) => {
+        if (stage.startsWith("Loading the engine")) setStage(`Loading the engine\u2026 ${Math.round(f * 100)}%`, 0.15 + f * 0.45);
+      }));
+      const [pyodide, files] = await Promise.all([pyP.then((p) => {
+        stats.times.python = Math.round(performance.now() - t0);
+        return p;
+      }), filesP.then((f) => {
+        stats.times.engineFiles = Math.round(performance.now() - t0);
+        return f;
+      })]);
+      py = pyodide;
+      setStage("Waiting for the card list\u2026", 0.65);
+      const cards = await cardsP;
+      setStage("Building the card catalog\u2026", 0.75);
+      engineRoom(files, cards.json);
+      await sleep2(30);
+      const tc = performance.now();
+      for (const code2 of START) await py.runPythonAsync(code2);
+      note("catalog ms", Math.round(performance.now() - tc));
+    }
+    function saveForNext(engineP, cardsP) {
+      if (!sameAsNew || switchedOff()) return;
+      setTimeout(async () => {
+        try {
+          const [engine, cards, gallery2] = await Promise.all([engineP, cardsP, usesGallery || poolBefore ? galleryFiles() : null]);
+          await makeSaved(W, { files: await engineFiles(engine, fileFrom), cards: cards.json, core: await cards.core(engine.id), gallery: gallery2, python: python || PYTHON[0], note });
+        } catch (e) {
+          note("started engine not saved", String(e && e.message || e));
+        }
+      }, 1e3);
+    }
     async function bootEngine() {
       try {
         expectGallery();
-        setStage("Loading Python (first time: ~6 MB, then kept)\u2026", 0.05);
-        let pyOpts = { indexURL: PYODIDE_CDNJS, stdLibURL: `${PYODIDE_URL}python_stdlib.zip`, lockFileURL: `${PYODIDE_URL}pyodide-lock.json` };
-        if (typeof W.loadPyodide !== "function") {
-          try {
-            await loadScript(PYODIDE_CDNJS + "pyodide.js");
-          } catch (e) {
-            note("pyodide: cdnjs didn't answer, trying jsDelivr", String(e));
-            await retry(() => loadScript(PYODIDE_URL + "pyodide.js")).catch(() => {
-              throw new Error(DOWNLOAD_ERROR);
-            });
-            pyOpts = { indexURL: PYODIDE_URL };
-          }
-        }
-        const pyP = W.loadPyodide(pyOpts).catch((e) => {
-          note("pyodide files: trying jsDelivr", String(e));
-          return retry(() => W.loadPyodide({ indexURL: PYODIDE_URL }));
-        }).catch((e) => {
-          note("pyodide failed", String(e));
-          throw new Error(/fetch|network|load/i.test(String(e)) ? DOWNLOAD_ERROR : String(e && e.message || e));
+        const engineP = whichEngine();
+        engineP.catch(() => {
         });
-        setStage("Loading the engine\u2026", 0.15);
-        const filesP = fetchEngineFiles((f) => {
-          if (stage.startsWith("Loading the engine")) setStage(`Loading the engine\u2026 ${Math.round(f * 100)}%`, 0.15 + f * 0.45);
+        const cardsP = waitForAllCards().then((a) => {
+          const list = a.slice();
+          let core = null;
+          return { list, json: JSON.stringify(list), core: (id) => core = core || coreOf(id, list) };
         });
-        const [pyodide, files] = await Promise.all([pyP.then((p) => {
-          stats.times.python = Math.round(performance.now() - t0);
-          return p;
-        }), filesP.then((f) => {
-          stats.times.engineFiles = Math.round(performance.now() - t0);
-          return f;
-        })]);
-        py = pyodide;
-        setStage("Waiting for the card list\u2026", 0.65);
-        const cards = await waitForAllCards();
-        setStage("Building the card catalog\u2026", 0.75);
-        py.FS.mkdirTree("/dc");
-        for (const [p, text2] of files) {
-          py.FS.mkdirTree("/dc/" + p.slice(0, p.lastIndexOf("/")));
-          py.FS.writeFile("/dc/" + p, text2);
-        }
-        py.FS.writeFile("/dc/AllCards.json", JSON.stringify(cards));
-        py.FS.mkdirTree("/dc/custom_content");
-        py.FS.writeFile("/dc/wz_ai.py", ai_default);
-        py.FS.writeFile("/dc/wz_ir_ext.py", wz_ir_ext_default);
-        await sleep2(30);
-        const tc = performance.now();
-        await py.runPythonAsync(setup_default);
-        await py.runPythonAsync(match_default);
+        if (switchedOff() || !await bootSaved(engineP, cardsP)) await bootFresh(engineP, cardsP);
         implemented = new Set(py.globals.get("WZ_IMPLEMENTED").toJs());
-        note("catalog ms", Math.round(performance.now() - tc));
         if (duelRoom) {
+          saveForNext(engineP, cardsP);
           await duel.prepare();
           return;
         }
@@ -12593,6 +12911,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         setStage(`Ready (${Math.round((performance.now() - t0) / 100) / 10} s).`, 1);
         refreshWarnings();
         updateGo();
+        saveForNext(engineP, cardsP);
       } catch (e) {
         setStage(e && e.deckProblem ? "This match can't start." : `${duelRoom ? "The match" : "Boss Mode"} failed to load.`, null);
         showError(String(e && e.message || e));
@@ -12691,7 +13010,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       const out = {};
       for (const [k, v] of Object.entries(base)) out[k] = Math.round(v * scale * 100) / 100;
       try {
-        Object.assign(out, JSON.parse(localStorage.getItem(STORE2 + "waits") || "{}"));
+        Object.assign(out, JSON.parse(localStorage.getItem(STORE3 + "waits") || "{}"));
       } catch {
       }
       return out;
@@ -12899,45 +13218,45 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         note("editor state failed", String(e));
       }
     }
-    const BLANK_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
     let galleryAsked = null;
     const galleryFiles = () => galleryAsked = galleryAsked || Promise.all(["cards.py", "pool.json"].map((f) => retry(() => askText(POOL_SRC + f, { cache: "no-cache" }))));
+    let usesGallery = false;
     function expectGallery() {
       reading.wait = 8e3;
-      let uses = isGallery || dcDeck && hasAdded();
-      if (dcDeck && !uses) try {
+      usesGallery = isGallery || (dcDeck || !!duelRoom) && hasAdded();
+      if (dcDeck && !usesGallery) try {
         const d = openDeck(W, deckRef);
-        uses = d.pool.length > 0 || d.poolSoul;
+        usesGallery = d.pool.length > 0 || d.poolSoul;
       } catch {
       }
-      if (!uses && !duelRoom) return;
+      if (!usesGallery && !duelRoom) return;
       readPool();
       galleryIndex();
-      if (uses) galleryFiles().catch(() => {
+      if (usesGallery) galleryFiles().catch(() => {
       });
     }
     async function prepareGallery() {
-      let cardsPy, poolText;
+      let got2;
       try {
-        [cardsPy, poolText] = await galleryFiles();
+        got2 = await galleryFiles();
       } catch (e) {
         note("gallery cards failed", String(e));
         throw new Error("GitHub isn't responding right now, so the gallery cards couldn't be loaded (tried several times). Refresh to try again.");
       }
+      if (poolIn && poolIn !== await poolOf(got2)) {
+        await forgetSaved();
+        throw new Error("The gallery cards were just updated. Refresh to play with them.");
+      }
       const [view, index] = await Promise.all([readPool(), galleryIndex()]);
-      py.FS.writeFile("/dc/custom_content/gallery_cards.py", cardsPy);
-      py.FS.writeFile("/dc/custom_content/gallery_pool.json", poolText);
-      py.FS.mkdirTree("/dc/custom_content/art");
-      const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))];
-      const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
+      const { files, cards } = galleryFolder(got2, (key) => !!poolPicture(index, key));
       let none = 0;
-      for (const k of keys) {
-        const at2 = poolPicture(index, k);
-        const file = at2 ? new Uint8Array([...blank, ...new TextEncoder().encode(k)]) : blank;
+      for (const [key, file] of cards) {
+        const at2 = poolPicture(index, key);
         if (at2) standIns.set(hashBytes(file), at2);
         else none++;
-        py.FS.writeFile(`/dc/custom_content/art/${k}.png`, file);
       }
+      writeFiles([...files, ["/dc/custom_content/gallery_pool.json", got2[1]]]);
+      py.globals.get("wz_use_pool")(true);
       gallerySouls = poolSouls(view, null);
       showDeckLine();
       poolSoulPictures(view, index).then((x) => {
@@ -12946,7 +13265,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           registerArt(`/images/souls/${s.key}.png`, s.picture);
         }
       });
-      note("gallery loaded", { cards: keys.length, withoutPicture: none });
+      note("gallery loaded", { cards: cards.size, withoutPicture: none });
     }
     const SP_STYLE = "position:fixed;z-index:1001;width:300px;background:#1b1b1f;border:1px solid rgba(255,255,255,0.2);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,0.5);color:#eee;font-size:13px;display:none;overflow:hidden";
     const SP_INPUT = "width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:6px;background:#111;color:#eee;border:1px solid #444;border-radius:4px";
@@ -13740,7 +14059,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         if (duelBoss()) customLook = await resolveCustomLook(BOSS_LOOK[duelBoss().id], DEFAULT_ART_BASE, note);
         if (random && random.pool.length || usesPool(got2.decks) || duelBosses.some((b) => b && b.id === "gallery")) {
           await prepareGallery();
-          shared = ["cards.py", "pool.json"].map((f) => py.FS.readFile(`/dc/custom_content/gallery_${f}`, { encoding: "utf8" })).join("\n");
+          shared = (await galleryFiles()).join("\n");
         }
         await py.runPythonAsync(duel_default);
         if (random && random.records.length) shared += JSON.stringify(random.records.map((r2) => [r2.contentId, r2.definition, r2.implementation, r2.wzRandom]));
@@ -13979,9 +14298,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   }
 
   // packages/boss-mode/watch-view.js
-  var LS3 = "underscript.plugin.Wizascript.";
+  var LS4 = "underscript.plugin.Wizascript.";
   var lsOn2 = (key) => {
-    const v = localStorage.getItem(LS3 + key);
+    const v = localStorage.getItem(LS4 + key);
     return v === "1" || v === "true";
   };
   var actionOf3 = (text2) => {
@@ -14525,20 +14844,21 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   }
 
   // packages/boss-mode/early.js
-  var LS4 = "underscript.plugin.Wizascript.";
-  var stored = (key) => {
-    const v = localStorage.getItem(LS4 + key);
+  var LS5 = "underscript.plugin.Wizascript.";
+  var stored2 = (key) => {
+    const v = localStorage.getItem(LS5 + key);
     return v === "1" || v === "true";
   };
   function earlyBossMode() {
+    if (typeof WZ_SHARED === "object") WZ_SHARED.prepareAhead = prepareAhead;
     const boss = isBossPage(), watching = isWatchPage();
     if (!boss && !watching) return;
     const params = new URLSearchParams(location.search);
-    const editorTest = boss && params.get("wzBoss") === "gallerytest" && params.get("wzEditor") === "1" && stored("deltacards.editor.enabled");
-    const deltacards = stored("deltacards.enabled") || localStorage.getItem(LS4 + "deltacards.enabled") === null && stored("bossMode.enabled");
+    const editorTest = boss && params.get("wzBoss") === "gallerytest" && params.get("wzEditor") === "1" && stored2("deltacards.editor.enabled");
+    const deltacards = stored2("deltacards.enabled") || localStorage.getItem(LS5 + "deltacards.enabled") === null && stored2("bossMode.enabled");
     const duel = duelPage();
     const duelSeat = watching && /^[01]$/.test(params.get("seat") || "") ? Number(params.get("seat")) : null;
-    if (!deltacards || !(stored("bossMode.enabled") || editorTest || duel || duelSeat !== null)) return;
+    if (!deltacards || !(stored2("bossMode.enabled") || editorTest || duel || duelSeat !== null)) return;
     if (watching) {
       startWatchView(getPageWindow(), { room: params.get("wzWatch"), side: params.get("side") === "boss" ? "boss" : "player", duelSeat });
       return;
@@ -15545,6 +15865,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ### Changes
 - **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once. Buffs, debuffs, cost changes and poison now show Undercards' own arrows and numbers, Dusts show their card first, and spells glow as long as in the game. Long chains gradually speed up, like in Undercards. **Original Match Pacing** (Deltacards tab) turns the extra moments off. The same goes for matches you watch.
+- **Matches start faster:** after your first boss or Deltacards match, the next ones are ready in about a second. Wizascript also gets a match ready while the boss list or a Deltacards game room is open.
 - **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
 - **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
 - **Card Gallery (owner):** **Review \u2192 Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
@@ -15578,7 +15899,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention\u2026) when you copy one from **Find a card**.
 - **Deltacards Editor:** you can delete all your cards. A new card is only saved once you change something, so a blank "My Monster" no longer turns up in your decks, crafting or matches.
 - **Custom cards without text** no longer show their own code (like "card-1234") as their text.
-- **Pictures of custom cards:** the gallery cards' pictures now come in one file that your browser keeps, instead of one download per card on every page and in every match. A picture stays even if its gallery post is deleted.
+- **Pictures of custom cards:** your browser now keeps the gallery cards' pictures, instead of downloading them again on every page and in every match. A picture stays even if its gallery post is deleted.
 - **Deltacards Editor:** share codes no longer leave out big pictures, and a card you load from **Find a card** asks again for a picture that didn't arrive.
 - **Boss Mode:** a download that doesn't arrive is asked for again for about 15 seconds before the match gives up.
 - **Boss Mode:** pictures of custom cards show right away, and the console stays quiet about files that don't exist.
@@ -16069,9 +16390,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     wrapper.appendChild(el("p", { textContent: intro }));
     const box2 = el("textarea", { placeholder: "Paste the code here\u2026", spellcheck: false }, TEXTAREA_STYLE);
     wrapper.appendChild(box2);
-    const file = el("input", { type: "file", accept: ".txt,text/plain" }, { display: "none" });
-    file.addEventListener("change", () => {
-      const f = file.files && file.files[0];
+    const file2 = el("input", { type: "file", accept: ".txt,text/plain" }, { display: "none" });
+    file2.addEventListener("change", () => {
+      const f = file2.files && file2.files[0];
       if (!f) return;
       f.text().then((t2) => {
         box2.value = t2.trim();
@@ -16079,7 +16400,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         status.style.color = "";
       });
     });
-    wrapper.appendChild(file);
+    wrapper.appendChild(file2);
     const status = el("div", {}, { marginTop: "4px", minHeight: "1.2em" });
     wrapper.appendChild(status);
     let busy3 = false;
@@ -16087,7 +16408,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       title,
       message: wrapper,
       buttons: [
-        { label: "Load file\u2026", action: () => file.click() },
+        { label: "Load file\u2026", action: () => file2.click() },
         {
           label: actionLabel,
           cssClass: "btn-primary",
@@ -16922,7 +17243,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     // 1.9.2 Boss Mode: your avatar and banner as last seen on this device (re-read from the site).
     "wizascript.self"
   ]);
-  var SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey", "deltacards.decks.me", "deltacards.decks.pool", "bossMode.noLook"];
+  var SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey", "deltacards.decks.me", "deltacards.decks.pool", "deltacards.savedEngine.", "bossMode.noLook"];
   function isBackedUpLsKey(key3) {
     if (!key3.startsWith(LS_PREFIX2)) return false;
     const rest = key3.slice(LS_PREFIX2.length);
@@ -18411,7 +18732,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       points: () => [
         "Pick a <b>Play deck</b> (a full 25-card deck with artifacts; your Deltacards decks come first), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.",
         "Click a boss's name to read its soul passive. Bad Time bosses have extra HP and a Bad Time effect.",
-        "The first match downloads the game engine (about 6 MB, then it's kept). Press <b>Play</b> when the bar is done.",
+        "The first match downloads the game engine (about 6 MB, then it's kept), so later ones start in about a second. Press <b>Play</b> when the bar is done.",
         'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.',
         "With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it. A deck with custom cards can't be watched."
       ]
@@ -18842,12 +19163,12 @@ html ${SCOPE} input[type=file] { color: #bbb; color-scheme: dark; }
   var TARGET_W = 176;
   var TARGET_H = 246;
   var FIELDMARKER_WATERMARK_CROP_PX = 14;
-  function readFileAsDataURL(file) {
+  function readFileAsDataURL(file2) {
     return new Promise((resolve2, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve2(reader.result);
       reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(file2);
     });
   }
   function loadImageFromDataURL(dataUrl) {
@@ -18903,11 +19224,11 @@ html ${SCOPE} input[type=file] { color: #bbb; color-scheme: dark; }
       fileInput.addEventListener("change", async (e) => {
         const files2 = [...e.target.files || []];
         if (!files2.length) return;
-        for (const file of files2) {
-          if (!file.type.startsWith("image/")) continue;
-          const dataUrl = await readFileAsDataURL(file);
+        for (const file2 of files2) {
+          if (!file2.type.startsWith("image/")) continue;
+          const dataUrl = await readFileAsDataURL(file2);
           const normalized = await normalizeCardImage(dataUrl);
-          addCardImage(section, normalized, file.name || "Card image");
+          addCardImage(section, normalized, file2.name || "Card image");
         }
         fileInput.value = "";
         ensureCardAddTile(section);
@@ -28147,9 +28468,9 @@ Version: v${version}`;
     if (!bytes2) bytes2 = wav(await piece(buf, start, seconds, 24e3, 1));
     return { data: toData(bytes2, type), name: String(name || "theme").slice(0, 80), seconds: Math.round(seconds * 10) / 10 };
   }
-  async function decode(file) {
-    if (file.size > MAX_FILE) throw new Error("That file is over 80 MB. Use a shorter one.");
-    const url = URL.createObjectURL(file);
+  async function decode(file2) {
+    if (file2.size > MAX_FILE) throw new Error("That file is over 80 MB. Use a shorter one.");
+    const url = URL.createObjectURL(file2);
     const long = await new Promise((ok) => {
       const a = document.createElement("video");
       a.preload = "metadata";
@@ -28161,7 +28482,7 @@ Version: v${version}`;
     URL.revokeObjectURL(url);
     if (Number.isFinite(long) && long > MAX_SOURCE_SECONDS) throw new Error("That's over 20 minutes long. Use a shorter file.");
     try {
-      return await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await file.arrayBuffer());
+      return await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await file2.arrayBuffer());
     } catch (e) {
       throw new Error("Your browser can't read the sound in that file. Try an MP3, OGG, WAV or MP4.");
     }
@@ -28246,7 +28567,7 @@ Version: v${version}`;
       input.click();
     });
   }
-  async function cropTheme(file) {
+  async function cropTheme(file2) {
     if (!document.getElementById("wz-th-css")) document.head.append(el2("style", { id: "wz-th-css", textContent: CSS4 }));
     stopTheme();
     const box2 = el2("div", { className: "wz-th-box" }, el2("b", { className: "t", textContent: "Card theme" }), el2("div", { className: "note", textContent: "Reading the file\u2026" }));
@@ -28292,7 +28613,7 @@ Version: v${version}`;
     };
     let buf;
     try {
-      buf = await decode(file);
+      buf = await decode(file2);
       if (buf.duration < MIN_SECONDS) throw new Error("That sound is too short.");
     } catch (e) {
       fail(e.message);
@@ -28417,7 +28738,7 @@ Version: v${version}`;
       use.disabled = true;
       use.textContent = "Saving\u2026";
       try {
-        close(await makeTheme(buf, start, len, String(file.name || "").replace(/\.[a-z0-9]+$/i, "")));
+        close(await makeTheme(buf, start, len, String(file2.name || "").replace(/\.[a-z0-9]+$/i, "")));
       } catch (e) {
         fail("That didn't work: " + (e.message || e));
       }
@@ -31538,9 +31859,9 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       if (cs.loading || !force && cs.at && Date.now() - cs.at < 3e4) return;
       cs.loading = true;
       try {
-        const [api, file] = await Promise.all([getContests(), getContestsFile().catch(() => null)]);
+        const [api, file2] = await Promise.all([getContests(), getContestsFile().catch(() => null)]);
         cs.list = api && api.contests || [];
-        if (file) cs.file = file;
+        if (file2) cs.file = file2;
         cs.error = "";
         cs.at = Date.now();
       } catch (e) {
@@ -32965,7 +33286,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       st.busy = "";
       ctx.render();
     }
-    function load4(file) {
+    function load4(file2) {
       const fr = new FileReader();
       fr.onload = () => {
         try {
@@ -32977,7 +33298,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         }
         ctx.render();
       };
-      fr.readAsText(file);
+      fr.readAsText(file2);
     }
     function fileView() {
       const f = st.file;
@@ -36438,25 +36759,25 @@ ${NOTES_CSS}
   };
   var FOLDERS = Object.entries(TYPE_INFO).map(([type, info]) => [info.folder, type]);
   var SKIP_FILES = /^(YourBubble|EnemyBubble)\./i;
-  function nameFromFile(file) {
-    return file.replace(/\.[a-z0-9]+$/i, "").replace(/_/g, " ");
+  function nameFromFile(file2) {
+    return file2.replace(/\.[a-z0-9]+$/i, "").replace(/_/g, " ");
   }
-  function imageUrl(type, file) {
+  function imageUrl(type, file2) {
     const info = TYPE_INFO[type];
-    return info ? `/images/${info.folder}/${encodeURIComponent(file)}` : "";
+    return info ? `/images/${info.folder}/${encodeURIComponent(file2)}` : "";
   }
   function fromSrc(src) {
     if (!src) return null;
     const hit = FOLDERS.find(([folder]) => src.includes(`images/${folder}/`));
     if (!hit) return null;
-    let file = src.split("/").pop().split(/[?#]/)[0];
+    let file2 = src.split("/").pop().split(/[?#]/)[0];
     try {
-      file = decodeURIComponent(file);
+      file2 = decodeURIComponent(file2);
     } catch (e) {
     }
-    if (!file || SKIP_FILES.test(file)) return null;
+    if (!file2 || SKIP_FILES.test(file2)) return null;
     const type = hit[1];
-    return { key: `${type}:${file}`, type, file, name: nameFromFile(file) };
+    return { key: `${type}:${file2}`, type, file: file2, name: nameFromFile(file2) };
   }
   function srcOf(el8) {
     if (!(el8 instanceof Element)) return "";
@@ -36514,11 +36835,11 @@ ${NOTES_CSS}
   function isFreeAvatar(item2) {
     return item2.type === "avatar" && (item2.rarity === "COMMON" || item2.rarity === "BASE");
   }
-  function isFreeEmote(file) {
+  function isFreeEmote(file2) {
     try {
       const list = getPageWindow().chatEmotes;
       if (!Array.isArray(list)) return false;
-      const e = list.find((x) => x && `${x.image}.png` === file);
+      const e = list.find((x) => x && `${x.image}.png` === file2);
       return !!(e && Number(e.ucpCost) === 0);
     } catch (e) {
       return false;
@@ -36647,8 +36968,8 @@ ${NOTES_CSS}
     const all = [];
     if (!index || typeof index !== "object") return { rules, all };
     const lines = Array.isArray(index.lines) ? index.lines : [];
-    const secondsOf = (file) => {
-      const l = lines.find((x) => x && x.file === file);
+    const secondsOf = (file2) => {
+      const l = lines.find((x) => x && x.file === file2);
       return l ? l.seconds : 0;
     };
     const add = (clip, uses) => {
@@ -37376,6 +37697,190 @@ ${NOTES_CSS}
     log2("on", spectating ? "(spectating)" : "");
   }
 
+  // packages/boss-mode/decks.js
+  var LS = "underscript.plugin.Wizascript.bossMode.";
+  var LAST_DECK = LS + "lastDeck";
+  var CHOSEN = LS + "lastDeckDc";
+  async function playableDecks(preferSoul) {
+    const W2 = getPageWindow();
+    let dc = [], uc = [], error = null;
+    if (isPluginEnabled("dcDecks")) {
+      try {
+        dc = await listDecks(W2);
+      } catch (e) {
+        console.warn("[Wizascript] Deltacards decks not read", e);
+      }
+    }
+    try {
+      uc = Object.keys(await realDecks(W2));
+    } catch (e) {
+      error = e && e.message || String(e);
+    }
+    const ready3 = dc.filter((d) => !d.problem);
+    const refs = [...ready3.map((d) => d.ref), ...uc];
+    const last = localStorage.getItem(LAST_DECK);
+    const keep = refs.includes(last) && (!ready3.length || localStorage.getItem(CHOSEN)) ? last : null;
+    const ofSoul = (soul) => (ready3.find((d) => d.soul === soul) || {}).ref || (uc.includes(soul) ? soul : null);
+    const selected = preferSoul && keep && parseRef(keep).soul === preferSoul ? keep : preferSoul && ofSoul(preferSoul) || keep || refs[0] || null;
+    return { dc, uc, selected, error: refs.length ? null : error };
+  }
+  function rememberDeck(ref, hadDeltacards) {
+    localStorage.setItem(LAST_DECK, ref);
+    if (hadDeltacards) localStorage.setItem(CHOSEN, "1");
+  }
+  var matchUrl = (bossId, mode, ref) => `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(ref)}`;
+
+  // packages/boss-mode/secret.js
+  var BOSS = "gallery";
+  var TAG2 = "45bad26f";
+  var LS2 = "underscript.plugin.Wizascript.bossMode.";
+  var MET = LS2 + "g1";
+  var NAMES = LS2 + "g2";
+  function idTag(id) {
+    let h2 = 2166136261;
+    for (const ch of `wz-gallery:${id}`) {
+      h2 ^= ch.charCodeAt(0);
+      h2 = Math.imul(h2, 16777619) >>> 0;
+    }
+    return h2.toString(16).padStart(8, "0");
+  }
+  var queued = false;
+  function isBusy(loc = location, doc = document) {
+    if (isBossPage(loc)) return true;
+    if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }], loc.pathname)) return true;
+    if (matchesPage("/Play", loc.pathname) && queued) return true;
+    if (matchesPage("/GamesList", loc.pathname)) {
+      const lobby = doc.getElementById("state2");
+      if (lobby && lobby.offsetParent !== null) return true;
+    }
+    return false;
+  }
+  function unlockAndFight(preferDeck) {
+    localStorage.setItem(MET, "1");
+    return goFight(false, preferDeck);
+  }
+  function knownNames() {
+    try {
+      return JSON.parse(localStorage.getItem(NAMES) || "[]");
+    } catch (e) {
+      return [];
+    }
+  }
+  function isUnlocked() {
+    return !!localStorage.getItem(MET);
+  }
+  function remember(name) {
+    if (!name) return;
+    const names = knownNames();
+    if (!names.includes(name)) localStorage.setItem(NAMES, JSON.stringify([...names, name].slice(-5)));
+  }
+  async function goFight(newTab, prefer) {
+    const { selected } = await playableDecks(prefer);
+    if (!selected) {
+      const W2 = getPageWindow();
+      if (W2.BootstrapDialog) W2.BootstrapDialog.alert("Build a complete deck first.");
+      return;
+    }
+    const url = matchUrl(BOSS, "normal", selected);
+    if (newTab) getPageWindow().open(url, "_blank");
+    else location.href = url;
+  }
+  function addChallenge(tries2 = 0) {
+    const row2 = document.querySelector("#underscript-profile .us-profile-buttons");
+    if (!row2) {
+      if (tries2 < 15) setTimeout(() => addChallenge(tries2 + 1), 100);
+      return;
+    }
+    if (row2.querySelector(".wz-challenge")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.style.color = "#ff3c3c";
+    const icon = document.createElement("span");
+    icon.className = "us-profile-icon";
+    icon.textContent = "\u2694";
+    const label2 = document.createElement("span");
+    label2.className = "us-profile-label";
+    label2.textContent = "Challenge";
+    btn.append(icon, label2);
+    const wrap = document.createElement("div");
+    wrap.className = "us-profile-button wz-challenge";
+    wrap.append(btn);
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      localStorage.setItem(MET, "1");
+      goFight(isBusy());
+    });
+    row2.append(wrap);
+  }
+  function onChatClick(e) {
+    if (e.button !== 0 || !isPluginEnabled("bossMode")) return;
+    const el8 = e.target && e.target.closest && e.target.closest("[data-underscript-user]");
+    if (!el8 || idTag(el8.getAttribute("data-underscript-user")) !== TAG2) return;
+    remember((el8.textContent || "").trim());
+    if (!localStorage.getItem(MET) && !isBusy()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      localStorage.setItem(MET, "1");
+      goFight(false);
+      return;
+    }
+    setTimeout(() => addChallenge(), 0);
+  }
+  function hookStaffPage() {
+    const names = knownNames();
+    if (!names.length) return;
+    for (const li of document.querySelectorAll("li")) {
+      if (li.children.length || !names.includes((li.textContent || "").trim())) continue;
+      li.style.cursor = "pointer";
+      li.addEventListener("click", () => {
+        if (!isPluginEnabled("bossMode")) return;
+        remember((li.textContent || "").trim());
+        localStorage.setItem(MET, "1");
+        goFight(false);
+      });
+    }
+  }
+  function initSecretBoss(plugin2) {
+    if (isBossPage()) return;
+    document.addEventListener("click", onChatClick, true);
+    if (plugin2 && plugin2.events && matchesPage("/Play")) {
+      plugin2.events.on("getJoinedQueue", () => {
+        queued = true;
+      });
+      plugin2.events.on("getLeaveQueue", () => {
+        queued = false;
+      });
+      plugin2.events.on("getWaitingQueue", () => {
+        queued = true;
+      });
+    }
+    if (matchesPage("/Staff")) {
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hookStaffPage, { once: true });
+      else hookStaffPage();
+    }
+  }
+
+  // packages/boss-mode/ahead.js
+  var file = async (name) => {
+    const r = await fetch(POOL_SRC + name, { cache: "no-cache" });
+    if (!r.ok) throw new Error(`${r.status} for ${name}`);
+    return r.text();
+  };
+  function getReady() {
+    if (typeof WZ_SHARED !== "object" || !WZ_SHARED.prepareAhead) return;
+    setTimeout(() => WZ_SHARED.prepareAhead(getPageWindow(), async () => hasAdded() || isUnlocked() ? Promise.all(["cards.py", "pool.json"].map(file)) : null), 300);
+  }
+  function getReadyWhenSeen(box2) {
+    if (typeof IntersectionObserver !== "function") return;
+    const look = new IntersectionObserver((seen2) => {
+      if (seen2.some((x) => x.isIntersecting)) {
+        look.disconnect();
+        getReady();
+      }
+    });
+    look.observe(box2);
+  }
+
   // packages/boss-mode/bosses.js
   var BOSSES = [
     {
@@ -37460,39 +37965,6 @@ ${NOTES_CSS}
   function bossById(id) {
     return BOSSES.find((b) => b.id === id) || SECRET_BOSSES.find((b) => b.id === id) || null;
   }
-
-  // packages/boss-mode/decks.js
-  var LS = "underscript.plugin.Wizascript.bossMode.";
-  var LAST_DECK = LS + "lastDeck";
-  var CHOSEN = LS + "lastDeckDc";
-  async function playableDecks(preferSoul) {
-    const W2 = getPageWindow();
-    let dc = [], uc = [], error = null;
-    if (isPluginEnabled("dcDecks")) {
-      try {
-        dc = await listDecks(W2);
-      } catch (e) {
-        console.warn("[Wizascript] Deltacards decks not read", e);
-      }
-    }
-    try {
-      uc = Object.keys(await realDecks(W2));
-    } catch (e) {
-      error = e && e.message || String(e);
-    }
-    const ready3 = dc.filter((d) => !d.problem);
-    const refs = [...ready3.map((d) => d.ref), ...uc];
-    const last = localStorage.getItem(LAST_DECK);
-    const keep = refs.includes(last) && (!ready3.length || localStorage.getItem(CHOSEN)) ? last : null;
-    const ofSoul = (soul) => (ready3.find((d) => d.soul === soul) || {}).ref || (uc.includes(soul) ? soul : null);
-    const selected = preferSoul && keep && parseRef(keep).soul === preferSoul ? keep : preferSoul && ofSoul(preferSoul) || keep || refs[0] || null;
-    return { dc, uc, selected, error: refs.length ? null : error };
-  }
-  function rememberDeck(ref, hadDeltacards) {
-    localStorage.setItem(LAST_DECK, ref);
-    if (hadDeltacards) localStorage.setItem(CHOSEN, "1");
-  }
-  var matchUrl = (bossId, mode, ref) => `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(ref)}`;
 
   // packages/deltacards/soul-select.js
   var TWO2 = (c) => `background:${half(c[0], c[1])};-webkit-background-clip:text;background-clip:text;color:transparent !important;-webkit-text-fill-color:transparent;text-shadow:none`;
@@ -37663,136 +38135,6 @@ ${NOTES_CSS}
     if (W2.ResizeObserver) new W2.ResizeObserver(refresh).observe(sel);
     refresh();
     return { refresh };
-  }
-
-  // packages/boss-mode/secret.js
-  var BOSS = "gallery";
-  var TAG2 = "45bad26f";
-  var LS2 = "underscript.plugin.Wizascript.bossMode.";
-  var MET = LS2 + "g1";
-  var NAMES = LS2 + "g2";
-  function idTag(id) {
-    let h2 = 2166136261;
-    for (const ch of `wz-gallery:${id}`) {
-      h2 ^= ch.charCodeAt(0);
-      h2 = Math.imul(h2, 16777619) >>> 0;
-    }
-    return h2.toString(16).padStart(8, "0");
-  }
-  var queued = false;
-  function isBusy(loc = location, doc = document) {
-    if (isBossPage(loc)) return true;
-    if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }], loc.pathname)) return true;
-    if (matchesPage("/Play", loc.pathname) && queued) return true;
-    if (matchesPage("/GamesList", loc.pathname)) {
-      const lobby = doc.getElementById("state2");
-      if (lobby && lobby.offsetParent !== null) return true;
-    }
-    return false;
-  }
-  function unlockAndFight(preferDeck) {
-    localStorage.setItem(MET, "1");
-    return goFight(false, preferDeck);
-  }
-  function knownNames() {
-    try {
-      return JSON.parse(localStorage.getItem(NAMES) || "[]");
-    } catch (e) {
-      return [];
-    }
-  }
-  function isUnlocked() {
-    return !!localStorage.getItem(MET);
-  }
-  function remember(name) {
-    if (!name) return;
-    const names = knownNames();
-    if (!names.includes(name)) localStorage.setItem(NAMES, JSON.stringify([...names, name].slice(-5)));
-  }
-  async function goFight(newTab, prefer) {
-    const { selected } = await playableDecks(prefer);
-    if (!selected) {
-      const W2 = getPageWindow();
-      if (W2.BootstrapDialog) W2.BootstrapDialog.alert("Build a complete deck first.");
-      return;
-    }
-    const url = matchUrl(BOSS, "normal", selected);
-    if (newTab) getPageWindow().open(url, "_blank");
-    else location.href = url;
-  }
-  function addChallenge(tries2 = 0) {
-    const row2 = document.querySelector("#underscript-profile .us-profile-buttons");
-    if (!row2) {
-      if (tries2 < 15) setTimeout(() => addChallenge(tries2 + 1), 100);
-      return;
-    }
-    if (row2.querySelector(".wz-challenge")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.style.color = "#ff3c3c";
-    const icon = document.createElement("span");
-    icon.className = "us-profile-icon";
-    icon.textContent = "\u2694";
-    const label2 = document.createElement("span");
-    label2.className = "us-profile-label";
-    label2.textContent = "Challenge";
-    btn.append(icon, label2);
-    const wrap = document.createElement("div");
-    wrap.className = "us-profile-button wz-challenge";
-    wrap.append(btn);
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      localStorage.setItem(MET, "1");
-      goFight(isBusy());
-    });
-    row2.append(wrap);
-  }
-  function onChatClick(e) {
-    if (e.button !== 0 || !isPluginEnabled("bossMode")) return;
-    const el8 = e.target && e.target.closest && e.target.closest("[data-underscript-user]");
-    if (!el8 || idTag(el8.getAttribute("data-underscript-user")) !== TAG2) return;
-    remember((el8.textContent || "").trim());
-    if (!localStorage.getItem(MET) && !isBusy()) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      localStorage.setItem(MET, "1");
-      goFight(false);
-      return;
-    }
-    setTimeout(() => addChallenge(), 0);
-  }
-  function hookStaffPage() {
-    const names = knownNames();
-    if (!names.length) return;
-    for (const li of document.querySelectorAll("li")) {
-      if (li.children.length || !names.includes((li.textContent || "").trim())) continue;
-      li.style.cursor = "pointer";
-      li.addEventListener("click", () => {
-        if (!isPluginEnabled("bossMode")) return;
-        remember((li.textContent || "").trim());
-        localStorage.setItem(MET, "1");
-        goFight(false);
-      });
-    }
-  }
-  function initSecretBoss(plugin2) {
-    if (isBossPage()) return;
-    document.addEventListener("click", onChatClick, true);
-    if (plugin2 && plugin2.events && matchesPage("/Play")) {
-      plugin2.events.on("getJoinedQueue", () => {
-        queued = true;
-      });
-      plugin2.events.on("getLeaveQueue", () => {
-        queued = false;
-      });
-      plugin2.events.on("getWaitingQueue", () => {
-        queued = true;
-      });
-    }
-    if (matchesPage("/Staff")) {
-      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hookStaffPage, { once: true });
-      else hookStaffPage();
-    }
   }
 
   // packages/boss-mode/play-button.js
@@ -38553,6 +38895,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
     if (opts.settings !== false) box2.append(el5("div", { class: "wz-boss-settings" }, "Settings"));
     syncButtons();
+    getReadyWhenSeen(box2);
     playableDecks(opts.preferDeck).then((r) => {
       hadDeltacards = r.dc.length > 0;
       for (const d of r.dc) if (d.custom) own.set(d.soul, d.custom);
@@ -40012,9 +40355,9 @@ ${html.replace(/<[^>]+>/g, "")}`);
         }
       } });
       const err0 = el8("p", { className: "err red" });
-      const file = el8("input", { type: "file", accept: ".txt,text/plain", style: "display:none", onchange: async () => {
-        if (file.files[0]) {
-          area.value = await file.files[0].text();
+      const file2 = el8("input", { type: "file", accept: ".txt,text/plain", style: "display:none", onchange: async () => {
+        if (file2.files[0]) {
+          area.value = await file2.files[0].text();
           go();
         }
       } });
@@ -40048,7 +40391,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           err0.textContent = String(e && e.message || e);
         }
       }
-      win2(say2("decks-import", "Import deck"), [el8("p", { textContent: "Undercards codes work too. It replaces the Deltacards deck you're on." }), area, file, err0], [["Load", go, "btn-success"], ["Open a file\u2026", () => file.click()], [say2("dialog-cancel", "Cancel"), closeWin]]);
+      win2(say2("decks-import", "Import deck"), [el8("p", { textContent: "Undercards codes work too. It replaces the Deltacards deck you're on." }), area, file2, err0], [["Load", go, "btn-success"], ["Open a file\u2026", () => file2.click()], [say2("dialog-cancel", "Cancel"), closeWin]]);
     }
     async function shareWindow() {
       if (!W2.decks[W2.soul].length) {
@@ -41008,6 +41351,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     }).observe(document.body, { childList: true });
     function askJoin(g) {
       if (mine3) return;
+      getReady();
       const boss = isBoss(g.boss) ? g.boss : null;
       const deck = deckPicker("wz-duel-join-deck", boss);
       const pass = g.locked ? el6("input", { type: "password", id: "wz-duel-pass", class: "form-control", autocomplete: "off", style: FIELD }) : null;
@@ -41035,6 +41379,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     };
     function enter(room, token2, seat, deck) {
       noteFriends(W2);
+      getReady();
       const line = (label2, ...x) => el6("p", {}, `${label2} : `, ...x);
       const btn = (id, label2) => el6("button", { type: "button", id, class: "btn btn-primary", style: "margin-right:8px" }, label2);
       const ui = { name: el6("span", { class: "gameName" }), alt: el6("span"), watch: el6("span"), boss: el6("p", { style: "display:none" }), opp: el6("span", { class: "opponent" }), cards: el6("p", { style: "display:none" }), note: el6("p", { id: "wz-duel-note", style: "color:#aaa;min-height:1.4em" }) };
@@ -41205,9 +41550,10 @@ ${main.outerHTML.slice(0, 6e4)}`);
 
   // packages/deltacards/engine.js
   var BUILT_IN = "44cfbf6a506891b536fb5f5665850ee006b59428";
-  var BUNDLE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/dc-update/dc-update/bundle.json";
+  var BRANCH2 = "https://raw.githubusercontent.com/theWiza2341/Wizascript/dc-update/dc-update/";
+  var FILES = ["engine.json", "bundle.json"];
   var STORE = "wizascript-engine";
-  var KEEP2 = 3;
+  var KEEP2 = 2;
   var KEY9 = (id) => `https://wz-engine.invalid/${encodeURIComponent(id)}`;
   var FILE = /^deltacards\/(?:[\w-]+\/)*[\w-]+\.py$/;
   var builtIn = () => ({ id: BUILT_IN.slice(0, 7), base: BUILT_IN, list: dc_files_default, files: {}, updates: [] });
@@ -41219,22 +41565,25 @@ ${main.outerHTML.slice(0, 6e4)}`);
   }
   async function saved(W2, id) {
     try {
-      const c = await W2.caches.open(STORE);
-      const hit = await c.match(KEY9(id));
-      return hit ? readBundle(await hit.json()) : null;
+      const c = await W2.caches.open(STORE), hit = await c.match(KEY9(id));
+      if (!hit) return null;
+      const v = await hit.json();
+      return v && typeof v.last === "string" ? saved(W2, v.last) : readBundle(v);
     } catch (e) {
       return null;
     }
   }
-  async function save(W2, text, id) {
+  async function save(W2, text, e) {
     try {
-      const c = await W2.caches.open(STORE);
-      await c.delete(KEY9(id));
-      await c.put(KEY9(id), new Response(text));
-      await c.put(KEY9("last"), new Response(text));
+      const c = await W2.caches.open(STORE), n = String(Object.keys(e.files).length), had = await c.match(KEY9(e.id)), last = await c.match(KEY9("last"));
+      if (!had || had.headers.get("x-wz-files") !== n) {
+        await c.delete(KEY9(e.id));
+        await c.put(KEY9(e.id), new Response(text, { headers: { "x-wz-files": n } }));
+      }
+      if (!last || (await last.json() || {}).last !== e.id) await c.put(KEY9("last"), new Response(JSON.stringify({ last: e.id })));
       const old = (await c.keys()).filter((k) => k.url !== KEY9("last"));
       for (const k of old.slice(0, Math.max(0, old.length - KEEP2))) await c.delete(k);
-    } catch (e) {
+    } catch (err) {
     }
   }
   async function findEngine(W2, { want = null, note = () => {
@@ -41244,11 +41593,16 @@ ${main.outerHTML.slice(0, 6e4)}`);
       if (e) return e;
       note("the engine this match began with isn't here any more", want);
     }
+    let none = 0;
     for (let i = 0; i < 3; i++) {
       if (i) await new Promise((ok) => setTimeout(ok, 600 * i));
       try {
-        const r = await W2.fetch(BUNDLE, { cache: "no-cache" });
+        const r = await W2.fetch(BRANCH2 + FILES[none], { cache: "no-cache" });
         if (r.status === 404) {
+          if (++none < FILES.length) {
+            i--;
+            continue;
+          }
           note("engine: no dc-update branch");
           try {
             await (await W2.caches.open(STORE)).delete(KEY9("last"));
@@ -41259,10 +41613,10 @@ ${main.outerHTML.slice(0, 6e4)}`);
         if (!r.ok) continue;
         const text = await r.text(), e = readBundle(JSON.parse(text));
         if (!e) {
-          note("engine: dc-update/bundle.json can't be used");
+          note(`engine: dc-update/${FILES[none]} can't be used`);
           return builtIn();
         }
-        await save(W2, text, e.id);
+        save(W2, text, e);
         note("engine", e.id, e.updates);
         return e;
       } catch (e) {
@@ -49877,6 +50231,13 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     startLobby(getPageWindow());
   }
   function initDeltacards() {
+    onPluginToggled("deltacards", (on) => {
+      if (!on) try {
+        for (const kept of ["wizascript-started", "wizascript-engine"]) caches.delete(kept).catch(() => {
+        });
+      } catch (e) {
+      }
+    });
     if (!isPluginEnabled("dcEditor")) return;
     if (isBossPage() || isWatchPage()) return;
     if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }])) return;
@@ -54311,10 +54672,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   function isPinned(key3) {
     return !!getItems()[key3];
   }
-  function addItem({ key: key3, type, file, name }) {
+  function addItem({ key: key3, type, file: file2, name }) {
     const items = getItems();
     if (items[key3]) return;
-    items[key3] = { type, file, name, added: Date.now() };
+    items[key3] = { type, file: file2, name, added: Date.now() };
     write4(ITEMS_KEY, items);
     emit();
   }
@@ -54818,7 +55179,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var getArtifactData = (name) => cached(`data/artifacts/${slug(name)}.json`);
   var getRules = () => cached("rules.json").catch(() => null);
   var getReports = () => cached("reports.json");
-  var spriteUrl = (file) => `${BASE}assets/sprites/${encodeURIComponent(file)}.png`;
+  var spriteUrl = (file2) => `${BASE}assets/sprites/${encodeURIComponent(file2)}.png`;
 
   // packages/misc/card-history/format.js
   var DEFAULTS = {

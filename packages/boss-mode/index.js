@@ -10,6 +10,7 @@ import { createFeatureSettings } from "../core/settings.js";
 import { isPluginEnabled } from "../core/plugins.js";
 import { registerSettingWidget } from "../core/setting-widgets.js";
 import { getPageWindow } from "../core/page-window.js";
+import { getReadyWhenSeen } from "./ahead.js";
 import { BOSSES, BOSS_TEXT, SECRET_BOSSES } from "./bosses.js";
 import { matchUrl, playableDecks, rememberDeck } from "./decks.js";
 import { parseRef } from "../deltacards/decks/store.js";
@@ -149,6 +150,7 @@ export function buildPicker(box, opts = {}) {
   }
   if (opts.settings !== false) box.append(el("div", { class: "wz-boss-settings" }, "Settings"));
   syncButtons();
+  getReadyWhenSeen(box);
 
   playableDecks(opts.preferDeck).then((r) => {
     hadDeltacards = r.dc.length > 0;

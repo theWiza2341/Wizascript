@@ -344,10 +344,10 @@ if (location.hostname === "undercard.feildmaster.com" || (location.hostname === 
   }
   async function playHosted(W, orig, self, args, theme) {
     if (!isHosted(theme)) return;
-    const asked = Date.now();
+    const asked2 = Date.now();
     try {
       const url = await hostedSound(theme.url);
-      if (Date.now() - asked < 3e3) playInMatch(W, orig, self, args, url);
+      if (Date.now() - asked2 < 3e3) playInMatch(W, orig, self, args, url);
     } catch (e) {
     }
   }
@@ -511,24 +511,24 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   function neededRecords(records, ids) {
     const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r]));
     const out = /* @__PURE__ */ new Map();
-    const todo = [...ids];
+    const todo2 = [...ids];
     for (const id of ids) if (isSoul(all.get(id))) {
-      for (const r of all.values()) if (r.kind === "spell" && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo.push(r.contentId);
+      for (const r of all.values()) if (r.kind === "spell" && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo2.push(r.contentId);
     }
     const key = (r, n) => `${r.wzPost || ""}|${String(n || "").trim().toLowerCase()}`;
     const byName = new Map([...all.values()].map((r) => [key(r, r.definition.name), r.contentId])), byNumber = new Map([...all.keys()].map((id) => [String(numericId(id)), id]));
-    while (todo.length) {
-      const id = todo.pop();
+    while (todo2.length) {
+      const id = todo2.pop();
       const r = all.get(id);
       if (!r || out.has(id)) continue;
       out.set(id, r);
       const text2 = JSON.stringify([r.definition, r.implementation]);
       eachNamed(r.implementation, (node, n) => {
         const o = byName.get(key(r, n));
-        if (o) todo.push(o);
+        if (o) todo2.push(o);
       });
-      for (const [, n] of text2.matchAll(/\{\{(?:CARD|ARTIFACT):(\d+)/g)) if (byNumber.has(n)) todo.push(byNumber.get(n));
-      for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text2.includes(other) || isSoul(o) && text2.includes(soulKey(other)))) todo.push(other);
+      for (const [, n] of text2.matchAll(/\{\{(?:CARD|ARTIFACT):(\d+)/g)) if (byNumber.has(n)) todo2.push(byNumber.get(n));
+      for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text2.includes(other) || isSoul(o) && text2.includes(soulKey(other)))) todo2.push(other);
     }
     return [...out.values()];
   }
@@ -576,105 +576,70 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     return o;
   }
   var isPoolId = (id) => Number.isInteger(id) && id > 71e5 && id < 7100900;
+  var GALLERY_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
   var POOL_SRC = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/";
-  var POOL_VIEW = POOL_SRC + "view.json";
+  var reading = { wait: 1500 };
+  async function readFile(url, parse2) {
+    const box2 = await (async () => caches.open("wizascript-gallery"))().catch(() => null);
+    const copy = async () => {
+      try {
+        const had = box2 && await box2.match(url);
+        return had ? parse2(await had.text()) : null;
+      } catch (e) {
+        return null;
+      }
+    };
+    const news = (async () => {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), 1e4);
+      try {
+        const r = await fetch(url, { cache: "no-cache", signal: stop.signal });
+        if (!r.ok) throw new Error(`${r.status} for ${url}`);
+        const text2 = await r.text();
+        const got2 = parse2(text2);
+        if (box2) box2.put(url, new Response(text2)).catch(() => {
+        });
+        return got2;
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+    let why = null;
+    const first = await Promise.race([news.catch((e) => {
+      why = e;
+      return null;
+    }), new Promise((ok) => setTimeout(ok, reading.wait, null))]);
+    if (first) return first;
+    const old = await copy();
+    if (why) console.warn("[Wizascript] A gallery file was not read.", why);
+    return old || news;
+  }
   var POOL_COPY = "underscript.plugin.Wizascript.deltacards.decks.pool";
   var poolGot = null;
   var usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
   var tidy = (v) => {
-    for (const c of v.cards || []) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text);
+    if (!usable(v)) throw new Error("unknown format");
+    for (const c of v.cards) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text);
     return v;
   };
   function readPool() {
     if (!poolGot) poolGot = (async () => {
       try {
-        const stop = new AbortController();
-        setTimeout(() => stop.abort(), 6e3);
-        const r = await fetch(`${POOL_VIEW}?t=${Math.floor(Date.now() / 6e4)}`, { signal: stop.signal });
-        if (!r.ok) throw new Error(String(r.status));
-        const t = await r.text();
-        const v = JSON.parse(t);
-        if (!usable(v)) throw new Error("unknown format");
-        try {
-          localStorage.setItem(POOL_COPY, t);
-        } catch (e) {
-        }
-        return tidy(v);
+        localStorage.removeItem(POOL_COPY);
       } catch (e) {
-        console.warn("[Wizascript] The gallery cards for Deltacards decks were not read.", e);
+      }
+      try {
+        return await readFile(`${POOL_SRC}view.json`, (t) => tidy(JSON.parse(t)));
+      } catch (e) {
         poolGot = null;
-        try {
-          const v = JSON.parse(localStorage.getItem(POOL_COPY));
-          return usable(v) ? tidy(v) : null;
-        } catch (x) {
-          return null;
-        }
+        return null;
       }
     })();
     return poolGot;
   }
-  var artGot = null;
-  function poolArt() {
-    if (!artGot) artGot = (async () => {
-      const view = await readPool();
-      if (!view || !/^[0-9a-f]+$/.test(view.art || "")) return null;
-      const url = `${POOL_SRC}art.json?v=${view.art}`;
-      const read2 = (t) => {
-        const v = JSON.parse(t);
-        if (!v || v.format !== 1 || !v.art) throw new Error("unknown format");
-        return v.art;
-      };
-      let box = null;
-      let art = null;
-      try {
-        box = await caches.open("wizascript-pictures");
-        const had = await box.match(url);
-        if (had) art = read2(await had.text());
-      } catch (e) {
-      }
-      for (let i = 0; !art && i < 4; i++) {
-        const stop = new AbortController();
-        const timer = setTimeout(() => stop.abort(), 2e4);
-        try {
-          if (i) await new Promise((r2) => setTimeout(r2, 1e3 * 2 ** i));
-          const r = await fetch(url, { signal: stop.signal });
-          if (r.status === 404) break;
-          if (!r.ok) throw new Error(String(r.status));
-          const t = await r.text();
-          art = read2(t);
-          if (box) try {
-            for (const k of await box.keys()) await box.delete(k);
-            await box.put(url, new Response(t));
-          } catch (e) {
-          }
-        } catch (e) {
-          if (i === 3) console.warn("[Wizascript] The gallery cards' pictures were not read.", e);
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-      if (!art) {
-        artGot = null;
-        return null;
-      }
-      const urls = /* @__PURE__ */ new Map();
-      const has = (k) => Object.prototype.hasOwnProperty.call(art, k);
-      const bytes = (k) => has(k) ? Uint8Array.from(atob(art[k]), (c) => c.charCodeAt(0)) : null;
-      for (const s of view.souls || []) if (s && s.art && has(s.art)) {
-        const u = await soulSprite(new Blob([bytes(s.art)], { type: "image/png" }));
-        if (u) urls.set(s.art, u);
-      }
-      return { bytes, url: (k) => {
-        if (!has(k)) return null;
-        if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes(k)], { type: "image/png" })));
-        return urls.get(k);
-      } };
-    })();
-    return artGot;
-  }
   async function galleryThemes() {
     try {
-      const r = await fetch(`${THEMES_RAW}index.json?t=${Math.floor(Date.now() / 6e4)}`);
+      const r = await fetch(`${THEMES_RAW}index.json`, { cache: "no-cache" });
       return r.ok ? readThemes(await r.json()) : {};
     } catch (e) {
       return {};
@@ -691,11 +656,137 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     }
   }
   var isPoolSoul = (key) => /^WZS7100000000/.test(String(key || ""));
-  function poolSouls(view, art) {
+  function poolSouls(view, pics) {
     return (view && view.souls || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
       const [color, color2] = [].concat(s.colors || []).map(hex);
-      return { key: s.key, id: null, name: (cleanName(s.name) || "Soul").toUpperCase(), color: color || "#ffffff", color2: color2 || null, text: cleanText(s.text), picture: art && s.art && art.url(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
+      return { key: s.key, id: null, name: (cleanName(s.name) || "Soul").toUpperCase(), color: color || "#ffffff", color2: color2 || null, text: cleanText(s.text), picture: pics && pics.get(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
     });
+  }
+
+  // packages/deltacards/pictures.js
+  var AT_ONCE = 6;
+  var WAITS = [600, 1800, 5e3];
+  var KEEP = 2e3;
+  var MIRROR = "https://cdn.jsdelivr.net/gh/theWiza2341/Wizascript@gallery/";
+  var here = /* @__PURE__ */ new Map();
+  var asked = /* @__PURE__ */ new Map();
+  var todo = [];
+  var busy = 0;
+  var isGalleryPicture = (u) => typeof u === "string" && u.startsWith(GALLERY_RAW);
+  var pictureNow = (u) => isGalleryPicture(u) ? here.get(u) || null : u || null;
+  function loadPicture(u) {
+    if (!isGalleryPicture(u)) return Promise.resolve(u || null);
+    if (!asked.has(u)) asked.set(u, new Promise((ok) => {
+      todo.push([u, ok]);
+      next();
+    }));
+    return asked.get(u);
+  }
+  async function pictureBlob(u) {
+    const at2 = await loadPicture(u);
+    return at2 ? (await fetch(at2)).blob() : null;
+  }
+  function next() {
+    while (busy < AT_ONCE && todo.length) {
+      const [u, ok] = todo.pop();
+      busy++;
+      picture(u).then((blob) => {
+        here.set(u, blob ? URL.createObjectURL(blob) : null);
+      }, (e) => {
+        asked.delete(u);
+        console.warn("[Wizascript] A card's picture was not read.", u, String(e && e.message || e));
+      }).then(() => {
+        busy--;
+        ok(here.get(u) || null);
+        next();
+      });
+    }
+  }
+  var box = null;
+  var store = () => box = box || (async () => {
+    try {
+      caches.delete("wizascript-pictures").catch(() => {
+      });
+      return await caches.open("wizascript-art");
+    } catch (e) {
+      return null;
+    }
+  })();
+  async function picture(u) {
+    const kept = await store();
+    try {
+      const had = kept && await kept.match(u);
+      if (had) return await had.blob();
+    } catch (e) {
+    }
+    const blob = await download(u) || await spare(u);
+    if (blob && kept) {
+      kept.put(u, new Response(blob, { headers: { "content-type": "image/png" } })).catch(() => {
+      });
+      tidy2(kept);
+    }
+    return blob;
+  }
+  var isPng = async (blob) => {
+    const b = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+    return b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71;
+  };
+  async function download(u) {
+    for (let i = 0; ; i++) {
+      let why;
+      for (const from of [u, MIRROR + u.slice(GALLERY_RAW.length)]) {
+        const stop = new AbortController();
+        const timer = setTimeout(() => stop.abort(), 15e3);
+        try {
+          const r = await fetch(from, { signal: stop.signal });
+          if (r.status === 404 && from === u) return null;
+          if (!r.ok) throw new Error(String(r.status));
+          const blob = await r.blob();
+          if (!await isPng(blob)) throw new Error("not a picture");
+          return blob;
+        } catch (e) {
+          why = why || e;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      if (i >= WAITS.length) throw why;
+      await new Promise((ok) => setTimeout(ok, WAITS[i]));
+    }
+  }
+  var tidied = false;
+  function tidy2(kept) {
+    if (tidied) return;
+    tidied = true;
+    setTimeout(async () => {
+      try {
+        const keys = await kept.keys();
+        for (const k of keys.slice(0, Math.max(0, keys.length - KEEP))) await kept.delete(k);
+      } catch (e) {
+      }
+    }, 1e4);
+  }
+  var packed = null;
+  function spareFile() {
+    if (!packed) packed = (async () => {
+      const view = await readPool();
+      if (!view || !/^[0-9a-f]+$/.test(view.art || "")) return {};
+      const r = await fetch(`${POOL_SRC}art.json?v=${view.art}`, { cache: "force-cache" });
+      if (!r.ok) throw new Error(String(r.status));
+      const v = await r.json();
+      return v && v.format === 1 && v.art || {};
+    })().catch((e) => {
+      packed = null;
+      throw e;
+    });
+    return packed;
+  }
+  async function spare(u) {
+    const key = (/^art\/([0-9a-z]{3,8}-\d{1,2})(?:-[0-9a-f]+)?\.png$/.exec(u.slice(GALLERY_RAW.length)) || [])[1];
+    if (!key) return null;
+    const art = await spareFile();
+    if (!Object.prototype.hasOwnProperty.call(art, key)) return null;
+    return new Blob([Uint8Array.from(atob(art[key]), (c) => c.charCodeAt(0))], { type: "image/png" });
   }
 
   // packages/patch-maker/formatting.js
@@ -1155,7 +1246,6 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
 
   // packages/deltacards/collection.js
   var KEY = "underscript.plugin.Wizascript.deltacards.collection";
-  var RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
   var POST = /^[0-9a-z]{3,8}$/;
   function readCollection() {
     try {
@@ -1174,7 +1264,11 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     else delete c.posts[id];
     writeCollection(c);
   }
-  var store = async () => {
+  var hasAdded = () => {
+    const c = readCollection();
+    return c.all || Object.keys(c.posts).length > 0;
+  };
+  var store2 = async () => {
     try {
       return await caches.open("wizascript-gallery");
     } catch (e) {
@@ -1186,39 +1280,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   function galleryIndex(force) {
     if (!got || force || Date.now() - at > 6e4) {
       at = Date.now();
-      const mine2 = got = (async () => {
-        const box = await store();
-        const copy = `${RAW}index.json`;
-        let text2 = null;
-        try {
-          const stop = new AbortController();
-          const timer = setTimeout(() => stop.abort(), 8e3);
-          try {
-            const r = await fetch(`${copy}?t=${Math.floor(Date.now() / 6e4)}`, { signal: stop.signal });
-            if (!r.ok) throw new Error(String(r.status));
-            text2 = await r.text();
-            readIndex(text2);
-          } finally {
-            clearTimeout(timer);
-          }
-          if (box) box.put(copy, new Response(text2)).catch(() => {
-          });
-        } catch (e) {
-          console.warn("[Wizascript] The Card Gallery was not read.", e);
-          text2 = null;
-          if (got === mine2) got = null;
-          try {
-            const had = box && await box.match(copy);
-            if (had) text2 = await had.text();
-          } catch (x) {
-          }
-        }
-        try {
-          return text2 ? readIndex(text2) : null;
-        } catch (e) {
-          return null;
-        }
-      })();
+      const mine2 = got = readFile(`${GALLERY_RAW}index.json`, readIndex).catch(() => {
+        if (got === mine2) got = null;
+        return null;
+      });
     }
     return got;
   }
@@ -1234,6 +1299,26 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const m = /^([0-9a-z]{3,8})-(\d{1,2})(?:-|$)/.exec(art || "");
     return m ? [m[1], Number(m[2])] : null;
   };
+  function poolPicture(index, art) {
+    const k = splitKey(art);
+    if (!k) return null;
+    const p = index && index.posts.get(k[0]);
+    const x = p && p.parts[k[1]];
+    return x && (x.art || !x.picture || x.type === "Enchantment") ? artUrl(x.art) : `${GALLERY_RAW}art/${k[0]}-${k[1]}.png`;
+  }
+  async function poolSoulPictures(view, index, want = () => true) {
+    const out = /* @__PURE__ */ new Map();
+    await Promise.all((view && view.souls || []).filter((s) => s && want(s.key)).map(async (s) => {
+      try {
+        const u = s.art && poolPicture(index, s.art);
+        const b = u && await pictureBlob(u);
+        const small = b && await soulSprite(b);
+        if (small) out.set(s.art, small);
+      } catch (e) {
+      }
+    }));
+    return out;
+  }
   function marksOf(part, { rarity, kind }) {
     const dc = part && part.dc;
     if (dc && (dc.pool || dc.id)) return { add: !!dc.add, random: !!dc.random, queue: !!dc.queue };
@@ -1272,10 +1357,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const path = post2.blocks;
     if (typeof path !== "string" || !path.startsWith(`blocks/${post2.id}-`) || !/^blocks\/[0-9a-z]+-[0-9a-f]+\.json$/.test(path)) return null;
     if (!readBlocks.has(path)) readBlocks.set(path, (async () => {
-      const url = RAW + path;
-      const box = await store();
+      const url = GALLERY_RAW + path;
+      const box2 = await store2();
       try {
-        const had = box && await box.match(url);
+        const had = box2 && await box2.match(url);
         if (had) return await had.json();
       } catch (e) {
       }
@@ -1285,7 +1370,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           if (!r.ok) throw new Error(String(r.status));
           const t = await r.text();
           const x = JSON.parse(t);
-          if (box) box.put(url, new Response(t)).catch(() => {
+          if (box2) box2.put(url, new Response(t)).catch(() => {
           });
           return x;
         } catch (e) {
@@ -1300,7 +1385,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     })());
     return readBlocks.get(path);
   }
-  var artUrl = (p) => typeof p === "string" && /^art\/[a-z0-9-]{1,40}\.png$/.test(p) ? RAW + p : null;
+  var artUrl = (p) => typeof p === "string" && /^art\/[a-z0-9-]{1,40}\.png$/.test(p) ? GALLERY_RAW + p : null;
   var withArt = (post2) => ({ ...post2, parts: post2.parts.map((p) => ({ ...p, art: artUrl(p.art), picture: artUrl(p.picture) })) });
   async function postRecords(post2) {
     const blocks = await blocksOf(post2);
@@ -1313,7 +1398,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const to = galleryId(post2.id, id);
       text2 = text2.split(id).join(to).split(flat(id)).join(flat(to)).split(soulKey(id)).join(soulKey(to)).replace(new RegExp(`(\\{\\{(?:CARD|ARTIFACT):)${numericId(id)}(?!\\d)`, "g"), `$1${numericId(to)}`);
     }
-    const pictures = new Map(Object.entries(pack.pictures).filter(([, u]) => typeof u === "string" && (u.startsWith(RAW) || /^data:image\/(png|jpeg|gif|webp);base64,/.test(u))).map(([id, u]) => [galleryId(post2.id, id), u]));
+    const pictures = new Map(Object.entries(pack.pictures).filter(([, u]) => typeof u === "string" && (u.startsWith(GALLERY_RAW) || /^data:image\/(png|jpeg|gif|webp);base64,/.test(u))).map(([id, u]) => [galleryId(post2.id, id), u]));
     const place = new Map(blocks.cards.map((id, n) => [id && galleryId(post2.id, id), n]).filter(([id]) => id));
     return { pictures, records: JSON.parse(text2).map((e) => {
       const n = place.get(e.contentId);
@@ -1324,8 +1409,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     }) };
   }
   var hasBlocks = (post2) => !!post2 && typeof post2.blocks === "string" && post2.parts.some((p) => p.dc && p.dc.id && p.dc.add);
-  async function readAll(W) {
-    const [db, view, index] = await Promise.all([readDb(W), readPool(), galleryIndex()]);
+  async function readAll(W, gallery = true) {
+    const [db, view, index] = await Promise.all([readDb(W), gallery ? readPool() : null, gallery ? galleryIndex() : null]);
     const c = readCollection();
     const added = (id) => c.all || Object.prototype.hasOwnProperty.call(c.posts, id);
     const mine2 = db && db.entities || [];
@@ -1365,6 +1450,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     return out;
   }
   async function randomList() {
+    if (!hasAdded()) return [];
     const [view, index] = await Promise.all([readPool(), galleryIndex()]);
     if (!index) return [];
     const c = readCollection();
@@ -1491,7 +1577,12 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     for (const [soul, d] of [...Object.entries(u.working), ...Object.entries(u.slots).flatMap(([s, x]) => Object.values(x || {}).map((d2) => [s, d2]))]) if (isDeck(d)) out.push({ ...d, soul });
     return out;
   }
+  var hasOthers = (decks, own) => decks.some((d) => [...d.cards.map((c) => c.id), ...d.artifacts, d.soul, soulId(d.soul)].some((id) => isPoolId(id) || isPoolSoul(id) || UUID.test(id) && !own.has(id)));
   async function readMine(W) {
+    if (!hasAdded()) {
+      const own = await readAll(W, false);
+      if (!hasOthers(savedDecks(W), new Set(own.records.map((r) => r.contentId)))) return own;
+    }
     const all = await readAll(W);
     const used = [...postsIn(savedDecks(W), all.pool, all.index)].filter((id) => !all.added(id));
     if (!used.length) return all;
@@ -1507,7 +1598,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     let records = (await readDb(W) || {}).entities || [];
     let may = () => true;
     const own = new Set(records.map((r) => r.contentId));
-    if (saved2.some((d) => [...d.cards.map((c) => c.id), ...d.artifacts, d.soul, soulId(d.soul)].some((id) => isPoolId(id) || isPoolSoul(id) || UUID.test(id) && !own.has(id)))) {
+    if (hasOthers(saved2, own)) {
       const all2 = await readMine(W);
       records = all2.records;
       may = deckCheck(all2);
@@ -1988,47 +2079,51 @@ def wz_set_editor_pack(text):
     return True
 
 def _wz_add_editor_cards(base):
-    import wz_ir_ext  # noqa: F401  (the editor's new blocks)
-    from deltacards.scripted.builder import validate_scripted_pack, build_scripted_catalog
+    import wz_ir_ext  # the editor's new blocks
+    from deltacards.scripted.builder import ScriptedContentValidationError, build_scripted_catalog
+    from deltacards.scripted.limits import ScriptedContentLimits
+    # Both players' cards, their tokens and every gallery card random effects can make are one pack. The engine's limits for one
+    # (128 cards) are meant for a server; a card's own limits stay as they are.
+    limits = ScriptedContentLimits(max_pack_bytes=64 * 1024 * 1024, max_entities=20_000, max_ir_nodes_per_pack=5_000_000)
     pack = dict(WZ_EDITOR['pack'])
     ents = [e for e in pack.get('entities') or [] if isinstance(e, dict)]
     names = {e.get('contentId'): (e.get('definition') or {}).get('name', '?') for e in ents}
-    skipped, marks = [], {}
+    skipped, marks, build = [], {}, None
+    tr = getattr(wz_ir_ext, 'TRACE', None) if WZ_EDITOR['trace'] else None
     while ents:
-        v = validate_scripted_pack(dict(pack, entities=ents), base=base)
-        if v.valid:
+        try:
+            if tr is not None:
+                wz_ir_ext.trace_reset()
+                tr['on'] = True
+            build = build_scripted_catalog(dict(pack, entities=ents), base=base, limits=limits)
             break
+        except ScriptedContentValidationError as e:
+            problems = e.diagnostics
+        finally:
+            if tr is not None:
+                tr['on'] = False
         # A card may be named like one that's already there (the game's, a gallery card, another of yours): the engine wants
         # different names, so it gets an invisible mark (wz_display_name takes it off again on the page).
-        twins = {d.entity_id for d in v.diagnostics if d.entity_id and _wz_re.search(r'conflicts with existing (card|artifact) content|is used more than once', d.message)}
+        twins = {d.entity_id for d in problems if d.entity_id and _wz_re.search(r'conflicts with existing (card|artifact) content|is used more than once', d.message)}
         twins = {c for c in twins if marks.get(c, 0) < 6}
         if twins:
             for c in twins:
                 marks[c] = marks.get(c, 0) + 1
             ents = [dict(e, definition=dict(e['definition'], name=e['definition']['name'] + '\\u200b')) if e.get('contentId') in twins else e for e in ents]
             continue
-        bad = {d.entity_id for d in v.diagnostics}
+        bad = {d.entity_id for d in problems}
         if not bad or None in bad:
-            skipped += [{'id': e.get('contentId'), 'name': names.get(e.get('contentId')), 'why': v.diagnostics[0].message} for e in ents]
+            skipped += [{'id': e.get('contentId'), 'name': names.get(e.get('contentId')), 'why': problems[0].message} for e in ents]
             ents = []
             break
         why = {}
-        for d in v.diagnostics:
+        for d in problems:
             why.setdefault(d.entity_id, d.message)
         skipped += [{'id': c, 'name': names.get(c), 'why': why[c]} for c in bad]
         ents = [e for e in ents if e.get('contentId') not in bad]
     WZ_EDITOR['skipped'] = skipped
-    if not ents:
+    if build is None:
         return base
-    tr = getattr(wz_ir_ext, 'TRACE', None)
-    if tr is not None and WZ_EDITOR['trace']:
-        wz_ir_ext.trace_reset()
-        tr['on'] = True
-    try:
-        build = build_scripted_catalog(dict(pack, entities=ents), base=base)
-    finally:
-        if tr is not None:
-            tr['on'] = False
     WZ_EDITOR['ids'] = dict(build.assigned_ids)
     for e in ents:   # a custom soul's id is its name in the game
         if (e.get('definition') or {}).get('wzSoul') is not None:
@@ -3074,7 +3169,7 @@ def wz_duel_over():
   var BUILT_IN = "44cfbf6a506891b536fb5f5665850ee006b59428";
   var BUNDLE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/dc-update/dc-update/bundle.json";
   var STORE = "wizascript-engine";
-  var KEEP = 3;
+  var KEEP2 = 3;
   var KEY3 = (id) => `https://wz-engine.invalid/${encodeURIComponent(id)}`;
   var FILE = /^deltacards\/(?:[\w-]+\/)*[\w-]+\.py$/;
   var builtIn = () => ({ id: BUILT_IN.slice(0, 7), base: BUILT_IN, list: dc_files_default, files: {}, updates: [] });
@@ -3100,7 +3195,7 @@ def wz_duel_over():
       await c.put(KEY3(id), new Response(text2));
       await c.put(KEY3("last"), new Response(text2));
       const old = (await c.keys()).filter((k) => k.url !== KEY3("last"));
-      for (const k of old.slice(0, Math.max(0, old.length - KEEP))) await c.delete(k);
+      for (const k of old.slice(0, Math.max(0, old.length - KEEP2))) await c.delete(k);
     } catch (e) {
     }
   }
@@ -10578,7 +10673,7 @@ WZ_EXT_VERSION = 21
   var actionOf2 = (t) => (/"action"\s*:\s*"([^"]+)"/.exec(String(t).slice(0, 80)) || [])[1];
   function createDuelWatch({ W, send, snapshot, content, note }) {
     let begun = false;
-    const asked = /* @__PURE__ */ new Set();
+    const asked2 = /* @__PURE__ */ new Set();
     const on = { p: 0, h: 0 };
     const buf = { p: [], h: [] };
     let timer = null;
@@ -10624,7 +10719,7 @@ WZ_EXT_VERSION = 21
     }
     function full(k) {
       if (!begun) {
-        asked.add(k);
+        asked2.add(k);
         return;
       }
       try {
@@ -10639,8 +10734,8 @@ WZ_EXT_VERSION = 21
       flush,
       start() {
         begun = true;
-        for (const k of asked) full(k);
-        asked.clear();
+        for (const k of asked2) full(k);
+        asked2.clear();
       },
       // your page's own messages, and the engine's view without your hand
       own(text2) {
@@ -11046,15 +11141,15 @@ WZ_EXT_VERSION = 21
       const out = open.apply(this, a);
       let tries = 0;
       const put = () => {
-        const box = W.document.getElementById("gameLink");
-        if (!box) {
+        const box2 = W.document.getElementById("gameLink");
+        if (!box2) {
           if (tries++ < 20) setTimeout(put, 50);
           return;
         }
         const link = url();
-        box.value = link || "This match can't be watched.";
-        box.setAttribute("value", box.value);
-        const copy = box.parentElement && box.parentElement.querySelector('[onclick*="copyLink"]');
+        box2.value = link || "This match can't be watched.";
+        box2.setAttribute("value", box2.value);
+        const copy = box2.parentElement && box2.parentElement.querySelector('[onclick*="copyLink"]');
         if (copy) copy.disabled = !link;
       };
       put();
@@ -11294,7 +11389,7 @@ WZ_EXT_VERSION = 21
     }
   };
   var ENDS = ["owner", "paused", "left", "long", "versions", "desync", "crash"];
-  var WAITS = [500, 1500, 3e3, 5e3, 8e3, 1e4, 15e3];
+  var WAITS2 = [500, 1500, 3e3, 5e3, 8e3, 1e4, 15e3];
   function connectRoom({ WebSocket, room, token, on }) {
     let ws = null;
     let tries = 0;
@@ -11371,13 +11466,13 @@ WZ_EXT_VERSION = 21
           on({ t: "stop", why: why === "gone" && ENDS.includes(ev.reason) ? ev.reason : why });
           return;
         }
-        if (tries >= WAITS.length || ev.code === 4008) {
+        if (tries >= WAITS2.length || ev.code === 4008) {
           stop();
           on({ t: "stop", why: "offline" });
           return;
         }
         on({ t: "line", up: false });
-        setTimeout(connect, WAITS[tries++]);
+        setTimeout(connect, WAITS2[tries++]);
       };
     }
     connect();
@@ -11386,19 +11481,48 @@ WZ_EXT_VERSION = 21
 
   // packages/boss-mode/art-swap.js
   var MISSING_GIF = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+  var STAND_IN = /data:image\/gif;base64,[A-Za-z0-9+/=]+#wz(\d+)/g;
   function createArtSwap(W, note = () => {
   }) {
     const artMap = /* @__PURE__ */ new Map();
+    const waiting = /* @__PURE__ */ new Map();
+    const arrived = /* @__PURE__ */ new Map();
+    const names = /* @__PURE__ */ new Map();
     function registerArt(path, url) {
       try {
         artMap.set(new URL(path, location.origin + "/").href, url);
       } catch {
+        return;
+      }
+      if (isGalleryPicture(url) && !pictureNow(url)) names.set(path.split("/").pop().replace(/\.png$/, ""), url);
+    }
+    function shown(to) {
+      if (!isGalleryPicture(to)) return to;
+      const now = pictureNow(to);
+      if (now) return now;
+      if (!waiting.has(to)) waiting.set(to, String(waiting.size + 1));
+      const n = waiting.get(to);
+      loadPicture(to).then((pic) => {
+        if (pic && !arrived.has(n)) {
+          arrived.set(n, pic);
+          swapElement(document.documentElement);
+        }
+      });
+      return `${MISSING_GIF}#wz${n}`;
+    }
+    const settle = (text2) => text2.replace(STAND_IN, (m, n) => arrived.get(n) || m);
+    function early(text2) {
+      for (const [name, url] of names) if (text2.includes(name)) {
+        names.delete(name);
+        loadPicture(url);
       }
     }
     function swapUrl(u) {
       if (typeof u !== "string" || !artMap.size) return u;
+      if (u.startsWith("data:")) return u.includes("#wz") ? settle(u) : u;
       try {
-        return artMap.get(new URL(u, location.href).href) || u;
+        const to = artMap.get(new URL(u, location.href).href);
+        return to ? shown(to) : u;
       } catch {
         return u;
       }
@@ -11410,21 +11534,22 @@ WZ_EXT_VERSION = 21
         return r === u ? m : `${pre}"${r}"`;
       }).replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q, u) => {
         const r = swapUrl(u);
-        return r === u ? m : `url("${r}")`;
+        return r === u ? m : q === '"' ? `url("${r}")` : `url('${r.replace(/'/g, "%27")}')`;
       });
     }
     function swapElement(node) {
       if (!(node instanceof Element)) return;
-      const els = node.matches('img[src], [style*="images/"]') ? [node] : [];
-      els.push(...node.querySelectorAll('img[src], [style*="images/"]'));
+      const ours = 'img[src], [style*="images/"], [style*="#wz"]';
+      const els = node.matches(ours) ? [node] : [];
+      els.push(...node.querySelectorAll(ours));
       for (const e of els) {
         if (e.tagName === "IMG") {
           const s = e.getAttribute("src"), r = swapUrl(s);
           if (r !== s) e.setAttribute("src", r);
         }
         const st = e.getAttribute("style");
-        if (st && st.includes("images/")) {
-          const r = swapHtml(st);
+        if (st && (st.includes("images/") || st.includes("#wz"))) {
+          const r = settle(swapHtml(st));
           if (r !== st) e.setAttribute("style", r);
         }
       }
@@ -11520,7 +11645,7 @@ WZ_EXT_VERSION = 21
         return false;
       }
     };
-    return { registerArt, has, entries: () => [...artMap], hookArt, swapElement, size: () => artMap.size };
+    return { registerArt, has, early, entries: () => [...artMap], hookArt, swapElement, size: () => artMap.size };
   }
 
   // packages/deltacards/enchant-look.js
@@ -11571,8 +11696,6 @@ WZ_EXT_VERSION = 21
       (p, sha) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${sha}/${p}`
     ];
     const BOSS_FILES = { sans: sans_default, asgore: asgore_default, toriel: toriel_default, jevil: jevil_default, muffet: muffet_default, omega: omega_default, gallery: gallery_default, gallerytest: gallery_default };
-    const GALLERY_SRC = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/";
-    const GALLERY_ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
     const STORE2 = "wzBossDev.";
     const boss = duelRoom ? { id: "duel", name: "Deltacards Match" } : bossById(bossId);
     const bossName2 = boss ? boss.name : "Boss";
@@ -12023,6 +12146,7 @@ WZ_EXT_VERSION = 21
       if (watch) watch.player(text2);
       deliveryQueue.push(text2);
       if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
+      artSwap.early(text2);
     };
     const PLAYER_ACTIONS = /* @__PURE__ */ new Set(["playMonster", "playSpell", "attack", "endTurn", "effectTarget", "cancelWaitingTarget", "mulligan", "surrender", "deltacardsAddCard"]);
     function holdReplies(action) {
@@ -12086,7 +12210,7 @@ WZ_EXT_VERSION = 21
     }
     let lastBuilt = null, watchContentCache = null;
     const artUrls = {};
-    const galleryArtByHash = /* @__PURE__ */ new Map();
+    const standIns = /* @__PURE__ */ new Map();
     const hashBytes = (b) => {
       let h2 = 2166136261;
       for (let i = 0; i < b.length; i++) {
@@ -12189,7 +12313,7 @@ WZ_EXT_VERSION = 21
       #wzb-back{color:#aaa;font-size:12px}`;
       const mt = mode === "badtime" ? "Bad Time" : "Normal";
       const go = el("input", { id: "wzb-go", type: "button", class: "btn btn-sm btn-success", value: "Play", disabled: "" });
-      const box = el(
+      const box2 = el(
         "div",
         { id: "wzb-box" },
         el("h2", {}, boss && (boss.test || duelRoom) ? bossName2 : `${bossName2} (${mt})`),
@@ -12208,11 +12332,11 @@ WZ_EXT_VERSION = 21
           el("a", { id: "wzb-back", href: "/" }, "Leave")
         )
       );
-      const ov = el("div", { id: "wzb-ov" }, el("style", {}, css), box);
+      const ov = el("div", { id: "wzb-ov" }, el("style", {}, css), box2);
       document.body.append(ov);
-      ui = { ov, go, stage: box.querySelector("#wzb-stage"), bar: box.querySelector("#wzb-bar>div"), warn: box.querySelector("#wzb-warn"), err: box.querySelector("#wzb-err") };
+      ui = { ov, go, stage: box2.querySelector("#wzb-stage"), bar: box2.querySelector("#wzb-bar>div"), warn: box2.querySelector("#wzb-warn"), err: box2.querySelector("#wzb-err") };
       go.addEventListener("click", startMatch);
-      if (duelRoom) duel.page(box, go);
+      if (duelRoom) duel.page(box2, go);
     }
     function setStage(text2, frac) {
       stage = text2;
@@ -12275,7 +12399,12 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       const wrong = JSON.parse(String(py.globals.get("wz_wrong_spells")(myDeck.soul, JSON.stringify(myDeck.cardIds))));
       if (wrong.length) throw Object.assign(new Error(`Your deck can't be played: ${SOUL_KEY.test(myDeck.soul) ? ownSoulName(myDeck.soul) : myDeck.soul[0] + myDeck.soul.slice(1).toLowerCase()} can't have these spells: ${wrong.join(", ")}. Take them out on the Decks page.`), { deckProblem: true });
       note("deltacards deck", { soul: myDeck.soul, custom: customIds.size });
+      deckArt(myDeck);
       showDeckLine();
+    }
+    function deckArt(d) {
+      const ids = /* @__PURE__ */ new Set([...d.cardIds, ...d.artifactIds]);
+      artSwap.early([...(customView.cards || []).filter((c) => ids.has(c.fixedId)), ...(customView.artifacts || []).filter((a) => ids.has(a.id))].map((x) => x.image).join(" "));
     }
     const hasCustomCards = () => dcDeck && (!savedDeck || SOUL_KEY.test(savedDeck.soul) && !savedDeck.poolSoul || savedDeck.custom.some((id) => !galleryIn.has(id)));
     function showDeckLine() {
@@ -12380,7 +12509,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     }
     async function bootEngine() {
       try {
-        setStage("Loading Python (first time: ~10 MB, then cached)\u2026", 0.05);
+        expectGallery();
+        setStage("Loading Python (first time: ~6 MB, then kept)\u2026", 0.05);
         let pyOpts = { indexURL: PYODIDE_CDNJS, stdLibURL: `${PYODIDE_URL}python_stdlib.zip`, lockFileURL: `${PYODIDE_URL}pyodide-lock.json` };
         if (typeof W.loadPyodide !== "function") {
           try {
@@ -12671,7 +12801,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           } catch {
           }
         }
-        const got2 = tried || gallery || await readAll(W);
+        const got2 = tried || gallery || await readAll(W, !!given);
         const extra = random ? neededRecords(random.records, random.records.filter((r) => r.wzRandom).map((r) => r.contentId)) : [];
         const records = tried ? tried.entities : got2.records;
         for (const r of records) if (r && r.contentId && r.definition) editorNames[r.contentId] = String(r.definition.name || "Unnamed");
@@ -12770,45 +12900,53 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
     }
     const BLANK_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    let galleryAsked = null;
+    const galleryFiles = () => galleryAsked = galleryAsked || Promise.all(["cards.py", "pool.json"].map((f) => retry(() => askText(POOL_SRC + f, { cache: "no-cache" }))));
+    function expectGallery() {
+      reading.wait = 8e3;
+      let uses = isGallery || dcDeck && hasAdded();
+      if (dcDeck && !uses) try {
+        const d = openDeck(W, deckRef);
+        uses = d.pool.length > 0 || d.poolSoul;
+      } catch {
+      }
+      if (!uses && !duelRoom) return;
+      readPool();
+      galleryIndex();
+      if (uses) galleryFiles().catch(() => {
+      });
+    }
     async function prepareGallery() {
-      const fresh = `?t=${Math.floor(Date.now() / 6e4)}`;
-      const must = (u) => retry(() => askText(u, { cache: "no-cache" }));
       let cardsPy, poolText;
       try {
-        [cardsPy, poolText] = await Promise.all([must(GALLERY_SRC + "cards.py" + fresh), must(GALLERY_SRC + "pool.json" + fresh)]);
+        [cardsPy, poolText] = await galleryFiles();
       } catch (e) {
         note("gallery cards failed", String(e));
         throw new Error("GitHub isn't responding right now, so the gallery cards couldn't be loaded (tried several times). Refresh to try again.");
       }
+      const [view, index] = await Promise.all([readPool(), galleryIndex()]);
       py.FS.writeFile("/dc/custom_content/gallery_cards.py", cardsPy);
       py.FS.writeFile("/dc/custom_content/gallery_pool.json", poolText);
       py.FS.mkdirTree("/dc/custom_content/art");
       const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))];
-      const pack = await poolArt();
-      gallerySouls = poolSouls(await readPool(), pack);
-      showDeckLine();
       const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
-      let pics = {};
-      try {
-        pics = Object.fromEntries(JSON.parse(poolText).cards.filter((c) => c.pic).map((c) => [c.key.replace(":", "-"), c.pic]));
-      } catch {
+      let none = 0;
+      for (const k of keys) {
+        const at2 = poolPicture(index, k);
+        const file = at2 ? new Uint8Array([...blank, ...new TextEncoder().encode(k)]) : blank;
+        if (at2) standIns.set(hashBytes(file), at2);
+        else none++;
+        py.FS.writeFile(`/dc/custom_content/art/${k}.png`, file);
       }
-      let i = 0, missing = 0;
-      const worker2 = async () => {
-        while (i < keys.length) {
-          const k = keys[i++];
-          let bytes = pack && pack.bytes(k);
-          if (!bytes && !pack) try {
-            bytes = await retry(() => ask(`${GALLERY_ART}art/${pics[k] || k}.png`, { cache: "force-cache" }), [1500, 4e3]);
-          } catch {
-            missing++;
-          }
-          if (bytes) galleryArtByHash.set(hashBytes(bytes), `${GALLERY_ART}art/${k}.png`);
-          py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes || blank);
+      gallerySouls = poolSouls(view, null);
+      showDeckLine();
+      poolSoulPictures(view, index).then((x) => {
+        for (const s of gallerySouls) if (x.get(s.art)) {
+          s.picture = x.get(s.art);
+          registerArt(`/images/souls/${s.key}.png`, s.picture);
         }
-      };
-      await Promise.all(Array.from({ length: 6 }, worker2));
-      note("gallery loaded", { art: keys.length, missing, pack: !!pack });
+      });
+      note("gallery loaded", { cards: keys.length, withoutPicture: none });
     }
     const SP_STYLE = "position:fixed;z-index:1001;width:300px;background:#1b1b1f;border:1px solid rgba(255,255,255,0.2);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,0.5);color:#eee;font-size:13px;display:none;overflow:hidden";
     const SP_INPUT = "width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:6px;background:#111;color:#eee;border:1px solid #444;border-radius:4px";
@@ -13152,38 +13290,32 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     }
     const artSwap = createArtSwap(W, note);
     const hookArt = artSwap.hookArt;
-    function registerArt(path, blobUrl) {
-      artSwap.registerArt(path, blobUrl);
-      if (artPublic && artPublic[blobUrl]) artUrls[path] = artPublic[blobUrl];
+    function registerArt(path, url) {
+      artSwap.registerArt(path, url);
+      if (isGalleryPicture(url)) artUrls[path] = url;
     }
-    let artPublic = null;
     function serveCustomArt(built) {
-      const blobs = {};
+      const pics = {};
       const empty = /* @__PURE__ */ new Set();
-      const pub = {};
       for (const [u, a] of Object.entries(built.assets || {})) {
         const bin = Uint8Array.from(atob(a.b64), (c) => c.charCodeAt(0));
-        blobs[u] = URL.createObjectURL(new Blob([bin], { type: a.type || "image/png" }));
+        pics[u] = standIns.get(hashBytes(bin)) || URL.createObjectURL(new Blob([bin], { type: a.type || "image/png" }));
         if (a.b64 === BLANK_PNG) empty.add(u);
-        const src = galleryArtByHash.get(hashBytes(bin));
-        if (src) pub[blobs[u]] = src;
       }
-      for (const u of galleryPics.values()) pub[u] = u;
-      artPublic = pub;
       const v = built.view || {};
       for (const c of v.cards || []) {
-        if (c.imageUrl && blobs[c.imageUrl]) {
-          registerArt(`/images/cards/${c.image}.png`, blobs[c.imageUrl]);
-          if (c.baseImage) registerArt(`/images/cards/${c.baseImage}.png`, blobs[c.baseImageUrl || c.imageUrl] || blobs[c.imageUrl]);
+        if (c.imageUrl && pics[c.imageUrl]) {
+          registerArt(`/images/cards/${c.image}.png`, pics[c.imageUrl]);
+          if (c.baseImage) registerArt(`/images/cards/${c.baseImage}.png`, pics[c.baseImageUrl || c.imageUrl] || pics[c.imageUrl]);
         }
       }
       for (const a of v.artifacts || []) {
-        if (a.imageUrl && blobs[a.imageUrl]) {
-          registerArt(`/images/artifacts/${a.image}.png`, blobs[a.imageUrl]);
-          registerArt(`/images/artifacts/overlays/${a.image}.png`, blobs[a.overlayUrl] || blobs[a.imageUrl]);
+        if (a.imageUrl && pics[a.imageUrl]) {
+          registerArt(`/images/artifacts/${a.image}.png`, pics[a.imageUrl]);
+          registerArt(`/images/artifacts/overlays/${a.image}.png`, pics[a.overlayUrl] || pics[a.imageUrl]);
         }
       }
-      for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
+      for (const sl of v.souls || []) if (sl.imageUrl && pics[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, pics[sl.imageUrl]);
       const mine2 = (id) => editorArt[id] || (duelRoom ? HIDDEN_ART : MISSING_GIF);
       for (const c of v.cards || []) if (c.clientAssetId) registerArt(`/images/cards/${c.image}.png`, mine2(c.clientAssetId));
       for (const a of v.artifacts || []) {
@@ -13192,7 +13324,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       const look2 = enchantLook();
       for (const en of v.enchantments || []) {
-        const real = (u) => empty.has(u) ? null : blobs[u];
+        const real = (u) => empty.has(u) ? null : pics[u];
         const ov = real(en.overlayUrl);
         const bg = real(en.backgroundUrl) || en.clientAssetId && editorArt[en.clientAssetId] || (ov ? null : enchantPicture(en.name, look2));
         registerArt(`/images/enchants/backgrounds/${en.name}.png`, bg || MISSING_GIF);
@@ -13364,7 +13496,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         done = r;
       });
       const call2 = (name, ...a) => py.globals.get(name)(...a);
-      function page(box, go) {
+      function page(box2, go) {
         go.remove();
         const sel = el("select", { id: "wzd-deck", style: "background:#000;color:#fff;border:1px solid #888;padding:4px;max-width:100%" }, el("option", {}, "Reading your decks\u2026"));
         const alt = el("input", { id: "wzd-alt", type: "checkbox", style: "margin:0 6px 0 0;vertical-align:-2px" });
@@ -13393,9 +13525,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           }, 1500);
         });
         start.addEventListener("click", () => begin(sel.value, alt.checked));
-        box.querySelector("#wzb-row").before(form, link);
-        box.querySelector("#wzb-sub").textContent = room ? "You were invited to a match." : "Play against another Wizascript player.";
-        part = { sel, form, link, url, go: start, sub: box.querySelector("#wzb-sub") };
+        box2.querySelector("#wzb-row").before(form, link);
+        box2.querySelector("#wzb-sub").textContent = room ? "You were invited to a match." : "Play against another Wizascript player.";
+        part = { sel, form, link, url, go: start, sub: box2.querySelector("#wzb-sub") };
       }
       const share = () => {
         part.url.value = duelUrl(room);
@@ -13564,15 +13696,15 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       function askPictures(s) {
         if (part.pics || !s.decks[1 - seat].entities.some((e) => pictureOf(e.definition))) return;
-        const box = el("input", { type: "checkbox", id: "wzd-pics", style: "margin:0 6px 0 0;vertical-align:-2px" });
-        box.checked = picturesShown(room);
-        part.pics = el("div", { style: "margin-top:10px", title: "Nobody has reviewed these pictures" }, el("label", { style: "font-weight:normal;margin:0" }, box, `Show ${s.names[1 - seat]}'s card pictures`));
+        const box2 = el("input", { type: "checkbox", id: "wzd-pics", style: "margin:0 6px 0 0;vertical-align:-2px" });
+        box2.checked = picturesShown(room);
+        part.pics = el("div", { style: "margin-top:10px", title: "Nobody has reviewed these pictures" }, el("label", { style: "font-weight:normal;margin:0" }, box2, `Show ${s.names[1 - seat]}'s card pictures`));
         part.sub.after(part.pics);
-        box.addEventListener("change", async () => {
-          showPictures(room, box.checked);
+        box2.addEventListener("change", async () => {
+          showPictures(room, box2.checked);
           if (!lastBuilt) return;
           const own = new Set(s.decks[seat].entities.map((e) => pictureOf(e.definition)));
-          if (box.checked) await loadPictures();
+          if (box2.checked) await loadPictures();
           else {
             theirs = false;
             for (const e of s.decks[1 - seat].entities) {
@@ -13620,6 +13752,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         noteEditorCards();
         const st = JSON.parse(String(call2("wz_editor_state")));
         const decks = got2.decks.map((d) => engineDeck(d, st.ids || {}, got2.entities, st.skipped));
+        deckArt(decks[seat]);
         for (const d of [...got2.entities, ...random ? random.records : []]) {
           const id = (st.ids || {})[d.contentId];
           if (id != null) customIds.add(id);
@@ -13645,7 +13778,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       let skew = 0;
       let since = 0;
-      let asked = -1;
+      let asked2 = -1;
       let askedAt = 0;
       let mullAt = 0;
       let touched = performance.now();
@@ -13669,17 +13802,17 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       function clock() {
         if (over || !started || !eng || ended() || !isUp) return;
         const now = performance.now();
-        if (asked === from && now - askedAt < 4e3) return;
-        const here = (now - since) / 1e3;
+        if (asked2 === from && now - askedAt < 4e3) return;
+        const here2 = (now - since) / 1e3;
         const t = typeof W.time === "number" ? W.time / 10 : null;
         const shown = W.userTurn === void 0 || W.userTurn === W.userId === eng.mine;
         let up = false;
-        if (eng.setup) up = eng.asked ? mullAt && now - mullAt > 15500 : here > 25;
-        else if (eng.mine) up = shown && (t !== null && t < 0 || t === null && here > 100);
-        else up = shown && t !== null && t < -5 || t === null && here > 105;
-        if (!eng.setup && here > (eng.short ? 60 : 200)) up = true;
+        if (eng.setup) up = eng.asked ? mullAt && now - mullAt > 15500 : here2 > 25;
+        else if (eng.mine) up = shown && (t !== null && t < 0 || t === null && here2 > 100);
+        else up = shown && t !== null && t < -5 || t === null && here2 > 105;
+        if (!eng.setup && here2 > (eng.short ? 60 : 200)) up = true;
         if (!up) return;
-        asked = from;
+        asked2 = from;
         askedAt = now;
         note("time up", { mine: eng.mine, setup: eng.setup, from });
         command(JSON.stringify(eng.setup && eng.asked ? { action: "mulligan", ids: [] } : { action: "timeout", from, ...eng.mine && touched < since ? { idle: true } : {} }));
@@ -13969,6 +14102,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       deliverClean(text2);
     }
     function deliverClean(text2) {
+      artSwap.early(text2);
       if (!fake || fake.readyState !== 1) {
         pending.push(text2);
         return;
@@ -14066,15 +14200,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       const ok = (u) => typeof u === "string" && /^https:\/\/raw\.githubusercontent\.com\/theWiza2341\/Wizascript\//.test(u);
       for (const [path, url] of Object.entries(c.art || {})) if (/^\/images\//.test(path) && ok(url)) artSwap.registerArt(path, url);
-      poolArt().then((pack) => {
-        if (pack) for (const [path, url] of Object.entries(c.art || {})) {
-          const k = (/\/gallery\/art\/([\w-]+)\.png$/.exec(url) || [])[1];
-          const u = k && ok(url) && /^\/images\//.test(path) && pack.url(k);
-          if (u) artSwap.registerArt(path, u);
-        }
-      });
-      if ((c.cards || []).some((x) => x.fixedId > 71e5 && x.fixedId < 7100900)) Promise.all([readPool(), poolArt()]).then(([view, pack]) => {
-        const souls = poolSouls(view, pack);
+      if ((c.cards || []).some((x) => x.fixedId > 71e5 && x.fixedId < 7100900)) Promise.all([readPool(), galleryIndex()]).then(async ([view, index]) => {
+        const souls = poolSouls(view, await poolSoulPictures(view, index));
         if (!souls.length) return;
         for (const s of souls) {
           artSwap.registerArt(`/images/souls/${s.key}.png`, s.picture);
@@ -14218,7 +14345,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         a.setAttribute("href", "/");
       }
     }
-    let box = null;
+    let box2 = null;
     function el(tag, attrs, ...kids) {
       const n = document.createElement(tag);
       for (const [k, v] of Object.entries(attrs || {})) {
@@ -14230,9 +14357,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     }
     function overlay(text2, { home = false, reload = false } = {}) {
       const show = () => {
-        if (!box) {
-          box = el("div", { id: "wzw-ov", style: "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.85);color:#fff;font:14px/1.5 sans-serif;display:flex;align-items:center;justify-content:center" });
-          document.body.append(box);
+        if (!box2) {
+          box2 = el("div", { id: "wzw-ov", style: "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.85);color:#fff;font:14px/1.5 sans-serif;display:flex;align-items:center;justify-content:center" });
+          document.body.append(box2);
         }
         const inner = el(
           "div",
@@ -14245,14 +14372,14 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           inner.append(r);
         }
         if (home) inner.append(el("a", { href: "/", style: "display:inline-block;margin:10px 10px 0;color:#ccc" }, "Return Home"));
-        box.replaceChildren(inner);
-        box.style.display = "flex";
+        box2.replaceChildren(inner);
+        box2.style.display = "flex";
       };
       if (document.body) show();
       else document.addEventListener("DOMContentLoaded", show, { once: true });
     }
     function hideOverlay() {
-      if (box) box.style.display = "none";
+      if (box2) box2.style.display = "none";
     }
     function showBanner() {
       if (duel) return showDuelBanner();
@@ -14728,7 +14855,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       parent: "deltacards",
       name: "Deltacards Editor",
       key: "deltacards.editor.enabled",
-      note: "Make your own cards with blocks. Open it with the DC Editor button or F8."
+      note: "Make your own cards with blocks. Open it with DCE in the footer, or F8."
     },
     {
       id: "dcDecks",
@@ -14873,11 +15000,11 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       sample.style.cssText = "display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle;";
       const draw2 = () => {
         sample.replaceChildren(...["Honey", "Coolant"].map((n) => {
-          const box = document.createElement("span");
+          const box2 = document.createElement("span");
           const pic2 = enchantPicture(n, el8.value);
-          box.style.cssText = "width:44px;height:50px;border:1px solid #555;background:rgba(0,0,0,.6) center/100% 100% no-repeat;";
-          if (pic2) box.style.backgroundImage = `url("${pic2.replace(/"/g, "%22")}")`;
-          return box;
+          box2.style.cssText = "width:44px;height:50px;border:1px solid #555;background:rgba(0,0,0,.6) center/100% 100% no-repeat;";
+          if (pic2) box2.style.backgroundImage = `url("${pic2.replace(/"/g, "%22")}")`;
+          return box2;
         }));
       };
       el8.addEventListener("change", draw2);
@@ -15400,7 +15527,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, \`{Card name}\` for a card, \`_text_\` to underline, \`[[text]]\` for Switch, and \`\\word\` to leave a word alone. It works in decks, in matches and in the editor's preview.
 - **Legacy Boss Mode:** the deck list shows each deck in its soul's colour.
 - **Legacy Boss Mode:** fight bosses with your Deltacards decks. They come first in the deck list. If a custom card can't be loaded, the match says which one instead of starting.
-- **Deltacards Editor:** make your own cards, artifacts, quests and enchantments with blocks, one power per tab, checked by the engine. Open it with the **DC Editor** button (bottom left) or F8. **Find a card** shows any game card as blocks to copy, and **Test my Card** plays your cards against a CPU.
+- **Deltacards Editor:** make your own cards, artifacts, quests and enchantments with blocks, one power per tab, checked by the engine. Open it with **DCE** in the footer, or F8. **Find a card** shows any game card as blocks to copy, and **Test my Card** plays your cards against a CPU.
 - **Deltacards Editor:** artifacts and quests use a small sprite, like the game's (64\xD764). Quests use Deltacards' default meter with the quest's sprite.
 - **Deltacards Editor:** **Show Advanced Mode** (Deltacards tab) adds Advanced mode, for writing cards in Deltacards Python. **Enable AI Compatibility** adds **Copy AI brief**: paste it to an AI with your idea, paste its code back and turn it into blocks. If something's wrong, **Copy this for the AI** tells it what to fix. Both are off until you turn them on.
 - **Deltacards Editor: Help me.** Four short lessons in the editor that light up where to click: what's where, make your first card, test it in a match, and build one card from parts of three others. Each step can also do itself for you.
@@ -15910,9 +16037,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     if (!BootstrapDialog2) return;
     const wrapper = el("div");
     wrapper.appendChild(el("p", { textContent: intro }));
-    const box = el("textarea", { readOnly: true, value: code2, spellcheck: false }, TEXTAREA_STYLE);
-    box.addEventListener("focus", () => box.select());
-    wrapper.appendChild(box);
+    const box2 = el("textarea", { readOnly: true, value: code2, spellcheck: false }, TEXTAREA_STYLE);
+    box2.addEventListener("focus", () => box2.select());
+    wrapper.appendChild(box2);
     const status = el("div", { textContent: `${code2.length.toLocaleString()} characters` }, { marginTop: "4px", opacity: "0.7", fontSize: "0.9em" });
     wrapper.appendChild(status);
     BootstrapDialog2.show({
@@ -15923,7 +16050,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           label: "Copy",
           cssClass: "btn-primary",
           action: async () => {
-            const ok = await copyText(code2, box);
+            const ok = await copyText(code2, box2);
             status.textContent = ok ? "Copied to your clipboard." : "Couldn't copy automatically - select the text and copy it yourself.";
           }
         },
@@ -15940,14 +16067,14 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     if (!BootstrapDialog2) return;
     const wrapper = el("div");
     wrapper.appendChild(el("p", { textContent: intro }));
-    const box = el("textarea", { placeholder: "Paste the code here\u2026", spellcheck: false }, TEXTAREA_STYLE);
-    wrapper.appendChild(box);
+    const box2 = el("textarea", { placeholder: "Paste the code here\u2026", spellcheck: false }, TEXTAREA_STYLE);
+    wrapper.appendChild(box2);
     const file = el("input", { type: "file", accept: ".txt,text/plain" }, { display: "none" });
     file.addEventListener("change", () => {
       const f = file.files && file.files[0];
       if (!f) return;
       f.text().then((t2) => {
-        box.value = t2.trim();
+        box2.value = t2.trim();
         status.textContent = `Loaded ${f.name}.`;
         status.style.color = "";
       });
@@ -15955,7 +16082,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     wrapper.appendChild(file);
     const status = el("div", {}, { marginTop: "4px", minHeight: "1.2em" });
     wrapper.appendChild(status);
-    let busy2 = false;
+    let busy3 = false;
     BootstrapDialog2.show({
       title,
       message: wrapper,
@@ -15965,18 +16092,18 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           label: actionLabel,
           cssClass: "btn-primary",
           action: async (d) => {
-            if (busy2) return;
-            busy2 = true;
+            if (busy3) return;
+            busy3 = true;
             status.style.color = "";
             status.textContent = "Reading code\u2026";
             try {
-              await onSubmit(box.value);
+              await onSubmit(box2.value);
               d.close();
             } catch (e) {
               status.style.color = "#f66";
               status.textContent = e && e.message ? e.message : String(e);
             } finally {
-              busy2 = false;
+              busy3 = false;
             }
           }
         },
@@ -16453,7 +16580,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   };
   function deviceCodeBox(el8, { onClose } = {}) {
-    const box = el8("div", { className: "wz-acct-device" });
+    const box2 = el8("div", { className: "wz-acct-device" });
     const status = el8("p", { className: "wz-acct-status" });
     let timer2 = null;
     const stop = () => {
@@ -16462,12 +16589,12 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     };
     const make = async () => {
       stop();
-      box.replaceChildren(el8("p", { textContent: "Making a code\u2026" }));
+      box2.replaceChildren(el8("p", { textContent: "Making a code\u2026" }));
       let r;
       try {
         r = await linkShare();
       } catch (e) {
-        box.replaceChildren(el8("p", { textContent: e.code === "rate_limited" ? e.message || "Too many codes. Try again later." : e.message || "Couldn't reach the Wizascript server.", style: "color:#f77" }));
+        box2.replaceChildren(el8("p", { textContent: e.code === "rate_limited" ? e.message || "Too many codes. Try again later." : e.message || "Couldn't reach the Wizascript server.", style: "color:#f77" }));
         return;
       }
       const code2 = el8("code", { textContent: r.code, style: "user-select:all;font-size:20px;letter-spacing:2px;padding:2px 10px;background:#000;border:1px solid #666" });
@@ -16476,7 +16603,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       again.addEventListener("click", make);
       const tick = () => {
         const ms = r.expiresAt - Date.now();
-        if (!box.isConnected) return stop();
+        if (!box2.isConnected) return stop();
         if (ms <= 0) {
           stop();
           left.textContent = "Expired.";
@@ -16487,7 +16614,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       };
       timer2 = setInterval(tick, 1e3);
       tick();
-      box.replaceChildren(
+      box2.replaceChildren(
         el8("p", {}, code2),
         r.carries ? el8("p", { textContent: `It also brings your gallery key (${r.carries.name}, ${r.carries.role}) to that device.` }) : null,
         r.keyDropped ? el8("p", { textContent: "Your gallery key isn't valid anymore, so the code doesn't bring it.", style: "color:#f77" }) : null,
@@ -16498,21 +16625,21 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     };
     make();
     if (onClose) onClose(stop);
-    return box;
+    return box2;
   }
   function codeEntry(el8, onLinked) {
     const input = el8("input", { type: "text", className: "form-control", placeholder: "WZL-XXXX-XXXX", autocomplete: "off", spellcheck: false, style: "display:inline-block;width:170px;text-transform:uppercase" });
     const go = el8("button", { type: "button", className: "btn btn-sm btn-default", textContent: "Link with code" });
     const status = el8("small", { style: "display:block;margin-top:4px" });
-    let busy2 = false;
+    let busy3 = false;
     const submit = async () => {
-      if (busy2) return;
+      if (busy3) return;
       if (!isDeviceCode(input.value)) {
         status.textContent = "Codes look like WZL-XXXX-XXXX.";
         status.style.color = "#f77";
         return;
       }
-      busy2 = true;
+      busy3 = true;
       go.disabled = true;
       status.textContent = "Checking\u2026";
       status.style.color = "#7f7";
@@ -16523,7 +16650,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         status.textContent = e.message;
         status.style.color = "#f77";
       }
-      busy2 = false;
+      busy3 = false;
       go.disabled = false;
     };
     go.addEventListener("click", submit);
@@ -18284,7 +18411,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       points: () => [
         "Pick a <b>Play deck</b> (a full 25-card deck with artifacts; your Deltacards decks come first), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.",
         "Click a boss's name to read its soul passive. Bad Time bosses have extra HP and a Bad Time effect.",
-        "The first match loads the game engine (about 30 MB, then cached). Press <b>Play</b> when the bar is done.",
+        "The first match downloads the game engine (about 6 MB, then it's kept). Press <b>Play</b> when the bar is done.",
         'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.',
         "With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it. A deck with custom cards can't be watched."
       ]
@@ -18302,12 +18429,12 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         "<b>Bosses</b>: with Legacy Boss Mode on, you can host a game as a boss.",
         "<b>Watching</b>: live matches are on the home page. Click a player to watch their side. Only their friends see their hand.",
         "Nothing here is sent to Undercards, and nothing counts for quests, Elo or rewards.",
-        `It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time loads about 30 MB, then it's cached.`
+        `It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time downloads about 6 MB, then it's kept.`
       ]
     },
     dcEditor: {
       tab: "Deltacards",
-      pages: "every page but matches: the DC Editor button at the bottom left, or F8",
+      pages: "every page but matches: DCE in the footer, or F8",
       summary: "Make your own cards, artifacts, quests, enchantments and souls with blocks. The Deltacards engine checks them.",
       points: () => [
         "New to it? <b>? Help me</b> at the top has short lessons: make a card, test it, build one from other cards.",
@@ -18434,11 +18561,11 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           if (!row2) return;
           const label2 = row2.querySelector("label");
           if (label2) label2.style.fontWeight = "bold";
-          const box = document.createElement("div");
-          box.className = "wizascript-guide";
-          box.style.cssText = BOX_STYLE;
-          box.innerHTML = guideHtml(id);
-          row2.appendChild(box);
+          const box2 = document.createElement("div");
+          box2.className = "wizascript-guide";
+          box2.style.cssText = BOX_STYLE;
+          box2.innerHTML = guideHtml(id);
+          row2.appendChild(box2);
         });
       }
       const toggle = PLUGINS.find((p) => p.id === id);
@@ -18545,9 +18672,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       let used = 0;
       let end = start;
       while (end < widths.length) {
-        const next = used + widths[end] + (end > start ? GAP_PX : 0);
-        if (next > room && end > start) break;
-        used = next;
+        const next2 = used + widths[end] + (end > start ? GAP_PX : 0);
+        if (next2 > room && end > start) break;
+        used = next2;
         end++;
       }
       pages.push({ start, end });
@@ -21842,7 +21969,7 @@ Version: v${version}`;
       if (!type || !type.onGameEvent) return;
       type.onGameEvent(event, {
         getCount: () => instance.count,
-        setCount: (next) => setCount(id, next)
+        setCount: (next2) => setCount(id, next2)
       });
     });
   }
@@ -22402,8 +22529,8 @@ Version: v${version}`;
       showSaveButton: true
     });
     liveWidgets.set(tempId, { ...parts, unsubscribe: null });
-    function setLocalCount(next) {
-      count = Math.max(0, next);
+    function setLocalCount(next2) {
+      count = Math.max(0, next2);
       parts.countEl.text("\xD7" + count);
       if (sprites && sprites.length > 1) parts.setSprite(spriteForCount(adHocDef, count));
     }
@@ -23654,10 +23781,10 @@ Version: v${version}`;
       if (tb === null) return -1;
       return ta - tb;
     });
-    const next = sorted[0];
-    logDebug(`Chose gameId=${next.gameId}, playerId=${next.playerId}, elapsed=${next.time} (levels: ${next.levels.join(", ")}). ${pool.length} candidate(s) considered.`);
+    const next2 = sorted[0];
+    logDebug(`Chose gameId=${next2.gameId}, playerId=${next2.playerId}, elapsed=${next2.time} (levels: ${next2.levels.join(", ")}). ${pool.length} candidate(s) considered.`);
     showCountdown(plugin2, CONFIG.countdownSeconds, () => {
-      location.href = `/Spectate?gameId=${next.gameId}&playerId=${next.playerId}`;
+      location.href = `/Spectate?gameId=${next2.gameId}&playerId=${next2.playerId}`;
     });
   }
   var switching = false;
@@ -26000,26 +26127,26 @@ Version: v${version}`;
   // packages/misc/tier-list/preview.js
   function attachPreview({ root, signal, isDragging, getDelayMs = () => 2e3 }) {
     let timer2 = null;
-    let box = null;
+    let box2 = null;
     let lastX = 0;
     let lastY = 0;
     function hide() {
       clearTimeout(timer2);
       timer2 = null;
-      if (box) box.remove();
-      box = null;
+      if (box2) box2.remove();
+      box2 = null;
     }
     function position() {
-      if (!box) return;
-      const r = box.getBoundingClientRect();
+      if (!box2) return;
+      const r = box2.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       let left = lastX + 18;
       let top = lastY + 12;
       if (left + r.width > vw - 4) left = Math.max(4, lastX - r.width - 18);
       if (top + r.height > vh - 4) top = Math.max(4, vh - r.height - 4);
-      box.style.left = left + "px";
-      box.style.top = top + "px";
+      box2.style.left = left + "px";
+      box2.style.top = top + "px";
     }
     function render3(item2) {
       const el8 = document.createElement("div");
@@ -26052,14 +26179,14 @@ Version: v${version}`;
       clearTimeout(timer2);
       timer2 = null;
       const tile2 = overTile;
-      if (!tile2 || pressed || isDragging() || box) return;
+      if (!tile2 || pressed || isDragging() || box2) return;
       if (tile2.classList.contains("wz-tl-text")) return;
       timer2 = setTimeout(() => {
         if (pressed || isDragging() || !tile2.isConnected || overTile !== tile2) return;
         const item2 = resolveItem(tile2.dataset.key);
-        box = render3(item2);
-        box.dataset.key = tile2.dataset.key;
-        document.body.appendChild(box);
+        box2 = render3(item2);
+        box2.dataset.key = tile2.dataset.key;
+        document.body.appendChild(box2);
         position();
       }, getDelayMs());
     }
@@ -26582,9 +26709,9 @@ Version: v${version}`;
   function toggleCardTag(cardId, tagId) {
     const current = data.cardTags[cardId] || [];
     const has = current.includes(tagId);
-    const next = has ? current.filter((t2) => t2 !== tagId) : [...current, tagId];
-    if (next.length) {
-      data.cardTags[cardId] = next;
+    const next2 = has ? current.filter((t2) => t2 !== tagId) : [...current, tagId];
+    if (next2.length) {
+      data.cardTags[cardId] = next2;
     } else {
       delete data.cardTags[cardId];
     }
@@ -27639,15 +27766,15 @@ Version: v${version}`;
     if (!desc || !head.length) return null;
     return { ink, border, bg, head, desc, lines: textLines(ink, w, desc) };
   }
-  function textLines(ink, w, box) {
+  function textLines(ink, w, box2) {
     const rowHas = (y) => {
-      for (let x = box.x0; x <= box.x1; x++) if (ink[y * w + x]) return true;
+      for (let x = box2.x0; x <= box2.x1; x++) if (ink[y * w + x]) return true;
       return false;
     };
     const rows2 = [];
     let s = -1;
-    for (let y = box.y0; y <= box.y1 + 1; y++) {
-      const on = y <= box.y1 && rowHas(y);
+    for (let y = box2.y0; y <= box2.y1 + 1; y++) {
+      const on = y <= box2.y1 && rowHas(y);
       if (on && s < 0) s = y;
       else if (!on && s >= 0) {
         rows2.push([s, y - 1]);
@@ -27665,18 +27792,18 @@ Version: v${version}`;
       };
       const words3 = [];
       let ws2 = -1, empty = 0;
-      for (let x = box.x0; x <= box.x1 + gap; x++) {
-        if (x <= box.x1 && colHas(x)) {
+      for (let x = box2.x0; x <= box2.x1 + gap; x++) {
+        if (x <= box2.x1 && colHas(x)) {
           if (ws2 < 0) ws2 = x;
           empty = 0;
-        } else if (ws2 >= 0 && (++empty >= gap || x > box.x1)) {
+        } else if (ws2 >= 0 && (++empty >= gap || x > box2.x1)) {
           words3.push([ws2, x - empty]);
           ws2 = -1;
           empty = 0;
         }
       }
       const ends = /* @__PURE__ */ new Map();
-      for (let x = box.x0; x <= box.x1; x++) {
+      for (let x = box2.x0; x <= box2.x1; x++) {
         for (let y = y1; y >= y0; y--) if (ink[y * w + x]) {
           ends.set(y, (ends.get(y) || 0) + 1);
           break;
@@ -27696,8 +27823,8 @@ Version: v${version}`;
     gaps.sort((a, b) => a - b);
     const space = gaps.length ? gaps[gaps.length >> 1] : gap + 2;
     lines.forEach((ln, i) => {
-      const next = lines[i + 1];
-      ln.forced = !!next && next.words.length > 0 && ln.words.length > 0 && ln.words[ln.words.length - 1][1] + space + (next.words[0][1] - next.words[0][0] + 1) <= box.x1 - 2;
+      const next2 = lines[i + 1];
+      ln.forced = !!next2 && next2.words.length > 0 && ln.words.length > 0 && ln.words[ln.words.length - 1][1] + space + (next2.words[0][1] - next2.words[0][0] + 1) <= box2.x1 - 2;
     });
     const pitches = [];
     for (let i = 1; i < lines.length; i++) pitches.push(lines[i].y0 - lines[i - 1].y0);
@@ -28122,8 +28249,8 @@ Version: v${version}`;
   async function cropTheme(file) {
     if (!document.getElementById("wz-th-css")) document.head.append(el2("style", { id: "wz-th-css", textContent: CSS4 }));
     stopTheme();
-    const box = el2("div", { className: "wz-th-box" }, el2("b", { className: "t", textContent: "Card theme" }), el2("div", { className: "note", textContent: "Reading the file\u2026" }));
-    const back = el2("div", { className: "wz-th-back", id: "wz-theme-crop" }, box);
+    const box2 = el2("div", { className: "wz-th-box" }, el2("b", { className: "t", textContent: "Card theme" }), el2("div", { className: "note", textContent: "Reading the file\u2026" }));
+    const back = el2("div", { className: "wz-th-back", id: "wz-theme-crop" }, box2);
     document.body.append(back);
     for (const ev of ["keydown", "keyup", "keypress"]) back.addEventListener(ev, (e) => e.stopPropagation());
     let finish;
@@ -28161,7 +28288,7 @@ Version: v${version}`;
     };
     window.addEventListener("keydown", esc5, true);
     const fail = (text) => {
-      box.replaceChildren(el2("b", { className: "t", textContent: "Card theme" }), el2("div", { className: "note", id: "wz-th-error", textContent: text }), el2("div", { className: "wz-th-row" }, el2("button", { textContent: "Close", onclick: () => close(null) })));
+      box2.replaceChildren(el2("b", { className: "t", textContent: "Card theme" }), el2("div", { className: "note", id: "wz-th-error", textContent: text }), el2("div", { className: "wz-th-row" }, el2("button", { textContent: "Close", onclick: () => close(null) })));
     };
     let buf;
     try {
@@ -28183,7 +28310,7 @@ Version: v${version}`;
     const said = el2("span", { className: "note" });
     const play = el2("button", { id: "wz-th-play", textContent: "\u25B6 Listen" });
     const use = el2("button", { className: "go", id: "wz-th-use", textContent: "Use this part" });
-    box.replaceChildren(
+    box2.replaceChildren(
       el2("b", { className: "t", textContent: "Card theme" }),
       el2("div", { className: "note", textContent: D > THEME_SECONDS ? `A theme can be up to ${THEME_SECONDS} seconds. Drag the yellow window over the part you want.` : "Drag the edges if you want it shorter." }),
       wave,
@@ -28354,13 +28481,13 @@ Version: v${version}`;
       if (!UC) tries2.reverse();
       const img = h("img", { alt: "", title: pw.word || "" });
       let n = 0;
-      const box = h("span", { style: { right: i * 20 + "px" } }, img, pw.count ? h("b", { text: String(pw.count) }) : null);
+      const box2 = h("span", { style: { right: i * 20 + "px" } }, img, pw.count ? h("b", { text: String(pw.count) }) : null);
       img.addEventListener("error", () => {
         if (++n < tries2.length) img.src = tries2[n];
-        else box.remove();
+        else box2.remove();
       });
       img.src = tries2[0];
-      return box;
+      return box2;
     }));
   }
   function themeSpot(p) {
@@ -29210,24 +29337,24 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   function neededRecords(records, ids) {
     const all = new Map(records.filter((r) => r && r.contentId && r.definition).map((r) => [r.contentId, r]));
     const out = /* @__PURE__ */ new Map();
-    const todo = [...ids];
+    const todo2 = [...ids];
     for (const id of ids) if (isSoul(all.get(id))) {
-      for (const r of all.values()) if (r.kind === "spell" && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo.push(r.contentId);
+      for (const r of all.values()) if (r.kind === "spell" && isReady(r) && soulsOf(r.definition).includes(soulKey(id))) todo2.push(r.contentId);
     }
     const key3 = (r, n) => `${r.wzPost || ""}|${String(n || "").trim().toLowerCase()}`;
     const byName = new Map([...all.values()].map((r) => [key3(r, r.definition.name), r.contentId])), byNumber = new Map([...all.keys()].map((id) => [String(numericId(id)), id]));
-    while (todo.length) {
-      const id = todo.pop();
+    while (todo2.length) {
+      const id = todo2.pop();
       const r = all.get(id);
       if (!r || out.has(id)) continue;
       out.set(id, r);
       const text = JSON.stringify([r.definition, r.implementation]);
       eachNamed(r.implementation, (node, n) => {
         const o = byName.get(key3(r, n));
-        if (o) todo.push(o);
+        if (o) todo2.push(o);
       });
-      for (const [, n] of text.matchAll(/\{\{(?:CARD|ARTIFACT):(\d+)/g)) if (byNumber.has(n)) todo.push(byNumber.get(n));
-      for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text.includes(other) || isSoul(o) && text.includes(soulKey(other)))) todo.push(other);
+      for (const [, n] of text.matchAll(/\{\{(?:CARD|ARTIFACT):(\d+)/g)) if (byNumber.has(n)) todo2.push(byNumber.get(n));
+      for (const [other, o] of all) if (!out.has(other) && (o.wzHelperOf === id || text.includes(other) || isSoul(o) && text.includes(soulKey(other)))) todo2.push(other);
     }
     return [...out.values()];
   }
@@ -29275,116 +29402,205 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     return o;
   }
   var isPoolId = (id) => Number.isInteger(id) && id > 71e5 && id < 7100900;
-  var POOL_ART = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/";
+  var GALLERY_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
   var POOL_SRC = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/";
-  var POOL_VIEW = POOL_SRC + "view.json";
+  var reading = { wait: 1500 };
+  async function readFile2(url, parse3) {
+    const box2 = await (async () => caches.open("wizascript-gallery"))().catch(() => null);
+    const copy3 = async () => {
+      try {
+        const had = box2 && await box2.match(url);
+        return had ? parse3(await had.text()) : null;
+      } catch (e) {
+        return null;
+      }
+    };
+    const news = (async () => {
+      const stop = new AbortController();
+      const timer2 = setTimeout(() => stop.abort(), 1e4);
+      try {
+        const r = await fetch(url, { cache: "no-cache", signal: stop.signal });
+        if (!r.ok) throw new Error(`${r.status} for ${url}`);
+        const text = await r.text();
+        const got2 = parse3(text);
+        if (box2) box2.put(url, new Response(text)).catch(() => {
+        });
+        return got2;
+      } finally {
+        clearTimeout(timer2);
+      }
+    })();
+    let why = null;
+    const first = await Promise.race([news.catch((e) => {
+      why = e;
+      return null;
+    }), new Promise((ok) => setTimeout(ok, reading.wait, null))]);
+    if (first) return first;
+    const old = await copy3();
+    if (why) console.warn("[Wizascript] A gallery file was not read.", why);
+    return old || news;
+  }
   var POOL_COPY = "underscript.plugin.Wizascript.deltacards.decks.pool";
   var poolGot = null;
   var usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
   var tidy = (v) => {
-    for (const c of v.cards || []) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text);
+    if (!usable(v)) throw new Error("unknown format");
+    for (const c of v.cards) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text);
     return v;
   };
   function readPool() {
     if (!poolGot) poolGot = (async () => {
       try {
-        const stop = new AbortController();
-        setTimeout(() => stop.abort(), 6e3);
-        const r = await fetch(`${POOL_VIEW}?t=${Math.floor(Date.now() / 6e4)}`, { signal: stop.signal });
-        if (!r.ok) throw new Error(String(r.status));
-        const t2 = await r.text();
-        const v = JSON.parse(t2);
-        if (!usable(v)) throw new Error("unknown format");
-        try {
-          localStorage.setItem(POOL_COPY, t2);
-        } catch (e) {
-        }
-        return tidy(v);
+        localStorage.removeItem(POOL_COPY);
       } catch (e) {
-        console.warn("[Wizascript] The gallery cards for Deltacards decks were not read.", e);
+      }
+      try {
+        return await readFile2(`${POOL_SRC}view.json`, (t2) => tidy(JSON.parse(t2)));
+      } catch (e) {
         poolGot = null;
-        try {
-          const v = JSON.parse(localStorage.getItem(POOL_COPY));
-          return usable(v) ? tidy(v) : null;
-        } catch (x) {
-          return null;
-        }
+        return null;
       }
     })();
     return poolGot;
   }
-  var artGot = null;
-  function poolArt() {
-    if (!artGot) artGot = (async () => {
-      const view = await readPool();
-      if (!view || !/^[0-9a-f]+$/.test(view.art || "")) return null;
-      const url = `${POOL_SRC}art.json?v=${view.art}`;
-      const read5 = (t2) => {
-        const v = JSON.parse(t2);
-        if (!v || v.format !== 1 || !v.art) throw new Error("unknown format");
-        return v.art;
-      };
-      let box = null;
-      let art = null;
-      try {
-        box = await caches.open("wizascript-pictures");
-        const had = await box.match(url);
-        if (had) art = read5(await had.text());
-      } catch (e) {
-      }
-      for (let i = 0; !art && i < 4; i++) {
-        const stop = new AbortController();
-        const timer2 = setTimeout(() => stop.abort(), 2e4);
-        try {
-          if (i) await new Promise((r2) => setTimeout(r2, 1e3 * 2 ** i));
-          const r = await fetch(url, { signal: stop.signal });
-          if (r.status === 404) break;
-          if (!r.ok) throw new Error(String(r.status));
-          const t2 = await r.text();
-          art = read5(t2);
-          if (box) try {
-            for (const k of await box.keys()) await box.delete(k);
-            await box.put(url, new Response(t2));
-          } catch (e) {
-          }
-        } catch (e) {
-          if (i === 3) console.warn("[Wizascript] The gallery cards' pictures were not read.", e);
-        } finally {
-          clearTimeout(timer2);
-        }
-      }
-      if (!art) {
-        artGot = null;
-        return null;
-      }
-      const urls = /* @__PURE__ */ new Map();
-      const has = (k) => Object.prototype.hasOwnProperty.call(art, k);
-      const bytes2 = (k) => has(k) ? Uint8Array.from(atob(art[k]), (c) => c.charCodeAt(0)) : null;
-      for (const s of view.souls || []) if (s && s.art && has(s.art)) {
-        const u = await soulSprite(new Blob([bytes2(s.art)], { type: "image/png" }));
-        if (u) urls.set(s.art, u);
-      }
-      return { bytes: bytes2, url: (k) => {
-        if (!has(k)) return null;
-        if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes2(k)], { type: "image/png" })));
-        return urls.get(k);
-      } };
-    })();
-    return artGot;
-  }
   var isPoolSoul = (key3) => /^WZS7100000000/.test(String(key3 || ""));
-  function poolSouls(view, art) {
+  function poolSouls(view, pics2) {
     return (view && view.souls || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
       const [color, color2] = [].concat(s.colors || []).map(hex);
-      return { key: s.key, id: null, name: (cleanName(s.name) || "Soul").toUpperCase(), color: color || "#ffffff", color2: color2 || null, text: cleanText2(s.text), picture: art && s.art && art.url(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
+      return { key: s.key, id: null, name: (cleanName(s.name) || "Soul").toUpperCase(), color: color || "#ffffff", color2: color2 || null, text: cleanText2(s.text), picture: pics2 && pics2.get(s.art) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
     });
   }
   var poolEnchants = (v) => Object.fromEntries(Object.entries(v && v.text || {}).filter(([k]) => !k.endsWith("-desc")).map(([k, n]) => [noDollar(n), k.replace(/^enchant-/, "").toUpperCase().replace(/-/g, "_")]));
   var noDollar = (t2) => String(t2 != null ? t2 : "").replace(/\$/g, "\uFF04");
 
+  // packages/deltacards/pictures.js
+  var AT_ONCE = 6;
+  var WAITS = [600, 1800, 5e3];
+  var KEEP = 2e3;
+  var MIRROR = "https://cdn.jsdelivr.net/gh/theWiza2341/Wizascript@gallery/";
+  var here = /* @__PURE__ */ new Map();
+  var asked = /* @__PURE__ */ new Map();
+  var todo = [];
+  var busy = 0;
+  var isGalleryPicture = (u) => typeof u === "string" && u.startsWith(GALLERY_RAW);
+  var pictureNow = (u) => isGalleryPicture(u) ? here.get(u) || null : u || null;
+  function loadPicture(u) {
+    if (!isGalleryPicture(u)) return Promise.resolve(u || null);
+    if (!asked.has(u)) asked.set(u, new Promise((ok) => {
+      todo.push([u, ok]);
+      next();
+    }));
+    return asked.get(u);
+  }
+  async function pictureBlob(u) {
+    const at2 = await loadPicture(u);
+    return at2 ? (await fetch(at2)).blob() : null;
+  }
+  function next() {
+    while (busy < AT_ONCE && todo.length) {
+      const [u, ok] = todo.pop();
+      busy++;
+      picture(u).then((blob) => {
+        here.set(u, blob ? URL.createObjectURL(blob) : null);
+      }, (e) => {
+        asked.delete(u);
+        console.warn("[Wizascript] A card's picture was not read.", u, String(e && e.message || e));
+      }).then(() => {
+        busy--;
+        ok(here.get(u) || null);
+        next();
+      });
+    }
+  }
+  var box = null;
+  var store = () => box = box || (async () => {
+    try {
+      caches.delete("wizascript-pictures").catch(() => {
+      });
+      return await caches.open("wizascript-art");
+    } catch (e) {
+      return null;
+    }
+  })();
+  async function picture(u) {
+    const kept = await store();
+    try {
+      const had = kept && await kept.match(u);
+      if (had) return await had.blob();
+    } catch (e) {
+    }
+    const blob = await download(u) || await spare(u);
+    if (blob && kept) {
+      kept.put(u, new Response(blob, { headers: { "content-type": "image/png" } })).catch(() => {
+      });
+      tidy2(kept);
+    }
+    return blob;
+  }
+  var isPng = async (blob) => {
+    const b = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+    return b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71;
+  };
+  async function download(u) {
+    for (let i = 0; ; i++) {
+      let why;
+      for (const from of [u, MIRROR + u.slice(GALLERY_RAW.length)]) {
+        const stop = new AbortController();
+        const timer2 = setTimeout(() => stop.abort(), 15e3);
+        try {
+          const r = await fetch(from, { signal: stop.signal });
+          if (r.status === 404 && from === u) return null;
+          if (!r.ok) throw new Error(String(r.status));
+          const blob = await r.blob();
+          if (!await isPng(blob)) throw new Error("not a picture");
+          return blob;
+        } catch (e) {
+          why = why || e;
+        } finally {
+          clearTimeout(timer2);
+        }
+      }
+      if (i >= WAITS.length) throw why;
+      await new Promise((ok) => setTimeout(ok, WAITS[i]));
+    }
+  }
+  var tidied = false;
+  function tidy2(kept) {
+    if (tidied) return;
+    tidied = true;
+    setTimeout(async () => {
+      try {
+        const keys = await kept.keys();
+        for (const k of keys.slice(0, Math.max(0, keys.length - KEEP))) await kept.delete(k);
+      } catch (e) {
+      }
+    }, 1e4);
+  }
+  var packed = null;
+  function spareFile() {
+    if (!packed) packed = (async () => {
+      const view = await readPool();
+      if (!view || !/^[0-9a-f]+$/.test(view.art || "")) return {};
+      const r = await fetch(`${POOL_SRC}art.json?v=${view.art}`, { cache: "force-cache" });
+      if (!r.ok) throw new Error(String(r.status));
+      const v = await r.json();
+      return v && v.format === 1 && v.art || {};
+    })().catch((e) => {
+      packed = null;
+      throw e;
+    });
+    return packed;
+  }
+  async function spare(u) {
+    const key3 = (/^art\/([0-9a-z]{3,8}-\d{1,2})(?:-[0-9a-f]+)?\.png$/.exec(u.slice(GALLERY_RAW.length)) || [])[1];
+    if (!key3) return null;
+    const art = await spareFile();
+    if (!Object.prototype.hasOwnProperty.call(art, key3)) return null;
+    return new Blob([Uint8Array.from(atob(art[key3]), (c) => c.charCodeAt(0))], { type: "image/png" });
+  }
+
   // packages/deltacards/collection.js
   var KEY4 = "underscript.plugin.Wizascript.deltacards.collection";
-  var RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
   var POST = /^[0-9a-z]{3,8}$/;
   function readCollection() {
     try {
@@ -29406,7 +29622,11 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   function setAll(on) {
     writeCollection({ ...readCollection(), all: !!on });
   }
-  var store = async () => {
+  var hasAdded = () => {
+    const c = readCollection();
+    return c.all || Object.keys(c.posts).length > 0;
+  };
+  var store2 = async () => {
     try {
       return await caches.open("wizascript-gallery");
     } catch (e) {
@@ -29418,39 +29638,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   function galleryIndex(force) {
     if (!got || force || Date.now() - at > 6e4) {
       at = Date.now();
-      const mine3 = got = (async () => {
-        const box = await store();
-        const copy3 = `${RAW}index.json`;
-        let text = null;
-        try {
-          const stop = new AbortController();
-          const timer2 = setTimeout(() => stop.abort(), 8e3);
-          try {
-            const r = await fetch(`${copy3}?t=${Math.floor(Date.now() / 6e4)}`, { signal: stop.signal });
-            if (!r.ok) throw new Error(String(r.status));
-            text = await r.text();
-            readIndex(text);
-          } finally {
-            clearTimeout(timer2);
-          }
-          if (box) box.put(copy3, new Response(text)).catch(() => {
-          });
-        } catch (e) {
-          console.warn("[Wizascript] The Card Gallery was not read.", e);
-          text = null;
-          if (got === mine3) got = null;
-          try {
-            const had = box && await box.match(copy3);
-            if (had) text = await had.text();
-          } catch (x) {
-          }
-        }
-        try {
-          return text ? readIndex(text) : null;
-        } catch (e) {
-          return null;
-        }
-      })();
+      const mine3 = got = readFile2(`${GALLERY_RAW}index.json`, readIndex).catch(() => {
+        if (got === mine3) got = null;
+        return null;
+      });
     }
     return got;
   }
@@ -29466,6 +29657,26 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const m = /^([0-9a-z]{3,8})-(\d{1,2})(?:-|$)/.exec(art || "");
     return m ? [m[1], Number(m[2])] : null;
   };
+  function poolPicture(index, art) {
+    const k = splitKey(art);
+    if (!k) return null;
+    const p = index && index.posts.get(k[0]);
+    const x = p && p.parts[k[1]];
+    return x && (x.art || !x.picture || x.type === "Enchantment") ? artUrl(x.art) : `${GALLERY_RAW}art/${k[0]}-${k[1]}.png`;
+  }
+  async function poolSoulPictures(view, index, want = () => true) {
+    const out = /* @__PURE__ */ new Map();
+    await Promise.all((view && view.souls || []).filter((s) => s && want(s.key)).map(async (s) => {
+      try {
+        const u = s.art && poolPicture(index, s.art);
+        const b = u && await pictureBlob(u);
+        const small = b && await soulSprite(b);
+        if (small) out.set(s.art, small);
+      } catch (e) {
+      }
+    }));
+    return out;
+  }
   function marksOf(part2, { rarity, kind }) {
     const dc = part2 && part2.dc;
     if (dc && (dc.pool || dc.id)) return { add: !!dc.add, random: !!dc.random, queue: !!dc.queue };
@@ -29504,10 +29715,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const path = post2.blocks;
     if (typeof path !== "string" || !path.startsWith(`blocks/${post2.id}-`) || !/^blocks\/[0-9a-z]+-[0-9a-f]+\.json$/.test(path)) return null;
     if (!readBlocks.has(path)) readBlocks.set(path, (async () => {
-      const url = RAW + path;
-      const box = await store();
+      const url = GALLERY_RAW + path;
+      const box2 = await store2();
       try {
-        const had = box && await box.match(url);
+        const had = box2 && await box2.match(url);
         if (had) return await had.json();
       } catch (e) {
       }
@@ -29517,7 +29728,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           if (!r.ok) throw new Error(String(r.status));
           const t2 = await r.text();
           const x = JSON.parse(t2);
-          if (box) box.put(url, new Response(t2)).catch(() => {
+          if (box2) box2.put(url, new Response(t2)).catch(() => {
           });
           return x;
         } catch (e) {
@@ -29532,7 +29743,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     })());
     return readBlocks.get(path);
   }
-  var artUrl = (p) => typeof p === "string" && /^art\/[a-z0-9-]{1,40}\.png$/.test(p) ? RAW + p : null;
+  var artUrl = (p) => typeof p === "string" && /^art\/[a-z0-9-]{1,40}\.png$/.test(p) ? GALLERY_RAW + p : null;
   var withArt = (post2) => ({ ...post2, parts: post2.parts.map((p) => ({ ...p, art: artUrl(p.art), picture: artUrl(p.picture) })) });
   async function postRecords(post2) {
     const blocks = await blocksOf(post2);
@@ -29545,7 +29756,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const to = galleryId(post2.id, id);
       text = text.split(id).join(to).split(flat(id)).join(flat(to)).split(soulKey(id)).join(soulKey(to)).replace(new RegExp(`(\\{\\{(?:CARD|ARTIFACT):)${numericId(id)}(?!\\d)`, "g"), `$1${numericId(to)}`);
     }
-    const pictures2 = new Map(Object.entries(pack.pictures).filter(([, u]) => typeof u === "string" && (u.startsWith(RAW) || /^data:image\/(png|jpeg|gif|webp);base64,/.test(u))).map(([id, u]) => [galleryId(post2.id, id), u]));
+    const pictures2 = new Map(Object.entries(pack.pictures).filter(([, u]) => typeof u === "string" && (u.startsWith(GALLERY_RAW) || /^data:image\/(png|jpeg|gif|webp);base64,/.test(u))).map(([id, u]) => [galleryId(post2.id, id), u]));
     const place2 = new Map(blocks.cards.map((id, n) => [id && galleryId(post2.id, id), n]).filter(([id]) => id));
     return { pictures: pictures2, records: JSON.parse(text).map((e) => {
       const n = place2.get(e.contentId);
@@ -29557,8 +29768,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   }
   var hasBlocks = (post2) => !!post2 && typeof post2.blocks === "string" && post2.parts.some((p) => p.dc && p.dc.id && p.dc.add);
   var canAdd = (post2, items) => hasBlocks(post2) || items.some((i) => i.post === post2.id && i.add && i.kind !== "quest");
-  async function readAll(W2) {
-    const [db, view, index] = await Promise.all([readDb(W2), readPool(), galleryIndex()]);
+  async function readAll(W2, gallery = true) {
+    const [db, view, index] = await Promise.all([readDb(W2), gallery ? readPool() : null, gallery ? galleryIndex() : null]);
     const c = readCollection();
     const added = (id) => c.all || Object.prototype.hasOwnProperty.call(c.posts, id);
     const mine3 = db && db.entities || [];
@@ -29598,6 +29809,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     return out;
   }
   async function randomList() {
+    if (!hasAdded()) return [];
     const [view, index] = await Promise.all([readPool(), galleryIndex()]);
     if (!index) return [];
     const c = readCollection();
@@ -29788,10 +30000,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       s.textContent = CSS5;
       (document.head || document.documentElement).append(s);
     }
-    const box = document.createElement("div");
+    const box2 = document.createElement("div");
     const grid = document.createElement("div");
     grid.className = "wz-duel-cards";
-    box.append(grid);
+    box2.append(grid);
     let art = /* @__PURE__ */ new Map();
     let shared2 = /* @__PURE__ */ new Map();
     let open = true;
@@ -29849,7 +30061,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       if (b) b.textContent = label2();
       await load4();
     } });
-    const dialog3 = W2.BootstrapDialog.show({ title: `${name}'s own cards`, size: W2.BootstrapDialog.SIZE_WIDE, message: () => W2.jQuery(box), onhidden: () => {
+    const dialog3 = W2.BootstrapDialog.show({ title: `${name}'s own cards`, size: W2.BootstrapDialog.SIZE_WIDE, message: () => W2.jQuery(box2), onhidden: () => {
       open = false;
     }, buttons: buttons2 });
     draw2();
@@ -29891,7 +30103,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const names = new Map(need.map((r) => [numericId(r.contentId), r.definition.name]));
     const name = (id) => names.get(id) || ((Array.isArray(W2.allCards) ? W2.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null;
     const blobOf = (id) => ((db.assets || []).find((a) => a && a.assetId === id) || {}).blob || null;
-    const picture = (r) => {
+    const picture2 = (r) => {
       const im = r.definition.image;
       if (!im) return null;
       if (im.source === "client") {
@@ -29909,7 +30121,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     for (const r of seen2) {
       const d = cleanDef(r.definition), type = TYPE[r.kind], soul = isSoul(r);
       if (!type) throw new Error(`"${d.name}" can't be in the gallery.`);
-      const src = picture(r) || (soul ? heart(d.wzSoul.color) : null);
+      const src = picture2(r) || (soul ? heart(d.wzSoul.color) : null);
       if (!src && type !== "Enchantment") throw new Error(`"${d.name}" needs a picture first. Click its art to add one.`);
       const tribes = [];
       for (const t2 of d.tribes || []) try {
@@ -30022,7 +30234,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   };
 
   // packages/card-maker/gallery/api.js
-  var GALLERY_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
+  var GALLERY_RAW2 = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
   var UPLOAD_MAX_ENTRIES = 10;
   var UPLOAD_MAX_PICTURES = 40;
   var UPLOAD_MAX_BYTES = 1.4 * 1024 * 1024;
@@ -30070,7 +30282,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var getContests = () => call("GET", "/v1/contests");
   var reviewPending = (key3) => admin("GET", "/v1/admin/pending", key3);
   var reviewPost = (key3, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key3);
-  var postBlocks = (path) => request("GET", GALLERY_RAW + path);
+  var postBlocks = (path) => request("GET", GALLERY_RAW2 + path);
   var reviewPlayMany = (key3, posts) => admin("POST", "/v1/admin/play", key3, { posts });
   var reviewPlay = (key3, id, play) => admin("POST", "/v1/admin/play", key3, { id, play });
   var reviewDecide = (key3, id, approve, reason, edits, play) => admin("POST", "/v1/admin/decide", key3, { id, approve: !!approve, reason: reason || "", ...edits ? { edits } : {}, ...play ? { play } : {} });
@@ -30094,7 +30306,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var myNoteReply = (id, text) => authed("POST", "/v1/thread/reply", { id, text });
   var myNoteClose = (id) => authed("POST", "/v1/thread/close", { id });
   var NOTE_MAX = 500;
-  var artUrl2 = (p) => typeof p === "string" && /^art\/[a-z0-9-]{1,40}\.png$/.test(p) ? GALLERY_RAW + p : "";
+  var artUrl2 = (p) => typeof p === "string" && /^art\/[a-z0-9-]{1,40}\.png$/.test(p) ? GALLERY_RAW2 + p : "";
   var validId = (p) => p && /^[0-9a-z]{3,8}$/.test(p.id);
   function withArt2(p) {
     return {
@@ -30118,15 +30330,15 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   }
   var withThemes = (themes) => (p) => ({ ...p, parts: p.parts.map(({ theme: _, ...c }, i) => themes[`${p.id}-${i}`] && canHaveTheme(c.type, c.rarity) ? { ...c, theme: themes[`${p.id}-${i}`] } : c) });
   async function getIndex() {
-    const [idx, themes] = await Promise.all([request("GET", `${GALLERY_RAW}index.json?t=${Math.floor(Date.now() / 6e4)}`), getThemes()]);
+    const [idx, themes] = await Promise.all([request("GET", `${GALLERY_RAW2}index.json?t=${Math.floor(Date.now() / 6e4)}`), getThemes()]);
     return (idx && Array.isArray(idx.posts) ? idx.posts : []).filter(validId).map(withArt2).map(withThemes(themes));
   }
   async function getKept() {
-    const x = await request("GET", `${GALLERY_RAW}index.json?t=${Math.floor(Date.now() / 6e4)}`);
+    const x = await request("GET", `${GALLERY_RAW2}index.json?t=${Math.floor(Date.now() / 6e4)}`);
     return (x && Array.isArray(x.kept) ? x.kept : []).filter(validId).map(withArt2);
   }
   async function getContestsFile() {
-    const [f, themes] = await Promise.all([request("GET", `${GALLERY_RAW}contests.json?t=${Math.floor(Date.now() / 6e4)}`), getThemes()]);
+    const [f, themes] = await Promise.all([request("GET", `${GALLERY_RAW2}contests.json?t=${Math.floor(Date.now() / 6e4)}`), getThemes()]);
     return (f && Array.isArray(f.contests) ? f.contests : []).filter((c) => c && /^c[0-9a-z]{1,8}$/.test(c.id)).map((c) => ({
       ...c,
       entries: (Array.isArray(c.entries) ? c.entries : []).filter(validId).map(withArt2).map(withThemes(themes))
@@ -30884,8 +31096,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const area = h("div", { class: "wz-gl-pagearea" });
     const count = h("span", { class: "n" });
     const prev = h("button", { title: "Previous page", text: "\u2039", onclick: () => turn(-1) });
-    const next = h("button", { title: "Next page", text: "\u203A", onclick: () => turn(1) });
-    const pagerEl = h("div", { class: "wz-gl-pager" }, prev, count, next);
+    const next2 = h("button", { title: "Next page", text: "\u203A", onclick: () => turn(1) });
+    const pagerEl = h("div", { class: "wz-gl-pager" }, prev, count, next2);
     const foot = h(
       "div",
       { class: "wz-gl-foot" },
@@ -30965,7 +31177,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       }
       count.textContent = `${pages.length ? state4.page + 1 : 0} / ${pages.length}`;
       prev.disabled = state4.page <= 0;
-      next.disabled = state4.page >= pages.length - 1;
+      next2.disabled = state4.page >= pages.length - 1;
     }
     function turn(d) {
       const to = state4.page + d;
@@ -31003,13 +31215,13 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const go = () => {
       var _a;
       clearTimeout(timer2);
-      if (!box.isConnected || box.value.trim() === (state4.find || "").trim()) return;
-      state4.find = box.value;
+      if (!box2.isConnected || box2.value.trim() === (state4.find || "").trim()) return;
+      state4.find = box2.value;
       state4.page = 0;
-      state4.finding = (_a = box.selectionStart) != null ? _a : box.value.length;
+      state4.finding = (_a = box2.selectionStart) != null ? _a : box2.value.length;
       ctx.rerender();
     };
-    const box = h("input", {
+    const box2 = h("input", {
       type: "search",
       class: "wz-gl-find",
       placeholder: "Search",
@@ -31028,7 +31240,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         e.stopPropagation();
         if (e.key === "Enter") go();
         if (e.key === "Escape") {
-          box.value = "";
+          box2.value = "";
           go();
         }
       }
@@ -31036,7 +31248,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     return h(
       "div",
       { class: "wz-gl-filters" },
-      box,
+      box2,
       toggle("mineOnly", "My posts", "Only what you've uploaded"),
       toggle("likedOnly", "Liked", "Only what you've liked"),
       ctx.collect && ctx.collect.on ? [toggle("playOnly", "Playable", "Only cards you can add to your custom cards"), ctx.collect.allButton()] : null
@@ -31131,8 +31343,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const area = h("div", { class: "wz-gl-pagearea" });
     const count = h("span", { class: "n" });
     const prev = h("button", { type: "button", title: "Previous page", text: "\u2039", onclick: () => turn(-1) });
-    const next = h("button", { type: "button", title: "Next page", text: "\u203A", onclick: () => turn(1) });
-    const pager = h("div", { class: "wz-gl-pager" }, prev, count, next);
+    const next2 = h("button", { type: "button", title: "Next page", text: "\u203A", onclick: () => turn(1) });
+    const pager = h("div", { class: "wz-gl-pager" }, prev, count, next2);
     const pagerEl = pager;
     let pages = [[]];
     let animate = null;
@@ -31197,7 +31409,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       }
       count.textContent = `${pages.length ? (state4.page || 0) + 1 : 0} / ${pages.length}`;
       prev.disabled = (state4.page || 0) <= 0;
-      next.disabled = (state4.page || 0) >= pages.length - 1;
+      next2.disabled = (state4.page || 0) >= pages.length - 1;
     }
     function turn(d) {
       const to = (state4.page || 0) + d;
@@ -31857,10 +32069,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       wrap.replaceChildren();
       const who = reviewerKey() && reviewerWho();
       const input = h("input", { type: "password", placeholder: "Key", autocomplete: "off", spellcheck: false });
-      let busy2 = false;
+      let busy3 = false;
       const submit = async () => {
-        if (busy2) return;
-        busy2 = true;
+        if (busy3) return;
+        busy3 = true;
         go.disabled = true;
         show2("Checking\u2026", true);
         try {
@@ -31871,7 +32083,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         } catch (e) {
           show2(e.message, false);
         }
-        busy2 = false;
+        busy3 = false;
         go.disabled = false;
       };
       const go = button2("Redeem", submit, { primary: true });
@@ -31912,7 +32124,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         close();
       }
     };
-    const box = h(
+    const box2 = h(
       "div",
       { class: "wz-key-dialog", role: "dialog", "aria-label": title },
       h("div", { class: "wz-key-dhead" }, h("b", { text: title })),
@@ -31921,7 +32133,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     );
     const back = h("div", { class: "wz-key-back", onclick: (e) => {
       if (e.target === back) close();
-    } }, box);
+    } }, box2);
     host2.appendChild(back);
     document.addEventListener("keydown", esc5, true);
     return close;
@@ -31948,7 +32160,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     function choose() {
       const acct = linkedAccount();
       const who = reviewerKey() && reviewerWho();
-      const box = who ? h(
+      const box2 = who ? h(
         "label",
         { class: "wz-dev-carry" },
         h("input", { type: "checkbox", checked: carry, onchange: (e) => {
@@ -31964,7 +32176,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           button2("Generate a code", generate, { primary: true, title: "On a device where your account is linked" }),
           button2("Redeem a code", redeem, { title: "On the new device" })
         ),
-        box,
+        box2,
         h("p", { class: "dim", text: acct ? `This device is linked as ${acct}.` : "This device isn't linked yet." })
       );
     }
@@ -32017,14 +32229,14 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         status.textContent = text;
         status.style.color = ok ? "#7f7" : "#f77";
       };
-      let busy2 = false;
+      let busy3 = false;
       const submit = async () => {
-        if (busy2) return;
+        if (busy3) return;
         if (!isDeviceCode(input.value)) {
           show2("Codes look like WZL-XXXX-XXXX.", false);
           return;
         }
-        busy2 = true;
+        busy3 = true;
         go.disabled = true;
         show2("Checking\u2026", true);
         try {
@@ -32034,7 +32246,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         } catch (e) {
           show2(e.message, false);
         }
-        busy2 = false;
+        busy3 = false;
         go.disabled = false;
       };
       const go = button2("Redeem", submit, { primary: true });
@@ -32112,7 +32324,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var HERE = /(^|\.)undercards\.net$/.test(location.hostname);
   var startMarks = (p) => ({ add: !/(^|_)(TOKEN|SOUL)$/.test(p.rarity || ""), random: !/(^|_)(TOKEN|SOUL|LEGENDARY|DETERMINATION)$/.test(p.rarity || "") && p.type !== "Artifact" && p.type !== "Enchantment", queue: false });
   function createPlay(ctx) {
-    const marks = {}, busy2 = {}, loaded = {};
+    const marks = {}, busy3 = {}, loaded = {};
     let deck = "KINDNESS";
     try {
       deck = localStorage.getItem(DECK) || deck;
@@ -32146,7 +32358,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       }
     }
     async function save3(post2) {
-      busy2[post2.id] = true;
+      busy3[post2.id] = true;
       ctx.render();
       try {
         const r = await reviewPlay(ctx.key(), post2.id, marksOf2(post2));
@@ -32159,7 +32371,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       } catch (e) {
         ctx.say(`Couldn't save that: ${ctx.errText(e)}`);
       }
-      delete busy2[post2.id];
+      delete busy3[post2.id];
       ctx.render();
     }
     function row2(post2) {
@@ -32194,12 +32406,12 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           "table",
           {},
           h("tr", {}, h("th", { text: "Card" }), MARKS.map(([, t2]) => h("th", { text: t2 }))),
-          post2.parts.map((p, i) => !ids[i] ? null : h("tr", {}, h("td", { text: p.name }), MARKS.map(([k, t2]) => h("td", {}, h("input", { type: "checkbox", "aria-label": `${p.name}: ${t2}`, disabled: !can || !!busy2[post2.id], checked: !!(now[i] || {})[k], onchange: (e) => {
+          post2.parts.map((p, i) => !ids[i] ? null : h("tr", {}, h("td", { text: p.name }), MARKS.map(([k, t2]) => h("td", {}, h("input", { type: "checkbox", "aria-label": `${p.name}: ${t2}`, disabled: !can || !!busy3[post2.id], checked: !!(now[i] || {})[k], onchange: (e) => {
             now[i][k] = e.target.checked;
             ctx.render();
           } })))))
         ) : null,
-        changed5 ? button2(busy2[post2.id] ? "Saving\u2026" : "Save", () => save3(post2), { primary: true }) : null
+        changed5 ? button2(busy3[post2.id] ? "Saving\u2026" : "Save", () => save3(post2), { primary: true }) : null
       );
     }
     const chosen = (post2) => {
@@ -32286,7 +32498,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       delete st.busy[k];
       ctx.render();
     }
-    async function download() {
+    async function download2() {
       try {
         const r = await bossTags(ctx.adminKey(), true);
         const text = JSON.stringify(r, null, 1);
@@ -32394,7 +32606,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           pick("tagged", "Ticked"),
           pick("untagged", "Not ticked"),
           pick("todo", "To build"),
-          button2("Download list", download, { title: "The ticked cards with their posts, as a .json file to hand over" }),
+          button2("Download list", download2, { title: "The ticked cards with their posts, as a .json file to hand over" }),
           button2("\u21BB", () => load4(true), { cls: "wz-gl-small", title: "Reload the ticks" })
         ),
         rows2.length ? rows2 : h("p", { class: "dim", text: "Nothing here." })
@@ -32443,7 +32655,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   }
   function createThemes(ctx) {
     let list = [];
-    const got2 = {}, busy2 = {}, reasons = {};
+    const got2 = {}, busy3 = {}, reasons = {};
     function draftRow(p, changed5) {
       if (!themeable(p)) {
         return null;
@@ -32476,10 +32688,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       return h("button", { type: "button", class: `wz-nt-btn wz-gl-thown${waiting ? " unread" : ""}`, text: "\u266A", title: waiting ? "Your theme is waiting for approval" : "Add or change a theme", onclick: () => ownBox(e) });
     }
     function ownBox(e) {
-      const box = h("div", { class: "wz-gl-thbox", role: "dialog", "aria-label": "Card themes" });
+      const box2 = h("div", { class: "wz-gl-thbox", role: "dialog", "aria-label": "Card themes" });
       const back = h("div", { class: "wz-gl-thback", onclick: (ev) => {
         if (ev.target === back) close();
-      } }, box);
+      } }, box2);
       const close = () => {
         stopTheme();
         back.remove();
@@ -32517,14 +32729,14 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         );
       }
       function draw2() {
-        box.replaceChildren(...[
+        box2.replaceChildren(...[
           h("div", { class: "wz-gl-bar" }, h("b", { text: `Themes: ${e.title || e.parts[0].name}` }), h("span", { class: "wz-gl-grow" }), button2("Close", close)),
           h("p", { class: "wz-gl-note", text: `A sound for when the card is played, up to ${THEME_SECONDS} seconds. Legendary and DT monsters only. Everyone hears it once it's approved.` }),
           problem2 ? h("div", { class: "wz-gl-issues", text: problem2 }) : null,
           working ? h("div", { class: "wz-gl-note", text: working }) : null,
           ...e.parts.map((c, i) => themeable(c) ? card(c, i) : null)
         ].filter(Boolean));
-        if (working) box.querySelectorAll("button").forEach((b) => {
+        if (working) box2.querySelectorAll("button").forEach((b) => {
           b.disabled = true;
         });
       }
@@ -32534,7 +32746,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       });
       draw2();
       document.body.appendChild(back);
-      box.querySelector("button").focus();
+      box2.querySelector("button").focus();
     }
     const listen = async (t2) => {
       try {
@@ -32545,7 +32757,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       }
     };
     async function act(t2, action) {
-      busy2[t2.id] = true;
+      busy3[t2.id] = true;
       ctx.render();
       try {
         const r = await reviewThemeDecide(ctx.adminKey(), t2.id, action, reasons[t2.id]);
@@ -32557,12 +32769,12 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       } catch (e) {
         ctx.say(`Couldn't do that: ${ctx.errText(e)}`);
       }
-      delete busy2[t2.id];
+      delete busy3[t2.id];
       ctx.render();
     }
     function controls(t2) {
       const yes = button2("Approve theme", () => act(t2, "approve"), { primary: true, title: "Publish this sound (its card is decided apart from it)" }), no = button2("Refuse theme", () => act(t2, "reject"), { title: "Never published; the card isn't affected" });
-      yes.disabled = no.disabled = !!busy2[t2.id];
+      yes.disabled = no.disabled = !!busy3[t2.id];
       return h("div", { class: "wz-gl-throw", "data-theme-id": t2.id }, playButton("rev" + t2.id, () => listen(t2)), h("span", { class: "nm", text: `\u266A ${t2.name}`, title: t2.name }), h("span", { class: "dim", text: `${t2.seconds} s` }), ctx.isOwner() ? [yes, no] : h("span", { class: "dim", text: "(the owner decides themes)" }));
     }
     function uploadRows(postId, post2) {
@@ -32930,8 +33142,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var blank = (post2) => ({ parts: post2.parts.map(() => ({})), title: "" });
   var toForm = (post2, edits) => ({ parts: post2.parts.map((_, i) => ({ ...(edits.parts || [])[i] || {} })), title: edits.title || "" });
   function dialog(title, onClose, keep = () => false) {
-    const box = h("div", { class: "wz-gl-thbox wide", role: "dialog", "aria-label": title });
-    const back = h("div", { class: "wz-gl-thback" }, box);
+    const box2 = h("div", { class: "wz-gl-thbox wide", role: "dialog", "aria-label": title });
+    const back = h("div", { class: "wz-gl-thback" }, box2);
     let from = null;
     const esc5 = (e) => {
       if (e.key === "Escape" && !keep()) close();
@@ -32953,7 +33165,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       x.stopPropagation();
     });
     document.body.appendChild(back);
-    return { box, close };
+    return { box: box2, close };
   }
   function createOwnEdits(ctx) {
     const mine3 = (id) => (ctx.acct.changes || []).find((c) => c.post === id) || null;
@@ -32969,7 +33181,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       });
     }
     async function ownBox(e) {
-      const { box, close } = dialog("Edit post", null, () => !!ctx.editsFrom(ed, post2));
+      const { box: box2, close } = dialog("Edit post", null, () => !!ctx.editsFrom(ed, post2));
       const post2 = { ...e, title: e.title || e.parts[0].name };
       let ed = blank(post2), note = "", problem2 = "", working = "";
       const run = async (text, f) => {
@@ -32982,14 +33194,14 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           problem2 = ctx.errText(err);
         }
         working = "";
-        if (box.isConnected) draw2();
+        if (box2.isConnected) draw2();
       };
       const got3 = (r) => {
         if (r && r.changes) ctx.acct.changes = r.changes;
         ctx.render();
       };
       function draw2() {
-        const c2 = mine3(e.id), waiting = c2 && c2.status === "pending", at2 = box.scrollTop;
+        const c2 = mine3(e.id), waiting = c2 && c2.status === "pending", at2 = box2.scrollTop;
         const send = button2(working || (waiting ? "Send again" : "Send for approval"), () => run("Sending\u2026", async () => {
           got3(await ownEditSend(e.id, ctx.editsFrom(ed, post2), note));
           ctx.say(`Sent your edit of "${post2.title}". It shows once it's accepted.`);
@@ -32999,7 +33211,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           send.disabled = !!working || !ctx.editsFrom(ed, post2);
         };
         live();
-        box.replaceChildren(...[
+        box2.replaceChildren(...[
           h("div", { class: "wz-gl-bar" }, h("b", { text: `Edit: ${post2.title}` }), h("span", { class: "wz-gl-grow" }), button2("Close", close)),
           c2 && !waiting ? h("div", { class: "wz-gl-issues", text: `Your last edit wasn't accepted${c2.reason ? `: ${c2.reason}` : "."}` }) : null,
           c2 ? h(
@@ -33026,14 +33238,14 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
             } })
           )
         ].filter(Boolean));
-        if (working) box.querySelectorAll("button, input, textarea, select").forEach((b) => {
+        if (working) box2.querySelectorAll("button, input, textarea, select").forEach((b) => {
           b.disabled = true;
         });
-        box.scrollTop = at2;
-        requestAnimationFrame(() => fitText(box));
+        box2.scrollTop = at2;
+        requestAnimationFrame(() => fitText(box2));
       }
       draw2();
-      box.querySelector("button").focus();
+      box2.querySelector("button").focus();
       const c = mine3(e.id);
       if (c && c.status === "pending") run("Loading\u2026", async () => {
         const r = await ownEditGet(e.id);
@@ -33042,20 +33254,20 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       });
     }
     function draftCard(p, parts, done) {
-      const { box, close } = dialog("Edit card", done), was = { ...p }, i = parts.indexOf(p), post2 = { parts: parts.map((x) => x === p ? was : x) }, ed = blank(post2);
+      const { box: box2, close } = dialog("Edit card", done), was = { ...p }, i = parts.indexOf(p), post2 = { parts: parts.map((x) => x === p ? was : x) }, ed = blank(post2);
       const live = () => {
         for (const k of ["name", "desc", "cost", "atk", "hp", "rarity", "soul", "art"]) p[k] = k in ed.parts[i] ? ed.parts[i][k] : was[k];
         p.rarityIcon = ed.parts[i].rarity ? null : was.rarityIcon;
         if (was.theme) p.theme = canHaveTheme(p.type, p.rarity) ? was.theme : null;
       };
-      box.append(
+      box2.append(
         h("div", { class: "wz-gl-bar" }, h("b", { text: "Edit card" }), h("span", { class: "wz-gl-grow" }), button2("Done", close, { primary: true })),
         h("div", { class: "wz-gl-edit" }, h("div", { class: "wz-gl-note", text: "Click any part of the card to change it." }), h("div", { class: "wz-gl-oncards" }, ctx.onCards(ed, post2, { artOnly: true, live, zoom: 1.5 })[i]))
       );
-      box.querySelector("button").focus();
+      box2.querySelector("button").focus();
     }
     let list = [];
-    const got2 = {}, busy2 = {}, reason = {}, adjust = {};
+    const got2 = {}, busy3 = {}, reason = {}, adjust = {};
     let blocks = null;
     const loadBlocks = () => {
       if (!blocks) {
@@ -33086,7 +33298,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const { r } = got2[x.id];
       const own = approve && adjust[x.id] ? ctx.editsFrom(adjust[x.id], r.post) : null;
       if (approve && adjust[x.id] && !own) return ctx.say("Nothing is different from the post any more. Press Don't accept instead.");
-      busy2[x.id] = approve ? "Accepting\u2026" : "Refusing\u2026";
+      busy3[x.id] = approve ? "Accepting\u2026" : "Refusing\u2026";
       ctx.render();
       try {
         await reviewChangeDecide(ctx.adminKey(), x.id, approve, r.at, reason[x.id], own && JSON.stringify(own) !== JSON.stringify(ctx.editsFrom(toForm(r.post, r.edits), r.post)) ? own : null);
@@ -33104,7 +33316,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         }
         ctx.say(`Couldn't do that: ${ctx.errText(e)}`);
       }
-      delete busy2[x.id];
+      delete busy3[x.id];
       ctx.render();
     }
     const diff = (a, b) => Object.keys(LABEL).filter((k) => {
@@ -33123,7 +33335,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const ed = adjust[x.id];
       const pairs = h("div", {});
       const accept = button2("", () => act(x, true), { primary: true }), refuse = button2("Don't accept", () => act(x, false), { title: "The post stays as it was" });
-      accept.textContent = busy2[x.id] || (ed ? "Accept my version" : "Accept");
+      accept.textContent = busy3[x.id] || (ed ? "Accept my version" : "Accept");
       const edits = () => ed ? ctx.editsFrom(ed, r.post) || { parts: [] } : r.edits, title = h("div", {}), whats = r.post.parts.map(() => h("div", { class: "what" }));
       const live = () => {
         const now = edits();
@@ -33148,7 +33360,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         requestAnimationFrame(() => fitText(pairs));
       };
       draw2();
-      accept.disabled = refuse.disabled = !!busy2[x.id];
+      accept.disabled = refuse.disabled = !!busy3[x.id];
       return h(
         "div",
         { class: "wz-gl-revpost" },
@@ -33252,7 +33464,12 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     for (const [soul, d] of [...Object.entries(u.working), ...Object.entries(u.slots).flatMap(([s, x]) => Object.values(x || {}).map((d2) => [s, d2]))]) if (isDeck(d)) out.push({ ...d, soul });
     return out;
   }
+  var hasOthers = (decks, own) => decks.some((d) => [...d.cards.map((c) => c.id), ...d.artifacts, d.soul, soulId(d.soul)].some((id) => isPoolId(id) || isPoolSoul(id) || UUID.test(id) && !own.has(id)));
   async function readMine(W2) {
+    if (!hasAdded()) {
+      const own = await readAll(W2, false);
+      if (!hasOthers(savedDecks(W2), new Set(own.records.map((r) => r.contentId)))) return own;
+    }
     const all = await readAll(W2);
     const used = [...postsIn(savedDecks(W2), all.pool, all.index)].filter((id) => !all.added(id));
     if (!used.length) return all;
@@ -33268,7 +33485,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     let records = (await readDb(W2) || {}).entities || [];
     let may = () => true;
     const own = new Set(records.map((r) => r.contentId));
-    if (saved2.some((d) => [...d.cards.map((c) => c.id), ...d.artifacts, d.soul, soulId(d.soul)].some((id) => isPoolId(id) || isPoolSoul(id) || UUID.test(id) && !own.has(id)))) {
+    if (hasOthers(saved2, own)) {
       const all2 = await readMine(W2);
       records = all2.records;
       may = deckCheck(all2);
@@ -33491,7 +33708,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     bub.el.remove();
     bub = null;
   }
-  function showBubble(owner, spot, near, content) {
+  function showBubble(owner, spot2, near, content) {
     hideBubble();
     const el8 = h("div", { class: "wz-gl-bub", onmousedown: (e) => e.preventDefault() }, content);
     const place2 = () => {
@@ -33516,7 +33733,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     place2();
     addEventListener("scroll", place2, true);
     addEventListener("resize", place2);
-    bub = { el: el8, spot, owner, place: place2, watch: setInterval(() => {
+    bub = { el: el8, spot: spot2, owner, place: place2, watch: setInterval(() => {
       if (!owner.isConnected) hideBubble();
     }, 300) };
     return el8;
@@ -33534,7 +33751,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     function one(i) {
       const type = post2.parts[i].type, el8 = h("div", { class: "wz-gl-oncard", style: { zoom: String(opts.zoom || 1.35) } });
       let active = null, timer2 = null, problem2 = "";
-      const spot = (k) => el8.querySelector(`[data-spot="${k}"]`);
+      const spot2 = (k) => el8.querySelector(`[data-spot="${k}"]`);
       function draw2() {
         const parts = all(), c = parts[i], t2 = tile(c, parts), isPic = !!c.picture;
         el8.replaceChildren(t2);
@@ -33566,7 +33783,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           if (x && !(type === "Enchantment" && (k === "cost" || k === "rarity"))) mark(x, k);
         }
         if (!c.desc) {
-          const d = spot("desc");
+          const d = spot2("desc");
           if (d) {
             d.classList.add("wz-gl-dim");
             (d.firstElementChild || d).textContent = "Click to write its text";
@@ -33588,8 +33805,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         problem2 = "";
         if (k === "art") return choose();
         if (k === "rarity") return menu3(k);
-        const box = spot(k);
-        if (!box) return;
+        const box2 = spot2(k);
+        if (!box2) return;
         const before = ed.parts[i][k], num = k === "cost" || k === "atk" || k === "hp", has = k in ed.parts[i], base = num ? c[k] : null;
         const typed = (v) => {
           if (num) {
@@ -33620,7 +33837,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
               e.preventDefault();
               commit();
             } else if (e.key === "Tab") {
-              const order = ["name", "cost", "desc", "atk", "hp"].filter(spot), to = order[order.indexOf(k) + (e.shiftKey ? -1 : 1)];
+              const order = ["name", "cost", "desc", "atk", "hp"].filter(spot2), to = order[order.indexOf(k) + (e.shiftKey ? -1 : 1)];
               if (to) {
                 e.preventDefault();
                 commit();
@@ -33631,11 +33848,11 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         });
         for (const ev of ["keyup", "keypress"]) field.addEventListener(ev, (e) => e.stopPropagation());
         if (k === "name" && c.type === "Spell") field.style.color = isSwitchSoul(c.soul) ? "#fff" : SPECIAL[c.soul] || "";
-        if (!box.classList.contains("wz-gl-text")) box.style.fontSize = k === "name" ? "12px" : "";
-        else box.style.fontSize = "12px";
-        box.classList.remove("wz-gl-dim");
-        box.replaceChildren(field);
-        box.removeAttribute("tabindex");
+        if (!box2.classList.contains("wz-gl-text")) box2.style.fontSize = k === "name" ? "12px" : "";
+        else box2.style.fontSize = "12px";
+        box2.classList.remove("wz-gl-dim");
+        box2.replaceChildren(field);
+        box2.removeAttribute("tabindex");
         active = { field, k };
         field.focus();
         if (k === "name") {
@@ -33696,13 +33913,13 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
             draw2();
           };
           const rows2 = type === "Artifact" ? [["COMMON", "RARE", "EPIC", "LEGENDARY"]] : SETS.map((s) => LEVELS.map((l) => `${s}_${l}`));
-          showBubble(el8, k, () => spot(k) || el8, [h("div", { text: "Choose a Rarity:" }), h("hr"), rows2.map((r) => h("div", { class: "row" }, r.map((x) => {
+          showBubble(el8, k, () => spot2(k) || el8, [h("div", { text: "Choose a Rarity:" }), h("hr"), rows2.map((r) => h("div", { class: "row" }, r.map((x) => {
             const icon = type === "Artifact" ? h("span", { style: { color: rarityColor(x) }, text: x }) : rarityImage(x) || x;
             return h("span", { "data-pick": x, class: cur === x || type === "Artifact" && cur.split("_").pop() === x ? "on" : "", title: x.replace("_", " "), onclick: () => pick(x) }, icon);
           })))]);
         } else {
           const changed5 = ed.parts[i].art || ed.parts[i].picture;
-          showBubble(el8, k, () => spot(k) || el8, [
+          showBubble(el8, k, () => spot2(k) || el8, [
             c.picture && opts.artOnly ? h("div", { text: "This one is only a picture. Click it to add its art, and it becomes a card you can change." }) : h("div", { text: c.picture ? "Click to change the picture" : type === "Artifact" ? "Click to change the icon" : "Click to change the art" }),
             h("div", { style: { color: "#bbb" }, text: `PNG, up to 150 KB${type === "Monster" || type === "Spell" ? ", 160x90" : ""}` }),
             problem2 ? h("div", { class: "bad", text: problem2 }) : null,
@@ -34999,9 +35216,9 @@ ${NOTES_CSS}
     let fitTimer = null, lastBox = "";
     new ResizeObserver(() => {
       if (!open) return;
-      const box = panel.clientWidth + "x" + panel.clientHeight;
-      if (box === lastBox) return;
-      lastBox = box;
+      const box2 = panel.clientWidth + "x" + panel.clientHeight;
+      if (box2 === lastBox) return;
+      lastBox = box2;
       const zoomed = !sizeOf()[2] && applyZoom();
       if (!zoomed && tab !== "browse" && tab !== "contest") return;
       clearTimeout(fitTimer);
@@ -35049,11 +35266,11 @@ ${NOTES_CSS}
       requestAnimationFrame(() => {
         if (hoverFor !== anchor) return;
         fitText(hover);
-        const r = anchor.getBoundingClientRect(), box = panel.getBoundingClientRect(), hr = hover.getBoundingClientRect();
+        const r = anchor.getBoundingClientRect(), box2 = panel.getBoundingClientRect(), hr = hover.getBoundingClientRect();
         let x = r.right + 8;
-        if (x + hr.width > box.right - 4) x = r.left - hr.width - 8;
-        if (x < box.left + 4) x = Math.max(box.left + 4, Math.min(box.right - hr.width - 4, r.left));
-        const y = Math.max(box.top + 4, Math.min(box.bottom - hr.height - 4, r.top + r.height / 2 - hr.height / 2));
+        if (x + hr.width > box2.right - 4) x = r.left - hr.width - 8;
+        if (x < box2.left + 4) x = Math.max(box2.left + 4, Math.min(box2.right - hr.width - 4, r.left));
+        const y = Math.max(box2.top + 4, Math.min(box2.bottom - hr.height - 4, r.top + r.height / 2 - hr.height / 2));
         hover.style.left = x + "px";
         hover.style.top = y + "px";
       });
@@ -35287,7 +35504,7 @@ ${NOTES_CSS}
       const n = read5.groups.reduce((s, g) => s + g.parts.length, 0);
       const added = (g, raw) => draft2.parts.some((p) => sameCard(p, read5.source, g.name, raw));
       const free = (g) => g.parts.filter((raw) => !added(g, raw));
-      const box = h(
+      const box2 = h(
         "div",
         { class: "wz-gl-picker" },
         h(
@@ -35303,7 +35520,7 @@ ${NOTES_CSS}
           })
         )
       );
-      if (!n) box.appendChild(h("p", { class: "wz-gl-note", text: "Nothing saved in this editor yet." }));
+      if (!n) box2.appendChild(h("p", { class: "wz-gl-note", text: "Nothing saved in this editor yet." }));
       read5.groups.forEach((g) => {
         const open2 = free(g);
         const all = h("input", {
@@ -35317,7 +35534,7 @@ ${NOTES_CSS}
             render3();
           }
         });
-        box.appendChild(h(
+        box2.appendChild(h(
           "div",
           { class: "wz-gl-pgroup" },
           h("label", {}, all, " ", h("b", { text: g.name }), h("small", { text: ` (${g.parts.length})` })),
@@ -35351,7 +35568,7 @@ ${NOTES_CSS}
           }))
         ));
       });
-      return box;
+      return box2;
     }
     async function addTicked(asSet) {
       const picked = [];
@@ -35795,6 +36012,52 @@ ${NOTES_CSS}
     sync();
   }
 
+  // packages/core/footer.js
+  var ORDER = ["wz-dceditor-btn", "wz-usage-btn", "wz-cardmaker-btn"];
+  function spot(id) {
+    for (const later of ORDER.slice(ORDER.indexOf(id) + 1)) {
+      const icon = document.getElementById(later);
+      if (icon) return { list: icon.parentNode, before: icon };
+    }
+    const friends = document.querySelector("a span.nbFriends");
+    const item2 = friends && friends.closest("li");
+    if (item2) return { list: item2.parentNode, before: item2 };
+    const list = document.querySelector("footer .navbar-right");
+    return list ? { list, before: [...list.children].find((n) => !ORDER.includes(n.id)) || null } : null;
+  }
+  function addFooterIcon(id, make) {
+    const add = () => {
+      if (document.getElementById(id)) return true;
+      const at2 = spot(id);
+      if (!at2) return false;
+      const li = make();
+      li.id = id;
+      at2.list.insertBefore(li, at2.before);
+      return true;
+    };
+    if (add()) return;
+    const watch2 = new MutationObserver(() => {
+      if (add()) watch2.disconnect();
+    });
+    watch2.observe(document.documentElement, { childList: true, subtree: true });
+    setTimeout(() => watch2.disconnect(), 1e4);
+  }
+  function footerIcon(title, content, onClick) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = "#";
+    a.title = title;
+    a.setAttribute("aria-label", title);
+    a.setAttribute("role", "button");
+    a.append(content);
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      onClick();
+    });
+    li.append(a);
+    return li;
+  }
+
   // assets/pack.png
   var pack_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABkAAAAZCAYAAADE6YVjAAABN2lDQ1BBZG9iZSBSR0IgKDE5OTgpAAAokZWPv0rDUBSHvxtFxaFWCOLgcCdRUGzVwYxJW4ogWKtDkq1JQ5ViEm6uf/oQjm4dXNx9AidHwUHxCXwDxamDQ4QMBYvf9J3fORzOAaNi152GUYbzWKt205Gu58vZF2aYAoBOmKV2q3UAECdxxBjf7wiA10277jTG+38yH6ZKAyNguxtlIYgK0L/SqQYxBMygn2oQD4CpTto1EE9AqZf7G1AKcv8ASsr1fBBfgNlzPR+MOcAMcl8BTB1da4Bakg7UWe9Uy6plWdLuJkEkjweZjs4zuR+HiUoT1dFRF8jvA2AxH2w3HblWtay99X/+PRHX82Vun0cIQCw9F1lBeKEuf1UYO5PrYsdwGQ7vYXpUZLs3cLcBC7dFtlqF8hY8Dn8AwMZP/fNTP8gAAAAJcEhZcwAADsQAAA7EAZUrDhsAAAjAaVRYdFhNTDpjb20uYWRvYmUueG1wAAAAAAA8P3hwYWNrZXQgYmVnaW49Iu+7vyIgaWQ9Ilc1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCI/PiA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJBZG9iZSBYTVAgQ29yZSA3LjEtYzAwMCA3OS43YTdhMjM2LCAyMDIxLzA4LzEyLTAwOjI1OjIwICAgICAgICAiPiA8cmRmOlJERiB4bWxuczpyZGY9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMiPiA8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIiB4bWxuczp4bXA9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC8iIHhtbG5zOmRjPSJodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLyIgeG1sbnM6cGhvdG9zaG9wPSJodHRwOi8vbnMuYWRvYmUuY29tL3Bob3Rvc2hvcC8xLjAvIiB4bWxuczp4bXBNTT0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL21tLyIgeG1sbnM6c3RFdnQ9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZUV2ZW50IyIgeG1sbnM6dGlmZj0iaHR0cDovL25zLmFkb2JlLmNvbS90aWZmLzEuMC8iIHhtbG5zOmV4aWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vZXhpZi8xLjAvIiB4bXA6Q3JlYXRvclRvb2w9IkFkb2JlIFBob3Rvc2hvcCBDQyAyMDE1IChXaW5kb3dzKSIgeG1wOkNyZWF0ZURhdGU9IjIwMjEtMTAtMDdUMTE6MzE6MjcrMDU6MDAiIHhtcDpNb2RpZnlEYXRlPSIyMDI1LTAzLTI4VDE0OjE1OjM2KzA1OjAwIiB4bXA6TWV0YWRhdGFEYXRlPSIyMDI1LTAzLTI4VDE0OjE1OjM2KzA1OjAwIiBkYzpmb3JtYXQ9ImltYWdlL3BuZyIgcGhvdG9zaG9wOkNvbG9yTW9kZT0iMyIgcGhvdG9zaG9wOklDQ1Byb2ZpbGU9IkFkb2JlIFJHQiAoMTk5OCkiIHhtcE1NOkluc3RhbmNlSUQ9InhtcC5paWQ6YWJlZTRhNzUtZGMyNC1mZjQ4LTg3OGMtYmI2OTkwZjRlYjAzIiB4bXBNTTpEb2N1bWVudElEPSJhZG9iZTpkb2NpZDpwaG90b3Nob3A6ZjNlNjVkODItZmE3MS1jMTRmLTgxOTUtZWM5MGYyYWUxMmZlIiB4bXBNTTpPcmlnaW5hbERvY3VtZW50SUQ9InhtcC5kaWQ6N2VjMjg2YmItMzQzMS0zZDRlLTk5YjgtMzI2NTQwNGJhMzQ1IiB0aWZmOk9yaWVudGF0aW9uPSIxIiB0aWZmOlhSZXNvbHV0aW9uPSI5NjAwMDAvMTAwMDAiIHRpZmY6WVJlc29sdXRpb249Ijk2MDAwMC8xMDAwMCIgdGlmZjpSZXNvbHV0aW9uVW5pdD0iMiIgZXhpZjpDb2xvclNwYWNlPSI2NTUzNSIgZXhpZjpQaXhlbFhEaW1lbnNpb249IjI1IiBleGlmOlBpeGVsWURpbWVuc2lvbj0iMjUiPiA8cGhvdG9zaG9wOkRvY3VtZW50QW5jZXN0b3JzPiA8cmRmOkJhZz4gPHJkZjpsaT5hZG9iZTpkb2NpZDpwaG90b3Nob3A6MzE2ZmY5YTUtMjczZC0xMWVjLTgwM2UtZGUxZWE3MmY0ZmRjPC9yZGY6bGk+IDxyZGY6bGk+YWRvYmU6ZG9jaWQ6cGhvdG9zaG9wOjU3OWI5ODRkLTI3OWQtMTFlYy04MDNlLWRlMWVhNzJmNGZkYzwvcmRmOmxpPiA8L3JkZjpCYWc+IDwvcGhvdG9zaG9wOkRvY3VtZW50QW5jZXN0b3JzPiA8eG1wTU06SGlzdG9yeT4gPHJkZjpTZXE+IDxyZGY6bGkgc3RFdnQ6YWN0aW9uPSJjcmVhdGVkIiBzdEV2dDppbnN0YW5jZUlEPSJ4bXAuaWlkOjdlYzI4NmJiLTM0MzEtM2Q0ZS05OWI4LTMyNjU0MDRiYTM0NSIgc3RFdnQ6d2hlbj0iMjAyMS0xMC0wN1QxMTozMToyNyswNTowMCIgc3RFdnQ6c29mdHdhcmVBZ2VudD0iQWRvYmUgUGhvdG9zaG9wIENDIDIwMTUgKFdpbmRvd3MpIi8+IDxyZGY6bGkgc3RFdnQ6YWN0aW9uPSJzYXZlZCIgc3RFdnQ6aW5zdGFuY2VJRD0ieG1wLmlpZDo3NjVjYWM0Mi01ZDFkLWQwNDctOGVkMS02YmEwOGI0NWNkNDEiIHN0RXZ0OndoZW49IjIwMjEtMTAtMDdUMjM6MzY6MjIrMDU6MDAiIHN0RXZ0OnNvZnR3YXJlQWdlbnQ9IkFkb2JlIFBob3Rvc2hvcCBDQyAyMDE1IChXaW5kb3dzKSIgc3RFdnQ6Y2hhbmdlZD0iLyIvPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0ic2F2ZWQiIHN0RXZ0Omluc3RhbmNlSUQ9InhtcC5paWQ6YWJlZTRhNzUtZGMyNC1mZjQ4LTg3OGMtYmI2OTkwZjRlYjAzIiBzdEV2dDp3aGVuPSIyMDI1LTAzLTI4VDE0OjE1OjM2KzA1OjAwIiBzdEV2dDpzb2Z0d2FyZUFnZW50PSJBZG9iZSBQaG90b3Nob3AgMjIuNSAoV2luZG93cykiIHN0RXZ0OmNoYW5nZWQ9Ii8iLz4gPC9yZGY6U2VxPiA8L3htcE1NOkhpc3Rvcnk+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+D9HYFgAAAPdJREFUSImtlkEOxCAIRWEyl3E59z+ES3sbZjHSAEUKdn5irBp5frUtQETgFQCgMQbJmn4DyxqmLrEyABYHjNoe5A03aq2pNiK67bk4X5GLahHuak7k+jDR7wmtTUQkIgJEBG8D0ABUP88jUtxbJ0pdAD6Fed6ZnHsrS4/bEJzJq+RkU3lIZXu2IVK9Bg0h7tV0AI+uMCt4l/W7s7jCqe1SM/qiP5qfcXKudAXm8SdObOCsgy3IDmALsqMyJPxv/APCgCooDbGBK6D6wTtXm3Uchz/gfOpn95kYpIpIPC4xQycSbBfCz2OMe/uLlEi5WdU2L2OgjfcFH9C1M1inPecAAAAASUVORK5CYII=";
 
@@ -35858,10 +36121,10 @@ ${NOTES_CSS}
   }
   function chatLayer() {
     let best = null;
-    document.querySelectorAll(".chat-box").forEach((box) => {
+    document.querySelectorAll(".chat-box").forEach((box2) => {
       let layer = null;
-      let top = box;
-      for (let el8 = box; el8 && el8 !== document.body; el8 = el8.parentElement) {
+      let top = box2;
+      for (let el8 = box2; el8 && el8 !== document.body; el8 = el8.parentElement) {
         const style2 = getComputedStyle(el8);
         if (style2.display === "none") return;
         const z = parseInt(style2.zIndex, 10);
@@ -36055,29 +36318,15 @@ ${NOTES_CSS}
     footerButton.querySelector("a").setAttribute("aria-pressed", String(isCardMakerOpen()));
   }
   function addFooterButton() {
-    const friends = document.querySelector("a span.nbFriends");
-    const item2 = friends && friends.closest("li");
-    if (!item2) return false;
-    injectCardMakerStyle();
-    footerButton = document.createElement("li");
-    footerButton.id = "wz-cardmaker-btn";
-    const a = document.createElement("a");
-    a.href = "#";
-    a.title = "Card Maker";
-    a.setAttribute("aria-label", "Card Maker");
-    a.setAttribute("role", "button");
-    a.setAttribute("aria-pressed", "false");
-    const img = document.createElement("img");
-    img.src = pack_default;
-    img.alt = "";
-    a.appendChild(img);
-    a.addEventListener("click", (e) => {
-      e.preventDefault();
-      toggleCardMaker();
+    addFooterIcon("wz-cardmaker-btn", () => {
+      injectCardMakerStyle();
+      const img = document.createElement("img");
+      img.src = pack_default;
+      img.alt = "";
+      footerButton = footerIcon("Card Maker", img, () => toggleCardMaker());
+      updateFooterButton();
+      return footerButton;
     });
-    footerButton.appendChild(a);
-    item2.parentNode.insertBefore(footerButton, item2);
-    return true;
   }
   function forgetKey2(message) {
     if (forgetKey() && message) console.log(`[Wizascript] ${message}`);
@@ -36163,13 +36412,7 @@ ${NOTES_CSS}
     dropOldReviewKey();
     setTimeout(() => recheckKey((m) => console.log(`[Wizascript] ${m}`)), 4e3);
     if (!gallerySetting || gallerySetting.value()) setTimeout(() => announceNotes(plugin2), 5e3);
-    if (!addFooterButton()) {
-      const watch2 = new MutationObserver(() => {
-        if (addFooterButton()) watch2.disconnect();
-      });
-      watch2.observe(document.documentElement, { childList: true, subtree: true });
-      setTimeout(() => watch2.disconnect(), 1e4);
-    }
+    addFooterButton();
   }
 
   // packages/core/wz-events.js
@@ -36241,9 +36484,9 @@ ${NOTES_CSS}
     if (!found2) return null;
     found2.rarity = rarityOf(el8);
     found2.own = isOwnEquipped(found2, el8);
-    const box = target.closest(".col-sm-1, tr");
-    const form = box && box.querySelector("form.cosmetic-purchase[data-name]");
-    const boxImg = box && box.querySelector("img");
+    const box2 = target.closest(".col-sm-1, tr");
+    const form = box2 && box2.querySelector("form.cosmetic-purchase[data-name]");
+    const boxImg = box2 && box2.querySelector("img");
     const boxItem = boxImg ? fromSrc(boxImg.getAttribute("src")) : null;
     if (form && boxItem && boxItem.key === found2.key) {
       found2.name = form.getAttribute("data-name") || found2.name;
@@ -36313,10 +36556,10 @@ ${NOTES_CSS}
         if (h2.compareDocumentPosition(img) & 4) section = SECTIONS[i18nKey(h2)];
       });
       if (!section) return;
-      const box = img.closest(".col-sm-1") || img.closest("tr") || img.parentElement;
-      const form = box.querySelector("form.cosmetic-purchase");
-      const sale = (box.textContent.match(/\(-\s*(\d+)\s*%\)/) || [])[1];
-      const owned2 = [...box.querySelectorAll("[data-i18n]")].some((n) => i18nKey(n) === "cardskins-shop-owned");
+      const box2 = img.closest(".col-sm-1") || img.closest("tr") || img.parentElement;
+      const form = box2.querySelector("form.cosmetic-purchase");
+      const sale = (box2.textContent.match(/\(-\s*(\d+)\s*%\)/) || [])[1];
+      const owned2 = [...box2.querySelectorAll("[data-i18n]")].some((n) => i18nKey(n) === "cardskins-shop-owned");
       const id = `${section}|${found2.key}`;
       if (seen2.has(id)) return;
       seen2.add(id);
@@ -37609,13 +37852,13 @@ ${NOTES_CSS}
   }
   function openList() {
     const W2 = getPageWindow();
-    const box = document.createElement("div");
-    box.className = "wz-boss wz-boss-dialog";
-    buildPicker(box, { settings: false, preferDeck: playDeck() });
+    const box2 = document.createElement("div");
+    box2.className = "wz-boss wz-boss-dialog";
+    buildPicker(box2, { settings: false, preferDeck: playDeck() });
     if (W2.BootstrapDialog && W2.jQuery) {
       W2.BootstrapDialog.show({
         title: "Boss Mode",
-        message: () => W2.jQuery(box),
+        message: () => W2.jQuery(box2),
         buttons: [{ label: "Close", action: (d) => d.close() }]
       });
     }
@@ -37869,8 +38112,8 @@ ${NOTES_CSS}
   function sharedSouls() {
     if (shared) return shared;
     shared = [];
-    Promise.all([readPool(), poolArt()]).then(([view, pack]) => {
-      shared = poolSouls(view, pack);
+    Promise.all([readPool(), galleryIndex()]).then(async ([view, index]) => {
+      shared = poolSouls(view, await poolSoulPictures(view, index));
       if (!shared.length) return;
       document.head.append(el4("style", {}, soulCss(shared)));
       for (const [id, tr2] of rows) if ((rooms.get(id) || {}).duel) {
@@ -37878,7 +38121,7 @@ ${NOTES_CSS}
         tr2.remove();
       }
       place();
-    }, () => {
+    }).catch(() => {
     });
     return shared;
   }
@@ -38218,7 +38461,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     rememberDeck(ref, hadDeltacards);
     location.href = matchUrl(bossId, mode, ref);
   }
-  function buildPicker(box, opts = {}) {
+  function buildPicker(box2, opts = {}) {
     addStyle3();
     const W2 = getPageWindow();
     const $2 = W2.jQuery;
@@ -38255,7 +38498,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const c = r && own.get(r.soul);
       return c && c.color2 ? [c.color, c.color2] : null;
     };
-    box.append(el5("div", { class: "wz-boss-deck" }, el5("b", {}, "Play deck"), select, note));
+    box2.append(el5("div", { class: "wz-boss-deck" }, el5("b", {}, "Play deck"), select, note));
     const soulList = dressSoulSelect(select, twoOf);
     const buttons2 = [];
     const syncButtons = () => buttons2.forEach((b) => {
@@ -38281,7 +38524,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           showPassive(boss);
         }
       });
-      box.append(el5(
+      box2.append(el5(
         "div",
         { class: "wz-boss-row", "data-boss": boss.id },
         el5("img", { class: "wz-boss-avatar", src: avatarSrc, alt: boss.name }),
@@ -38296,7 +38539,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const play = el5("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match where you can spawn any card or gallery artifact" });
       play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value, hadDeltacards));
       buttons2.push(play);
-      box.append(el5(
+      box2.append(el5(
         "div",
         { class: "wz-boss-row", "data-boss": "gallerytest" },
         el5(
@@ -38308,7 +38551,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         play
       ));
     }
-    if (opts.settings !== false) box.append(el5("div", { class: "wz-boss-settings" }, "Settings"));
+    if (opts.settings !== false) box2.append(el5("div", { class: "wz-boss-settings" }, "Settings"));
     syncButtons();
     playableDecks(opts.preferDeck).then((r) => {
       hadDeltacards = r.dc.length > 0;
@@ -38409,9 +38652,9 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const label2 = row2.querySelector("label");
       if (label2) label2.style.display = "none";
       row2.style.display = "block";
-      const box = el5("div", { class: "wz-boss" });
-      row2.appendChild(box);
-      buildPicker(box);
+      const box2 = el5("div", { class: "wz-boss" });
+      row2.appendChild(box2);
+      buildPicker(box2);
     });
   }
 
@@ -38671,8 +38914,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
     const p = d.saved;
     const json = JSON.stringify({ v: 1, t: "deck", soul, cards: p.cards.map((c) => c.shiny ? [c.id, 1] : c.id), artifacts: p.artifacts, entities, pics: pics2, ...gal.length ? { gal } : {} });
-    const packed = await new W2.Response(new W2.Blob([json]).stream().pipeThrough(new W2.CompressionStream("deflate-raw"))).arrayBuffer();
-    return { code: "WZD1." + b64(packed), custom: recs.filter((r) => !r.wzHelperOf).length, pool: pool || gal.length > 0 };
+    const packed2 = await new W2.Response(new W2.Blob([json]).stream().pipeThrough(new W2.CompressionStream("deflate-raw"))).arrayBuffer();
+    return { code: "WZD1." + b64(packed2), custom: recs.filter((r) => !r.wzHelperOf).length, pool: pool || gal.length > 0 };
   }
   var NOT_A_CODE = "That isn't a deck code.";
   async function readCode2(W2, text, mine3) {
@@ -38809,43 +39052,38 @@ ${html.replace(/<[^>]+>/g, "")}`);
       for (const k of d.wzKeywords || []) add("WZKW_" + slug2(k.name), (_a = k.x) != null ? _a : 1, k.x != null);
       return out;
     }
+    const within = (promise, ms) => Promise.race([promise, new Promise((ok) => setTimeout(ok, ms, null))]);
     async function loadContent() {
       var _a, _b;
-      const pictures2 = poolArt();
-      let packed = null;
-      pictures2.then((x) => {
-        packed = x;
-      });
       const got2 = await readMine(W2);
       const pool = got2.view;
       const may = deckCheck(got2);
-      await Promise.race([pictures2, new Promise((ok) => setTimeout(ok, 1500))]);
+      const records = got2.records;
+      const blobs = new Map(got2.assets.filter((a) => a && a.blob).map((a) => [a.assetId, a.blob]));
+      const picOf = (id) => {
+        if (!S.pics.has(id) && blobs.has(id)) S.pics.set(id, W2.URL.createObjectURL(blobs.get(id)));
+        return S.pics.get(id) || got2.pics.get(id) || null;
+      };
+      const poolPics = poolSoulPictures(pool, got2.index, may);
+      const soulPics = /* @__PURE__ */ new Map();
+      const small = await within(poolPics, 1500);
+      await within(Promise.all(records.filter((r) => r.wzPost && isSoul(r)).map(async (r) => {
+        const im = r.definition.image;
+        const u = im && got2.pics.get(im.assetId);
+        const x = u && await pictureBlob(u);
+        if (x) soulPics.set(im.assetId, x);
+      })), 1500);
+      const sprites = await soulSprites(records, (id) => blobs.get(id) || soulPics.get(id));
       S.cards = [];
       S.artifacts = [];
       S.byId.clear();
       S.artById.clear();
       S.art.clear();
+      S.records = records;
+      S.blobs = blobs;
       const tr2 = {};
       const words4 = { keywords: /* @__PURE__ */ new Set(), tribes: /* @__PURE__ */ new Set() };
-      S.blobs = null;
-      S.records = got2.records;
-      const blobs = new Map(got2.assets.filter((a) => a && a.blob).map((a) => [a.assetId, a.blob]));
-      S.blobs = blobs;
-      const picOf = (id) => {
-        if (!S.pics.has(id) && blobs.has(id)) S.pics.set(id, W2.URL.createObjectURL(blobs.get(id)));
-        return S.pics.get(id) || got2.pics.get(id) || null;
-      };
-      const soulPics = /* @__PURE__ */ new Map();
-      await Promise.all(S.records.filter((r) => r.wzPost && isSoul(r)).map(async (r) => {
-        const im = r.definition.image;
-        const u = im && got2.pics.get(im.assetId);
-        if (u) try {
-          soulPics.set(im.assetId, await (await W2.fetch(u)).blob());
-        } catch (e) {
-        }
-      }));
-      const sprites = await soulSprites(S.records, (id) => blobs.get(id) || soulPics.get(id));
-      S.souls = [...poolSouls(pool, packed).map((s) => may(s.key) ? s : { ...s, ready: false }), ...readSouls(S.records, (id) => sprites.get(id) || picOf(id))];
+      S.souls = [...poolSouls(pool, small).map((s) => may(s.key) ? s : { ...s, ready: false }), ...readSouls(records, (id) => sprites.get(id) || picOf(id))];
       const ourSouls = new Set(S.souls.map((x) => x.key));
       for (const x of S.souls) {
         tr2[`soul-${x.key.toLowerCase()}`] = esc5(x.name);
@@ -38857,7 +39095,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         doc.head.append(look);
       }
       look.textContent = soulCss(S.souls);
-      for (const r of S.records) {
+      for (const r of records) {
         if (!r || !r.contentId || !r.definition || r.wzHelperOf || r.wzKeyword || isSoul(r)) continue;
         const d = cleanDef(r.definition);
         const isArt = r.kind === "artifact";
@@ -38931,8 +39169,11 @@ ${html.replace(/<[^>]+>/g, "")}`);
         tr2[`card-name-${id}`] = esc5(name);
         tr2[`card-${id}`] = d.description || "";
       }
-      addPool(pool, tr2, packed, got2, may);
-      if (!packed && pool) pictures2.then((x) => latePictures(pool, x || { url: (k) => `${POOL_ART}${k}.png` }));
+      addPool(pool, tr2, got2, may);
+      if (!small) poolPics.then((x) => {
+        for (const s of S.souls) if (s.pool && x.get(s.art)) s.picture = x.get(s.art);
+        if (soulBy(W2.soul)) paintSoul(soulBy(W2.soul));
+      });
       const order = (a, b) => a.cost - b.cost || a.name.localeCompare(b.name);
       S.cards.sort(order);
       S.artifacts.sort((a, b) => a.name.localeCompare(b.name));
@@ -38944,19 +39185,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       S.tr = tr2;
       loadTexts();
     }
-    const poolPic = (p, packed) => p.art && packed && packed.url(p.art) || BLANK;
-    function latePictures(pool, packed) {
-      for (const p of [...pool.cards, ...pool.artifacts]) if (p.art) S.art.set(MARK + p.id, poolPic(p, packed));
-      for (const s of S.souls) if (s.pool && s.art && packed.url(s.art)) s.picture = packed.url(s.art);
-      if (soulBy(W2.soul)) paintSoul(soulBy(W2.soul));
-      for (const n of doc.querySelectorAll("[data-wzart]")) {
-        const u = S.art.get(n.dataset.wzart);
-        if (!u) continue;
-        if (n.tagName === "IMG") n.src = u;
-        else n.style.backgroundImage = `url("${u}")`;
-      }
-    }
-    function addPool(pool, tr2, packed, got2, may) {
+    function addPool(pool, tr2, got2, may) {
       if (!pool) return;
       const at2 = new Map(got2.pool.map((i) => [i.id, i]));
       const show2 = (p, extra) => {
@@ -38967,7 +39196,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       for (const p of pool.cards) {
         if (S.byId.has(p.id) || !show2(p, p.rarity === "TOKEN")) continue;
         const image2 = MARK + p.id;
-        S.art.set(image2, poolPic(p, packed));
+        S.art.set(image2, poolPicture(got2.index, p.art));
         const attack = p.attack;
         const hp = p.hp;
         const c = {
@@ -39007,7 +39236,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       for (const p of pool.artifacts) {
         if (S.artById.has(p.id) || !show2(p, p.quest)) continue;
         const mark = MARK + p.id;
-        S.art.set(mark, poolPic(p, packed));
+        S.art.set(mark, poolPicture(got2.index, p.art));
         const a = { id: p.id, name: p.name, image: `Health.png?${mark}`, cost: 0, legendary: p.rarity === "LEGENDARY", unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: p.rarity, wzPool: true, wzReady: true, wzQuest: !!p.quest };
         S.artifacts.push(a);
         S.artById.set(p.id, a);
@@ -39035,23 +39264,31 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const m = String(s || "").match(/WZDC_\d+/);
       return m ? m[0] : null;
     };
-    function fixNode(n) {
-      if (n.nodeType !== 1) return;
-      if (n.tagName === "IMG") {
-        const m = markOf(n.getAttribute("src"));
-        if (m) {
-          n.dataset.wzart = m;
-          n.src = S.art.get(m) || BLANK;
-        }
-      }
-      const st = n.getAttribute("style");
-      if (st && st.includes(MARK)) {
-        const u = S.art.get(markOf(st));
-        n.dataset.wzart = markOf(st);
+    function put(n, u) {
+      if (n.tagName === "IMG") n.src = u || BLANK;
+      else {
         n.style.backgroundImage = u ? `url("${u}")` : "none";
         n.style.backgroundRepeat = "no-repeat";
         n.style.backgroundSize = "cover";
       }
+    }
+    function paint(n, mark) {
+      const at2 = S.art.get(mark);
+      const u = pictureNow(at2);
+      n.dataset.wzart = mark;
+      put(n, u);
+      if (at2 && !u) loadPicture(at2).then((got2) => {
+        if (got2) for (const x of doc.querySelectorAll(`[data-wzart="${mark}"]`)) put(x, got2);
+      });
+    }
+    function fixNode(n) {
+      if (n.nodeType !== 1) return;
+      if (n.tagName === "IMG") {
+        const m = markOf(n.getAttribute("src"));
+        if (m) paint(n, m);
+      }
+      const st = n.getAttribute("style");
+      if (st && st.includes(MARK)) paint(n, markOf(st));
       if (n.classList.contains("card") && isCustom(n.id) && !n.dataset.wzdc) dressCard(n);
     }
     function swapMarked(root, mark, url, title) {
@@ -39075,13 +39312,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       if (CRAFT) c.classList.add("wzdc-craft");
       if (d.wzAuthor) c.title = `Card Gallery, by ${d.wzAuthor}`;
       const pic2 = c.querySelector(".cardImage");
-      const url = S.art.get(MARK + card.id);
-      if (pic2 && markOf(card.image)) pic2.dataset.wzart = MARK + card.id;
-      if (pic2 && url) {
-        pic2.style.backgroundImage = `url("${url}")`;
-        pic2.style.backgroundRepeat = "no-repeat";
-        pic2.style.backgroundSize = "cover";
-      } else if (pic2 && markOf(card.image)) pic2.style.backgroundImage = "none";
+      if (pic2 && markOf(card.image)) paint(pic2, MARK + card.id);
       const nm = card.wzSouls && c.querySelector(".cardName");
       if (nm) {
         blendName(nm, card.wzSouls.map(colorOf2));
@@ -39185,19 +39416,19 @@ ${html.replace(/<[^>]+>/g, "")}`);
     function withView(fn) {
       if (inView) return fn();
       const soul = W2.soul;
-      const box = DECKS ? W2.deckCollections : W2;
+      const box2 = DECKS ? W2.deckCollections : W2;
       const key3 = DECKS ? soul : "collection";
-      const base = box && box[key3];
+      const base = box2 && box2[key3];
       if (!Array.isArray(base)) return fn();
       const customs = DECKS ? S.deck ? base.filter((c) => isCustom(c.id)) : S.cards.filter((c) => playable(c) && fitsSoul(c, soul)) : S.cards;
       const view = S.filter ? customs : base.filter((c) => !isCustom(c.id));
-      box[key3] = view;
+      box2[key3] = view;
       inView = true;
       try {
         return fn();
       } finally {
         inView = false;
-        if (box[key3] === view) box[key3] = base;
+        if (box2[key3] === view) box2[key3] = base;
         if (S.filter) fixAll(doc.body);
       }
     }
@@ -39225,16 +39456,29 @@ ${html.replace(/<[^>]+>/g, "")}`);
         if ("currentPage" in W2) W2.currentPage = p;
         W2.showPage(p);
         const prev = doc.getElementById("btnPrevious");
-        const next = doc.getElementById("btnNext");
+        const next2 = doc.getElementById("btnNext");
         if (prev) prev.disabled = p === 0;
-        if (next) next.disabled = p >= max;
+        if (next2) next2.disabled = p >= max;
       } catch (e) {
         warn2("grid not refreshed", e);
       }
     }
+    async function loadFor(b) {
+      b.style.opacity = ".55";
+      b.style.cursor = "progress";
+      try {
+        await loadContent();
+      } finally {
+        b.style.opacity = b.style.cursor = "";
+      }
+    }
+    const readEarly = (b) => b.addEventListener("pointerenter", () => {
+      readMine(W2).catch(() => {
+      });
+    }, { once: true });
     async function toggleFilter() {
       S.filter = !S.filter;
-      if (S.filter && !S.deck) await loadContent();
+      if (S.filter && !S.deck) await loadFor(S.filterBtn);
       S.filterBtn.querySelector("input").checked = S.filter;
       refreshGrid(0);
       if (S.filter && !S.cards.length) toast3("No custom cards yet. Make one in the Deltacards Editor, or add some from the Card Gallery.");
@@ -39244,23 +39488,23 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const inputs = [...doc.querySelectorAll('input[onchange*="applyFilters"]')].filter((i) => i.type === "checkbox");
       const model = inputs.find((i) => !i.classList.contains("rarityInput")) || inputs[0];
       const from = model && (model.closest("label") || model.parentElement);
-      const box = from && from.querySelector("img") ? from.cloneNode(true) : el8("label", {}, el8("input", { type: "checkbox" }), el8("img"));
-      const input = box.querySelector("input");
-      const img = box.querySelector("img");
+      const box2 = from && from.querySelector("img") ? from.cloneNode(true) : el8("label", {}, el8("input", { type: "checkbox" }), el8("img"));
+      const input = box2.querySelector("input");
+      const img = box2.querySelector("img");
       const size = from && from.querySelector("img") ? from.querySelector("img").getBoundingClientRect().height : 0;
-      for (const n of [box, ...box.querySelectorAll("*")]) for (const a of [...n.attributes]) if (/^(on|id$|for$|data-|rarity$|title$|alt$|name$)/.test(a.name)) n.removeAttribute(a.name);
-      box.id = "wzdc-filter";
-      box.title = "Only show custom cards";
+      for (const n of [box2, ...box2.querySelectorAll("*")]) for (const a of [...n.attributes]) if (/^(on|id$|for$|data-|rarity$|title$|alt$|name$)/.test(a.name)) n.removeAttribute(a.name);
+      box2.id = "wzdc-filter";
+      box2.title = "Only show custom cards";
       input.id = "wzdc-filter-input";
       input.classList.remove("rarityInput");
       input.checked = false;
-      if (box.tagName === "LABEL") box.htmlFor = input.id;
+      if (box2.tagName === "LABEL") box2.htmlFor = input.id;
       img.src = FILTER_ICON;
       img.alt = "Custom cards";
       img.style.height = `${Math.round(size) || 24}px`;
       img.style.width = "auto";
       input.addEventListener("change", toggleFilter);
-      return box;
+      return box2;
     }
     function placeFilter() {
       const inputs = [...doc.querySelectorAll('input[onchange*="applyFilters"]')].filter((i) => i.type === "checkbox" && i.parentElement);
@@ -39285,7 +39529,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       b.style.left = `${Math.round(x - r.left - p.clientLeft + p.scrollLeft)}px`;
       b.style.top = `${Math.round(y - r.top - p.clientTop + p.scrollTop)}px`;
     }
-    const store2 = readStore;
+    const store3 = readStore;
     const mine3 = (s) => mine(W2, s);
     function saveStore(s) {
       try {
@@ -39355,8 +39599,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
       const soul = W2.soul;
       const deck = W2.decks[soul];
       deck.sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
-      const box = doc.getElementById("deckCards" + soul);
-      if (box) box.replaceChildren();
+      const box2 = doc.getElementById("deckCards" + soul);
+      if (box2) box2.replaceChildren();
       for (const f of ["refreshDeckList", "updateArtifactSlots", "checkCompletion"]) if (typeof W2[f] === "function") {
         try {
           W2[f]();
@@ -39371,7 +39615,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       place2();
     }
     function changed5(action) {
-      const s = store2();
+      const s = store3();
       mine3(s).working[W2.soul] = pack(W2.soul);
       saveStore(s);
       draw2();
@@ -39473,15 +39717,15 @@ ${html.replace(/<[^>]+>/g, "")}`);
         sel.value = s.key;
         sel.className = `form-control ${s.key}`;
       }
-      const box = doc.getElementById("soulInfo");
-      if (!box) return;
-      box.setAttribute("data-soul", s.key);
-      const img = box.querySelector("img");
+      const box2 = doc.getElementById("soulInfo");
+      if (!box2) return;
+      box2.setAttribute("data-soul", s.key);
+      const img = box2.querySelector("img");
       if (img) {
         img.src = s.picture;
         img.width = img.height = 16;
       }
-      box.querySelectorAll("span").forEach((x) => {
+      box2.querySelectorAll("span").forEach((x) => {
         x.className = s.key;
       });
     }
@@ -39541,10 +39785,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
         toast3("Undercards is still saving your deck. Try again in a moment.");
         return;
       }
-      await loadContent();
+      await loadFor(S.deckBtn);
       const souls = Object.keys(W2.decks);
       const real = S.real = { decks: {}, arts: {}, colls: {}, rows: {}, nb: {}, owned: {}, added: [], userArtifacts: W2.userArtifacts };
-      const saved2 = mine3(store2()).working;
+      const saved2 = mine3(store3()).working;
       let missing = 0;
       S.deck = true;
       W2.userArtifacts = withCustomArtifacts(real.userArtifacts);
@@ -39552,10 +39796,10 @@ ${html.replace(/<[^>]+>/g, "")}`);
         real.decks[soul] = W2.decks[soul];
         real.arts[soul] = W2.decksArtifacts[soul] || [];
         real.colls[soul] = W2.deckCollections[soul] || [];
-        const box = doc.getElementById("deckCards" + soul);
-        if (box) {
-          real.rows[soul] = [...box.childNodes];
-          box.replaceChildren();
+        const box2 = doc.getElementById("deckCards" + soul);
+        if (box2) {
+          real.rows[soul] = [...box2.childNodes];
+          box2.replaceChildren();
         }
         const nb = doc.getElementById("nbCardDeck" + soul);
         if (nb) real.nb[soul] = nb.innerHTML;
@@ -39593,8 +39837,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
         W2.decks[soul] = real.decks[soul];
         W2.decksArtifacts[soul] = real.arts[soul];
         W2.deckCollections[soul] = real.colls[soul];
-        const box = doc.getElementById("deckCards" + soul);
-        if (box && real.rows[soul]) box.replaceChildren(...real.rows[soul]);
+        const box2 = doc.getElementById("deckCards" + soul);
+        if (box2 && real.rows[soul]) box2.replaceChildren(...real.rows[soul]);
         const nb = doc.getElementById("nbCardDeck" + soul);
         if (nb && soul in real.nb) nb.innerHTML = real.nb[soul];
       }
@@ -39680,21 +39924,21 @@ ${html.replace(/<[^>]+>/g, "")}`);
     let dialog3 = null;
     function win2(title, kids, buttons2, wide) {
       closeWin();
-      const box = el8("div", { id: "wzdc-win" }, ...kids);
+      const box2 = el8("div", { id: "wzdc-win" }, ...kids);
       dialog3 = W2.BootstrapDialog.show({
         title,
-        message: () => W2.jQuery(box),
+        message: () => W2.jQuery(box2),
         size: wide ? W2.BootstrapDialog.SIZE_WIDE : W2.BootstrapDialog.SIZE_NORMAL,
         buttons: buttons2.map(([label2, action, main]) => ({ label: label2, cssClass: main || "btn-primary", action: (d) => action(d) })),
         onshown: (d) => setTimeout(() => {
           const m = d.getModal()[0];
-          const f = box.querySelector("input:not([type=file])") || m;
+          const f = box2.querySelector("input:not([type=file])") || m;
           if (!f) return;
           if (f === m) m.tabIndex = -1;
           f.focus();
         }, 0)
       });
-      return box;
+      return box2;
     }
     function closeWin() {
       const d = dialog3;
@@ -39723,7 +39967,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     const plural3 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
     async function refreshCustoms() {
       await loadContent();
-      for (const s of S.souls) if (s.ready && !W2.decks[s.key]) addSoul(s, mine3(store2()).working[s.key]);
+      for (const s of S.souls) if (s.ready && !W2.decks[s.key]) addSoul(s, mine3(store3()).working[s.key]);
       for (const soul of Object.keys(W2.decks)) for (const c of S.cards) if (playable(c) && fitsSoul(c, soul) && !W2.deckCollections[soul].some((x) => x.id === c.id)) W2.deckCollections[soul].push(copyOf(c));
       W2.userArtifacts = withCustomArtifacts(S.real.userArtifacts);
     }
@@ -39876,11 +40120,11 @@ ${html.replace(/<[^>]+>/g, "")}`);
         while (x.length > 1 && g.measureText(x).width > max) x = x.slice(0, -1);
         return x === t2 ? t2 : x.slice(0, -1) + "\u2026";
       };
-      const src = (dir, x) => {
+      const src = async (dir, x) => {
         const m = markOf(x.image);
-        return m ? S.art.get(m) || BLANK : `/images/${dir}/${encodeURIComponent(x.image)}.png`;
+        return m ? await loadPicture(S.art.get(m)) || BLANK : `/images/${dir}/${encodeURIComponent(x.image)}.png`;
       };
-      const [cardPics, artPics] = await Promise.all([Promise.all(rows2.map((r) => loadPic(src("cards", r.c)))), Promise.all(arts.map((a) => loadPic(src("artifacts", a))))]);
+      const [cardPics, artPics] = await Promise.all([Promise.all(rows2.map(async (r) => loadPic(await src("cards", r.c)))), Promise.all(arts.map(async (a) => loadPic(await src("artifacts", a))))]);
       g.fillStyle = "#000";
       g.fillRect(0, 0, w, cv.height);
       g.textBaseline = "middle";
@@ -39988,15 +40232,21 @@ ${html.replace(/<[^>]+>/g, "")}`);
       moveTip();
     }
     const slotOf = (s, i) => (mine3(s).slots[W2.soul] || {})[i];
+    function artPic(a, style2) {
+      const i = el8("img", { style: style2 });
+      if (markOf(a.image)) paint(i, markOf(a.image));
+      else i.src = `images/artifacts/${a.image}.png`;
+      return i;
+    }
     function slotTip(i) {
-      const d = slotOf(store2(), i);
+      const d = slotOf(store3(), i);
       const base = `${soulName2(W2.soul)}-${i + 1}`;
       if (!d) return showTip(el8("div", { textContent: base }), el8("div", { innerHTML: esc5(words3("storage.save", "Click to Save (Current Deck)")) }));
       const cards2 = d.cards.map((c) => {
         const f = W2.deckCollections[W2.soul].find((x) => sameId(x, c.id));
         return el8("div", {}, "- ", c.shiny ? el8("span", { style: "color:yellow", textContent: "S " }) : null, f ? el8("span", { className: f.rarity, textContent: f.name }) : el8("span", { style: "color:orange", textContent: `${nameOf3(c.id)} (Missing)` }));
       });
-      const arts = d.artifacts.map((id) => W2.userArtifacts.find((x) => sameId(x, id))).filter(Boolean).flatMap((a, k) => [k ? ", " : null, el8("span", { className: a.legendary ? "yellow" : "" }, el8("img", { style: "height:16px", src: markOf(a.image) ? S.art.get(markOf(a.image)) || BLANK : `images/artifacts/${a.image}.png` }), ` ${a.name}`)]);
+      const arts = d.artifacts.map((id) => W2.userArtifacts.find((x) => sameId(x, id))).filter(Boolean).flatMap((a, k) => [k ? ", " : null, el8("span", { className: a.legendary ? "yellow" : "" }, artPic(a, "height:16px"), ` ${a.name}`)]);
       return showTip(
         el8("div", { id: "wzdc-name", textContent: d.name || base }),
         el8("div", {}, el8("input", { id: "wzdc-name-input", maxLength: 28, type: "text", placeholder: base, value: d.name || "", style: "border:0;border-bottom:2px solid #00617c;background:#000;width:100%;display:none" })),
@@ -40008,7 +40258,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
     }
     function drawSlots() {
       const n = doc.querySelectorAll(".btn-storage:not(.wzdc-slot)").length || 10;
-      const s = store2();
+      const s = store3();
       S.slots.replaceChildren();
       for (let i = 0; i < n; i++) {
         const b = el8("button", { className: "btn btn-sm btn-storage wzdc-slot", textContent: i + 1, type: "button" });
@@ -40018,7 +40268,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         };
         full(!!slotOf(s, i));
         const save3 = (name) => {
-          const t2 = store2();
+          const t2 = store3();
           const m = mine3(t2);
           (m.slots[W2.soul] = m.slots[W2.soul] || {})[i] = Object.assign(pack(W2.soul), name ? { name } : {});
           saveStore(t2);
@@ -40026,7 +40276,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           slotTip(i);
         };
         b.addEventListener("click", (e) => {
-          const d = slotOf(store2(), i);
+          const d = slotOf(store3(), i);
           const ctrl = e.ctrlKey || e.metaKey;
           if (!d) {
             if (W2.decks[W2.soul].length || W2.decksArtifacts[W2.soul].length) save3();
@@ -40034,7 +40284,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
           }
           if (ctrl && e.shiftKey) return;
           if (ctrl) {
-            const t2 = store2();
+            const t2 = store3();
             delete mine3(t2).slots[W2.soul][i];
             saveStore(t2);
             full(false);
@@ -40048,7 +40298,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
         });
         b.addEventListener("contextmenu", (e) => {
           e.preventDefault();
-          if (!slotOf(store2(), i)) return;
+          if (!slotOf(store3(), i)) return;
           if (!doc.getElementById("wzdc-name-input")) slotTip(i);
           const input = doc.getElementById("wzdc-name-input");
           doc.getElementById("wzdc-name").style.display = "none";
@@ -40061,7 +40311,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
             if (over) return;
             over = true;
             naming = false;
-            const t2 = store2();
+            const t2 = store3();
             if (slotOf(t2, i)) slotOf(t2, i).name = input.value.trim();
             saveStore(t2);
             if (b.matches(":hover")) slotTip(i);
@@ -40133,10 +40383,8 @@ ${html.replace(/<[^>]+>/g, "")}`);
       if (img) {
         img.removeAttribute("onerror");
         img.alt = a.name;
-        if (a.image.includes(MARK)) {
-          img.dataset.wzart = markOf(a.image);
-          img.src = S.art.get(markOf(a.image)) || BLANK;
-        } else img.src = `/images/artifacts/${a.image}.png`;
+        if (a.image.includes(MARK)) paint(img, markOf(a.image));
+        else img.src = `/images/artifacts/${a.image}.png`;
       }
       const name = pic2 && pic2 !== cells[cells.indexOf(desc) - 1] ? cells[cells.indexOf(desc) - 1] : null;
       if (name) {
@@ -40160,7 +40408,7 @@ ${html.replace(/<[^>]+>/g, "")}`);
       lit(S.artBtn, S.artToggle);
       doc.querySelectorAll("tr[data-wzdc]").forEach((r) => r.remove());
       if (!S.artToggle) return;
-      await loadContent();
+      await loadFor(S.artBtn);
       if (!S.artToggle) return;
       if (!S.artifacts.length) {
         toast3("No custom artifacts yet. Make one in the Deltacards Editor, or add some from the Card Gallery.");
@@ -40227,7 +40475,6 @@ ${main.outerHTML.slice(0, 6e4)}`);
     }
     async function start() {
       css();
-      await loadContent();
       watchPictures();
       guardNetwork();
       wrapCards();
@@ -40235,11 +40482,13 @@ ${main.outerHTML.slice(0, 6e4)}`);
       S.events = plugin2 && plugin2.events;
       if (ARTS) {
         S.artBtn = el8("button", { id: "wzdc-arts", className: "btn btn-primary", type: "button", textContent: "Deltacards", title: "Show your custom artifacts and quests", aria: { pressed: "false" }, onclick: toggleArtifacts });
+        readEarly(S.artBtn);
         if (!placeArtifactButton()) warn2("no place for the button");
         return;
       }
       wrapFilters();
       S.filterBtn = filterButton();
+      readEarly(S.filterBtn);
       if (CRAFT) for (const name of ["action", "craft", "disenchant"]) {
         const f = W2[name];
         if (typeof f !== "function") continue;
@@ -40264,6 +40513,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
           takeButtons();
           S.slots = el8("p", { id: "wzdc-slots" });
           S.deckBtn = el8("button", { id: "wzdc-deck", className: "btn btn-sm btn-primary", type: "button", textContent: "DC", title: "Deltacards deck: add custom cards. Your real deck stays as it is.", aria: { pressed: "false", label: "Deltacards deck" }, onclick: toggleDeck });
+          readEarly(S.deckBtn);
         }
       }
       place2();
@@ -40454,7 +40704,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     }
   };
   var ENDS = ["owner", "paused", "left", "long", "versions", "desync", "crash"];
-  var WAITS = [500, 1500, 3e3, 5e3, 8e3, 1e4, 15e3];
+  var WAITS2 = [500, 1500, 3e3, 5e3, 8e3, 1e4, 15e3];
   function connectRoom({ WebSocket: WebSocket2, room, token: token2, on }) {
     let ws2 = null;
     let tries2 = 0;
@@ -40531,13 +40781,13 @@ ${main.outerHTML.slice(0, 6e4)}`);
           on({ t: "stop", why: why === "gone" && ENDS.includes(ev.reason) ? ev.reason : why });
           return;
         }
-        if (tries2 >= WAITS.length || ev.code === 4008) {
+        if (tries2 >= WAITS2.length || ev.code === 4008) {
           stop();
           on({ t: "stop", why: "offline" });
           return;
         }
         on({ t: "line", up: false });
-        setTimeout(connect2, WAITS[tries2++]);
+        setTimeout(connect2, WAITS2[tries2++]);
       };
     }
     connect2();
@@ -40668,10 +40918,10 @@ ${main.outerHTML.slice(0, 6e4)}`);
       });
       return { sel, err };
     }
-    let busy2 = false;
+    let busy3 = false;
     async function run(err, fn) {
-      if (busy2) return false;
-      busy2 = true;
+      if (busy3) return false;
+      busy3 = true;
       err.style.color = "#aaa";
       err.textContent = "Please wait\u2026";
       try {
@@ -40683,7 +40933,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         err.textContent = errorText(e);
         return false;
       } finally {
-        busy2 = false;
+        busy3 = false;
       }
     }
     function dress(modal) {
@@ -40761,8 +41011,8 @@ ${main.outerHTML.slice(0, 6e4)}`);
       const boss = isBoss(g.boss) ? g.boss : null;
       const deck = deckPicker("wz-duel-join-deck", boss);
       const pass = g.locked ? el6("input", { type: "password", id: "wz-duel-pass", class: "form-control", autocomplete: "off", style: FIELD }) : null;
-      const box = el6("div", {}, boss && el6("p", { class: "wz-duel-vs" }, "You'll fight : ", bossLabel(boss)), el6("p", {}, "Deck : "), deck.sel, pass && el6("br"), pass && el6("p", {}, `${t2("lobby-game-password", "Password")} : `), pass, deck.err);
-      W2.BootstrapDialog.show({ title: t2("lobby-join-game", "Join Game"), message: () => W2.jQuery(box), buttons: [
+      const box2 = el6("div", {}, boss && el6("p", { class: "wz-duel-vs" }, "You'll fight : ", bossLabel(boss)), el6("p", {}, "Deck : "), deck.sel, pass && el6("br"), pass && el6("p", {}, `${t2("lobby-game-password", "Password")} : `), pass, deck.err);
+      W2.BootstrapDialog.show({ title: t2("lobby-join-game", "Join Game"), message: () => W2.jQuery(box2), buttons: [
         primary2(t2("lobby-join-game", "Join Game"), async (d) => {
           if (deck.sel.disabled) return;
           if (pass && !pass.value) {
@@ -40798,7 +41048,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       }
       const model = document.querySelector("#state2 h1, #state2 h2, #state2 h3");
       const head = el6(model ? model.tagName : "h2", { class: model ? model.className : null }, seat ? t2("lobby-game-room", "Game room") : t2("lobby-your-game", "Your game"));
-      const box = el6(
+      const box2 = el6(
         "div",
         { id: "wz-duel-room" },
         head,
@@ -40816,7 +41066,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         cancel
       );
       lobby.style.display = "none";
-      lobby.after(box);
+      lobby.after(box2);
       const see = el6("a", { href: "#", id: "wz-duel-see", title: "Cards they made themselves. Not their deck." });
       let shown = null;
       see.addEventListener("click", (ev) => {
@@ -40858,7 +41108,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         net.send({ t: "leave" });
         net.stop();
         forgetSeat(room);
-        box.remove();
+        box2.remove();
         lobby.style.display = "";
         window.removeEventListener("pagehide", bye);
         if (why) info(why);
@@ -40957,7 +41207,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
   var BUILT_IN = "44cfbf6a506891b536fb5f5665850ee006b59428";
   var BUNDLE = "https://raw.githubusercontent.com/theWiza2341/Wizascript/dc-update/dc-update/bundle.json";
   var STORE = "wizascript-engine";
-  var KEEP = 3;
+  var KEEP2 = 3;
   var KEY9 = (id) => `https://wz-engine.invalid/${encodeURIComponent(id)}`;
   var FILE = /^deltacards\/(?:[\w-]+\/)*[\w-]+\.py$/;
   var builtIn = () => ({ id: BUILT_IN.slice(0, 7), base: BUILT_IN, list: dc_files_default, files: {}, updates: [] });
@@ -40983,7 +41233,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       await c.put(KEY9(id), new Response(text));
       await c.put(KEY9("last"), new Response(text));
       const old = (await c.keys()).filter((k) => k.url !== KEY9("last"));
-      for (const k of old.slice(0, Math.max(0, old.length - KEEP))) await c.delete(k);
+      for (const k of old.slice(0, Math.max(0, old.length - KEEP2))) await c.delete(k);
     } catch (e) {
     }
   }
@@ -41025,9 +41275,12 @@ ${main.outerHTML.slice(0, 6e4)}`);
   }
 
   // packages/deltacards/editor/dc-editor.txt
-  var dc_editor_default = `// Wizascript's Deltacards Editor 0.33.0 (the DC Editor), run in the page by packages/deltacards/index.js.
+  var dc_editor_default = `// Wizascript's Deltacards Editor 0.34.1 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
 
+// 0.34.1: inside Wizascript the way in is DCE in the footer (packages/deltacards/index.js), so the button here is only for the dev
+// script. Check and Test my Card take more than 128 cards at once.
+// 0.34.0: Submit to Gallery.
 // 0.33.0: a theme for Legendary and DETERMINATION monsters (the sound when they're played), at most 10 seconds.
 // 0.32.2: conditions of "After\u2026" powers read as one line ("it is yours, has Tribe SNAIL and cost = 1"); a stale "no cards yet" note.
 // 0.32.1: a much fuller AI brief (tested line by line), "Copy this for the AI" when a check finds problems, pasted answers are tidied. Spells keep their tribes when they
@@ -41083,7 +41336,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
 // in wzDcEditor.log and that part is skipped. Block lists are extended before the editor registers them.
 // 0.22.1: the DC Editor button hides while any editor mode is open. Import from a card maker is parked for a later
 // update (the 0.22.0 PNG reader wasn't reliable enough), so its button is gone for now.
-// Open it with the "DC Editor" button (bottom left) or F8. Console: wzDcEditor.open(), wzDcEditor.log.
+// Open it with DCE in the footer (the dev script: the "DC Editor" button, bottom left) or F8. Console: wzDcEditor.open(), wzDcEditor.log.
 (() => {
   'use strict';
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
@@ -41119,7 +41372,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
   const FAKE_SERVER = 'https://wz-pyodide.invalid';
   const DECK_KEY = 'wzDcEditor.deck';
   const ENGINE_FILES = ["deltacards/__init__.py", "deltacards/actions/__init__.py", "deltacards/actions/base.py", "deltacards/actions/methods.py", "deltacards/actions/results.py", "deltacards/actions/standard.py", "deltacards/ai/__init__.py", "deltacards/ai/base.py", "deltacards/ai/simple.py", "deltacards/app/__init__.py", "deltacards/app/action_log.py", "deltacards/app/websocket/__init__.py", "deltacards/app/websocket/__main__.py", "deltacards/app/websocket/adapter.py", "deltacards/app/websocket/app.py", "deltacards/app/websocket/config.py", "deltacards/app/websocket/connection.py", "deltacards/app/websocket/errors.py", "deltacards/app/websocket/games.py", "deltacards/app/websocket/serializers.py", "deltacards/app/websocket/session.py", "deltacards/content/__init__.py", "deltacards/content/artifacts/__init__.py", "deltacards/content/artifacts/base.py", "deltacards/content/artifacts/common.py", "deltacards/content/artifacts/legendary.py", "deltacards/content/artifacts/quests.py", "deltacards/content/artifacts/token.py", "deltacards/content/card_data.py", "deltacards/content/cards/__init__.py", "deltacards/content/cards/expansions/__init__.py", "deltacards/content/cards/expansions/base/__init__.py", "deltacards/content/cards/expansions/base/base.py", "deltacards/content/cards/expansions/base/common.py", "deltacards/content/cards/expansions/base/determination.py", "deltacards/content/cards/expansions/base/epic.py", "deltacards/content/cards/expansions/base/legendary.py", "deltacards/content/cards/expansions/base/rare.py", "deltacards/content/cards/expansions/base/token.py", "deltacards/content/cards/expansions/deltarune/__init__.py", "deltacards/content/cards/expansions/deltarune/base.py", "deltacards/content/cards/expansions/deltarune/common.py", "deltacards/content/cards/expansions/deltarune/determination.py", "deltacards/content/cards/expansions/deltarune/epic.py", "deltacards/content/cards/expansions/deltarune/legendary.py", "deltacards/content/cards/expansions/deltarune/rare.py", "deltacards/content/cards/expansions/deltarune/token.py", "deltacards/content/cards/expansions/uty/all.py", "deltacards/content/cards/souls/__init__.py", "deltacards/content/cards/souls/bravery.py", "deltacards/content/cards/souls/determination.py", "deltacards/content/cards/souls/integrity.py", "deltacards/content/cards/souls/justice.py", "deltacards/content/cards/souls/kindness.py", "deltacards/content/cards/souls/patience.py", "deltacards/content/cards/souls/perseverance.py", "deltacards/content/cards/tribes/__init__.py", "deltacards/content/cards/tribes/amalgamates.py", "deltacards/content/cards/tribes/arachnids.py", "deltacards/content/cards/tribes/bargains.py", "deltacards/content/cards/tribes/chaos_weapons.py", "deltacards/content/cards/tribes/dances.py", "deltacards/content/cards/tribes/dogs.py", "deltacards/content/cards/tribes/froggits.py", "deltacards/content/cards/tribes/g_followers.py", "deltacards/content/cards/tribes/giga_attacks.py", "deltacards/content/cards/tribes/lost_souls.py", "deltacards/content/cards/tribes/molds.py", "deltacards/content/cards/tribes/packs.py", "deltacards/content/cards/tribes/pieces.py", "deltacards/content/cards/tribes/plants.py", "deltacards/content/cards/tribes/plugs.py", "deltacards/content/cards/tribes/rounds.py", "deltacards/content/cards/tribes/royal_guards.py", "deltacards/content/cards/tribes/snails.py", "deltacards/content/cards/tribes/temmies.py", "deltacards/content/cards/tribes/thrashing_parts.py", "deltacards/content/catalog.py", "deltacards/content/decorators.py", "deltacards/content/discovery.py", "deltacards/content/enchantments/__init__.py", "deltacards/content/enchantments/standard.py", "deltacards/content/frontend.py", "deltacards/content/library.py", "deltacards/content/loader.py", "deltacards/content/registration.py", "deltacards/content/registry.py", "deltacards/content/souls/__init__.py", "deltacards/content/souls/standard.py", "deltacards/dsl/__init__.py", "deltacards/dsl/aggregates.py", "deltacards/dsl/api.py", "deltacards/dsl/core.py", "deltacards/dsl/discovery.py", "deltacards/dsl/events.py", "deltacards/dsl/history.py", "deltacards/dsl/inspection.py", "deltacards/dsl/macros.py", "deltacards/dsl/predicates.py", "deltacards/dsl/selectors.py", "deltacards/dsl/transforms.py", "deltacards/dsl/values.py", "deltacards/dsl/vars.py", "deltacards/engine/__init__.py", "deltacards/engine/action_log.py", "deltacards/engine/constants.py", "deltacards/engine/effects.py", "deltacards/engine/game.py", "deltacards/engine/limits.py", "deltacards/engine/modifiers.py", "deltacards/engine/runner.py", "deltacards/engine/timing_windows.py", "deltacards/model/__init__.py", "deltacards/model/artifacts.py", "deltacards/model/cards.py", "deltacards/model/containers.py", "deltacards/model/enchantments.py", "deltacards/model/entity.py", "deltacards/model/enums.py", "deltacards/model/negative_effects.py", "deltacards/model/player.py", "deltacards/model/requests.py", "deltacards/model/slots.py", "deltacards/model/snapshots.py", "deltacards/model/souls.py", "deltacards/model/templates.py", "deltacards/model/types.py", "deltacards/scripted/__init__.py", "deltacards/scripted/builder.py", "deltacards/scripted/ir.py", "deltacards/scripted/limits.py", "deltacards/scripted/runtime.py", "deltacards/scripted/validation.py"];
-  const GLUE_PY = "# Answers the content editor's server calls (Deltacards' app.py /v1/content/validate), inside Pyodide.\\nimport sys, types, json, os\\nsys.path.insert(0, '/dc')\\nos.chdir('/dc')\\nst = types.ModuleType('starlette'); stw = types.ModuleType('starlette.websockets')\\nclass _WS: pass\\nclass _WSD(Exception): pass\\nstw.WebSocket = _WS; stw.WebSocketDisconnect = _WSD; st.websockets = stw\\nsys.modules.setdefault('starlette', st); sys.modules.setdefault('starlette.websockets', stw)\\nfrom deltacards.content.loader import load_standard_catalog\\nfrom deltacards.scripted.builder import validate_scripted_pack, build_scripted_catalog\\nimport wz_ir_ext  # noqa: F401  Wizascript's block-format extensions (new blocks)\\n# The live game's cards, loaded the way Boss Mode does it (py/cards_live.py: today's Ralsei, The Shufflers,\\n# quests...; anything it redoes loses its upstream class first, since the catalog rejects duplicate ids), plus\\n# the event and story cards the engine has no code for (cards_events.py). Card data from before those cards\\n# existed (no template for their ids) loads without them.\\nimport deltacards.content.loader as _wz_loader\\nfrom deltacards.content.registration import registrations_from_module as _wz_regs, registration_of as _wz_reg_of\\nfrom importlib import import_module as _wz_import\\n_WZ_BASE_MODULES = tuple(_wz_loader.CONTENT_MODULES)\\nWZ_CARD_PATCHES = tuple(m for m in ('deltacards.content.cards.cards_live', 'deltacards.content.cards.cards_events')\\n                        if os.path.exists('/dc/' + m.replace('.', '/') + '.py'))\\n_wz_removed = []\\n\\n\\ndef _wz_patch_cards(mods):\\n    patched = {(r.kind, r.content_id) for m in mods for r in _wz_regs(_wz_import(m))}\\n    for name in _WZ_BASE_MODULES:\\n        mod = _wz_import(name)\\n        for attr, value in list(mod.__dict__.items()):\\n            if isinstance(value, type) and value.__module__ == mod.__name__:\\n                r = _wz_reg_of(value)\\n                if r is not None and (r.kind, r.content_id) in patched:\\n                    _wz_removed.append((mod, attr, value))\\n                    delattr(mod, attr)\\n    _wz_loader.CONTENT_MODULES = _WZ_BASE_MODULES + tuple(mods)\\n\\n\\ndef _wz_unpatch():\\n    for _m, _a, _v in _wz_removed:\\n        setattr(_m, _a, _v)\\n    _wz_removed.clear()\\n    _wz_loader.CONTENT_MODULES = _WZ_BASE_MODULES\\n\\n\\nWZ_CATALOG = None\\nfor _wz_try in (WZ_CARD_PATCHES, WZ_CARD_PATCHES[:1], ()):  # all; live cards only; plain engine\\n    try:\\n        _wz_unpatch()\\n        _wz_patch_cards(_wz_try)\\n        WZ_CATALOG = load_standard_catalog(force_rebuild=True)\\n        WZ_CARD_PATCHES = _wz_try\\n        break\\n    except Exception as _e:  # noqa: BLE001\\n        print('[wz] card patches', _wz_try, 'left out:', type(_e).__name__, str(_e)[:200])\\n\\n\\n# ---- Packs from the Wizascript repo's blocks branch (the userscript writes them to /dc/wz_blocks/ and lists\\n# them in layer.json, in load order): the sets the engine has no code for (story / event pieces, Card Gallery\\n# cards, hand-made packs) are loaded over the engine. Each entity with \\"replaces\\" takes that content's id; the\\n# rest are new cards. A pack that doesn't build is left out and reported; the others still load.\\nWZ_BLOCKS = {'loaded': [], 'failed': [], 'ids': {}}\\nWZ_CORE_CATALOG = WZ_CATALOG  # the engine + packs that only stand in for existing cards (no new card names)\\n_WZ_NEW_PACKS = []  # the packs that add new cards (Card Gallery, hand-made), in load order\\n_wz_cat_cache = {}\\n\\n\\ndef _wz_layer_blocks():\\n    \\"\\"\\"Two passes: packs that only replace existing content first (story / event pieces: WZ_CORE_CATALOG, what\\n    Advanced mode builds on, so a Python file may reuse a Card Gallery card's name as before), then the packs\\n    that add new cards (Card Gallery, hand-made: WZ_CATALOG, what Beginner checks against).\\"\\"\\"\\n    global WZ_CATALOG, WZ_CORE_CATALOG\\n    lst = '/dc/wz_blocks/layer.json'\\n    if WZ_CATALOG is None or not os.path.exists(lst):\\n        return\\n    items = []\\n    for item in json.load(open(lst)):\\n        try:\\n            pack = json.load(open(item['path'], encoding='utf-8'))\\n            only_replaces = all(type(e) is dict and e.get('replaces') is not None for e in pack.get('entities') or ())\\n        except Exception as e:  # noqa: BLE001\\n            WZ_BLOCKS['failed'].append([item['file'], f'{type(e).__name__}: {str(e)[:200]}'])\\n            continue\\n        items.append((not only_replaces, item, pack))\\n    for adds_new, item, pack in sorted(items, key=lambda x: x[0]):  # (stable: set order kept within each pass)\\n        try:\\n            build = wz_ir_ext.build_override_catalog(pack, base=WZ_CATALOG)\\n        except Exception as e:  # noqa: BLE001\\n            d = getattr(e, 'diagnostics', None)\\n            why = '; '.join(f'{x.code} {x.path} {x.message}'[:160] for x in list(d)[:3]) if d else str(e)[:300]\\n            WZ_BLOCKS['failed'].append([item['file'], f'{type(e).__name__}: {why}'])\\n            print('[wz] blocks pack left out:', item['file'], why)\\n            continue\\n        WZ_CATALOG = build.catalog\\n        if not adds_new:\\n            WZ_CORE_CATALOG = WZ_CATALOG\\n        else:\\n            _WZ_NEW_PACKS.append(pack)\\n        WZ_BLOCKS['loaded'].append(item['file'])\\n        kinds = {e['contentId']: e.get('kind') for e in pack['entities']}\\n        for cid, eid in build.assigned_ids.items():\\n            k = kinds.get(cid)\\n            WZ_BLOCKS['ids'][cid] = f'a:{eid}' if k == 'artifact' else f'e:{eid}' if k == 'enchantment' else eid\\n\\n\\n_wz_layer_blocks()\\n\\n\\ndef _wz_norm(name):\\n    from deltacards.content.library import normalize_content_name\\n    return normalize_content_name(str(name or ''))\\n\\n\\ndef _wz_catalog_for(pack):\\n    \\"\\"\\"The catalog to check the player's own cards against. Their own card wins: a Card Gallery / hand-made card\\n    with the same name as one of theirs is left out (and so is anything from those sets that needs it).\\"\\"\\"\\n    if not _WZ_NEW_PACKS or type(pack) is not dict or type(pack.get('entities')) is not list:\\n        return WZ_CATALOG\\n    theirs = {_wz_norm((e.get('definition') or {}).get('name')) for e in pack['entities'] if type(e) is dict}\\n    ours = {_wz_norm(e['definition']['name']) for p in _WZ_NEW_PACKS for e in p['entities']}\\n    clash = frozenset(theirs & ours)\\n    if not clash:\\n        return WZ_CATALOG\\n    if clash not in _wz_cat_cache:\\n        import re as _re\\n        cat = WZ_CORE_CATALOG\\n        for p in _WZ_NEW_PACKS:\\n            ents = [e for e in p['entities'] if _wz_norm(e['definition']['name']) not in clash]\\n            for _ in range(len(ents) + 1):  # drop what can't build without the left-out cards, then try again\\n                if not ents:\\n                    break\\n                try:\\n                    cat = wz_ir_ext.build_override_catalog(dict(p, entities=ents), base=cat).catalog\\n                    break\\n                except Exception as e:  # noqa: BLE001\\n                    bad = {int(m.group(1)) for x in (getattr(e, 'diagnostics', None) or ())\\n                           for m in [_re.match(r'\\\\$\\\\.entities\\\\[(\\\\d+)\\\\]', getattr(x, 'path', '') or '')] if m}\\n                    if not bad:\\n                        break\\n                    ents = [x for i, x in enumerate(ents) if i not in bad]\\n        _wz_cat_cache[clash] = cat\\n    return _wz_cat_cache[clash]\\n\\n\\ndef wz_blocks_state():\\n    \\"\\"\\"What the blocks branch added: loaded / failed packs and contentId -> library id.\\"\\"\\"\\n    return json.dumps(WZ_BLOCKS, default=str)\\n\\ndef wz_editor_validate(text):\\n    \\"\\"\\"-> (status, json text), like app.py's validate_content.\\"\\"\\"\\n    try:\\n        pack = json.loads(text)\\n    except ValueError:\\n        return 400, json.dumps({'error': {'code': 'INVALID_JSON', 'message': 'The request body is not valid JSON.'}})\\n    if type(pack) is not dict:\\n        return 400, json.dumps({'error': {'code': 'INVALID_PACK', 'message': 'A scripted content pack must be a JSON object.'}})\\n    base = _wz_catalog_for(pack)  # (0.23.0) the player's own cards win over same-named branch cards\\n    validation = validate_scripted_pack(pack, base=base)\\n    result = validation.to_dict()\\n    if validation.valid:\\n        build = build_scripted_catalog(pack, base=base)\\n        base_tr = base.presentation.localization_entries('en')\\n        prev_tr = build.catalog.presentation.localization_entries('en')\\n        result['catalogPreview'] = {\\n            'baseCardsVersion': base.frontend.cards_version,\\n            'cardsVersion': build.catalog.frontend.cards_version,\\n            'customContent': build.catalog.frontend.custom_content_view(),\\n            'translations': {k: v for k, v in prev_tr.items() if base_tr.get(k) != v},\\n        }\\n    return 200, json.dumps(result, default=str)\\n\\n\\n# ---- Card library (Wizascript addition): the engine's own cards, translated to blocks on request ----\\n_wz_lib = {}\\n\\n\\ndef _wz_lib_setup():\\n    if 'tr' not in _wz_lib:\\n        import wz_dsl2ir as X\\n        import wz_pyreact as PR  # Python \\"when ...\\" handlers -> reactions (Probe 1)\\n        X.PYREACT = PR\\n        import wz_aura as AU  # Python iter_modifiers -> Auras (Probe 3)\\n        X.AURAS = AU\\n        try:  # Python cards rewritten in blocks-friendly DSL (block-gaps groups 1-3); since 0.23.0 only in the\\n            import wz_ports as PO  # CPython tools: the editor reads those cards' blocks from the blocks branch\\n            PO.install(WZ_CATALOG)\\n            X.PORTS = PO\\n        except ImportError:\\n            X.PORTS = None\\n        _wz_lib['X'] = X\\n        oracle = X.Oracle(WZ_CATALOG)\\n        PR.CX = PR.Ctx(oracle, WZ_CATALOG)\\n        _wz_lib['tr'] = X.Translator(oracle)\\n    return _wz_lib['X'], _wz_lib['tr']\\n\\n\\ndef wz_lib_list():\\n    \\"\\"\\"Every card the engine has code for: id, name, kind and stats, for the search list.\\"\\"\\"\\n    from deltacards.model.templates import SpellTemplate\\n    from deltacards.model.enums import CardRarity\\n    out = []\\n    for cid in sorted(WZ_CATALOG.card_implementations):\\n        try:\\n            t = WZ_CATALOG.cards.get(cid)\\n        except KeyError:\\n            continue\\n        spell = isinstance(t, SpellTemplate)\\n        out.append({'id': cid, 'name': t.name, 'kind': 'spell' if spell else 'monster', 'cost': t.cost,\\n                    'attack': None if spell else t.attack, 'hp': None if spell else t.hp,\\n                    'rarity': t.rarity.name, 'token': t.rarity is CardRarity.TOKEN})\\n    for key, cls in WZ_CATALOG.artifacts.items():\\n        out.append({'id': f'a:{key}', 'name': cls.name, 'kind': 'artifact', 'rarity': cls.rarity.name,\\n                    'token': cls.rarity.name == 'TOKEN', 'quest': any(c.__name__ == 'QuestArtifact' for c in cls.__mro__[1:])})\\n    for key, cls in WZ_CATALOG.enchantments.items():\\n        out.append({'id': f'e:{key}', 'name': cls.name, 'kind': 'enchantment'})\\n    return json.dumps(out)\\n\\n\\ndef _wz_entity(cid):\\n    \\"\\"\\"'a:<key>' artifact, 'e:<key>' enchantment, else a card id -> (kind, class, definition) or None.\\"\\"\\"\\n    from deltacards.model.templates import SpellTemplate\\n    s = str(cid)\\n    if s.startswith('a:') or s.startswith('e:'):\\n        table = WZ_CATALOG.artifacts if s[0] == 'a' else WZ_CATALOG.enchantments\\n        key = s[2:]\\n        cls = table.get(int(key)) if key.lstrip('-').isdigit() and int(key) in table else table.get(key)\\n        if cls is None:\\n            return None\\n        d = {'name': f'{cls.name} [check]', 'description': '', 'image': None,\\n             'initialCounter': getattr(cls, 'initial_counter', 0) or 0}\\n        if s[0] == 'a':\\n            d['rarity'] = cls.rarity.name\\n            d.update(_wz_lib_setup()[0].definition_extras(cls))  # a quest keeps its goal (wz_ir_ext 15)\\n        return ('artifact' if s[0] == 'a' else 'enchantment'), cls, d\\n    cid = int(s)\\n    cls = WZ_CATALOG.card_implementations.get(cid)\\n    if cls is None:\\n        return None\\n    t = WZ_CATALOG.cards.get(cid)\\n    kind = 'spell' if isinstance(t, SpellTemplate) else 'monster'\\n    d = {'name': f'{t.name} [check]', 'description': '', 'rarity': t.rarity.name, 'cost': t.cost,\\n         'keywords': [], 'statuses': {}, 'image': None}\\n    if kind == 'spell':\\n        d['soulId'] = t.soul_id\\n    else:\\n        d.update({'attack': t.attack, 'hp': max(1, t.hp), 'tribes': []})\\n    return kind, cls, d\\n\\n\\ndef wz_lib_definition(cid):\\n    \\"\\"\\"A card / artifact / enchantment's own details (stats, rarity, keywords, statuses, tribes, soul) for\\n    \\"Load as a new card\\". The art and the text come from the page (allCards / the game's translations).\\"\\"\\"\\n    from deltacards.model.enums import CardKeyword\\n    ent = _wz_entity(cid)\\n    if ent is None:\\n        return json.dumps(None)\\n    kind, cls, d = ent\\n    d = dict(d)\\n    d['name'] = d['name'].removesuffix(' [check]')\\n    if kind in ('monster', 'spell'):\\n        t = WZ_CATALOG.cards.get(int(cid))\\n        d['keywords'] = [k.name for k in CardKeyword if k.value and k.name and k in t.keywords]\\n        d['statuses'] = {getattr(k, 'name', str(k)): v for k, v in dict(t.statuses).items()}\\n        if kind == 'monster':\\n            d['tribes'] = [x.name for x in t.tribes]\\n            d['hp'] = max(1, t.hp)\\n        elif t.tribes:   # spells have them too (Chaos Weapons, Royal Inventions); wz_ir_ext 21 reads them\\n            d['tribes'] = [x.name for x in t.tribes]\\n    # the keys of the text the game shows on this card (UC's own translations, as Deltacards uses them)\\n    try:\\n        s = str(cid)\\n        if s.startswith('a:'):\\n            keys = WZ_CATALOG.presentation.localization_keys('artifact', getattr(cls, 'definition_id', s[2:]))\\n        elif s.startswith('e:'):\\n            keys = WZ_CATALOG.presentation.localization_keys('enchantment', s[2:])\\n        else:\\n            keys = WZ_CATALOG.presentation.localization_keys('card', int(s))\\n    except Exception:  # noqa: BLE001\\n        keys = None\\n    if d.get('soulId') is not None:\\n        d['soulId'] = str.__str__(d['soulId'])\\n    return json.dumps({'kind': kind, 'definition': d, 'textKey': keys[1] if keys else None})\\n\\n\\ndef wz_lib_card(cid):\\n    \\"\\"\\"One card / artifact / enchantment as block-editor IR, or why it can't be shown as blocks.\\"\\"\\"\\n    X, tr = _wz_lib_setup()\\n    ent = _wz_entity(cid)\\n    if ent is None:\\n        return json.dumps({'ok': False, 'why': 'NO_CODE'})\\n    kind, cls, d = ent\\n    impl, why = X.translate_card(tr, cls)\\n    if impl is None:\\n        return json.dumps({'ok': False, 'why': why})\\n    # the same check Probe 0 makes: the translation must compile to exactly the card's own program\\n    import uuid\\n    from deltacards.scripted.builder import _compile_pack\\n    from deltacards.scripted.limits import DEFAULT_SCRIPTED_CONTENT_LIMITS\\n    if d.get('soulId') is not None:   # (a gallery soul or several souls: only the blocks are checked here)\\n        d = dict(d, soulId=str.__str__(d['soulId'])); d['soulId'] = d['soulId'] if d['soulId'].isupper() and not d['soulId'].startswith('WZS') else None\\n    comp = _compile_pack({'schemaVersion': 1, 'packId': str(uuid.uuid4()), 'name': 'check',\\n                          'entities': [{'contentId': str(uuid.uuid4()), 'kind': kind, 'definition': d, 'implementation': impl}]},\\n                         base=WZ_CATALOG, limits=DEFAULT_SCRIPTED_CONTENT_LIMITS)\\n    if not comp.validation.valid:\\n        return json.dumps({'ok': False, 'why': 'pack:' + comp.validation.diagnostics[0].code + ' ' + comp.validation.diagnostics[0].message[:120]})\\n    from deltacards.model.enums import Ability\\n    prog = next(iter(comp.programs.values()))\\n    # a card rewritten in blocks-friendly DSL (wz_ports) is checked against that rewrite; the rewrite itself was\\n    # checked against the original by playing seeded games\\n    port = X.PORTS.PORTS[cls.__name__] if X.PORTS and not getattr(cls, '_wz_port', False) and X.PORTS.applies(cls) else None\\n    if port is not None:\\n        cls = port\\n    own = cls.__dict__\\n    orig = (own.get('targets'), own.get('need'), tuple((a, own[a]) for a in X.ABILITY_ATTRS if own.get(a) is not None),\\n            tuple((h.result_type.__name__, None if h.condition is True else h.condition, h.effect) for _, h in X.handlers_of(cls)))\\n    got = (prog.targets, prog.need, tuple((a, prog.abilities.get(Ability(a))) for a in X.ABILITY_ATTRS if own.get(a) is not None),\\n           tuple((r.result_type.__name__, None if r.condition is True else r.condition, r.effect) for r in prog.reactions))\\n    # reactions rewritten from Python handlers have no DSL to compare with (Probe 1 checks them by playing\\n    # seeded games against the originals); compare everything else\\n    py = any(h.function is not None for hs in own.get('post_event_handlers', {}).values() for h in hs) or 'iter_modifiers' in own\\n    if py:\\n        got = got[:3] + (tuple(x for x in got[3] if any(X.norm(x) == X.norm(o) for o in orig[3])),)\\n    if X.norm(orig) == X.norm(got):\\n        loose = bool(tr.loose)\\n    elif X.same_loose(orig, got):\\n        loose = True\\n    else:\\n        return json.dumps({'ok': False, 'why': 'mismatch'})\\n    return json.dumps({'ok': True, 'kind': kind, 'impl': impl, 'loose': loose, 'fromPython': py or port is not None})\\n\\n\\n# ---- Advanced mode (Wizascript addition): Deltacards Python -> editor cards ----\\n# The source is the user's own (or an AI's they pasted): it runs here, in their browser, as Deltacards' own\\n# custom content does. Cards that translate to the block format become normal editor cards (plain data, safe\\n# to share); the rest are reported with the reason.\\n_WZ_PNG = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'\\n                        '1f15c4890000000d49444154789c63f8cfc0f00f0004850180848c8c210000000049454e44ae426082')\\n\\n\\ndef _wz_adv_line(exc, path):\\n    import traceback\\n    line, e = None, exc\\n    while e is not None:\\n        for fr in traceback.extract_tb(e.__traceback__):\\n            if fr.filename == path:\\n                line = fr.lineno\\n        if isinstance(e, SyntaxError) and e.filename == path:\\n            line = e.lineno\\n        e = e.__cause__ or e.__context__\\n    return line\\n\\n\\ndef _wz_adv_message(exc):\\n    e = exc\\n    while (e.__cause__ or e.__context__) is not None and str(e).startswith('Could not load custom content file'):\\n        e = e.__cause__ or e.__context__\\n    return f'{type(e).__name__}: {e}'\\n\\n\\ndef _wz_adv_image(spec):\\n    \\"\\"\\"-> ('existing', name) / ('file', 'x.png') / None for an ImageSpec.\\"\\"\\"\\n    from deltacards.content.registry import ExistingImage, CustomImage\\n    if isinstance(spec, ExistingImage):\\n        return {'existing': spec.name}\\n    if isinstance(spec, CustomImage):\\n        return {'file': os.path.basename(str(getattr(spec, 'path', '') or ''))}\\n    return None\\n\\n\\ndef wz_adv_compile(source):\\n    import re, uuid, inspect\\n    from pathlib import Path\\n    from deltacards.content.discovery import import_content_file\\n    from deltacards.content.catalog import ContentBuilder\\n    from deltacards.model.enums import CardKeyword\\n    from deltacards.model.templates import SpellTemplate\\n    X, lib_tr = _wz_lib_setup()\\n    PR = sys.modules.get('wz_pyreact')\\n    folder = Path('/tmp/wz_adv') / uuid.uuid4().hex\\n    (folder / 'images').mkdir(parents=True)\\n    # pictures are only needed to exist here (the editor keeps the real ones): one stand-in per name used\\n    for m in re.finditer(r'CustomImage\\\\(\\\\s*[\\"\\\\']([^\\"\\\\']+)[\\"\\\\']', source):\\n        p = (folder / m.group(1)).resolve()\\n        if str(p).startswith(str(folder)) and p.suffix.lower() == '.png':\\n            p.parent.mkdir(parents=True, exist_ok=True)\\n            p.write_bytes(_WZ_PNG)\\n    path = folder / 'cards.py'\\n    path.write_text(source)\\n    try:\\n        module = import_content_file(path)\\n        builder = ContentBuilder(base=WZ_CORE_CATALOG)\\n        builder.add_modules([module])\\n        cat = builder.finalize()\\n    except BaseException as exc:  # noqa: BLE001  (the user's code: report any failure)\\n        return json.dumps({'ok': False, 'error': _wz_adv_message(exc), 'line': _wz_adv_line(exc, str(path))})\\n    oracle = X.Oracle(cat)\\n    tr = X.Translator(oracle)\\n    saved_cx = getattr(PR, 'CX', None) if PR else None\\n    if PR:\\n        PR.CX = PR.Ctx(oracle, cat)\\n    entries = []\\n    try:\\n        def line_of(cls):\\n            try:\\n                return inspect.getsourcelines(cls)[1]\\n            except (OSError, TypeError):\\n                return None\\n\\n        def text_of(kind, key):\\n            try:\\n                return cat.presentation.presentation(kind, key).text('en').description\\n            except Exception:  # noqa: BLE001\\n                return ''\\n\\n        def image_of(kind, key, role='image'):\\n            try:\\n                return _wz_adv_image(getattr(cat.presentation.presentation(kind, key), role))\\n            except Exception:  # noqa: BLE001\\n                return None\\n\\n        def translate(cls):\\n            try:\\n                return X.translate_card(tr, cls)\\n            except Exception as exc:  # noqa: BLE001\\n                return None, f'CRASH {type(exc).__name__}: {exc}'\\n\\n        for cid in sorted(set(cat.card_implementations) - set(WZ_CORE_CATALOG.card_implementations)):\\n            cls = cat.card_implementations[cid]\\n            t = cat.cards.get(cid)\\n            spell = isinstance(t, SpellTemplate)\\n            d = {'name': t.name, 'description': text_of('card', cid), 'rarity': t.rarity.name, 'cost': t.cost,\\n                 'keywords': [k.name for k in CardKeyword if k.value and k.name and k in t.keywords],\\n                 'statuses': {getattr(k, 'name', str(k)): v for k, v in dict(t.statuses).items()},\\n                 'wzExtension': getattr(getattr(t, 'expansion', None), 'name', 'BASE')}\\n            if spell:\\n                d['soulId'] = t.soul_id\\n                if t.tribes:\\n                    d['tribes'] = [x.name for x in t.tribes]\\n            else:\\n                d.update({'attack': t.attack, 'hp': max(1, t.hp), 'tribes': [x.name for x in t.tribes]})\\n            impl, why = translate(cls)\\n            entries.append({'key': f'card:{cid}', 'kind': 'spell' if spell else 'monster', 'name': t.name, 'line': line_of(cls),\\n                            'definition': d, 'image': image_of('card', cid), 'impl': impl, 'why': why})\\n        for key in sorted(set(cat.artifacts) - set(WZ_CORE_CATALOG.artifacts), key=str):\\n            cls = cat.artifacts[key]\\n            d = {'name': cls.name, 'description': text_of('artifact', key), 'rarity': cls.rarity.name,\\n                 'initialCounter': getattr(cls, 'initial_counter', 0) or 0}\\n            d.update(X.definition_extras(cls))\\n            impl, why = translate(cls)\\n            e = {'key': f'artifact:{key}', 'kind': 'artifact', 'name': cls.name, 'line': line_of(cls), 'definition': d,\\n                 'image': image_of('artifact', key), 'impl': impl, 'why': why}\\n            if 'questGoal' in d:\\n                e['overlay'] = image_of('artifact', key, 'overlay')\\n            entries.append(e)\\n        for key in sorted(set(cat.enchantments) - set(WZ_CORE_CATALOG.enchantments), key=str):\\n            cls = cat.enchantments[key]\\n            d = {'name': cls.name, 'description': text_of('enchantment', key), 'initialCounter': getattr(cls, 'initial_counter', 0) or 0}\\n            impl, why = translate(cls)\\n            entries.append({'key': f'enchantment:{key}', 'kind': 'enchantment', 'name': cls.name, 'line': line_of(cls),\\n                            'definition': d, 'image': image_of('enchantment', key), 'impl': impl, 'why': why})\\n    finally:\\n        if PR:\\n            PR.CX = saved_cx\\n    return json.dumps({'ok': True, 'entries': entries}, default=str)\\n";
+  const GLUE_PY = "# Answers the content editor's server calls (Deltacards' app.py /v1/content/validate), inside Pyodide.\\nimport sys, types, json, os\\nsys.path.insert(0, '/dc')\\nos.chdir('/dc')\\nst = types.ModuleType('starlette'); stw = types.ModuleType('starlette.websockets')\\nclass _WS: pass\\nclass _WSD(Exception): pass\\nstw.WebSocket = _WS; stw.WebSocketDisconnect = _WSD; st.websockets = stw\\nsys.modules.setdefault('starlette', st); sys.modules.setdefault('starlette.websockets', stw)\\nfrom deltacards.content.loader import load_standard_catalog\\nfrom deltacards.scripted.builder import validate_scripted_pack, build_scripted_catalog\\nfrom deltacards.scripted.limits import ScriptedContentLimits\\nimport wz_ir_ext  # noqa: F401  Wizascript's block-format extensions (new blocks)\\n# The live game's cards, loaded the way Boss Mode does it (py/cards_live.py: today's Ralsei, The Shufflers,\\n# quests...; anything it redoes loses its upstream class first, since the catalog rejects duplicate ids), plus\\n# the event and story cards the engine has no code for (cards_events.py). Card data from before those cards\\n# existed (no template for their ids) loads without them.\\nimport deltacards.content.loader as _wz_loader\\nfrom deltacards.content.registration import registrations_from_module as _wz_regs, registration_of as _wz_reg_of\\nfrom importlib import import_module as _wz_import\\n_WZ_BASE_MODULES = tuple(_wz_loader.CONTENT_MODULES)\\nWZ_CARD_PATCHES = tuple(m for m in ('deltacards.content.cards.cards_live', 'deltacards.content.cards.cards_events')\\n                        if os.path.exists('/dc/' + m.replace('.', '/') + '.py'))\\n_wz_removed = []\\n\\n\\ndef _wz_patch_cards(mods):\\n    patched = {(r.kind, r.content_id) for m in mods for r in _wz_regs(_wz_import(m))}\\n    for name in _WZ_BASE_MODULES:\\n        mod = _wz_import(name)\\n        for attr, value in list(mod.__dict__.items()):\\n            if isinstance(value, type) and value.__module__ == mod.__name__:\\n                r = _wz_reg_of(value)\\n                if r is not None and (r.kind, r.content_id) in patched:\\n                    _wz_removed.append((mod, attr, value))\\n                    delattr(mod, attr)\\n    _wz_loader.CONTENT_MODULES = _WZ_BASE_MODULES + tuple(mods)\\n\\n\\ndef _wz_unpatch():\\n    for _m, _a, _v in _wz_removed:\\n        setattr(_m, _a, _v)\\n    _wz_removed.clear()\\n    _wz_loader.CONTENT_MODULES = _WZ_BASE_MODULES\\n\\n\\nWZ_CATALOG = None\\nfor _wz_try in (WZ_CARD_PATCHES, WZ_CARD_PATCHES[:1], ()):  # all; live cards only; plain engine\\n    try:\\n        _wz_unpatch()\\n        _wz_patch_cards(_wz_try)\\n        WZ_CATALOG = load_standard_catalog(force_rebuild=True)\\n        WZ_CARD_PATCHES = _wz_try\\n        break\\n    except Exception as _e:  # noqa: BLE001\\n        print('[wz] card patches', _wz_try, 'left out:', type(_e).__name__, str(_e)[:200])\\n\\n\\n# ---- Packs from the Wizascript repo's blocks branch (the userscript writes them to /dc/wz_blocks/ and lists\\n# them in layer.json, in load order): the sets the engine has no code for (story / event pieces, Card Gallery\\n# cards, hand-made packs) are loaded over the engine. Each entity with \\"replaces\\" takes that content's id; the\\n# rest are new cards. A pack that doesn't build is left out and reported; the others still load.\\nWZ_BLOCKS = {'loaded': [], 'failed': [], 'ids': {}}\\nWZ_CORE_CATALOG = WZ_CATALOG  # the engine + packs that only stand in for existing cards (no new card names)\\n_WZ_NEW_PACKS = []  # the packs that add new cards (Card Gallery, hand-made), in load order\\n_wz_cat_cache = {}\\n\\n\\ndef _wz_layer_blocks():\\n    \\"\\"\\"Two passes: packs that only replace existing content first (story / event pieces: WZ_CORE_CATALOG, what\\n    Advanced mode builds on, so a Python file may reuse a Card Gallery card's name as before), then the packs\\n    that add new cards (Card Gallery, hand-made: WZ_CATALOG, what Beginner checks against).\\"\\"\\"\\n    global WZ_CATALOG, WZ_CORE_CATALOG\\n    lst = '/dc/wz_blocks/layer.json'\\n    if WZ_CATALOG is None or not os.path.exists(lst):\\n        return\\n    items = []\\n    for item in json.load(open(lst)):\\n        try:\\n            pack = json.load(open(item['path'], encoding='utf-8'))\\n            only_replaces = all(type(e) is dict and e.get('replaces') is not None for e in pack.get('entities') or ())\\n        except Exception as e:  # noqa: BLE001\\n            WZ_BLOCKS['failed'].append([item['file'], f'{type(e).__name__}: {str(e)[:200]}'])\\n            continue\\n        items.append((not only_replaces, item, pack))\\n    for adds_new, item, pack in sorted(items, key=lambda x: x[0]):  # (stable: set order kept within each pass)\\n        try:\\n            build = wz_ir_ext.build_override_catalog(pack, base=WZ_CATALOG)\\n        except Exception as e:  # noqa: BLE001\\n            d = getattr(e, 'diagnostics', None)\\n            why = '; '.join(f'{x.code} {x.path} {x.message}'[:160] for x in list(d)[:3]) if d else str(e)[:300]\\n            WZ_BLOCKS['failed'].append([item['file'], f'{type(e).__name__}: {why}'])\\n            print('[wz] blocks pack left out:', item['file'], why)\\n            continue\\n        WZ_CATALOG = build.catalog\\n        if not adds_new:\\n            WZ_CORE_CATALOG = WZ_CATALOG\\n        else:\\n            _WZ_NEW_PACKS.append(pack)\\n        WZ_BLOCKS['loaded'].append(item['file'])\\n        kinds = {e['contentId']: e.get('kind') for e in pack['entities']}\\n        for cid, eid in build.assigned_ids.items():\\n            k = kinds.get(cid)\\n            WZ_BLOCKS['ids'][cid] = f'a:{eid}' if k == 'artifact' else f'e:{eid}' if k == 'enchantment' else eid\\n\\n\\n_wz_layer_blocks()\\n\\n\\ndef _wz_norm(name):\\n    from deltacards.content.library import normalize_content_name\\n    return normalize_content_name(str(name or ''))\\n\\n\\ndef _wz_catalog_for(pack):\\n    \\"\\"\\"The catalog to check the player's own cards against. Their own card wins: a Card Gallery / hand-made card\\n    with the same name as one of theirs is left out (and so is anything from those sets that needs it).\\"\\"\\"\\n    if not _WZ_NEW_PACKS or type(pack) is not dict or type(pack.get('entities')) is not list:\\n        return WZ_CATALOG\\n    theirs = {_wz_norm((e.get('definition') or {}).get('name')) for e in pack['entities'] if type(e) is dict}\\n    ours = {_wz_norm(e['definition']['name']) for p in _WZ_NEW_PACKS for e in p['entities']}\\n    clash = frozenset(theirs & ours)\\n    if not clash:\\n        return WZ_CATALOG\\n    if clash not in _wz_cat_cache:\\n        import re as _re\\n        cat = WZ_CORE_CATALOG\\n        for p in _WZ_NEW_PACKS:\\n            ents = [e for e in p['entities'] if _wz_norm(e['definition']['name']) not in clash]\\n            for _ in range(len(ents) + 1):  # drop what can't build without the left-out cards, then try again\\n                if not ents:\\n                    break\\n                try:\\n                    cat = wz_ir_ext.build_override_catalog(dict(p, entities=ents), base=cat).catalog\\n                    break\\n                except Exception as e:  # noqa: BLE001\\n                    bad = {int(m.group(1)) for x in (getattr(e, 'diagnostics', None) or ())\\n                           for m in [_re.match(r'\\\\$\\\\.entities\\\\[(\\\\d+)\\\\]', getattr(x, 'path', '') or '')] if m}\\n                    if not bad:\\n                        break\\n                    ents = [x for i, x in enumerate(ents) if i not in bad]\\n        _wz_cat_cache[clash] = cat\\n    return _wz_cat_cache[clash]\\n\\n\\ndef wz_blocks_state():\\n    \\"\\"\\"What the blocks branch added: loaded / failed packs and contentId -> library id.\\"\\"\\"\\n    return json.dumps(WZ_BLOCKS, default=str)\\n\\n# All of the player's cards are checked at once. The engine's limits for one pack (128 cards) are meant for a server.\\nWZ_LIMITS = ScriptedContentLimits(max_pack_bytes=64 * 1024 * 1024, max_entities=20_000, max_ir_nodes_per_pack=5_000_000)\\n\\n\\ndef wz_editor_validate(text):\\n    \\"\\"\\"-> (status, json text), like app.py's validate_content.\\"\\"\\"\\n    try:\\n        pack = json.loads(text)\\n    except ValueError:\\n        return 400, json.dumps({'error': {'code': 'INVALID_JSON', 'message': 'The request body is not valid JSON.'}})\\n    if type(pack) is not dict:\\n        return 400, json.dumps({'error': {'code': 'INVALID_PACK', 'message': 'A scripted content pack must be a JSON object.'}})\\n    base = _wz_catalog_for(pack)  # (0.23.0) the player's own cards win over same-named branch cards\\n    validation = validate_scripted_pack(pack, base=base, limits=WZ_LIMITS)\\n    result = validation.to_dict()\\n    if validation.valid:\\n        build = build_scripted_catalog(pack, base=base, limits=WZ_LIMITS)\\n        base_tr = base.presentation.localization_entries('en')\\n        prev_tr = build.catalog.presentation.localization_entries('en')\\n        result['catalogPreview'] = {\\n            'baseCardsVersion': base.frontend.cards_version,\\n            'cardsVersion': build.catalog.frontend.cards_version,\\n            'customContent': build.catalog.frontend.custom_content_view(),\\n            'translations': {k: v for k, v in prev_tr.items() if base_tr.get(k) != v},\\n        }\\n    return 200, json.dumps(result, default=str)\\n\\n\\n# ---- Card library (Wizascript addition): the engine's own cards, translated to blocks on request ----\\n_wz_lib = {}\\n\\n\\ndef _wz_lib_setup():\\n    if 'tr' not in _wz_lib:\\n        import wz_dsl2ir as X\\n        import wz_pyreact as PR  # Python \\"when ...\\" handlers -> reactions (Probe 1)\\n        X.PYREACT = PR\\n        import wz_aura as AU  # Python iter_modifiers -> Auras (Probe 3)\\n        X.AURAS = AU\\n        try:  # Python cards rewritten in blocks-friendly DSL (block-gaps groups 1-3); since 0.23.0 only in the\\n            import wz_ports as PO  # CPython tools: the editor reads those cards' blocks from the blocks branch\\n            PO.install(WZ_CATALOG)\\n            X.PORTS = PO\\n        except ImportError:\\n            X.PORTS = None\\n        _wz_lib['X'] = X\\n        oracle = X.Oracle(WZ_CATALOG)\\n        PR.CX = PR.Ctx(oracle, WZ_CATALOG)\\n        _wz_lib['tr'] = X.Translator(oracle)\\n    return _wz_lib['X'], _wz_lib['tr']\\n\\n\\ndef wz_lib_list():\\n    \\"\\"\\"Every card the engine has code for: id, name, kind and stats, for the search list.\\"\\"\\"\\n    from deltacards.model.templates import SpellTemplate\\n    from deltacards.model.enums import CardRarity\\n    out = []\\n    for cid in sorted(WZ_CATALOG.card_implementations):\\n        try:\\n            t = WZ_CATALOG.cards.get(cid)\\n        except KeyError:\\n            continue\\n        spell = isinstance(t, SpellTemplate)\\n        out.append({'id': cid, 'name': t.name, 'kind': 'spell' if spell else 'monster', 'cost': t.cost,\\n                    'attack': None if spell else t.attack, 'hp': None if spell else t.hp,\\n                    'rarity': t.rarity.name, 'token': t.rarity is CardRarity.TOKEN})\\n    for key, cls in WZ_CATALOG.artifacts.items():\\n        out.append({'id': f'a:{key}', 'name': cls.name, 'kind': 'artifact', 'rarity': cls.rarity.name,\\n                    'token': cls.rarity.name == 'TOKEN', 'quest': any(c.__name__ == 'QuestArtifact' for c in cls.__mro__[1:])})\\n    for key, cls in WZ_CATALOG.enchantments.items():\\n        out.append({'id': f'e:{key}', 'name': cls.name, 'kind': 'enchantment'})\\n    return json.dumps(out)\\n\\n\\ndef _wz_entity(cid):\\n    \\"\\"\\"'a:<key>' artifact, 'e:<key>' enchantment, else a card id -> (kind, class, definition) or None.\\"\\"\\"\\n    from deltacards.model.templates import SpellTemplate\\n    s = str(cid)\\n    if s.startswith('a:') or s.startswith('e:'):\\n        table = WZ_CATALOG.artifacts if s[0] == 'a' else WZ_CATALOG.enchantments\\n        key = s[2:]\\n        cls = table.get(int(key)) if key.lstrip('-').isdigit() and int(key) in table else table.get(key)\\n        if cls is None:\\n            return None\\n        d = {'name': f'{cls.name} [check]', 'description': '', 'image': None,\\n             'initialCounter': getattr(cls, 'initial_counter', 0) or 0}\\n        if s[0] == 'a':\\n            d['rarity'] = cls.rarity.name\\n            d.update(_wz_lib_setup()[0].definition_extras(cls))  # a quest keeps its goal (wz_ir_ext 15)\\n        return ('artifact' if s[0] == 'a' else 'enchantment'), cls, d\\n    cid = int(s)\\n    cls = WZ_CATALOG.card_implementations.get(cid)\\n    if cls is None:\\n        return None\\n    t = WZ_CATALOG.cards.get(cid)\\n    kind = 'spell' if isinstance(t, SpellTemplate) else 'monster'\\n    d = {'name': f'{t.name} [check]', 'description': '', 'rarity': t.rarity.name, 'cost': t.cost,\\n         'keywords': [], 'statuses': {}, 'image': None}\\n    if kind == 'spell':\\n        d['soulId'] = t.soul_id\\n    else:\\n        d.update({'attack': t.attack, 'hp': max(1, t.hp), 'tribes': []})\\n    return kind, cls, d\\n\\n\\ndef wz_lib_definition(cid):\\n    \\"\\"\\"A card / artifact / enchantment's own details (stats, rarity, keywords, statuses, tribes, soul) for\\n    \\"Load as a new card\\". The art and the text come from the page (allCards / the game's translations).\\"\\"\\"\\n    from deltacards.model.enums import CardKeyword\\n    ent = _wz_entity(cid)\\n    if ent is None:\\n        return json.dumps(None)\\n    kind, cls, d = ent\\n    d = dict(d)\\n    d['name'] = d['name'].removesuffix(' [check]')\\n    if kind in ('monster', 'spell'):\\n        t = WZ_CATALOG.cards.get(int(cid))\\n        d['keywords'] = [k.name for k in CardKeyword if k.value and k.name and k in t.keywords]\\n        d['statuses'] = {getattr(k, 'name', str(k)): v for k, v in dict(t.statuses).items()}\\n        if kind == 'monster':\\n            d['tribes'] = [x.name for x in t.tribes]\\n            d['hp'] = max(1, t.hp)\\n        elif t.tribes:   # spells have them too (Chaos Weapons, Royal Inventions); wz_ir_ext 21 reads them\\n            d['tribes'] = [x.name for x in t.tribes]\\n    # the keys of the text the game shows on this card (UC's own translations, as Deltacards uses them)\\n    try:\\n        s = str(cid)\\n        if s.startswith('a:'):\\n            keys = WZ_CATALOG.presentation.localization_keys('artifact', getattr(cls, 'definition_id', s[2:]))\\n        elif s.startswith('e:'):\\n            keys = WZ_CATALOG.presentation.localization_keys('enchantment', s[2:])\\n        else:\\n            keys = WZ_CATALOG.presentation.localization_keys('card', int(s))\\n    except Exception:  # noqa: BLE001\\n        keys = None\\n    if d.get('soulId') is not None:\\n        d['soulId'] = str.__str__(d['soulId'])\\n    return json.dumps({'kind': kind, 'definition': d, 'textKey': keys[1] if keys else None})\\n\\n\\ndef wz_lib_card(cid):\\n    \\"\\"\\"One card / artifact / enchantment as block-editor IR, or why it can't be shown as blocks.\\"\\"\\"\\n    X, tr = _wz_lib_setup()\\n    ent = _wz_entity(cid)\\n    if ent is None:\\n        return json.dumps({'ok': False, 'why': 'NO_CODE'})\\n    kind, cls, d = ent\\n    impl, why = X.translate_card(tr, cls)\\n    if impl is None:\\n        return json.dumps({'ok': False, 'why': why})\\n    # the same check Probe 0 makes: the translation must compile to exactly the card's own program\\n    import uuid\\n    from deltacards.scripted.builder import _compile_pack\\n    from deltacards.scripted.limits import DEFAULT_SCRIPTED_CONTENT_LIMITS\\n    if d.get('soulId') is not None:   # (a gallery soul or several souls: only the blocks are checked here)\\n        d = dict(d, soulId=str.__str__(d['soulId'])); d['soulId'] = d['soulId'] if d['soulId'].isupper() and not d['soulId'].startswith('WZS') else None\\n    comp = _compile_pack({'schemaVersion': 1, 'packId': str(uuid.uuid4()), 'name': 'check',\\n                          'entities': [{'contentId': str(uuid.uuid4()), 'kind': kind, 'definition': d, 'implementation': impl}]},\\n                         base=WZ_CATALOG, limits=DEFAULT_SCRIPTED_CONTENT_LIMITS)\\n    if not comp.validation.valid:\\n        return json.dumps({'ok': False, 'why': 'pack:' + comp.validation.diagnostics[0].code + ' ' + comp.validation.diagnostics[0].message[:120]})\\n    from deltacards.model.enums import Ability\\n    prog = next(iter(comp.programs.values()))\\n    # a card rewritten in blocks-friendly DSL (wz_ports) is checked against that rewrite; the rewrite itself was\\n    # checked against the original by playing seeded games\\n    port = X.PORTS.PORTS[cls.__name__] if X.PORTS and not getattr(cls, '_wz_port', False) and X.PORTS.applies(cls) else None\\n    if port is not None:\\n        cls = port\\n    own = cls.__dict__\\n    orig = (own.get('targets'), own.get('need'), tuple((a, own[a]) for a in X.ABILITY_ATTRS if own.get(a) is not None),\\n            tuple((h.result_type.__name__, None if h.condition is True else h.condition, h.effect) for _, h in X.handlers_of(cls)))\\n    got = (prog.targets, prog.need, tuple((a, prog.abilities.get(Ability(a))) for a in X.ABILITY_ATTRS if own.get(a) is not None),\\n           tuple((r.result_type.__name__, None if r.condition is True else r.condition, r.effect) for r in prog.reactions))\\n    # reactions rewritten from Python handlers have no DSL to compare with (Probe 1 checks them by playing\\n    # seeded games against the originals); compare everything else\\n    py = any(h.function is not None for hs in own.get('post_event_handlers', {}).values() for h in hs) or 'iter_modifiers' in own\\n    if py:\\n        got = got[:3] + (tuple(x for x in got[3] if any(X.norm(x) == X.norm(o) for o in orig[3])),)\\n    if X.norm(orig) == X.norm(got):\\n        loose = bool(tr.loose)\\n    elif X.same_loose(orig, got):\\n        loose = True\\n    else:\\n        return json.dumps({'ok': False, 'why': 'mismatch'})\\n    return json.dumps({'ok': True, 'kind': kind, 'impl': impl, 'loose': loose, 'fromPython': py or port is not None})\\n\\n\\n# ---- Advanced mode (Wizascript addition): Deltacards Python -> editor cards ----\\n# The source is the user's own (or an AI's they pasted): it runs here, in their browser, as Deltacards' own\\n# custom content does. Cards that translate to the block format become normal editor cards (plain data, safe\\n# to share); the rest are reported with the reason.\\n_WZ_PNG = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'\\n                        '1f15c4890000000d49444154789c63f8cfc0f00f0004850180848c8c210000000049454e44ae426082')\\n\\n\\ndef _wz_adv_line(exc, path):\\n    import traceback\\n    line, e = None, exc\\n    while e is not None:\\n        for fr in traceback.extract_tb(e.__traceback__):\\n            if fr.filename == path:\\n                line = fr.lineno\\n        if isinstance(e, SyntaxError) and e.filename == path:\\n            line = e.lineno\\n        e = e.__cause__ or e.__context__\\n    return line\\n\\n\\ndef _wz_adv_message(exc):\\n    e = exc\\n    while (e.__cause__ or e.__context__) is not None and str(e).startswith('Could not load custom content file'):\\n        e = e.__cause__ or e.__context__\\n    return f'{type(e).__name__}: {e}'\\n\\n\\ndef _wz_adv_image(spec):\\n    \\"\\"\\"-> ('existing', name) / ('file', 'x.png') / None for an ImageSpec.\\"\\"\\"\\n    from deltacards.content.registry import ExistingImage, CustomImage\\n    if isinstance(spec, ExistingImage):\\n        return {'existing': spec.name}\\n    if isinstance(spec, CustomImage):\\n        return {'file': os.path.basename(str(getattr(spec, 'path', '') or ''))}\\n    return None\\n\\n\\ndef wz_adv_compile(source):\\n    import re, uuid, inspect\\n    from pathlib import Path\\n    from deltacards.content.discovery import import_content_file\\n    from deltacards.content.catalog import ContentBuilder\\n    from deltacards.model.enums import CardKeyword\\n    from deltacards.model.templates import SpellTemplate\\n    X, lib_tr = _wz_lib_setup()\\n    PR = sys.modules.get('wz_pyreact')\\n    folder = Path('/tmp/wz_adv') / uuid.uuid4().hex\\n    (folder / 'images').mkdir(parents=True)\\n    # pictures are only needed to exist here (the editor keeps the real ones): one stand-in per name used\\n    for m in re.finditer(r'CustomImage\\\\(\\\\s*[\\"\\\\']([^\\"\\\\']+)[\\"\\\\']', source):\\n        p = (folder / m.group(1)).resolve()\\n        if str(p).startswith(str(folder)) and p.suffix.lower() == '.png':\\n            p.parent.mkdir(parents=True, exist_ok=True)\\n            p.write_bytes(_WZ_PNG)\\n    path = folder / 'cards.py'\\n    path.write_text(source)\\n    try:\\n        module = import_content_file(path)\\n        builder = ContentBuilder(base=WZ_CORE_CATALOG)\\n        builder.add_modules([module])\\n        cat = builder.finalize()\\n    except BaseException as exc:  # noqa: BLE001  (the user's code: report any failure)\\n        return json.dumps({'ok': False, 'error': _wz_adv_message(exc), 'line': _wz_adv_line(exc, str(path))})\\n    oracle = X.Oracle(cat)\\n    tr = X.Translator(oracle)\\n    saved_cx = getattr(PR, 'CX', None) if PR else None\\n    if PR:\\n        PR.CX = PR.Ctx(oracle, cat)\\n    entries = []\\n    try:\\n        def line_of(cls):\\n            try:\\n                return inspect.getsourcelines(cls)[1]\\n            except (OSError, TypeError):\\n                return None\\n\\n        def text_of(kind, key):\\n            try:\\n                return cat.presentation.presentation(kind, key).text('en').description\\n            except Exception:  # noqa: BLE001\\n                return ''\\n\\n        def image_of(kind, key, role='image'):\\n            try:\\n                return _wz_adv_image(getattr(cat.presentation.presentation(kind, key), role))\\n            except Exception:  # noqa: BLE001\\n                return None\\n\\n        def translate(cls):\\n            try:\\n                return X.translate_card(tr, cls)\\n            except Exception as exc:  # noqa: BLE001\\n                return None, f'CRASH {type(exc).__name__}: {exc}'\\n\\n        for cid in sorted(set(cat.card_implementations) - set(WZ_CORE_CATALOG.card_implementations)):\\n            cls = cat.card_implementations[cid]\\n            t = cat.cards.get(cid)\\n            spell = isinstance(t, SpellTemplate)\\n            d = {'name': t.name, 'description': text_of('card', cid), 'rarity': t.rarity.name, 'cost': t.cost,\\n                 'keywords': [k.name for k in CardKeyword if k.value and k.name and k in t.keywords],\\n                 'statuses': {getattr(k, 'name', str(k)): v for k, v in dict(t.statuses).items()},\\n                 'wzExtension': getattr(getattr(t, 'expansion', None), 'name', 'BASE')}\\n            if spell:\\n                d['soulId'] = t.soul_id\\n                if t.tribes:\\n                    d['tribes'] = [x.name for x in t.tribes]\\n            else:\\n                d.update({'attack': t.attack, 'hp': max(1, t.hp), 'tribes': [x.name for x in t.tribes]})\\n            impl, why = translate(cls)\\n            entries.append({'key': f'card:{cid}', 'kind': 'spell' if spell else 'monster', 'name': t.name, 'line': line_of(cls),\\n                            'definition': d, 'image': image_of('card', cid), 'impl': impl, 'why': why})\\n        for key in sorted(set(cat.artifacts) - set(WZ_CORE_CATALOG.artifacts), key=str):\\n            cls = cat.artifacts[key]\\n            d = {'name': cls.name, 'description': text_of('artifact', key), 'rarity': cls.rarity.name,\\n                 'initialCounter': getattr(cls, 'initial_counter', 0) or 0}\\n            d.update(X.definition_extras(cls))\\n            impl, why = translate(cls)\\n            e = {'key': f'artifact:{key}', 'kind': 'artifact', 'name': cls.name, 'line': line_of(cls), 'definition': d,\\n                 'image': image_of('artifact', key), 'impl': impl, 'why': why}\\n            if 'questGoal' in d:\\n                e['overlay'] = image_of('artifact', key, 'overlay')\\n            entries.append(e)\\n        for key in sorted(set(cat.enchantments) - set(WZ_CORE_CATALOG.enchantments), key=str):\\n            cls = cat.enchantments[key]\\n            d = {'name': cls.name, 'description': text_of('enchantment', key), 'initialCounter': getattr(cls, 'initial_counter', 0) or 0}\\n            impl, why = translate(cls)\\n            entries.append({'key': f'enchantment:{key}', 'kind': 'enchantment', 'name': cls.name, 'line': line_of(cls),\\n                            'definition': d, 'image': image_of('enchantment', key), 'impl': impl, 'why': why})\\n    finally:\\n        if PR:\\n            PR.CX = saved_cx\\n    return json.dumps({'ok': True, 'entries': entries}, default=str)\\n";
   const DSL2IR_PY = "# Probe 0: translate Deltacards' Python cards (DSL objects) into scripted IR (the block editor's format).\\n# Every translated piece is checked by compiling it back with Deltacards' own IR compiler and comparing\\n# the result with the original object (norm() below treats LiteralValue(x) and x as equal, and matches\\n# variables by order of appearance).\\nimport enum, itertools, types as _types\\nfrom deltacards.scripted import ir as IR\\nfrom deltacards.scripted.ir import IRCompiler, NodeBudget, _CompileAbort\\nfrom deltacards.scripted.validation import ValidationContext, ParsedEntity\\nfrom deltacards.scripted.limits import DEFAULT_SCRIPTED_CONTENT_LIMITS as LIMITS\\nfrom deltacards.dsl import core as D\\nfrom deltacards.dsl import selectors as S, values as V, predicates as P, transforms as TR, aggregates as AG\\nfrom deltacards.dsl import vars as VA, history as H, events as EV\\nfrom deltacards.engine import effects as E\\nfrom deltacards.actions.base import Action, Arg\\nfrom deltacards.actions import standard as ST\\n\\n\\ntry:  # Wizascript's block-format extensions (claude/tools/blocks-wz-ir-ext.py), when loaded\\n    import wz_ir_ext  # noqa: F401\\n    HAS_EXT = True\\nexcept ImportError:\\n    HAS_EXT = False\\n\\n\\nclass Untranslatable(Exception):\\n    pass\\n\\n\\nAURAS = None  # set to the aura module to translate iter_modifiers into Auras (Probe 3)\\nPYREACT = None  # set to the pyreact module to translate Python event handlers (Probe 1)\\n\\n\\ndef unlit(x):\\n    return x.value if isinstance(x, D.LiteralValue) else x\\n\\n\\n# ---------------------------------------------------------------- normalising for comparison\\nLOOP_CAP = 128  # ScriptedContentLimits.max_iteration_count\\nNE0_TRUTHY = True  # see norm()\\nLOOSE = False  # set True for the 'equal except and/or short-circuit' comparison\\n\\n\\ndef norm(o, vm=None, depth=0):\\n    if vm is None:\\n        vm = {}\\n    if depth > 80:\\n        return '<deep>'\\n    n = lambda x: norm(x, vm, depth + 1)\\n    if LOOSE:\\n        import operator as _op\\n        if isinstance(o, D.PredicateAsValueExpr):\\n            return n(o.pred)\\n        if isinstance(o, D.AndPredicate) or (isinstance(o, D.BinaryValue) and o.op is _op.and_):\\n            return ('AND', n(o.left), n(o.right))\\n        if isinstance(o, D.OrPredicate) or (isinstance(o, D.BinaryValue) and o.op is _op.or_):\\n            return ('OR', n(o.left), n(o.right))\\n        if isinstance(o, D.NotPredicate):\\n            return ('NOT', n(o.pred))\\n        if isinstance(o, D.NotValue):\\n            return ('NOT', n(o.value))\\n    if isinstance(o, D.LiteralValue):\\n        return n(o.value)\\n    #  a number used as yes/no is written (x != 0) for the editor (Translator.cond): same truth value\\n    if isinstance(o, D.ComparisonPredicate) and o.op is __import__('operator').ne and type(unlit(o.right)) is int \\\\\\n            and unlit(o.right) == 0 and NE0_TRUTHY:\\n        return n(o.left)\\n    # Equivalent forms (checked against the engine's eval code):\\n    #  bool(x) is only used where truthiness is taken anyway (Not/And/Or/Check), so bool(x) == x;\\n    if isinstance(o, D.BooleanValue):\\n        return n(o.value)\\n    #  constant arithmetic folds (selector.index compiles to [(i + 1) - 1]);\\n    if isinstance(o, D.BinaryValue):\\n        l, r = n(o.left), n(o.right)\\n        if type(l) is int and type(r) is int:\\n            try:\\n                return o.op(l, r)\\n            except Exception:\\n                pass\\n    #  effect.repeat (Wizascript extension) caps a computed count at the pack's loop limit: For(count=\\n    #  clamp(x, 0, 128)) counts as For(count=x) (the cap is a safety limit; no card goes near it);\\n    if isinstance(o, E.For) and isinstance(o.count, V.ClampValue) and unlit(o.count.lower) == 0 \\\\\\n            and unlit(o.count.upper) == LOOP_CAP:\\n        return n(E.For(count=o.count.value, effect=o.effect, index_var=o.index_var, success_mode=o.success_mode))\\n    #  effect.while (wz_ir_ext 17) is the engine's While capped at 128 rounds (a safety limit; no card goes near it)\\n    if type(o).__name__ == 'CappedWhile':\\n        return n(E.While(o.cond, o.effect, o.success_mode))\\n    #  ToggleAbility converts Ability -> CardToggleableAbility by value.\\n    if type(o).__name__ == 'CardToggleableAbility':\\n        return ('Ability', o.name)\\n    if isinstance(o, VA.StateVar):  # remembered variables (wz_ir_ext 12) match by order, like Vars\\n        orig = getattr(o, '_orig', None)\\n        k = id(o if orig is None else orig)\\n        if k not in vm:\\n            vm[k] = len(vm)\\n        d = o.default\\n        return ('statevar', vm[k], None if d is VA._MISSING else ('default', n(d)))\\n    #  a loop's own variable is named by the loop that binds it: two loops reusing one Var (Glyde's _steal_from in\\n    #  both branches) equal two loops with a variable each, as the scopes never overlap\\n    if isinstance(o, E.ForEach):\\n        saved = {id(x): vm.get(id(x)) for x in (o.var, o.index_var) if x is not None}\\n        level = sum(1 for v in vm.values() if isinstance(v, tuple) and v[0] == 'bound')\\n        for i, x in enumerate((o.var, o.index_var)):\\n            if x is not None:\\n                vm[id(x)] = ('bound', level, i)\\n        try:\\n            return ('ForEach', n(o.iterable), n(o.effect), n(o.var), n(o.index_var), n(o.success_mode))\\n        finally:\\n            for k, v in saved.items():\\n                if v is None:\\n                    vm.pop(k, None)\\n                else:\\n                    vm[k] = v\\n    #  X.controller used as a player selector is the controller of X (one card): same as CONTROLLER_OF(X)\\n    if type(o) is V.SelectorAttrValue and o.attr == 'controller':\\n        return n(S.EntityControllerSelector(o.selector))\\n    if isinstance(o, VA.Var):\\n        if id(o) not in vm:\\n            vm[id(o)] = len(vm)\\n        ty = getattr(o, 'type', None)\\n        tname = 'selector' if isinstance(o, VA.SelectorVar) else (ty.__name__ if isinstance(ty, type) else str(ty))\\n        d = getattr(o, 'default', VA._MISSING)\\n        return ('var', type(o).__name__, tname, vm[id(o)], None if d is VA._MISSING else ('default', n(d)))\\n    if isinstance(o, enum.Enum):\\n        return (type(o).__name__, o.name)\\n    if o is None or isinstance(o, (bool, int, float, str)):\\n        return o\\n    if isinstance(o, (list, tuple)):\\n        return tuple(n(x) for x in o)\\n    if isinstance(o, (set, frozenset)):\\n        return ('set', tuple(sorted((n(x) for x in o), key=repr)))\\n    if isinstance(o, dict):\\n        return ('dict', tuple(sorted(((k, n(v)) for k, v in o.items()), key=repr)))\\n    if isinstance(o, slice):\\n        return ('slice', n(o.start), n(o.stop), n(o.step))\\n    if isinstance(o, type):\\n        return ('class', o.__name__)\\n    if isinstance(o, (_types.FunctionType, _types.BuiltinFunctionType, _types.MethodType)):\\n        return ('fn', getattr(o, '__qualname__', str(o)))\\n    if isinstance(o, Action):\\n        fields = {}\\n        for c in type(o).__mro__:\\n            for k, v in c.__dict__.items():\\n                if isinstance(v, Arg) and k not in fields:\\n                    fields[k] = getattr(o, k)\\n        return (type(o).__name__, tuple((k, n(fields[k])) for k in sorted(fields)))\\n    fields = {}\\n    for c in type(o).__mro__:\\n        for s in getattr(c, '__slots__', ()):\\n            if s not in fields and hasattr(o, s):\\n                fields[s] = getattr(o, s)\\n    d = getattr(o, '__dict__', None)\\n    if d:\\n        for k, v in d.items():\\n            if k not in fields and not k.startswith('_cache'):\\n                fields[k] = v\\n    return (type(o).__name__, tuple((k, n(v)) for k, v in sorted(fields.items())))\\n\\n\\ndef first_diff(a, b, path=''):\\n    if a == b:\\n        return None\\n    if isinstance(a, tuple) and isinstance(b, tuple) and len(a) == len(b):\\n        for i, (x, y) in enumerate(zip(a, b)):\\n            d = first_diff(x, y, f'{path}[{i}]')\\n            if d:\\n                return d\\n    return (path, str(a)[:400], str(b)[:400])\\n\\n\\ndef same(a, b):\\n    return norm(a) == norm(b)\\n\\n\\ndef same_loose(a, b):\\n    global LOOSE\\n    LOOSE = True\\n    try:\\n        return norm(a) == norm(b)\\n    finally:\\n        LOOSE = False\\n\\n\\n# ---------------------------------------------------------------- the compiler as an oracle\\nclass Oracle:\\n    def __init__(self, catalog):\\n        self.catalog = catalog\\n        ent = ParsedEntity(content_id='probe', kind='monster', definition={'name': 'Probe'},\\n                           implementation={}, path='$.entities[0]')\\n        self.comp = IRCompiler(ent, base=catalog, entities=[], validation=ValidationContext(LIMITS), budget=NodeBudget())\\n        self.leaves = {k: {} for k in ('selector', 'predicate', 'value')}\\n        self._build_leaves()\\n\\n    def compile(self, kind, raw, variables=None, event=None):\\n        c = self.comp\\n        c.validation = ValidationContext(LIMITS)\\n        c.budget = NodeBudget()\\n        c.entity_node_count = 0\\n        c.variables = dict(variables or {})\\n        c.event_name = event\\n        fn = {'selector': c._selector, 'predicate': c._predicate, 'value': c._value,\\n              'effect': c._effect, 'condition': c._condition}[kind]\\n        try:\\n            return fn(raw, path='$', depth=1, allow_target=True)\\n        except _CompileAbort:\\n            return _Fail(c.validation.diagnostics)\\n        except Exception as e:  # noqa\\n            return _Fail(repr(e))\\n\\n    def _add(self, kind, raw):\\n        out = self.compile(kind, raw)\\n        if not isinstance(out, _Fail):\\n            self.leaves[kind].setdefault(norm(out), raw)\\n\\n    def _build_leaves(self):\\n        for node in list(IR._SIMPLE_SELECTORS) + ['selector.target']:\\n            self._add('selector', {'node': node})\\n        for node in IR._SIMPLE_PREDICATES:\\n            self._add('predicate', {'node': node})\\n        for node, field, en in (('predicate.has_keyword', 'keyword', IR.CardKeyword), ('predicate.has_status', 'status', IR.CardStatusId),\\n                                ('predicate.has_tribe', 'tribe', IR.Tribe), ('predicate.has_ability', 'ability', IR.Ability),\\n                                ('predicate.expansion', 'expansion', IR.Expansion)):\\n            for m in en:\\n                self._add('predicate', {'node': node, field: m.name})\\n        for g in (True, False):\\n            self._add('predicate', {'node': 'predicate.generated', 'generated': g})\\n        for st in ('empty', 'occupied', 'enchanted', 'unenchanted'):\\n            self._add('predicate', {'node': 'predicate.slot_state', 'state': st})\\n        for r in IR.CardRarity:\\n            for op in OPS:\\n                self._add('predicate', {'node': 'predicate.rarity', 'rarity': r.name, 'operator': op})\\n        for a in IR._CANDIDATE_VALUES:\\n            self._add('value', {'node': 'value.candidate_attribute', 'attribute': a})\\n        self._add('value', {'node': 'value.synergy_triggered'})\\n\\n\\nclass _Fail:\\n    def __init__(self, why):\\n        self.why = why\\n\\n    def __repr__(self):\\n        return f'<fail {self.why}>'\\n\\n\\nOPS = ('eq', 'ne', 'lt', 'le', 'gt', 'ge')\\nINT_NODES = {'value.count', 'value.sum', 'value.min', 'value.max', 'value.math', 'value.negate', 'value.clamp', 'value.least',\\n             'value.greatest', 'value.status', 'value.base_stat', 'value.buff', 'value.empty_slots', 'value.count_distinct',\\n             'value.count_unique_tribes'}\\nMATH = {'+': 'add', '-': 'subtract', '*': 'multiply', '/': 'divide', '//': 'floor_divide', '%': 'modulo'}\\n\\n\\n# ---------------------------------------------------------------- the translator\\nclass Translator:\\n    def __init__(self, oracle):\\n        self.o = oracle\\n        self.ids = itertools.count(1)\\n        self.missing = {}  # reason -> count (for this card)\\n\\n    # variables known to the compiler while verifying (name -> original Var object)\\n    def start_card(self, card_vars):\\n        self.loose = False\\n        self.vars = {}\\n        self.var_names = {}\\n        for i, v in enumerate(card_vars):\\n            base = ''.join(ch for ch in (getattr(v, 'name', '') or 'var') if ch.isalnum() or ch == '_')[:40].lstrip('_') or 'var'\\n            if base[0].isdigit():\\n                base = 'v' + base\\n            name, k = base, 2\\n            while name in self.vars:\\n                name, k = f'{base}_{k}', k + 1\\n            self.vars[name] = v\\n            self.var_names[id(v)] = name\\n        self.event = None\\n\\n    def compile_vars(self):\\n        \\"\\"\\"The variable table for compiling: a card's remembered (StateVar) variables go in as the\\n        RememberedVar the IR compiler makes for them (same name and starting value).\\"\\"\\"\\n        if not HAS_EXT or not any(isinstance(v, VA.StateVar) for v in self.vars.values()):\\n            return self.vars\\n        out = {}\\n        for k, v in self.vars.items():\\n            if isinstance(v, VA.StateVar) and not isinstance(v, wz_ir_ext.RememberedVar):\\n                t = bool if var_type(v) == 'boolean' else int\\n                rv = wz_ir_ext.RememberedVar(t, default=v.default)\\n                rv.name = v.name\\n                rv._orig = v\\n                out[k] = rv\\n            else:\\n                out[k] = v\\n        return out\\n\\n    def nid(self, raw):\\n        raw['nodeId'] = f'n{next(self.ids)}'\\n        return raw\\n\\n    def check(self, kind, raw, original):\\n        out = self.o.compile(kind, raw, self.compile_vars(), self.event)\\n        return (not isinstance(out, _Fail)) and same(out, original), out\\n\\n    debug = False\\n\\n    def pick(self, kind, original, candidates):\\n        \\"\\"\\"First candidate whose compiled form equals the original.\\"\\"\\"\\n        last = None\\n        outs = []\\n        for raw in candidates:\\n            ok, out = self.check(kind, raw, original)\\n            if ok:\\n                return raw\\n            outs.append((raw, out))\\n            last = out\\n            if self.debug:\\n                print('  DIFF', kind, type(original).__name__, first_diff(norm(original), norm(out)) if not isinstance(out, _Fail) else out)\\n        for raw, out in outs:\\n            if not isinstance(out, _Fail) and same_loose(out, original):\\n                self.loose = True\\n                return raw\\n        raise Untranslatable(f'{kind}:{type(original).__name__} (no candidate matched: {str(last)[:120]})')\\n\\n    # ---- selectors\\n    def sel(self, o):\\n        key = norm(o)\\n        if key in self.o.leaves['selector']:\\n            return dict(self.o.leaves['selector'][key])\\n        if isinstance(o, VA.Var):\\n            return self.var_ref(o)\\n        t = type(o)\\n        c = []\\n        if t is D.UnionSelector:\\n            c = [{'node': 'selector.union', 'left': self.sel(o.left), 'right': self.sel(o.right)}]\\n        elif t is D.IntersectionSelector:\\n            c = [{'node': 'selector.intersection', 'left': self.sel(o.left), 'right': self.sel(o.right)}]\\n        elif t is D.DifferenceSelector:\\n            c = [{'node': 'selector.difference', 'left': self.sel(o.left), 'right': self.sel(o.right)}]\\n        elif t is D.FilterSelector:\\n            inner = self.sel(o.inner)\\n            c = [{'node': 'selector.filter', 'selector': inner, 'predicate': self.pred(o.pred)}]\\n        elif t is D.SliceSelector:\\n            inner = self.sel(o.inner)\\n            it = unlit(o.item)\\n            if isinstance(it, slice):\\n                it = slice(unlit(it.start), unlit(it.stop), unlit(it.step))\\n                if it.start in (None, 0) and isinstance(it.stop, int) and it.stop >= 0 and it.step is None:\\n                    c.append({'node': 'selector.take', 'selector': inner, 'side': 'first', 'count': self.lit(it.stop)})\\n                if isinstance(it.start, int) and it.start < 0 and it.stop is None and it.step is None:\\n                    c.append({'node': 'selector.take', 'selector': inner, 'side': 'last', 'count': self.lit(-it.start)})\\n            elif isinstance(it, int) and it >= 0:\\n                c.append({'node': 'selector.index', 'selector': inner, 'index': self.lit(it + 1)})\\n            else:\\n                try:\\n                    c.append({'node': 'selector.index', 'selector': inner,\\n                              'index': {'node': 'value.math', 'operator': 'add', 'left': self.val(it), 'right': self.lit(1)}})\\n                    if HAS_EXT:\\n                        c.append({'node': 'selector.index0', 'selector': inner, 'index': self.val(it)})\\n                except Untranslatable:\\n                    pass\\n            if not c:\\n                raise Untranslatable(f'selector:slice {it!r}')\\n        elif t is D.TransformedSelector:\\n            c = self.transformed(o)\\n        elif t is S.ZoneSelector:\\n            c = [{'node': 'selector.zone', 'player': self.sel(o.player), 'zone': o.zone.name}]\\n        elif t is S.EntityControllerSelector:\\n            c = [{'node': 'selector.controller_of', 'selector': self.sel(o.inner)}]\\n        elif t is S.EntityOpponentSelector:\\n            c = [{'node': 'selector.opponent_of', 'selector': self.sel(o.inner)}]\\n        elif t is S.RelativeBoardSelector or t is S.RelativeBoardRangeSelector:\\n            inner = self.sel(o.inner)\\n            c = [{'node': 'selector.relative_board', 'selector': inner, 'relation': r} for r in IR._BOARD_RELATIONS]\\n        elif t is S.RelativeHandSelector or getattr(S, 'RelativeHandRangeSelector', None) is t:\\n            inner = self.sel(o.inner)\\n            c = [{'node': 'selector.relative_hand', 'selector': inner, 'relation': r} for r in IR._HAND_RELATIONS]\\n        elif t is S.CardByNameSelector:\\n            c = [{'node': 'selector.card_by_name', 'name': o.name}]\\n        elif t is S.ArtifactByNameSelector:\\n            c = [{'node': 'selector.artifact_by_name', 'name': o.name}]\\n        elif t is S.EnchantmentByNameSelector:\\n            c = [{'node': 'selector.enchantment_by_name', 'name': o.name}]\\n        elif t is S.PlayerArtifactSelector:\\n            c = [{'node': 'selector.artifact_of_player', 'player': self.sel(o.player), 'name': o.name}]\\n        elif t is S.PlayerBoardSlotsSelector:\\n            c = [{'node': 'selector.board_slots_of', 'player': self.sel(o.player)}]\\n        elif t is S.PlayerEnchantmentsSelector:\\n            c = [{'node': 'selector.enchantments_of', 'player': self.sel(o.player)}]\\n        elif t is S.SlotOfSelector:\\n            c = [{'node': 'selector.slot_of', 'selector': self.sel(o.inner)}]\\n        elif t is S.MonsterInSlotSelector:\\n            c = [{'node': 'selector.monster_in_slot', 'selector': self.sel(o.slots)}]\\n        elif t is S.EnchantmentInSlotSelector:\\n            c = [{'node': 'selector.enchantment_in_slot', 'selector': self.sel(o.slots)}]\\n        elif t is V.SelectorAttrValue and o.attr == 'controller':\\n            c = [{'node': 'selector.controller_of', 'selector': self.sel(o.selector)}]\\n        elif t is S.ResolveEntitySelector and HAS_EXT and (self.event is None or not isinstance(o.entity_id, EV.EventValue)):\\n            c = [{'node': 'selector.by_id', 'value': self.val(o.entity_id)}]\\n        elif t in (S.ResolveEntitySelector, EV.EventSelector):\\n            if self.event is None:\\n                raise Untranslatable('selector:event outside a reaction')\\n            spec = IR._EVENTS[self.event]\\n            named = lambda rs: sorted(rs, key=lambda r: r == 'subject')  # 'attacker' reads better than 'subject'\\n            c = [{'node': 'selector.event_entity', 'role': r} for r in named(spec.live_roles)] + \\\\\\n                [{'node': 'selector.event_snapshot', 'role': r} for r in named(spec.snapshot_roles)]\\n        elif t.__name__ == 'ArtifactsOfSelector' and HAS_EXT:\\n            c = [{'node': 'selector.artifacts_of', 'player': self.sel(o.player)}]\\n        elif t.__name__ == 'StartingDeckSelector' and HAS_EXT:\\n            c = [{'node': 'selector.starting_deck', 'player': self.sel(o.player)}]\\n        elif t is H.HistorySelector and HAS_EXT:\\n            c = [self.history(o)]\\n        elif t is H.HistorySelector:\\n            raise Untranslatable('GAP history: cards/events earlier this turn or game')\\n        elif t is VA.VarAttrValue and HAS_EXT and isinstance(o.var, VA.Var) and getattr(o.var, 'type', None) is E.StepResult:\\n            c = [{'node': 'selector.result_entity', 'variable': self.var_ref(o.var)['variable'], 'field': o.attr_name}]\\n        elif t is VA.VarAttrValue:\\n            raise Untranslatable('GAP stored result: reading a saved action result (card drawn, killed...)')\\n        else:\\n            raise Untranslatable(f'selector:{t.__name__}')\\n        return self.nid(self.pick('selector', o, c))\\n\\n    def history(self, o):\\n        ev = next((n for n, spec in IR._EVENTS.items() if spec.result_type is o.result_type), None)\\n        if ev is None:\\n            raise Untranslatable(f'GAP history of {o.result_type.__name__} (no event block)')\\n        sc = o.scope\\n        raw = {'node': 'selector.history', 'event': ev, 'scopePlayer': None, 'whoField': 'player', 'who': None}\\n        if sc is H.THIS_GAME or type(sc) is H.AllHistoryScope:\\n            raw['scope'] = 'this_game'\\n        elif type(sc) is H.CurrentTurnScope:\\n            raw['scope'] = 'this_turn'\\n        elif type(sc) is H.LastTurnOfPlayerScope:\\n            raw['scope'] = 'last_turn_of'\\n            raw['scopePlayer'] = self.sel(sc.player)\\n        else:\\n            raise Untranslatable(f'GAP history scope {type(sc).__name__}')\\n        whos = [k for k in ('player', 'controller', 'killer_controller', 'turn_player', 'source', 'target', 'killer', 'attacker', 'defender')\\n                if getattr(o, k) is not None]\\n        for i, k in enumerate(whos):\\n            v = getattr(o, k)\\n            if not isinstance(v, D.TargetSelector):\\n                raise Untranslatable('GAP history filtered by a computed id')\\n            if i == 0:\\n                raw['whoField'], raw['who'] = k, self.sel(v)\\n            elif i == 1:  # wz_ir_ext 17f: a second filter\\n                raw['who2Field'], raw['who2'] = k, self.sel(v)\\n            else:\\n                raise Untranslatable('GAP history filtered three ways')\\n        if o.ability is not None or len(whos) > 1:\\n            raw['ability'] = o.ability.value if o.ability is not None else 'none'\\n            raw.setdefault('who2Field', 'none')\\n            raw.setdefault('who2', None)\\n        return raw\\n\\n    def transformed(self, o):\\n        inner, tf = o.inner, o.transform\\n        tt = type(tf)\\n        s = lambda: self.sel(inner)\\n        if tt is TR.RandomTransform:\\n            return [{'node': 'selector.random', 'selector': s(), 'count': self.val(tf.n)}]\\n        if tt is TR.MinMaxTransform:\\n            node = 'selector.min' if str(tf.mode).lower().endswith('min') else 'selector.max'\\n            alt = 'selector.max' if node == 'selector.min' else 'selector.min'\\n            inn, key, cnt = s(), self.val(tf.key), self.val(tf.n)\\n            return [{'node': n, 'selector': inn, 'key': key, 'count': cnt} for n in (node, alt)]\\n        if tt is TR.LeftRightMostTransform:\\n            inn = s()\\n            return [{'node': n, 'selector': inn} for n in ('selector.leftmost', 'selector.rightmost')]\\n        if tt is TR.DistinctTransform:\\n            return [{'node': 'selector.distinct', 'selector': s(), 'key': self.val(tf.key)}]\\n        if tt is TR.SortByTransform:\\n            return [{'node': 'selector.sort_by', 'selector': s(), 'key': self.val(tf.key), 'reverse': bool(tf.reverse)}]\\n        if tt is TR.LimitPerTransform:\\n            return [{'node': 'selector.limit_per', 'selector': s(), 'key': self.val(tf.key), 'count': self.val(tf.n)}]\\n        if tt is TR.WeightedRandomTransform and HAS_EXT:\\n            return [{'node': 'selector.weighted_random', 'selector': s(),\\n                     'weights': [unlit(w) if type(unlit(w)) is int else self.val(w) for w in tf.weights]}]\\n        if tt is TR.GenerateCardsTransform and tf.creator is None and HAS_EXT:  # wz_ir_ext 18g: not \\"generated\\"\\n            return [{'node': 'selector.create', 'selector': s(), 'controller': self.sel(tf.controller), 'count': self.val(tf.count)}]\\n        if tt is TR.GenerateCardsTransform:\\n            n = unlit(tf.count)\\n            if not isinstance(n, int) and HAS_EXT:\\n                return [{'node': 'selector.generate_n', 'selector': s(), 'controller': self.sel(tf.controller), 'count': self.val(tf.count)}]\\n            if not isinstance(n, int):\\n                raise Untranslatable('selector:generate with a computed count')\\n            return [{'node': 'selector.generate', 'selector': s(), 'controller': self.sel(tf.controller), 'count': self.lit(n)}]\\n        if tt is TR.CopyTransform:\\n            from deltacards.dsl.api import COPY as _COPY\\n            dflt = _COPY()\\n            if norm(tf.controller) != norm(dflt.controller) and norm(tf.creator) == norm(dflt.creator) and HAS_EXT:\\n                return [{'node': 'selector.copy_for', 'selector': s(), 'controller': self.sel(tf.controller), 'exact': bool(tf.exact)}]\\n            if norm(tf.controller) != norm(dflt.controller) or norm(tf.creator) != norm(dflt.creator):\\n                raise Untranslatable('GAP copy for a chosen player/creator')\\n            return [{'node': 'selector.exact_copy' if tf.exact else 'selector.copy', 'selector': s()}]\\n        if tt is TR.AsTemplatesTransform and HAS_EXT:\\n            return [{'node': 'selector.as_templates', 'selector': s(), 'distinct': bool(tf.distinct)}]\\n        if tt is TR.AsCardsTransform and HAS_EXT:\\n            return [{'node': 'selector.as_cards', 'selector': s()}]\\n        if tt in (TR.AsCardsTransform, TR.AsTemplatesTransform):\\n            raise Untranslatable('GAP card templates <-> cards conversion')\\n        raise Untranslatable(f'selector:transform {tt.__name__}')\\n\\n    # ---- predicates\\n    def pred(self, o):\\n        key = norm(o)\\n        if key in self.o.leaves['predicate']:\\n            return self.nid(dict(self.o.leaves['predicate'][key]))\\n        if type(o).__name__ == 'NewTribePredicate' and HAS_EXT:\\n            return self.nid(self.pick('predicate', o, [{'node': 'predicate.new_tribe', 'selector': self.sel(o.selector)}]))\\n        if type(o).__name__ == 'QuestCompletePredicate' and HAS_EXT:\\n            return self.nid(self.pick('predicate', o, [{'node': 'predicate.quest_complete'}]))\\n        if type(o).__name__ == 'MadeByThisPredicate' and HAS_EXT:\\n            return self.nid(self.pick('predicate', o, [{'node': 'predicate.made_by_this'}]))\\n        if type(o).__name__ == 'PrintedKeywordPredicate' and HAS_EXT:\\n            return self.nid(self.pick('predicate', o, [{'node': 'predicate.printed_keyword', 'keyword': o.keyword.name}]))\\n        if type(o).__name__ == 'PrintedTribePredicate' and HAS_EXT:\\n            return self.nid(self.pick('predicate', o, [{'node': 'predicate.printed_tribe', 'tribe': o.tribe.name}]))\\n        if type(o).__name__ == 'IsThisEventPredicate' and HAS_EXT:\\n            return self.nid(self.pick('predicate', o, [{'node': 'predicate.is_this_event'}]))\\n        t = type(o)\\n        c = []\\n        if t in (D.AndPredicate, D.OrPredicate):\\n            node = 'predicate.and' if t is D.AndPredicate else 'predicate.or'\\n            parts = []\\n            x = o\\n            while type(x) is t:\\n                parts.insert(0, x.right)\\n                x = x.left\\n            parts.insert(0, x)\\n            c = [{'node': node, 'predicates': [self.pred(p) for p in parts]}]\\n        elif t is D.NotPredicate:\\n            c = [{'node': 'predicate.not', 'predicate': self.pred(o.pred)}]\\n        elif t is D.ComparisonPredicate:\\n            c = self.compare(o)\\n        elif HAS_EXT and t.__name__ == 'InSelectorPredicate':\\n            c = [{'node': 'predicate.in_selector', 'selector': self.sel(o.selector)}]\\n        elif t is P.GeneratedByPredicate:\\n            c = [{'node': 'predicate.generated_by', 'creator': self.sel(o.creator)}]\\n        elif t is P.SlotHasEnchantmentPredicate:\\n            c = [{'node': 'predicate.slot_has_enchantment', 'name': o.name}]\\n        elif t is H.InHistoryPredicate and HAS_EXT:\\n            c = [{'node': 'predicate.in_history', 'history': self.sel(o.history), 'candidate': self.val(o.candidate_key),\\n                  'entry': self.val(o.history_key)}]\\n        elif t is H.OfSoulPredicate and HAS_EXT:\\n            c = [{'node': 'predicate.of_soul', 'soul': self.val(o.soul)}]\\n        elif t is H.AnotherSoulThanPredicate and HAS_EXT:\\n            c = [{'node': 'predicate.another_soul_than', 'player': self.sel(o.player)}]\\n        elif t is H.IsCombatKillPredicate and HAS_EXT:\\n            c = [{'node': 'predicate.combat_kill'}]\\n        elif t is H.KilledByMonsterPredicate and HAS_EXT:\\n            c = [{'node': 'predicate.killed_by_monster'}]\\n        elif t in (H.InHistoryPredicate, H.AnotherSoulThanPredicate, H.OfSoulPredicate):\\n            raise Untranslatable('GAP history: cards/events earlier this turn or game')\\n        else:\\n            raise Untranslatable(f'predicate:{t.__name__}')\\n        return self.nid(self.pick('predicate', o, c))\\n\\n    def compare(self, o):\\n        c = []\\n        from deltacards.dsl.history import TEMPLATE_NAME\\n        if norm(o.left) == norm(TEMPLATE_NAME) and isinstance(unlit(o.right), str) and HAS_EXT:\\n            return [{'node': 'predicate.card_name', 'operator': op, 'name': unlit(o.right)} for op in ('eq', 'ne')]\\n        ops = [op for op in OPS]\\n        left = o.left\\n        if type(left) is H.HistoryAttrValue and HAS_EXT and left.attr in ('amount', 'reason', 'soul_id', 'is_played', 'card_id',\\n                                                                          'monster_id', 'cause', 'attacker_id', 'defender_id',\\n                                                                          'has_need_condition', 'need_fulfilled'):\\n            right = self.val(o.right)\\n            return [{'node': 'predicate.history_field', 'field': left.attr, 'operator': op, 'value': right} for op in ops]\\n        # has_artifact\\n        if isinstance(left, V.HasArtifactValue):\\n            c.append({'node': 'predicate.has_artifact', 'name': left.artifact_name})\\n        lk = norm(left)\\n        cand_attr = next((a for a, (v, _) in IR._CANDIDATE_VALUES.items() if norm(v) == lk), None)\\n        r = o.right\\n        if HAS_EXT and type(r) is V.SelectorAttrValue and r.selector is S.SELF:\\n            # plain-language forms first: \\"is this card\\", \\"is yours / the opponent's\\"\\n            if cand_attr == 'id' and r.attr == 'id':\\n                c.append({'node': 'predicate.is_this'})\\n            if cand_attr == 'controller' and r.attr == 'controller_id':\\n                c += [{'node': 'predicate.side', 'side': 'yours'}, {'node': 'predicate.side', 'side': 'opponents'}]\\n        try:\\n            right = self.val(o.right)\\n        except Untranslatable:\\n            right = None\\n        if cand_attr is not None and right is not None:\\n            c += [{'node': 'predicate.attribute_compare', 'attribute': cand_attr, 'operator': op, 'value': right} for op in ops]\\n        if right is None:\\n            try:\\n                self.val(o.right)\\n            except Untranslatable as e:\\n                if str(e).startswith('GAP'):\\n                    raise\\n        if right is not None:\\n            try:\\n                l = self.val(left)\\n                c += [{'node': 'predicate.compare', 'left': l, 'operator': op, 'right': right} for op in ops]\\n            except Untranslatable as e:\\n                if not c:\\n                    raise\\n        if not c:\\n            raise Untranslatable('predicate:compare')\\n        return c\\n\\n    # ---- values\\n    def lit(self, v):\\n        return self.nid({'node': 'value.literal', 'value': v})\\n\\n    def var_ref(self, o):\\n        name = self.var_names.get(id(o))\\n        if name is None:\\n            raise Untranslatable('variable not declared')\\n        return self.nid({'node': 'variable.reference', 'variable': name})\\n\\n    def val(self, o):\\n        if isinstance(o, bool) or (isinstance(o, int) and not isinstance(o, enum.Enum)):\\n            return self.lit(o)\\n        if isinstance(o, D.LiteralValue) and (isinstance(o.value, (bool, int)) and not isinstance(o.value, enum.Enum)):\\n            return self.lit(o.value)\\n        if isinstance(o, VA.Var):\\n            return self.var_ref(o)\\n        if HAS_EXT and isinstance(o, D.LiteralValue) and o.value is None:\\n            return self.nid(self.pick('value', o, [{'node': 'value.nothing'}]))\\n        if HAS_EXT and type(o) is D.TransformedSelector and type(o.inner) is S.RangeSelector \\\\\\n                and type(o.transform) is TR.RandomTransform and unlit(o.transform.n) == 1 and unlit(o.inner.step) == 1:\\n            raw = {'node': 'value.random_range', 'start': self.val(o.inner.start), 'stop': self.val(o.inner.stop)}\\n            return self.nid(self.pick('value', o, [raw]))\\n        key = norm(o)\\n        if key in self.o.leaves['value']:\\n            return self.nid(dict(self.o.leaves['value'][key]))\\n        raw_enum = o.value if isinstance(o, D.LiteralValue) else o\\n        if isinstance(raw_enum, (enum.Enum, str)):\\n            c = []\\n            for en, et in IR._VALUE_ENUMS.items():\\n                if isinstance(raw_enum, et):\\n                    c.append({'node': 'value.enum', 'enum': en, 'member': raw_enum.name})\\n            for en, ch in IR._VALUE_CHOICES.items():\\n                if isinstance(raw_enum, str) and raw_enum in ch:\\n                    c.append({'node': 'value.enum', 'enum': en, 'member': raw_enum})\\n            if isinstance(raw_enum, str) and HAS_EXT:\\n                c.append({'node': 'value.text', 'text': raw_enum})\\n            if c:\\n                return self.nid(self.pick('value', o, c))\\n            raise Untranslatable('GAP text constant (e.g. comparing a card name)' if isinstance(raw_enum, str) else f'value:constant {raw_enum!r}')\\n        t = type(o)\\n        c = []\\n        if t is D.BinaryValue:\\n            op = MATH.get(o.op) or MATH.get(getattr(o.op, '__name__', ''))\\n            ops = [op] if op else list(MATH.values())\\n            l, r = self.val(o.left), self.val(o.right)\\n            c = [{'node': 'value.math', 'operator': x, 'left': l, 'right': r} for x in ops]\\n        elif t is D.NegValue:\\n            c = [{'node': 'value.negate', 'value': self.val(o.value)}]\\n        elif t is AG.CountValue:\\n            c = [{'node': 'value.count', 'selector': self.sel(o.selector)}]\\n        elif t is AG.ExistsValue:\\n            c = [{'node': 'value.exists', 'selector': self.sel(o.selector)}]\\n        elif t is AG.SumValue:\\n            c = [{'node': 'value.sum', 'selector': self.sel(o.selector), 'value': self.val(o.value)}]\\n        elif t is AG.MinMaxValue:\\n            s_, v_ = self.sel(o.selector), self.val(o.value)\\n            c = [{'node': n, 'selector': s_, 'value': v_} for n in ('value.min', 'value.max')]\\n        elif t is AG.CountDistinctValue:\\n            c = [{'node': 'value.count_distinct', 'selector': self.sel(o.selector), 'value': self.val(o.key)}]\\n        elif t is AG.UniqueValuesValue:\\n            c = [{'node': 'value.unique_values', 'selector': self.sel(o.selector), 'value': self.val(o.key)}]\\n        elif t is AG.UniqueTribesValue:\\n            c = [{'node': 'value.unique_tribes', 'selector': self.sel(o.selector)}]\\n        elif t is AG.CountUniqueTribesValue:\\n            c = [{'node': 'value.count_unique_tribes', 'selector': self.sel(o.selector)}]\\n        elif t is V.SelectorAttrValue:\\n            if not any(x == o.attr for x, _ in IR._SELECTOR_ATTRIBUTES.values()):\\n                raise Untranslatable(f'GAP attribute \\"{o.attr}\\" has no block')\\n            s_ = self.sel(o.selector)\\n            c = [{'node': 'value.attribute', 'selector': s_, 'attribute': a} for a, (x, _) in IR._SELECTOR_ATTRIBUTES.items() if x == o.attr]\\n        elif t is V.SelectorBaseStatValue:\\n            c = [{'node': 'value.base_stat', 'selector': self.sel(o.selector), 'attribute': o.attr}]\\n        elif t is V.SelectorBuffValue:\\n            s_ = self.sel(o.selector)\\n            c = [{'node': 'value.buff', 'selector': s_, 'attribute': a} for a in ('cost', 'attack', 'maxHp')]\\n        elif t is V.SelectorStatusValue:\\n            c = [{'node': 'value.status', 'selector': self.sel(o.selector), 'status': o.status_id.name}]\\n        elif t is V.EmptySlotsValue:\\n            c = [{'node': 'value.empty_slots', 'selector': self.sel(o.selector)}]\\n        elif t is V.ClampValue:\\n            c = [{'node': 'value.clamp', 'value': self.val(o.value), 'lower': self.val(o.lower), 'upper': self.val(o.upper)}]\\n        elif t is V.LeastGreatestValue:\\n            a, b = self.val(o.a), self.val(o.b)\\n            c = [{'node': n, 'left': a, 'right': b} for n in ('value.least', 'value.greatest')]\\n        elif t in (V.BaseStatValue, V.TemplateIdValue, V.AttrValue):\\n            raise Untranslatable(f'GAP candidate attribute {getattr(o, \\"attr\\", t.__name__)!r} has no block')\\n        elif t is H.PlayerSoulValue:\\n            c = [{'node': 'value.player_soul', 'player': self.sel(o.player)}]\\n        elif t is EV.EventValue:\\n            if self.event is None:\\n                raise Untranslatable('value:event outside a reaction')\\n            c = [{'node': 'value.event', 'field': f} for f in IR._EVENTS[self.event].value_fields]\\n            if not any(tuple(o.path) == (f,) for f in IR._EVENTS[self.event].value_fields):\\n                raise Untranslatable(f'GAP event detail {\\".\\".join(o.path)!r} not exposed to blocks')\\n        elif t in (D.PredicateAsValueExpr, D.BooleanValue, D.NotValue):\\n            raise Untranslatable(f'value:{t.__name__} in a value slot')\\n        elif t is H.HistoryAttrValue and HAS_EXT:\\n            c = [{'node': 'value.history_field', 'field': o.attr}]\\n        elif t is H.HistoryAttrValue:\\n            raise Untranslatable('GAP history: cards/events earlier this turn or game')\\n        elif t is VA.VarAttrValue and HAS_EXT and isinstance(o.var, VA.Var) and getattr(o.var, 'type', None) is E.StepResult:\\n            c = [{'node': 'value.result_field', 'variable': self.var_ref(o.var)['variable'], 'field': o.attr_name}]\\n        elif t is VA.VarAttrValue and HAS_EXT and type(o.var) is VA.VarAttrValue and isinstance(o.var.var, VA.Var) \\\\\\n                and getattr(o.var.var, 'type', None) is E.StepResult:\\n            c = [{'node': 'value.result_attribute', 'variable': self.var_ref(o.var.var)['variable'], 'field': o.var.attr_name,\\n                  'attribute': o.attr_name}]\\n        elif t is VA.StateVar and HAS_EXT:\\n            return self.var_ref(o)\\n        elif t is VA.VarAttrValue:\\n            raise Untranslatable('GAP stored result: reading a saved action result (card drawn, killed...)')\\n        elif t.__name__ == 'ResultTotalValue' and HAS_EXT:\\n            c = [{'node': 'value.result_total', 'variable': self.var_ref(o.var)['variable'], 'field': o.field}]\\n        elif t.__name__ == 'KillingBlowValue' and HAS_EXT:\\n            c = [{'node': 'value.killing_blow', 'field': o.field}]\\n        elif t.__name__ == 'PrintedStatusValue' and HAS_EXT:\\n            c = [{'node': 'value.printed_status', 'selector': self.sel(o.selector), 'status': o.status.name}]\\n        elif t.__name__ == 'CardDetailValue' and HAS_EXT:\\n            c = [{'node': 'value.card_detail', 'selector': self.sel(o.selector), 'detail': o.detail}]\\n        elif t is V.SelectorDeadValue and HAS_EXT:\\n            c = [{'node': 'value.is_dead', 'selector': self.sel(o.selector)}]\\n        elif t is V.SelectorDeadValue:\\n            raise Untranslatable('GAP \\"is dead\\" as a value (X.dead)')\\n        elif t is VA.StateVar:\\n            raise Untranslatable('GAP per-card state (StateVar)')\\n        else:\\n            raise Untranslatable(f'value:{t.__name__}')\\n        return self.nid(self.pick('value', o, c))\\n\\n    # ---- conditions (Check / need / set_variable of a boolean)\\n    def cond(self, o):\\n        t = type(o)\\n        if isinstance(o, D.Predicate):\\n            if t in (D.AndPredicate, D.OrPredicate) or t is D.NotPredicate:\\n                pass\\n            return self.pred(o)\\n        if isinstance(o, D.TargetSelector) and not isinstance(o, VA.Var):\\n            return self.sel(o)\\n        if t in (D.PredicateAsValueExpr,):\\n            return self.cond(o.pred)\\n        if t is D.BooleanValue:\\n            return self.cond(o.value)\\n        if t is D.NotValue:\\n            raw = {'node': 'predicate.not', 'predicate': self.cond(o.value)}\\n            return self.nid(self.pick('condition', o, [raw]))\\n        if t is D.BinaryValue and getattr(o.op, '__name__', o.op) in ('and_', 'or_', '&', '|'):\\n            node = 'predicate.and' if getattr(o.op, '__name__', o.op) in ('and_', '&') else 'predicate.or'\\n            raw = {'node': node, 'predicates': [self.cond(o.left), self.cond(o.right)]}\\n            return self.nid(self.pick('condition', o, [raw]))\\n        raw = self.val(o)\\n        if HAS_EXT and raw.get('node') in INT_NODES:\\n            # a number used as yes/no (\\"if you spent gold\\"): the editor wants a yes/no block, so \\"x != 0\\"\\n            # (the same thing for whole numbers; norm() treats (x != 0) as x)\\n            return self.nid({'node': 'predicate.compare', 'left': raw, 'operator': 'ne', 'right': self.lit(0)})\\n        return raw\\n\\n    # ---- effects\\n    def eff(self, o):\\n        t = type(o)\\n        if t is E.NoEffect:\\n            return self.nid({'node': 'effect.noop'})\\n        if t is E.Atomic:\\n            return self.action(o.action)\\n        if isinstance(o, Action):\\n            return self.action(o)\\n        if t is E.Seq:\\n            parts = []\\n            x = o\\n            while type(x) is E.Seq:\\n                parts.insert(0, x.right)\\n                x = x.left\\n            parts.insert(0, x)\\n            return self.nid({'node': 'effect.sequence', 'effects': [self.eff(p) for p in parts]})\\n        if t is E.Then:\\n            cnd = o.cond\\n            # Program(n).to(x)\\n            if type(cnd) is E.Atomic and type(cnd.action) is ST.SpendGold and cnd.action._exprs.get('reason') == 'program' and o.else_ is None:\\n                raw = {'node': 'effect.program', 'amount': self.val(cnd.action._exprs['amount']), 'effect': self.eff(o.then)}\\n                return self.nid(self.pick('effect', o, [raw]))\\n            els = self.eff(o.else_) if o.else_ is not None else None\\n            if type(cnd) is E.Check:\\n                raw = {'node': 'effect.if', 'condition': self.cond(cnd.cond), 'then': self.eff(o.then), 'else': els}\\n                cands = [raw]\\n                sw = self.switch(o)\\n                if sw:\\n                    cands.insert(0, sw)\\n                return self.nid(self.pick('effect', o, cands))\\n            raw = {'node': 'effect.then', 'effect': self.eff(cnd), 'then': self.eff(o.then), 'else': els}\\n            return self.nid(self.pick('effect', o, [raw]))\\n        if t is E.Check:\\n            raise Untranslatable('effect:bare Check')\\n        if t is E.For and not isinstance(unlit(o.count), int) and HAS_EXT:\\n            raw = {'node': 'effect.repeat', 'count': self.val(o.count), 'effect': None}\\n            if o.index_var is not None:\\n                raw['indexVariable'] = self.scoped(o.index_var, 'i')\\n            raw['effect'] = self.eff(o.effect)\\n            return self.nid(self.pick('effect', o, [raw]))\\n        if t is E.For:\\n            if not isinstance(unlit(o.count), int):\\n                raise Untranslatable('GAP repeat N times with a computed N')\\n            if getattr(o, 'success_mode', None) not in (None,) and str(o.success_mode).split('.')[-1].lower() not in ('any', 'default', 'none'):\\n                pass\\n            raw = {'node': 'effect.for', 'count': self.lit(unlit(o.count)), 'effect': None}\\n            if o.index_var is not None:\\n                name = self.scoped(o.index_var, 'i')\\n                raw['indexVariable'] = name\\n            raw['effect'] = self.eff(o.effect)\\n            return self.nid(self.pick('effect', o, [raw]))\\n        if t is E.ForEach:\\n            raw = {'node': 'effect.for_each', 'iterable': None, 'variable': self.scoped(o.var, 'item')}\\n            if o.index_var is not None:\\n                raw['indexVariable'] = self.scoped(o.index_var, 'i')\\n            it = o.iterable\\n            raw['iterable'] = self.sel(it) if isinstance(it, D.TargetSelector) else self.val(it)\\n            raw['effect'] = self.eff(o.effect)\\n            return self.nid(self.pick('effect', o, [raw]))\\n        if t is E.StoreResult:\\n            raw = {'node': 'effect.store_result', 'variable': self.var_ref(o.var)['variable'], 'action': self.eff(o.action)}\\n            return self.nid(self.pick('effect', o, [raw]))\\n        if t.__name__ == 'CappedWhile' and HAS_EXT:\\n            raw = {'node': 'effect.while', 'condition': self.cond(o.cond), 'effect': self.eff(o.effect)}\\n            return self.nid(self.pick('effect', o, [raw]))\\n        if t.__name__ == 'RandomOne' and HAS_EXT:\\n            raw = {'node': 'effect.random_one', 'effects': [self.eff(e) for e in o.effects]}\\n            return self.nid(self.pick('effect', o, [raw]))\\n        if t is E.While and HAS_EXT:\\n            raw = {'node': 'effect.while', 'condition': self.cond(o.cond), 'effect': self.eff(o.effect)}\\n            return self.nid(self.pick('effect', o, [raw]))\\n        if t is E.While:\\n            raise Untranslatable('effect:While (unbounded loop)')\\n        if t.__name__ == '_AddToHandOrDeckEffect' and HAS_EXT:\\n            raw = {'node': 'effect.add_to_hand_or_deck', 'target': self.sel(o.cards)}\\n            return self.nid(self.pick('effect', o, [raw]))\\n        raise Untranslatable(f'effect:{t.__name__}')\\n\\n    def switch(self, o):\\n        try:\\n            inner = o.then\\n            if type(inner) is E.Then and type(inner.cond) is E.Check and o.else_ is None:\\n                return {'node': 'effect.switch', 'left': self.eff(inner.then), 'right': self.eff(inner.else_)}\\n        except Untranslatable:\\n            return None\\n        return None\\n\\n    def scoped(self, var, prefix):\\n        name = self.var_names.get(id(var))\\n        if name is None:\\n            name = f'{prefix}{len(self.vars)}'\\n            self.vars[name] = var\\n            self.var_names[id(var)] = name\\n        return name\\n\\n    def action(self, a):\\n        at = type(a)\\n        ex = {}\\n        for k, v in a._exprs.items():\\n            arg = next((c.__dict__[k] for c in at.__mro__ if isinstance(c.__dict__.get(k), Arg)), None)\\n            if arg is not None and not arg.required and norm(v) == norm(arg.default):\\n                continue\\n            ex[k] = v\\n        if at is ST.SetVar:\\n            var = ex['var']\\n            raw = {'node': 'action.set_variable', 'variable': self.var_ref(var)['variable']}\\n            val = ex['value']\\n            if isinstance(var, VA.SelectorVar):\\n                raw['value'] = self.sel(val)\\n            elif getattr(var, 'type', None) is bool:\\n                raw['value'] = self.cond(val)\\n            else:\\n                raw['value'] = self.val(val)\\n            return self.nid(self.pick('effect', a, [raw]))\\n        if at is ST.SetEntityState and HAS_EXT:\\n            sv, val = a._exprs['state_var'], a._exprs['value']\\n            raw = {'node': 'action.set_variable', 'variable': self.var_ref(sv)['variable']}\\n            raw['value'] = self.cond(val) if var_type(sv) == 'boolean' else self.val(val)\\n            return self.nid(self.pick('effect', a, [raw]))\\n        if at is ST.ReleaseCaughtCard:\\n            raw = {'node': 'action.release_caught_card', 'catcher': self.sel(ex['catcher']), 'var': self.var_ref(ex['var'])['variable']}\\n            return self.nid(self.pick('effect', a, [raw]))\\n        for node in ('action.draw_up_to', 'action.fill_board', 'action.fill_hand'):\\n            pass\\n        if at is ST.Move and ex.get('pos') is not None and HAS_EXT:\\n            # top / bottom of the deck, or \\"with N cards above it\\" (wz_ir_ext 13b)\\n            pos = ex['pos'].value if isinstance(ex['pos'], D.LiteralValue) else ex['pos']\\n            ex = dict(ex)\\n            if isinstance(pos, str):\\n                if pos not in ('top', 'bottom'):\\n                    raise Untranslatable(f'action:Move pos {pos!r}')\\n                ex['pos'] = pos\\n            else:\\n                del ex['pos']\\n                zone = ex['zone'].value if isinstance(ex['zone'], D.LiteralValue) else ex['zone']\\n                raw = {'node': 'action.move', 'target': self.sel(ex['target']), 'zone': zone.name if isinstance(zone, enum.Enum) else None,\\n                       'index': self.val(pos)}\\n                if raw['zone'] is None:\\n                    raise Untranslatable('action:Move.zone is computed')\\n                if ex.get('controller') is not None:\\n                    raw['controller'] = self.sel(ex['controller'])\\n                return self.nid(self.pick('effect', a, [raw]))\\n        specs = [(n, s) for n, s in IR._ACTIONS.items() if s.action_type is at]\\n        if not specs:\\n            raise Untranslatable(f'action:{at.__name__}')\\n        cands = []\\n        errors = []\\n        for node, spec in specs:\\n            fixed = dict(spec.fixed)\\n            if any(k in fixed and norm(ex.get(k)) != norm(fixed[k]) for k in fixed):\\n                continue\\n            allowed = set(spec.selectors) | set(spec.values) | {k for k, _ in spec.enums} | {k for k, _ in spec.choices} | set(fixed)\\n            extra = [k for k in ex if k not in allowed]\\n            if extra:\\n                errors.append(f'action:{at.__name__} uses {\\",\\".join(extra)}')\\n                continue\\n            raw = {'node': node}\\n            try:\\n                for k in spec.selectors:\\n                    if k in ex:\\n                        v = ex[k]\\n                        raw[k] = v if (node == 'action.cast' and k == 'effect_target' and v == 'random') else self.sel(v)\\n                for k in spec.values:\\n                    if k in ex:\\n                        raw[k] = self.val(ex[k])\\n                for k, en in spec.enums:\\n                    if k in ex:\\n                        v = ex[k]\\n                        if isinstance(v, D.LiteralValue):\\n                            v = v.value\\n                        if not isinstance(v, enum.Enum):\\n                            raise Untranslatable(f'action:{at.__name__}.{k} is computed')\\n                        raw[k] = v.name\\n                for k, ch in spec.choices:\\n                    if k in ex:\\n                        raw[k] = ex[k]\\n            except Untranslatable as e:\\n                errors.append(str(e))\\n                continue\\n            cands.append(raw)\\n        if not cands:\\n            raise Untranslatable(errors[0] if errors else f'action:{at.__name__}')\\n        return self.nid(self.pick('effect', a, cands))\\n\\n\\n# ---------------------------------------------------------------- a whole card\\nABILITY_ATTRS = ['magic', 'dust', 'delay', 'turn_end', 'turn_start', 'shock', 'bullseye', 'synergy', 'support', 'turbo', 'game_start']\\n\\n\\ndef find_vars(objs):\\n    found, seen = [], set()\\n\\n    def walk(o, d=0):\\n        if d > 80 or id(o) in seen:\\n            return\\n        seen.add(id(o))\\n        if isinstance(o, (VA.Var, VA.StateVar)):\\n            if not any(f is o for f in found):\\n                found.append(o)\\n            return\\n        if isinstance(o, Action):\\n            for v in o._exprs.values():\\n                walk(v, d + 1)\\n            return\\n        if isinstance(o, (list, tuple, set, frozenset)):\\n            for v in o:\\n                walk(v, d + 1)\\n            return\\n        if isinstance(o, dict):\\n            for v in o.values():\\n                walk(v, d + 1)\\n            return\\n        if type(o).__module__.startswith('deltacards') or type(o).__module__ in ('wz_ir_ext', 'ports', 'wz_ports'):\\n            for c in type(o).__mro__:\\n                for s in getattr(c, '__slots__', ()):\\n                    if hasattr(o, s):\\n                        walk(getattr(o, s), d + 1)\\n            for v in (getattr(o, '__dict__', None) or {}).values():\\n                walk(v, d + 1)\\n    for o in objs:\\n        walk(o)\\n    return found\\n\\n\\ndef var_type(v):\\n    if isinstance(v, VA.StateVar):\\n        d = v.default\\n        return 'boolean' if type(d) is bool else 'integer' if (d is VA._MISSING or d is None or type(d) is int) else None\\n    if isinstance(v, VA.SelectorVar):\\n        return 'selector'\\n    t = getattr(v, 'type', None)\\n    if t is bool:\\n        return 'boolean'\\n    if t is int:\\n        return 'integer'\\n    if t is E.StepResult:\\n        return 'result'\\n    return None\\n\\n\\ndef handlers_of(cls):\\n    from deltacards.model.entity import EventHandler\\n    return [(k, v) for k, v in cls.__dict__.items() if isinstance(v, EventHandler)]\\n\\n\\ndef definition_extras(cls):\\n    \\"\\"\\"Definition fields a translated entity needs besides name / rarity / counter: a quest's goal (wz_ir_ext 15).\\n    The meter picture stays the default (UC already has the engine quests' own meters).\\"\\"\\"\\n    if any(c.__name__ == 'QuestArtifact' for c in cls.__mro__[1:]) and getattr(cls, 'quest_goal', None):\\n        return {'questGoal': cls.quest_goal, 'overlay': None}\\n    return {}\\n\\n\\nPORTS = None  # ports.py: Python cards rewritten in plain DSL (checked in seeded games)\\n\\n\\ndef translate_card(tr, cls):\\n    \\"\\"\\"-> (implementation dict, None) or (None, reason).\\"\\"\\"\\n    if PORTS is not None and not getattr(cls, '_wz_port', False) and PORTS.applies(cls):\\n        cls = PORTS.PORTS[cls.__name__]\\n    own = cls.__dict__\\n    if any(c.__name__ == 'QuestArtifact' for c in cls.__mro__[1:]) and not (HAS_EXT and getattr(cls, 'quest_goal', None)):\\n        return None, 'GAP quest artifact (scripted artifacts have no quest goal)'\\n    attrs = {a: own[a] for a in ABILITY_ATTRS if a in own and own[a] is not None}\\n    mro = [c.__name__ for c in cls.__mro__]\\n    kind = 'artifact' if 'Artifact' in mro else 'enchantment' if 'Enchantment' in mro else 'spell' if 'Spell' in mro else 'monster'\\n    allowed = {a.value for a in IR._ALLOWED_ABILITIES[kind]}\\n    bad = [a for a in attrs if a not in allowed]\\n    if bad:\\n        return None, f'GAP {kind}s can\\\\'t have {\\", \\".join(bad)} in blocks'\\n    handlers = handlers_of(cls)\\n    if PYREACT:  # function handlers are not left in the class dict; the class keeps every handler here\\n        handlers = [((h.function.__name__ if h.function is not None else next((k for k, v in own.items() if v is h), '?')), h)\\n                    for hs in cls.__dict__.get('post_event_handlers', {}).values() for h in hs]\\n    hfuncs = {id(h.function) for _, h in handlers if h.function is not None}\\n    methods = [k for k, v in own.items() if isinstance(v, (_types.FunctionType, classmethod, staticmethod, property))\\n               and not k.startswith('__') and not (PYREACT and id(v) in hfuncs) and not (AURAS and k == 'iter_modifiers')\\n               # private helpers (The Forbidden Path's _gain_progress): the handlers that call them are run symbolically\\n               and not (PYREACT and k.startswith('_') and isinstance(v, _types.FunctionType))\\n               # hooks made from the class's own wz_instead_of (translated below as insteadOf)\\n               and not getattr(v, '_wz_from_instead', False)]\\n    if methods:\\n        return None, 'PYTHON ' + ','.join(sorted(methods))[:80]\\n    if not PYREACT:\\n        for k, h in handlers:\\n            if h.function is not None:\\n                return None, 'PYTHON ' + k\\n    if any(isinstance(v, VA.StateVar) for v in own.values()) and not HAS_EXT:\\n        return None, 'GAP per-card state (StateVar)'\\n    targets, need = own.get('targets'), own.get('need')\\n    others = [k for k, v in own.items() if not k.startswith('__') and k not in ABILITY_ATTRS + ['targets', 'need']\\n              and not isinstance(v, (VA.Var,)) and k not in ('definition_id', 'name', 'rarity', 'content_kind', 'content_id')]\\n    instead = own.get('wz_instead_of') or ()  # a port's replacement powers (wz_ir_ext 18a)\\n    card_vars = find_vars(list(attrs.values()) + [targets, need] + [x for _, h in handlers for x in (h.condition, h.effect)]\\n                          + [x for i in instead for x in (i.condition, i.effect)]\\n                          + ([v for v in own.values() if isinstance(v, (VA.Var, VA.StateVar))] if hfuncs else []))\\n    for v in card_vars:\\n        if var_type(v) is None:\\n            return None, f'variable type {getattr(v, \\"type\\", None)}'\\n    if any(isinstance(v, VA.StateVar) for v in card_vars) and not HAS_EXT:\\n        return None, 'GAP per-card state (StateVar)'\\n    tr.start_card(card_vars)\\n    try:\\n        impl = {'irVersion': 1, 'variables': [{'name': n, 'type': var_type(v)} for n, v in tr.vars.items()],\\n                'targets': tr.sel(targets) if targets is not None else None,\\n                'need': tr.cond(need) if need is not None else None,\\n                'abilities': [], 'reactions': []}\\n        for a, v in attrs.items():\\n            impl['abilities'].append(tr.nid({'ability': a, 'effect': tr.eff(v)}))\\n        for k, h in handlers:\\n            ev = next((n for n, spec in IR._EVENTS.items() if spec.result_type is h.result_type), None)\\n            if ev is None:\\n                raise Untranslatable(f'GAP reaction to {h.result_type.__name__} has no event block')\\n            tr.event = ev\\n            try:\\n                if h.function is not None:\\n                    try:\\n                        got = PYREACT.handler_reactions(tr, cls, h, ev)\\n                        if not got:   # (a handler that does nothing on every path was misread)\\n                            raise PYREACT.Unsupported('does nothing on every path')\\n                        impl['reactions'].extend(got)\\n                    except PYREACT.Unsupported as e:\\n                        raise Untranslatable('PYHANDLER ' + str(e)[:110])\\n                    except Untranslatable:\\n                        raise\\n                    except Exception as e:  # noqa  (the handler did something we can't follow)\\n                        raise Untranslatable('PYHANDLER crash ' + type(e).__name__ + ': ' + str(e)[:90])\\n                else:\\n                    cond = None if h.condition is True else tr.cond(h.condition)\\n                    impl['reactions'].append(tr.nid({'event': ev, 'condition': cond, 'effect': tr.eff(h.effect)}))\\n            finally:\\n                tr.event = None\\n        if AURAS and 'iter_modifiers' in own:\\n            try:\\n                impl['auras'] = AURAS.translate_modifiers(tr, cls, kind)\\n            except AURAS.Unsupported as e:\\n                raise Untranslatable('AURA ' + str(e)[:110])\\n            except Untranslatable:\\n                raise\\n            except Exception as e:  # noqa\\n                raise Untranslatable('AURA crash ' + type(e).__name__ + ': ' + str(e)[:90])\\n        if instead:\\n            impl['insteadOf'] = [tr.nid({'event': i.event, 'condition': tr.cond(i.condition) if i.condition is not None else None,\\n                                         'effect': tr.eff(i.effect)}) for i in instead]\\n        if getattr(cls, 'wz_blocks_slot', False):  # (wz_ir_ext 19b) monsters can't be played or summoned here\\n            impl['blocksSlot'] = True\\n        rules = {}   # (wz_ir_ext 27) wz_lends, wz_pays_program, wz_locks_cards, wz_from_hand\\n        if own.get('wz_lends'):\\n            rules['lends'] = {'affects': tr.pred(own['wz_lends'][0]), 'keywords': [k.name for k in IR.CardKeyword if k.value and k in own['wz_lends'][1]]}\\n        if own.get('wz_pays_program'):\\n            rules['paysProgram'] = own['wz_pays_program']\\n        if own.get('wz_locks_cards') is not None:\\n            rules['locksCards'] = tr.cond(own['wz_locks_cards'])\\n        if own.get('wz_from_hand'):\\n            rules['fromHand'] = True\\n        if rules:\\n            impl['wzRules'] = rules\\n        # scoped variables declared during translation are not card variables\\n        impl['variables'] = []\\n        for n_, v in tr.vars.items():\\n            if not any(v is cv for cv in card_vars):\\n                continue\\n            decl = {'name': n_, 'type': var_type(v)}\\n            if isinstance(v, VA.StateVar):\\n                decl['remember'] = True\\n                if v.default is VA._MISSING:\\n                    raise Untranslatable('GAP remembered variable without a starting value')\\n                decl['initial'] = v.default\\n                impl['variables'].append(decl)\\n                continue\\n            d = getattr(v, 'default', VA._MISSING)\\n            if d is not VA._MISSING:\\n                d = unlit(d)\\n                if not HAS_EXT or not ((decl['type'] == 'integer' and type(d) is int) or (decl['type'] == 'boolean' and type(d) is bool)):\\n                    raise Untranslatable('GAP variable starting value')\\n                decl['initial'] = d\\n            impl['variables'].append(decl)\\n    except Untranslatable as e:\\n        return None, str(e)\\n    except RecursionError:\\n        return None, 'too deep'\\n    return impl, None\\n";
   const WZ_IR_EXT_PY = "# Wizascript extensions to Deltacards' scripted block format (IR). Imported after Deltacards loads,\\n# in Pyodide (the editor test) and in the CPython tests. Proposals for upstream, not upstream yet.\\n#\\n#  1. action.kill credits the card (killer=SELF), as the engine's own .kill() helper does. Before this,\\n#     kills made with blocks had no killer, so \\"after this kills\\u2026\\" effects never saw them.\\n#  2. predicate.card_name {operator: eq|ne, name}: \\"the card's name is / isn't X\\" (TEMPLATE_NAME == X).\\n#  3. value.result_field {variable, field} and selector.result_entity {variable, field}: read a saved\\n#     action result (damage dealt, excess damage, killed, card drawn, monster summoned...).\\n#  4. effect.repeat {count: value, effect, indexVariable?}: \\"repeat N times\\" with a calculated N,\\n#     capped at the pack limit (max_iteration_count, 128) for safety.\\n#  5. Damage and healing events expose who caused them: live role 'source' (the card or player that\\n#     dealt the damage / healing) and the value field 'source_id' (safe to compare when there is none).\\n#  6. action.remove_enchantment takes an optional reason ('removed' or 'expired'), so \\"this enchantment\\n#     expires\\" (the engine's .expire_enchantment()) can be made with blocks.\\nfrom deltacards.scripted import ir as IR\\nfrom deltacards.scripted.ir import IRCompiler, ActionSpec\\nfrom deltacards.actions.standard import Kill\\nfrom deltacards.dsl.selectors import SELF\\nfrom deltacards.dsl.history import TEMPLATE_NAME\\nfrom deltacards.dsl.values import ClampValue\\nfrom deltacards.dsl.core import LiteralValue\\nfrom deltacards.engine.effects import For, StepResult\\n\\nWZ_EXT_VERSION = 13  # (14 at item 20, below)\\n\\n# 6. removing an enchantment can say why\\nfrom deltacards.actions.standard import RemoveEnchantment\\nIR._ACTIONS['action.remove_enchantment'] = ActionSpec(RemoveEnchantment, selectors=('target',),\\n                                                      choices=(('reason', ('removed', 'expired')),))\\n\\n# 5. \\"who caused it\\" for damage / healing reactions\\nfor _ev in ('entity_damaged', 'entity_healed'):\\n    IR._EVENTS[_ev].live_roles.setdefault('source', ('source_id',))\\n    IR._EVENTS[_ev].value_fields.setdefault('source_id', int)\\n\\n# 1. kills credit the card\\nIR._ACTIONS['action.kill'] = ActionSpec(Kill, selectors=('target',), fixed=(('killer', SELF),))\\n\\nRESULT_VALUE_FIELDS = ('amount', 'excess_damage', 'killed', 'success', 'card_id', 'monster_id', 'damage')\\nRESULT_ENTITY_FIELDS = ('target', 'monster', 'card')\\nNAME_OPERATORS = ('eq', 'ne')\\n\\n_orig_predicate = IRCompiler._predicate\\n_orig_value = IRCompiler._value\\n_orig_selector = IRCompiler._selector\\n_orig_effect = IRCompiler._effect\\n\\n\\ndef _result_var(self, raw, path, node_id):\\n    var = self._variable(raw.get('variable'), path=f'{path}.variable', node_id=node_id)\\n    if getattr(var, 'type', None) is not StepResult:\\n        self._fail('EXPECTED_RESULT_VARIABLE', 'This block reads a variable that stores an action result.',\\n                   path=f'{path}.variable', node_id=node_id)\\n    return var\\n\\n\\ndef _predicate(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'predicate.card_name':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        op, name = raw.get('operator'), raw.get('name')\\n        if op not in NAME_OPERATORS:\\n            self._fail('UNKNOWN_OPERATOR', f'Unknown name operator {op!r}.', path=f'{path}.operator', node_id=node_id)\\n        if type(name) is not str or not name.strip() or len(name) > 100:\\n            self._fail('INVALID_NAME', 'A card name must be 1-100 characters.', path=f'{path}.name', node_id=node_id)\\n        return (TEMPLATE_NAME == name) if op == 'eq' else (TEMPLATE_NAME != name)\\n    return _orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _value(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'value.result_field':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        var = _result_var(self, raw, path, node_id)\\n        field = raw.get('field')\\n        if field not in RESULT_VALUE_FIELDS:\\n            self._fail('UNKNOWN_RESULT_FIELD', f'Unknown result field {field!r}.', path=f'{path}.field', node_id=node_id)\\n        return getattr(var, field)\\n    return _orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _selector(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'selector.result_entity':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        var = _result_var(self, raw, path, node_id)\\n        field = raw.get('field')\\n        if field not in RESULT_ENTITY_FIELDS:\\n            self._fail('UNKNOWN_RESULT_FIELD', f'Unknown result field {field!r}.', path=f'{path}.field', node_id=node_id)\\n        return getattr(var, field)\\n    return _orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _effect(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'effect.repeat':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        count = self._value_input(raw, 'count', path=path, depth=depth, allow_target=allow_target)\\n        cap = self.validation.limits.max_iteration_count\\n        count = ClampValue(count, LiteralValue(0), LiteralValue(cap))\\n        index_name = raw.get('indexVariable')\\n        if index_name is None:\\n            effect = self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=allow_target)\\n            return For(count=count, effect=effect)\\n        with self._scoped_variable(index_name, int, path=f'{path}.indexVariable', node_id=node_id) as index_variable:\\n            effect = self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=allow_target)\\n        return For(count=count, effect=effect, index_var=index_variable)\\n    return _orig_effect(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._predicate = _predicate\\nIRCompiler._value = _value\\nIRCompiler._selector = _selector\\nIRCompiler._effect = _effect\\n\\n# 5. variable declarations may have a starting value: {name, type, initial} with an integer (within the\\n#    pack's integer limit) or true/false. Python cards use Var(int, default=0); without this, a block\\n#    variable read before it's set stops the effect (\\"Var ... is not set\\").\\n_orig_compile_variables = IRCompiler._compile_variables\\n\\n\\ndef _compile_variables(self, raw_variables, *args, **kwargs):\\n    out = _orig_compile_variables(self, raw_variables, *args, **kwargs)\\n    if type(raw_variables) is list:\\n        for index, raw in enumerate(raw_variables):\\n            if type(raw) is not dict or 'initial' not in raw:\\n                continue\\n            var = self.variables.get(raw.get('name'))\\n            init = raw['initial']\\n            vtype = raw.get('type')\\n            ok = (vtype == 'integer' and type(init) is int and abs(init) <= self.validation.limits.max_integer_magnitude) \\\\\\n                or (vtype == 'boolean' and type(init) is bool)\\n            if var is None or not ok:\\n                self._fail('INVALID_INITIAL_VALUE', 'A starting value must be a number (for integer variables) or true/false.',\\n                           path=f'$.variables[{index}].initial')\\n            var.default = init\\n    return out\\n\\n\\nIRCompiler._compile_variables = _compile_variables\\n\\n\\n# 7. History: things that happened earlier this turn / last turn / this game (Deltacards' HistorySelector).\\n#    selector.history {event, scope: this_game|this_turn|last_turn_of, scopePlayer?, whoField?, who?}\\n#      -> the recorded results of that event (cards played, gold spent, monsters killed...), optionally only\\n#         those whose <whoField> (player, controller, target, killer...) is <who>. Usable with count/sum/\\n#         filter/exists like any selector.\\n#    value.history_field {field}       one detail of a recorded result, inside a filter (amount, reason...)\\n#    predicate.history_field {field, operator, value}  filter recorded results: \\"its amount >= 3\\"\\n#    value.text {text}                 a piece of text to compare with (a card name, a gold reason)\\n#    predicate.in_history {history, candidate, entry}  the candidate's <candidate> value appears as some\\n#                                      entry's <entry> value (\\"a card with the same name was played\\")\\n#    predicate.of_soul {soul}, predicate.another_soul_than {player}, predicate.combat_kill,\\n#    predicate.killed_by_monster       the matching Deltacards predicates.\\nfrom deltacards.dsl import history as _H\\nimport operator as _op\\nfrom deltacards.dsl.core import ComparisonPredicate\\n_OPS = {'eq': _op.eq, 'ne': _op.ne, 'lt': _op.lt, 'le': _op.le, 'gt': _op.gt, 'ge': _op.ge}\\n\\nHISTORY_SCOPES = ('this_game', 'this_turn', 'last_turn_of')\\nHISTORY_WHO = ('player', 'controller', 'killer_controller', 'turn_player', 'source', 'target', 'killer', 'attacker', 'defender')\\nHISTORY_FIELDS = ('amount', 'reason', 'soul_id', 'is_played', 'card_id', 'monster_id', 'template_name', 'cause',\\n                  'attacker_id', 'defender_id', 'has_need_condition', 'need_fulfilled')\\n_SIMPLE_HISTORY_PREDICATES = {'predicate.combat_kill': _H.IS_COMBAT_KILL, 'predicate.killed_by_monster': _H.KILLED_BY_MONSTER}\\n\\n_h_orig_predicate = IRCompiler._predicate\\n_h_orig_value = IRCompiler._value\\n_h_orig_selector = IRCompiler._selector\\n\\n\\ndef _opt_selector(self, raw, key, path, depth, allow_target):\\n    if raw.get(key) is None:\\n        return None\\n    return self._selector_input(raw, key, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _h_selector(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'selector.history':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        spec = IR._EVENTS.get(raw.get('event'))\\n        if spec is None:\\n            self._fail('UNKNOWN_EVENT', f\\"Unknown event {raw.get('event')!r}.\\", path=f'{path}.event', node_id=node_id)\\n        scope = raw.get('scope', 'this_game')\\n        if scope not in HISTORY_SCOPES:\\n            self._fail('UNKNOWN_SCOPE', f'Unknown history scope {scope!r}.', path=f'{path}.scope', node_id=node_id)\\n        if scope == 'last_turn_of':\\n            sp = _opt_selector(self, raw, 'scopePlayer', path, depth, allow_target)\\n            if sp is None:\\n                self._fail('MISSING_INPUT', '\\"last turn of\\" needs a player.', path=f'{path}.scopePlayer', node_id=node_id)\\n            scope_obj = _H.LAST_TURN_OF(sp)\\n        else:\\n            scope_obj = _H.THIS_GAME if scope == 'this_game' else _H.THIS_TURN\\n        kwargs = {}\\n        who = _opt_selector(self, raw, 'who', path, depth, allow_target)\\n        if who is not None:\\n            field = raw.get('whoField')\\n            if field not in HISTORY_WHO:\\n                self._fail('UNKNOWN_FIELD', f'Unknown history filter {field!r}.', path=f'{path}.whoField', node_id=node_id)\\n            kwargs[field] = who\\n        return _H.HistorySelector(spec.result_type, scope=scope_obj, **kwargs)\\n    return _h_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _h_value(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'value.history_field':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        field = raw.get('field')\\n        if field not in HISTORY_FIELDS:\\n            self._fail('UNKNOWN_FIELD', f'Unknown history detail {field!r}.', path=f'{path}.field', node_id=node_id)\\n        return _H.HistoryAttrValue(field)\\n    if type(raw) is dict and raw.get('node') == 'value.text':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        text = raw.get('text')\\n        if type(text) is not str or len(text) > 100:\\n            self._fail('INVALID_TEXT', 'Text must be at most 100 characters.', path=f'{path}.text', node_id=node_id)\\n        return LiteralValue(text)\\n    return _h_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _h_predicate(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node in _SIMPLE_HISTORY_PREDICATES:\\n        self._node(raw, path=path, depth=depth)\\n        return _SIMPLE_HISTORY_PREDICATES[node]\\n    if node == 'predicate.of_soul':\\n        self._node(raw, path=path, depth=depth)\\n        return _H.OfSoulPredicate(self._value_input(raw, 'soul', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'predicate.another_soul_than':\\n        self._node(raw, path=path, depth=depth)\\n        return _H.AnotherSoulThanPredicate(self._selector_input(raw, 'player', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'predicate.history_field':  # filter recorded results by one detail: \\"its amount >= 3\\"\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        field, op = raw.get('field'), raw.get('operator')\\n        if field not in HISTORY_FIELDS:\\n            self._fail('UNKNOWN_FIELD', f'Unknown history detail {field!r}.', path=f'{path}.field', node_id=node_id)\\n        if op not in _OPS:\\n            self._fail('UNKNOWN_OPERATOR', f'Unknown operator {op!r}.', path=f'{path}.operator', node_id=node_id)\\n        return ComparisonPredicate(_H.HistoryAttrValue(field), _OPS[op],\\n                                   self._value_input(raw, 'value', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'predicate.in_history':\\n        self._node(raw, path=path, depth=depth)\\n        return _H.InHistoryPredicate(\\n            history=self._selector_input(raw, 'history', path=path, depth=depth, allow_target=allow_target),\\n            candidate_key=self._value_input(raw, 'candidate', path=path, depth=depth, allow_target=allow_target),\\n            history_key=self._value_input(raw, 'entry', path=path, depth=depth, allow_target=allow_target))\\n    return _h_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._selector = _h_selector\\nIRCompiler._value = _h_value\\nIRCompiler._predicate = _h_predicate\\n\\n\\n# 8. Plain-language conditions for reactions (each compiles to what the longer block form compiles to):\\n#    condition.event_is {role, operator: is|is_not, who: this|you|opponent}\\n#        \\"the attacker is this card\\"     -> EXISTS(<role> & SELF)   (snapshot role when there is one)\\n#    condition.event_side {role, side: yours|opponents}\\n#        \\"the monster is yours\\"          -> EXISTS(<role> & (controller == SELF.controller))\\n#    condition.event_kind {role, operator: is|is_not, kind: monster|spell|player}\\n#        \\"the defender is a monster\\"     -> EXISTS(<role> & IS_MONSTER)\\n#    condition.turn {whose: yours|opponents}\\n#        \\"it's your turn\\"                -> TURN_PLAYER.id == SELF.controller\\nfrom deltacards.dsl.aggregates import ExistsValue\\nfrom deltacards.dsl.core import BooleanValue, NotValue\\nfrom deltacards.dsl.selectors import YOU, OPPONENT, TURN_PLAYER, RESOLVE_ENTITY\\nfrom deltacards.dsl.values import SelectorAttrValue\\nfrom deltacards.dsl.events import EVENT\\n\\nEVENT_WHO = {'this': SELF, 'you': YOU, 'opponent': OPPONENT}\\nfrom deltacards.dsl.selectors import ALL_PLAYERS\\nfrom deltacards.dsl.predicates import IS_MONSTER, IS_SPELL\\nEVENT_KINDS = {'monster': IS_MONSTER, 'spell': IS_SPELL, 'player': ALL_PLAYERS}\\n_s_orig_condition = IRCompiler._condition\\n\\n\\ndef event_role_selector(spec, role):\\n    \\"\\"\\"The selector a plain-language condition uses for an event role: its snapshot (None -> nobody) when\\n    the event keeps one under its own name, else the live entity.\\"\\"\\"\\n    snap = spec.snapshot_roles.get(role)\\n    if snap and snap != 'history_subject':\\n        return EVENT.select(snap)\\n    path = spec.live_roles.get(role)\\n    if path is None:\\n        return None\\n    value = EVENT\\n    for name in path:\\n        value = getattr(value, name)\\n    return RESOLVE_ENTITY(value)\\n\\n\\ndef event_role_live(spec, role):\\n    \\"\\"\\"The live entity of an event role (what Python's game.entity(res.<role>_id) gives), else its snapshot.\\"\\"\\"\\n    path = spec.live_roles.get(role)\\n    if path is None:\\n        return event_role_selector(spec, role)\\n    value = EVENT\\n    for name in path:\\n        value = getattr(value, name)\\n    return RESOLVE_ENTITY(value)\\n\\n\\ndef _s_condition(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node in ('condition.event_is', 'condition.event_side'):\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        spec = self._event_spec(path=path, node_id=node_id)\\n        sel = event_role_selector(spec, raw.get('role'))\\n        if sel is None or raw.get('role') == 'subject':\\n            self._fail('UNKNOWN_EVENT_ROLE', f\\"This event has no {raw.get('role')!r}.\\", path=f'{path}.role', node_id=node_id)\\n        if node == 'condition.event_is':\\n            who = EVENT_WHO.get(raw.get('who'))\\n            if who is None or raw.get('operator') not in ('is', 'is_not'):\\n                self._fail('INVALID_CONDITION', 'Pick who and is / is not.', path=path, node_id=node_id)\\n            out = ExistsValue(sel & who)\\n            return out if raw['operator'] == 'is' else NotValue(BooleanValue(out))\\n        side = raw.get('side')\\n        if side not in ('yours', 'opponents'):\\n            self._fail('INVALID_CONDITION', 'Pick yours or the opponent\\\\'s.', path=f'{path}.side', node_id=node_id)\\n        cmp = ComparisonPredicate(IR._CANDIDATE_VALUES['controller'][0], _op.eq if side == 'yours' else _op.ne,\\n                                  SelectorAttrValue(SELF, 'controller_id'))\\n        return ExistsValue(sel & cmp)\\n    if node == 'condition.event_kind':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        spec = self._event_spec(path=path, node_id=node_id)\\n        sel = event_role_live(spec, raw.get('role'))\\n        kind = raw.get('kind')\\n        if sel is None or raw.get('role') == 'subject' or kind not in EVENT_KINDS or raw.get('operator') not in ('is', 'is_not'):\\n            self._fail('INVALID_CONDITION', 'Pick a role, is / is not, and monster / spell / player.', path=path, node_id=node_id)\\n        k = EVENT_KINDS[kind]\\n        out = ExistsValue(sel & k)\\n        return out if raw['operator'] == 'is' else NotValue(BooleanValue(out))\\n    if node == 'condition.turn':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        whose = raw.get('whose')\\n        if whose not in ('yours', 'opponents'):\\n            self._fail('INVALID_CONDITION', 'Pick your turn or the opponent\\\\'s.', path=f'{path}.whose', node_id=node_id)\\n        return ComparisonPredicate(SelectorAttrValue(TURN_PLAYER, 'id'), _op.eq if whose == 'yours' else _op.ne,\\n                                   SelectorAttrValue(SELF, 'controller_id'))\\n    return _s_orig_condition(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._condition = _s_condition\\n\\n\\n# 9. Auras: lasting, self-updating effects (the engine's IntModifier, which Python cards make in\\n#    iter_modifiers). implementation.auras = [ {\\n#      stat: attack | max_hp | cost | damage | heal      what changes (\\"damage\\" = damage taken)\\n#      op: add | set | at_most | threshold | prevent    add N / becomes N / at most N / only N or more / none\\n#      amount: value | null (not for prevent)           recalculated every time it's needed\\n#      affects: predicate                               which card / monster / player it applies to\\n#      from: predicate | null                           damage / heal only: who deals it\\n#      damageKind: any | combat | spell | ability | fatigue\\n#      condition: condition | null                      \\"only while \\u2026\\"\\n#      while: board | hand | active | always            when this card's aura is on (monster on the board\\u2026)\\n#      unique: bool                                     copies of this card don't stack it\\n#    } ]\\n#  The modifier is built by the scripted card's iter_modifiers, like a Python card's.\\nfrom deltacards.engine import modifiers as _M\\nfrom deltacards.scripted import runtime as _RT\\nfrom deltacards.scripted.runtime import CompiledProgram\\nfrom deltacards.model.enums import CardZone, DamageKind\\nfrom deltacards.actions.base import ActionContext, evaluate_expr\\nfrom deltacards.dsl.core import TargetingError\\nfrom dataclasses import dataclass, fields as _dc_fields\\n\\nAURA_STATS = {'attack': _M.ModKind.ATTACK, 'max_hp': _M.ModKind.MAX_HP, 'cost': _M.ModKind.COST,\\n              'damage': _M.ModKind.DAMAGE, 'heal': _M.ModKind.HEAL}\\nAURA_LAYERS = {\\n    'attack': {'add': _M.StatLayer.ADD, 'set': _M.StatLayer.SET},\\n    'max_hp': {'add': _M.StatLayer.ADD, 'set': _M.StatLayer.SET},\\n    'cost': {'add': _M.CostLayer.ADD, 'set': _M.CostLayer.SET},\\n    'damage': {'add': _M.DamageLayer.ADD, 'at_most': _M.DamageLayer.CAP, 'threshold': _M.DamageLayer.THRESHOLD,\\n               'prevent': _M.DamageLayer.PREVENT},\\n    'heal': {'add': _M.HealLayer.ADD, 'prevent': _M.HealLayer.PREVENT},\\n}\\nAURA_WHILE = {'monster': ('board', 'hand'), 'spell': ('hand',), 'artifact': ('active',), 'enchantment': ('always',)}\\nAURA_KINDS = {'any': None, 'combat': DamageKind.COMBAT, 'spell': DamageKind.SPELL, 'ability': DamageKind.ABILITY,\\n              'fatigue': DamageKind.FATIGUE}\\n\\n\\n@dataclass(frozen=True, slots=True)\\nclass CompiledAura:\\n    stat: str\\n    op: str\\n    amount: object\\n    affects: object\\n    source: object\\n    damage_kind: object\\n    condition: object\\n    while_: str\\n    unique: bool\\n    index: int\\n    attacker: object = None  # (17q) damage only: who the combat attacker must be\\n\\n\\n@dataclass(frozen=True, slots=True)\\nclass WzCompiledProgram(CompiledProgram):\\n    auras: tuple = ()\\n    instead: tuple = ()  # (18a) replacement powers: ('dying' | 'overdrawing', condition or None, effect)\\n    blocks_slot: bool = False  # (19b) an enchantment whose slot can't take monsters\\n\\n\\n_a_orig_compile = IRCompiler.compile\\n\\n\\ndef _compile_auras(self, raw_auras, path):\\n    if type(raw_auras) is not list or len(raw_auras) > 8:\\n        self._fail('INVALID_AURAS', 'auras must be a list of at most 8.', path=path)\\n    out = []\\n    kind = self.entity.kind\\n    for i, raw in enumerate(raw_auras):\\n        p = f'{path}[{i}]'\\n        if type(raw) is not dict:\\n            self._fail('INVALID_AURA', 'An aura must be an object.', path=p)\\n        stat, op, wh = raw.get('stat'), raw.get('op'), raw.get('while')\\n        if stat not in AURA_LAYERS:\\n            self._fail('INVALID_AURA', f'Unknown aura stat {stat!r}.', path=f'{p}.stat')\\n        if op not in AURA_LAYERS[stat]:\\n            self._fail('INVALID_AURA', f'\\"{op}\\" can\\\\'t be used for {stat}.', path=f'{p}.op')\\n        if wh not in AURA_WHILE.get(kind, ()):\\n            self._fail('INVALID_AURA', f'This kind of card can\\\\'t have an aura \\"while {wh}\\".', path=f'{p}.while')\\n        dk = raw.get('damageKind', 'any')\\n        if dk not in AURA_KINDS or (dk != 'any' and stat != 'damage'):\\n            self._fail('INVALID_AURA', f'Unknown damage kind {dk!r}.', path=f'{p}.damageKind')\\n        amount = None\\n        if op != 'prevent':\\n            amount = self._value(raw.get('amount'), path=f'{p}.amount', depth=1, allow_target=False)\\n        affects = self._predicate(raw.get('affects'), path=f'{p}.affects', depth=1, allow_target=False)\\n        source = None\\n        if raw.get('from') is not None:\\n            if stat not in ('damage', 'heal'):\\n                self._fail('INVALID_AURA', '\\"from\\" is only for damage and healing.', path=f'{p}.from')\\n            source = self._predicate(raw['from'], path=f'{p}.from', depth=1, allow_target=False)\\n        cond = None\\n        if raw.get('condition') is not None:\\n            cond = self._condition(raw['condition'], path=f'{p}.condition', depth=1, allow_target=False)\\n        attacker = None\\n        if raw.get('attacker') is not None:\\n            if stat != 'damage':\\n                self._fail('INVALID_AURA', '\\"attacker\\" is only for damage.', path=f'{p}.attacker')\\n            attacker = self._predicate(raw['attacker'], path=f'{p}.attacker', depth=1, allow_target=False)\\n        out.append(CompiledAura(stat, op, amount, affects, source, AURA_KINDS[dk], cond, wh, bool(raw.get('unique')), i, attacker))\\n    return tuple(out)\\n\\n\\ndef _a_compile(self):\\n    prog = _a_orig_compile(self)\\n    raw = self.entity.implementation\\n    if prog is None or type(raw) is not dict or not raw.get('auras'):\\n        return prog\\n    try:\\n        auras = _compile_auras(self, raw['auras'], f'{self.entity.path}.implementation.auras')\\n    except _CompileAbort:\\n        return None\\n    return WzCompiledProgram(**{f.name: getattr(prog, f.name) for f in _dc_fields(CompiledProgram)}, auras=auras)\\n\\n\\nIRCompiler.compile = _a_compile\\n\\n\\ndef _aura_modifiers(auras, key_base):\\n    busy = set()  # an aura reading a stat it changes would ask itself again: it doesn't apply then\\n\\n    def iter_modifiers(self, game):\\n        for a in auras:\\n            if a.while_ == 'board' and self.zone is not CardZone.BOARD:\\n                continue\\n            if a.while_ == 'hand' and self.zone is not CardZone.HAND:\\n                continue\\n            if a.while_ == 'active' and not getattr(self, 'active', True):\\n                continue\\n            yield _make_modifier(self, game, a, key_base, busy)\\n\\n    return iter_modifiers\\n\\n\\ndef _make_modifier(entity, game, a, key_base, busy):\\n    tag = (entity.id, a.index)\\n\\n    def subject(q):\\n        return q.card if a.stat == 'cost' else q.monster if a.stat in ('attack', 'max_hp') else q.target\\n\\n    def applies(q):\\n        if tag in busy:\\n            return False\\n        busy.add(tag)\\n        try:\\n            ctx = ActionContext(game=game, source=entity)\\n            if a.damage_kind is not None and q.kind is not a.damage_kind:\\n                return False\\n            if not a.affects.test(subject(q), ctx=ctx):\\n                return False\\n            if a.source is not None:\\n                src = getattr(q, 'source', None)\\n                if src is None or not a.source.test(src, ctx=ctx):\\n                    return False\\n            if a.attacker is not None:\\n                att = getattr(q, 'combat_attacker', None)\\n                if att is None or not a.attacker.test(att, ctx=ctx):\\n                    return False\\n            if a.condition is not None and not bool(evaluate_expr(a.condition, ctx=ctx)):\\n                return False\\n            return True\\n        except TargetingError:\\n            return False\\n        finally:\\n            busy.discard(tag)\\n\\n    def apply(value, q):\\n        if a.op == 'prevent':\\n            return 0\\n        ctx = ActionContext(game=game, source=entity)\\n        n = a.amount.eval(ctx=ctx)\\n        if a.op == 'add':\\n            return value + n\\n        if a.op == 'set':\\n            return n\\n        if a.op == 'at_most':\\n            return min(value, n)\\n        return value if value >= n else 0  # threshold\\n\\n    return _M.IntModifier(kind=AURA_STATS[a.stat], layer=AURA_LAYERS[a.stat][a.op], source=entity,\\n                          description=f'aura {a.index}', applies=applies, apply=apply,\\n                          unique=a.unique, key=f'{key_base}:aura{a.index}' if a.unique else None)\\n\\n\\n_a_orig_make = _RT.make_scripted_type\\n\\n\\ndef _a_make_scripted_type(base, definition, *, attributes=None):\\n    cls = _a_orig_make(base, definition, attributes=attributes)\\n    auras = getattr(definition.program, 'auras', ())\\n    if auras:\\n        cls.iter_modifiers = _aura_modifiers(auras, definition.content_id)\\n    return cls\\n\\n\\n_RT.make_scripted_type = _a_make_scripted_type\\nimport deltacards.scripted.builder as _BLD  # noqa: E402\\n_BLD.make_scripted_type = _a_make_scripted_type\\n\\n\\n# 10. predicate.in_selector {selector}: \\"is one of [selector]\\" (e.g. a monster adjacent to this, a card in\\n#     either hand). Tests the candidate's id against the selector's cards.\\nfrom deltacards.dsl.core import Predicate as _Pred\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass InSelectorPredicate(_Pred):\\n    selector: object\\n\\n    def test(self, entity, ctx, **kwargs):\\n        eid = getattr(entity, 'id', None)\\n        return eid is not None and any(getattr(x, 'id', None) == eid for x in self.selector.eval(ctx=ctx))\\n\\n    def __repr__(self):\\n        return f'IN({self.selector!r})'\\n\\n\\n_i_orig_predicate = IRCompiler._predicate\\n\\n\\ndef _i_predicate(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'predicate.in_selector':\\n        self._node(raw, path=path, depth=depth)\\n        return InSelectorPredicate(self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target))\\n    return _i_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._predicate = _i_predicate\\n\\n\\n# 11. Plain-language card checks (compile to exactly what the longer forms do):\\n#     predicate.is_this              \\"is this card\\"          ID == SELF.id\\n#     predicate.side {side}          \\"is yours / the opponent's\\"   controller ==/!= SELF.controller\\n_c_orig_predicate = IRCompiler._predicate\\n\\n\\ndef _c_predicate(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'predicate.is_this':\\n        self._node(raw, path=path, depth=depth)\\n        return ComparisonPredicate(IR._CANDIDATE_VALUES['id'][0], _op.eq, SelectorAttrValue(SELF, 'id'))\\n    if node == 'predicate.side':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        side = raw.get('side')\\n        if side not in ('yours', 'opponents'):\\n            self._fail('INVALID_SIDE', 'Pick yours or the opponent\\\\'s.', path=f'{path}.side', node_id=node_id)\\n        return ComparisonPredicate(IR._CANDIDATE_VALUES['controller'][0], _op.eq if side == 'yours' else _op.ne,\\n                                   SelectorAttrValue(SELF, 'controller_id'))\\n    return _c_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._predicate = _c_predicate\\n\\n\\n# 12. Variables, Scratch style.\\n#   a. Variable declarations may say {\\"remember\\": true}: the card keeps the value between turns and\\n#      effects (Deltacards' StateVar, stored on the card), e.g. \\"once per turn\\", \\"the Cake this made\\".\\n#      Remembered variables are integer or boolean; their starting value may also be null.\\n#      Setting one (action.set_variable) stores it on the card (SetEntityState).\\n#   b. selector.result_entity fields add card_id / monster_id / target_id (the live card by id, as Python's\\n#      Buff(target=draw_result.card_id) does); value.result_attribute {variable, field, attribute}: a stat of a\\n#      card in a saved result (\\"the cost of the monster it killed\\").\\n#   c. selector.by_id {value}: the card whose id is the value (\\"the card I remembered\\").\\nfrom deltacards.dsl.vars import StateVar as _StateVar, _MISSING as _VMISSING, VarAttrValue as _VarAttr\\nfrom deltacards.actions.standard import SetVar as _SetVar, SetEntityState as _SetEntityState\\nfrom deltacards.engine.effects import Atomic as _Atomic\\n\\nRESULT_ENTITY_FIELDS = RESULT_ENTITY_FIELDS + ('card_id', 'monster_id', 'target_id')\\nRESULT_ATTRIBUTES = ('cost', 'attack', 'hp', 'max_hp', 'id', 'controller_id', 'template_id', 'pos', 'rarity')\\n\\n\\nclass RememberedVar(_StateVar):\\n    \\"\\"\\"A block variable the card remembers (a StateVar that also knows its type, like Var).\\"\\"\\"\\n    __slots__ = ('type', '_orig')\\n\\n    def __init__(self, type_, default=_VMISSING):\\n        _StateVar.__init__(self, default=default)\\n        self.type = type_\\n        self.owner = None\\n\\n\\n_v_prev_compile_variables = IRCompiler._compile_variables\\n\\n\\ndef _v_compile_variables(self, raw_variables, *args, **kwargs):\\n    # declare remembered ones as ordinary first (name/type checks), then swap in a RememberedVar\\n    clean = []\\n    remembered = {}\\n    if type(raw_variables) is list:\\n        for i, raw in enumerate(raw_variables):\\n            if type(raw) is dict and raw.get('remember'):\\n                if raw.get('type') not in ('integer', 'boolean'):\\n                    self._fail('INVALID_VARIABLE_TYPE', 'Only number and true/false variables can be remembered.',\\n                               path=f'$.variables[{i}].type')\\n                remembered[raw.get('name')] = (i, raw)\\n                raw = {k: v for k, v in raw.items() if k not in ('remember', 'initial')}\\n            clean.append(raw)\\n    out = _v_prev_compile_variables(self, clean if type(raw_variables) is list else raw_variables, *args, **kwargs)\\n    for name, (i, raw) in remembered.items():\\n        t = int if raw.get('type') == 'integer' else bool\\n        init = raw.get('initial', None)  # no starting value: empty (None), as the editor writes it\\n        ok = init is None or (t is int and type(init) is int and abs(init) <= self.validation.limits.max_integer_magnitude) \\\\\\n            or (t is bool and type(init) is bool)\\n        if not ok:\\n            self._fail('INVALID_INITIAL_VALUE', 'A starting value must match the variable type (or be empty).',\\n                       path=f'$.variables[{i}].initial')\\n        rv = RememberedVar(t, default=init)\\n        rv.name = f'_scripted_state_{i}'\\n        self.variables[name] = rv\\n    return out\\n\\n\\nIRCompiler._compile_variables = _v_compile_variables\\n\\n_v_orig_effect = IRCompiler._effect\\n\\n\\ndef _v_effect(self, raw, *, path, depth, allow_target):\\n    out = _v_orig_effect(self, raw, path=path, depth=depth, allow_target=allow_target)\\n    act = out.action if isinstance(out, _Atomic) else out\\n    if isinstance(act, _SetVar) and isinstance(act._exprs.get('var'), RememberedVar):\\n        return _SetEntityState(state_var=act._exprs['var'], value=act._exprs['value'])\\n    return out\\n\\n\\nIRCompiler._effect = _v_effect\\n\\n_v_orig_value = IRCompiler._value\\n_v_orig_selector = IRCompiler._selector\\n\\n\\ndef _v_value(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'value.result_attribute':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        var = _result_var(self, raw, path, node_id)\\n        field, attr = raw.get('field'), raw.get('attribute')\\n        if field not in ('target', 'monster', 'card'):\\n            self._fail('UNKNOWN_RESULT_FIELD', f'Unknown result field {field!r}.', path=f'{path}.field', node_id=node_id)\\n        if attr not in RESULT_ATTRIBUTES:\\n            self._fail('UNKNOWN_ATTRIBUTE', f'Unknown attribute {attr!r}.', path=f'{path}.attribute', node_id=node_id)\\n        return _VarAttr(_VarAttr(var, field), attr)\\n    return _v_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _v_selector(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'selector.by_id':\\n        self._node(raw, path=path, depth=depth)\\n        return RESOLVE_ENTITY(self._value_input(raw, 'value', path=path, depth=depth, allow_target=allow_target))\\n    if type(raw) is dict and raw.get('node') == 'selector.result_entity' and raw.get('field') in ('card_id', 'monster_id', 'target_id'):\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        var = _result_var(self, raw, path, node_id)\\n        return getattr(var, raw['field'])\\n    return _v_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._value = _v_value\\nIRCompiler._selector = _v_selector\\n\\n_v_orig_variable = IRCompiler._variable\\n\\n\\ndef _v_variable(self, raw, *, path, node_id, expected_type=None):\\n    # a remembered variable reads like a number / true-false variable\\n    v = self.variables.get(raw) if type(raw) is str else None\\n    if isinstance(v, RememberedVar) and expected_type is not None and expected_type is not RememberedVar:\\n        return _v_orig_variable(self, raw, path=path, node_id=node_id, expected_type=None)\\n    return _v_orig_variable(self, raw, path=path, node_id=node_id, expected_type=expected_type)\\n\\n\\nIRCompiler._variable = _v_variable\\n\\n\\n# 13. Engine features the block format left out (each is a plain argument the engine already has):\\n#   a. Powers on more kinds, matching what the engine's own Python cards use: spells may have Delay and\\n#      Bullseye, monsters Game start, artifacts Shock and Support. (Abilities are generic in the engine:\\n#      a spell's \\"Delay\\" is scheduled by its Magic with action.schedule_delay, like a monster's.)\\n#   b. action.move takes pos \\"top\\" | \\"bottom\\" (top / bottom of the deck), or index: value (put it in the\\n#      deck with that many cards above it). Without either, a card moved to a deck goes to a random place.\\n#   c. action.summon takes attack / hp values: the monster is summoned with those base stats.\\n#   d. action.buff takes min_cost / min_attack / min_hp: the stat doesn't go below that (\\"at least 1 HP\\").\\n#   e. action.spend_gold takes allow_partial (true/false): spend as much as the player has, up to amount.\\nfrom deltacards.model.enums import Ability as _Ab\\nfrom deltacards.actions.standard import Move as _Move, Summon as _Summon, Buff as _Buff, SpendGold as _SpendGold\\nfrom deltacards.model.enums import CardZone as _CardZone\\n\\n_MORE_ABILITIES = {'spell': (_Ab.DELAY, _Ab.BULLSEYE), 'monster': (_Ab.GAME_START,),\\n                   'artifact': (_Ab.SHOCK, _Ab.SUPPORT)}\\nfor _k, _abs in _MORE_ABILITIES.items():\\n    IR._ALLOWED_ABILITIES[_k] = frozenset(IR._ALLOWED_ABILITIES[_k] | set(_abs))\\n\\nIR._ACTIONS['action.summon'] = ActionSpec(_Summon, selectors=('card', 'controller'), values=('pos', 'attack', 'hp'))\\nIR._ACTIONS['action.buff'] = ActionSpec(_Buff, selectors=('target',),\\n                                        values=('cost', 'attack', 'hp', 'min_cost', 'min_attack', 'min_hp'))\\nIR._ACTIONS['action.spend_gold'] = ActionSpec(_SpendGold, selectors=('player',), values=('amount', 'allow_partial'))\\nIR._ACTIONS['action.move'] = ActionSpec(_Move, selectors=('target', 'controller'), enums=(('zone', _CardZone),),\\n                                        choices=(('pos', ('top', 'bottom')),))\\nMOVE_POSITIONS = ('top', 'bottom')\\n\\n_m_orig_action = IRCompiler._action\\n\\n\\ndef _m_action(self, node, raw, *, path, depth, node_id, allow_target):\\n    if node == 'action.move' and 'index' in raw:\\n        if 'pos' in raw:\\n            self._fail('INVALID_ACTION_ARGUMENT', 'Give either pos (top / bottom) or index, not both.',\\n                       path=f'{path}.index', node_id=node_id)\\n        index = self._value(raw['index'], path=f'{path}.index', depth=depth + 1, allow_target=allow_target)\\n        rest = {k: v for k, v in raw.items() if k != 'index'}\\n        act = _m_orig_action(self, node, rest, path=path, depth=depth, node_id=node_id, allow_target=allow_target)\\n        kw = {k: act._exprs[k] for k in ('target', 'zone', 'controller') if k in act._exprs}\\n        return _Move(**kw, pos=index)\\n    return _m_orig_action(self, node, raw, path=path, depth=depth, node_id=node_id, allow_target=allow_target)\\n\\n\\nIRCompiler._action = _m_action\\n\\n\\n# 14. Small readers the engine's cards use (each reads something the engine already keeps):\\n#   a. Candidate base stats for filters / compares: predicate.attribute_compare and value.candidate_attribute\\n#      accept baseCost / baseAttack / baseHp (BASE_COST...: the card's printed stat, before buffs).\\n#   b. value.attribute accepts hasAttacked, isGenerated, active (true / false) and templateName (text):\\n#      \\"this has attacked this turn\\", \\"this was generated\\", \\"the artifact is active\\", \\"its card name\\".\\n#   c. value.is_dead {selector}: true once the selected monster has died this game (X.dead).\\n#   d. attack_resolved exposes attacker_id, attacker_excess_damage and defender_excess_damage;\\n#      attack_declared exposes attacker_id (\\"the excess damage this dealt\\", \\"the attacker is this\\").\\nfrom deltacards.dsl.values import BASE_COST as _BC, BASE_ATTACK as _BA, BASE_HP as _BH, SelectorDeadValue as _Dead\\n\\nIR._CANDIDATE_VALUES.update({'baseCost': (_BC, int), 'baseAttack': (_BA, int), 'baseHp': (_BH, int)})\\nIR._SELECTOR_ATTRIBUTES.update({'hasAttacked': ('has_attacked', bool), 'isGenerated': ('is_generated', bool),\\n                                'active': ('active', bool), 'templateName': ('template_name', str)})\\nIR._EVENTS['attack_resolved'].value_fields.update({'attacker_id': int, 'attacker_excess_damage': int,\\n                                                   'defender_excess_damage': int})\\nIR._EVENTS['attack_declared'].value_fields.setdefault('attacker_id', int)\\n\\n_d_orig_value = IRCompiler._value\\n_d_orig_infer = IRCompiler._inferred_value_type\\n\\n\\ndef _d_value(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'value.is_dead':\\n        self._node(raw, path=path, depth=depth)\\n        return _Dead(self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target))\\n    return _d_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _d_infer(self, raw):\\n    if type(raw) is dict and raw.get('node') == 'value.is_dead':\\n        return bool\\n    return _d_orig_infer(self, raw)\\n\\n\\nIRCompiler._value = _d_value\\nIRCompiler._inferred_value_type = _d_infer\\n\\n\\n# 15. Quests. An artifact definition may say {\\"questGoal\\": 1..999, \\"overlay\\": image | null}: the artifact is\\n#     then a quest (Deltacards' QuestArtifact), like the engine's Doki-Meter / The Dragon:\\n#       - progress is its counter (the existing counter blocks); its goal reads as \\"quest goal\\";\\n#       - UC shows it as a quest meter: the picture as the icon, the overlay over the progress bar;\\n#       - overlay null = Deltacards' default (the artifact's own picture);\\n#       - quests are always given by cards, so their rarity must be TOKEN.\\nimport dataclasses as _dcs\\nfrom deltacards.scripted import validation as _VAL\\nfrom deltacards.model.artifacts import QuestArtifact as _QuestArtifact\\nfrom deltacards.scripted.runtime import ScriptedArtifact as _ScriptedArtifact, ScriptedDefinition as _SDef\\n\\nQUEST_GOAL_MAX = 999  # was 99; Roots Prophecy's goal is 110 since Mid Season 125 (Deltacards' counter limit is 999)\\n\\n\\nclass ScriptedQuestArtifact(_ScriptedArtifact, _QuestArtifact):\\n    __slots__ = ()\\n\\n\\n_q_orig_parse_definition = _VAL._parse_definition\\n\\n\\ndef _q_parse_definition(raw, kind, *, limits, base):\\n    out = _q_orig_parse_definition(raw, kind, limits=limits, base=base)\\n    if kind == 'artifact' and type(raw) is dict and raw.get('questGoal') is not None:\\n        out['questGoal'] = _VAL._integer(raw['questGoal'], name='questGoal', minimum=1, maximum=QUEST_GOAL_MAX)\\n        out['overlay'] = _VAL._image(raw.get('overlay'))\\n        if out.get('rarity') != 'TOKEN':\\n            raise ValueError('A quest is given by cards, so its rarity must be TOKEN.')\\n    return out\\n\\n\\n_VAL._parse_definition = _q_parse_definition\\n\\n_q_orig_build_artifact = _BLD._build_artifact_registration\\n\\n\\ndef _q_build_artifact(entity, assigned_id, program):\\n    reg = _q_orig_build_artifact(entity, assigned_id, program)\\n    d = entity.definition\\n    if d.get('questGoal') is None:\\n        return reg\\n    from deltacards.model.artifacts import ArtifactRarity as _AR\\n    impl = _BLD.make_scripted_type(\\n        ScriptedQuestArtifact,\\n        _SDef(content_id=entity.content_id, kind=entity.kind, program=program),\\n        attributes={'definition_id': assigned_id, 'name': d['name'], 'rarity': _AR[d['rarity']],\\n                    'initial_counter': d['initialCounter'], 'quest_goal': d['questGoal']})\\n    pres = reg.presentation\\n    if d.get('overlay') is not None:\\n        pres = _dcs.replace(pres, overlay=_BLD._scripted_image(d['overlay']))\\n    return _dcs.replace(reg, implementation=impl, presentation=pres)\\n\\n\\n_BLD._build_artifact_registration = _q_build_artifact\\n\\n# 15b. The quest's own meter picture reaches the page: views of a quest whose overlay is an uploaded picture also\\n#      carry 'overlayClientAssetId', so the page can show that picture as /images/artifacts/overlays/<image>.png\\n#      (the bridge's asset replacement, as it does for 'clientAssetId'; a proposal for rashidsh's bridge).\\nfrom deltacards.content import frontend as _FE\\nfrom deltacards.content.registry import ClientImage as _ClientImage\\n\\n\\ndef _overlay_asset(presentation_registry, artifact_id):\\n    try:\\n        p = presentation_registry.presentation('artifact', artifact_id)\\n    except Exception:  # noqa: BLE001\\n        return None\\n    ov = getattr(p, 'overlay', None) if p is not None else None\\n    return ov.asset_id if isinstance(ov, _ClientImage) else None\\n\\n\\n_q_orig_view = _FE.custom_artifact_view\\n\\n\\ndef _q_view(artifact_id, artifact_type, presentation):\\n    out = _q_orig_view(artifact_id, artifact_type, presentation)\\n    asset = _overlay_asset(presentation, artifact_id) if out.get('artifactType') == 1 else None\\n    if asset:\\n        out['overlayClientAssetId'] = asset\\n    return out\\n\\n\\n_FE.custom_artifact_view = _q_view\\ntry:\\n    from deltacards.app.websocket import serializers as _SER\\n    _q_orig_aview = _SER.ViewSerializer.artifact_view\\n\\n    def _q_aview(self, artifact):\\n        out = _q_orig_aview(self, artifact)\\n        asset = _overlay_asset(self.game.content.presentation, artifact.definition_id) if out.get('artifactType') == 1 else None\\n        if asset:\\n            out['overlayClientAssetId'] = asset\\n        return out\\n\\n    _SER.ViewSerializer.artifact_view = _q_aview\\nexcept Exception:  # noqa: BLE001  (the websocket app isn't loaded everywhere)\\n    pass\\n\\n\\n# 16. More engine pieces the block format left out:\\n#   a. action.spend_gold takes reason 'effect' (default) or 'program' (a Program cost, which history and\\n#      \\"gold spent on Program\\" checks tell apart).\\n#   b. selector.as_templates {selector, distinct}: the base cards of the selected cards (AS_TEMPLATES), e.g. to make\\n#      fresh copies of \\"the monsters you played\\"; distinct = each card once.\\n#      selector.as_cards {selector}: the live cards behind recorded or remembered ones (AS_CARDS).\\nfrom deltacards.dsl.transforms import AS_TEMPLATES as _AS_TEMPLATES, AS_CARDS as _AS_CARDS\\n\\nIR._ACTIONS['action.spend_gold'] = ActionSpec(_SpendGold, selectors=('player',), values=('amount', 'allow_partial'),\\n                                              choices=(('reason', ('effect', 'program')),))\\n\\n_t_orig_selector = IRCompiler._selector\\n\\n\\ndef _t_selector(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'selector.as_templates':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        distinct = raw.get('distinct', False)\\n        if type(distinct) is not bool:\\n            self._fail('INVALID_FIELD', 'distinct must be true or false.', path=f'{path}.distinct', node_id=node_id)\\n        return self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target) >> _AS_TEMPLATES(distinct=distinct)\\n    if node == 'selector.as_cards':\\n        self._node(raw, path=path, depth=depth)\\n        return self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target) >> _AS_CARDS()\\n    return _t_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._selector = _t_selector\\n\\n\\n# 17. More blocks for the cards that didn't convert (block-gaps.md groups 1-3):\\n#   a. selector.weighted_random {selector, weights: [int | value]}: one of the selected, by weight (WEIGHTED_RANDOM).\\n#   b. selector.generate_n {selector, controller, count: value}: generate a calculated number of cards.\\n#   c. value.random_range {start, stop}: a random whole number from start up to (not including) stop\\n#      (RANGE(start, stop) >> RANDOM(1)), e.g. a random place in the deck.\\n#   d. value.nothing: \\"none\\", to compare with (a card with no soul: CARD_SOUL != none).\\n#   e. selector.copy_for {selector, controller, exact}: copies that go to <controller> (COPY(controller=\\u2026)).\\n#   f. selector.history takes ability ('none' or an ability: only that ability's triggers) and a second filter\\n#      who2Field ('none' or a field) + who2 (more than one \\"whose\\" filter at once).\\n#   g. effect.add_to_hand_or_deck {target}: to the owner's hand, or deck when the hand is full.\\n#   h. selector.index0 {selector, index}: the selected card at a calculated place, counting from 0.\\n#   i. selector.starting_deck {player}: the base cards of the player's starting deck.\\n#   j. value.result_total {variable, field}: a saved damage result summed over every target: amount, excess_damage,\\n#      or killed (how many it killed).\\n#   k. value.killing_blow {field}: the hit that killed this card (its excess damage / amount).\\n#   l. value.card_detail {selector, detail}: printedCost | printedAttack | printedHp (the card as printed),\\n#      bonusAttack | bonusHp (what buffs added), soul (the card's soul name or none). With no card selected: 0 (soul: none).\\n#   m. effect.random_one {effects: [effect]}: do one of these at random.\\n#   n. effect.once_per_turn {variable, effect}: do it at most once per turn (a \\"remember\\" variable keeps\\n#      the turn; Deltacards' OncePerTurn).\\n#   o. effect.while {condition, effect}: repeat while the condition holds, at most 128 rounds.\\n#   p. value.math accepts operator ceil_divide (rounded up).\\n#   q. Auras on damage take attacker: predicate (\\"while this is attacking\\": the combat attacker is this).\\n#   r. predicate.new_tribe {selector}: the card has a tribe (not \\"every tribe\\") that none of the selected have.\\n#   s. predicate.is_this_event: a history entry is the very result this reaction is reacting to (to leave it out).\\nfrom deltacards.dsl import transforms as _TR\\nfrom deltacards.dsl.selectors import RANGE as _RANGE\\nfrom deltacards.dsl.macros import AddToHandOrDeck as _AddToHandOrDeck, OncePerTurn as _OncePerTurn\\nfrom deltacards.dsl.core import ValueExpr as _VE, TargetSelector as _TS, BinaryValue as _BV\\nfrom deltacards.engine.effects import While as _While, EffectBase as _EB, EffectResult as _ER, EffectStep as _ES, effectify as _effectify\\nfrom deltacards.model.enums import Ability as _Ability\\nWZ_WHILE_CAP = 128\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass CappedWhile(_While):\\n    \\"\\"\\"While, but at most WZ_WHILE_CAP rounds (a block card can't loop forever).\\"\\"\\"\\n    cap: int = WZ_WHILE_CAP\\n\\n    def __call__(self, *, ctx, **kwargs):\\n        successes, results, n = [], [], 0\\n        while n < self.cap and bool(evaluate_expr(self.cond, ctx=ctx, **kwargs)):\\n            n += 1\\n            res = yield from self.effect(ctx=ctx, **kwargs)\\n            successes.append(bool(res.success))\\n            results.extend(res.results)\\n        return _ER(success=(all(successes) if successes else True), results=tuple(results))\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass RandomOne(_EB):\\n    effects: tuple\\n\\n    def __post_init__(self):\\n        object.__setattr__(self, 'effects', tuple(_effectify(e) for e in self.effects))\\n\\n    def __call__(self, *, ctx, **kwargs):\\n        effect = ctx.game.rng.choice(self.effects)\\n        res = yield from effect(ctx=ctx, **kwargs)\\n        return _ER(success=res.success, results=tuple(res.results))\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass StartingDeckSelector(_TS):\\n    player: object\\n\\n    def eval(self, ctx, **kwargs):\\n        cards = ctx.game.content.cards\\n        out = []\\n        for p in self.player.eval(ctx=ctx, **kwargs):\\n            for tid in getattr(p, 'starting_deck_card_ids', ()):\\n                out.append(cards.get(tid))\\n        return out\\n\\n    def __repr__(self):\\n        return f'STARTING_DECK({self.player!r})'\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass ResultTotalValue(_VE):\\n    var: object\\n    field: str\\n\\n    def eval(self, ctx, entity=None, **kwargs):\\n        from deltacards.actions.results import EntityDamagedResult\\n        res = self.var.eval(ctx=ctx, entity=entity, **kwargs)\\n        return sum(int(getattr(r, self.field) or 0) for r in getattr(res, 'results', ()) if isinstance(r, EntityDamagedResult))\\n\\n    def __repr__(self):\\n        return f'TOTAL({self.var!r}.{self.field})'\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass KillingBlowValue(_VE):\\n    field: str\\n\\n    def eval(self, ctx, entity=None, **kwargs):\\n        from deltacards.actions.results import EntityDamagedResult\\n        me = ctx.source\\n        for r in reversed(ctx.game.log):\\n            if isinstance(r, EntityDamagedResult) and r.target_id == getattr(me, 'id', None) and r.killed:\\n                return getattr(r, self.field)\\n        return 0\\n\\n    def __repr__(self):\\n        return f'KILLING_BLOW.{self.field}'\\n\\n\\nRESULT_TOTAL_FIELDS = ('amount', 'excess_damage', 'killed')  # over the damage dealt; killed = how many it killed\\nCARD_DETAILS = ('printedCost', 'printedAttack', 'printedHp', 'bonusAttack', 'bonusHp', 'soul')\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass CardDetailValue(_VE):\\n    selector: object\\n    detail: str\\n\\n    def eval(self, ctx, entity=None, **kwargs):\\n        cards = self.selector.eval(ctx=ctx, **kwargs)  # (like SelectorAttrValue: the candidate is not passed on)\\n        if not cards:  # nothing selected (e.g. the played card has already left): no soul, numbers are 0\\n            return None if self.detail == 'soul' else 0\\n        c = cards[0]\\n        t = getattr(c, 'template', c)\\n        d = self.detail\\n        if d == 'printedCost':\\n            return t.cost\\n        if d == 'printedAttack':\\n            return getattr(t, 'attack', None)\\n        if d == 'printedHp':\\n            return getattr(t, 'hp', None)\\n        if d == 'bonusAttack':\\n            return c.buffs.attack\\n        if d == 'bonusHp':\\n            return c.buffs.max_hp\\n        if d == 'soul':\\n            return getattr(t, 'soul_id', None)\\n        return None\\n\\n    def __repr__(self):\\n        return f'{self.selector!r}.{self.detail}'\\n\\n\\n_q17_orig_selector = IRCompiler._selector\\n_q17_orig_value = IRCompiler._value\\n_q17_orig_effect = IRCompiler._effect\\n\\n\\ndef _q17_selector(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'selector.weighted_random':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        ws = raw.get('weights')\\n        if type(ws) is not list or not 1 <= len(ws) <= 16:\\n            self._fail('INVALID_WEIGHTS', 'Give 1 to 16 weights.', path=f'{path}.weights', node_id=node_id)\\n        sel = self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target)\\n        weights = tuple(LiteralValue(w) if type(w) is int and 0 <= w <= 10000 else\\n                        self._value(w, path=f'{path}.weights[{i}]', depth=depth + 1, allow_target=allow_target) for i, w in enumerate(ws))\\n        return sel >> _TR.WeightedRandomTransform(weights=weights)\\n    if node == 'selector.generate_n':\\n        self._node(raw, path=path, depth=depth)\\n        sel = self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target)\\n        ctl = self._selector_input(raw, 'controller', path=path, depth=depth, allow_target=allow_target)\\n        count = self._value_input(raw, 'count', path=path, depth=depth, allow_target=allow_target)\\n        return _TR.GENERATE_CARD(sel, controller=ctl, count=count)\\n    if node == 'selector.copy_for':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        exact = raw.get('exact', False)\\n        if type(exact) is not bool:\\n            self._fail('INVALID_FIELD', 'exact must be true or false.', path=f'{path}.exact', node_id=node_id)\\n        sel = self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target)\\n        ctl = self._selector_input(raw, 'controller', path=path, depth=depth, allow_target=allow_target)\\n        return sel >> _TR.CopyTransform(exact=exact, controller=ctl, creator=SELF)\\n    if node == 'selector.index0':\\n        self._node(raw, path=path, depth=depth)\\n        sel = self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target)\\n        return sel[self._value_input(raw, 'index', path=path, depth=depth, allow_target=allow_target)]\\n    if node == 'selector.starting_deck':\\n        self._node(raw, path=path, depth=depth)\\n        return StartingDeckSelector(self._selector_input(raw, 'player', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'selector.history' and any(k in raw for k in ('ability', 'who2Field', 'who2')):\\n        _, node_id = self._node(dict(raw, node='selector.history'), path=path, depth=depth)\\n        base = {k: v for k, v in raw.items() if k not in ('ability', 'who2Field', 'who2')}\\n        h = _q17_orig_selector(self, base, path=path, depth=depth, allow_target=allow_target)\\n        extra = {}\\n        ability = raw.get('ability', 'none')\\n        if ability not in (None, 'none'):\\n            try:\\n                extra['ability'] = _Ability(ability)\\n            except ValueError:\\n                self._fail('UNKNOWN_ABILITY', f'Unknown ability {ability!r}.', path=f'{path}.ability', node_id=node_id)\\n        fld = raw.get('who2Field', 'none')\\n        if fld not in (None, 'none'):\\n            if fld not in HISTORY_WHO or getattr(h, fld) is not None:\\n                self._fail('UNKNOWN_FIELD', f'Bad second history filter {fld!r}.', path=f'{path}.who2Field', node_id=node_id)\\n            if raw.get('who2') is None:\\n                self._fail('MISSING_INPUT', 'The second filter needs who.', path=f'{path}.who2', node_id=node_id)\\n            extra[fld] = self._selector(raw['who2'], path=f'{path}.who2', depth=depth + 1, allow_target=allow_target)\\n        return _dcs.replace(h, **extra) if extra else h\\n    return _q17_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _q17_value(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'value.random_range':\\n        self._node(raw, path=path, depth=depth)\\n        a = self._value_input(raw, 'start', path=path, depth=depth, allow_target=allow_target)\\n        b = self._value_input(raw, 'stop', path=path, depth=depth, allow_target=allow_target)\\n        return _RANGE(a, b) >> _TR.RandomTransform(n=LiteralValue(1))\\n    if node == 'value.nothing':\\n        self._node(raw, path=path, depth=depth)\\n        return LiteralValue(None)\\n    if node == 'value.result_total':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        var = _result_var(self, raw, path, node_id)\\n        field = raw.get('field')\\n        if field not in RESULT_TOTAL_FIELDS:\\n            self._fail('UNKNOWN_RESULT_FIELD', f'Unknown total {field!r}.', path=f'{path}.field', node_id=node_id)\\n        return ResultTotalValue(var, field)\\n    if node == 'value.killing_blow':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        field = raw.get('field')\\n        if field not in ('excess_damage', 'amount'):\\n            self._fail('UNKNOWN_FIELD', f'Unknown field {field!r}.', path=f'{path}.field', node_id=node_id)\\n        return KillingBlowValue(field)\\n    if node == 'value.card_detail':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        d = raw.get('detail')\\n        if d not in CARD_DETAILS:\\n            self._fail('UNKNOWN_DETAIL', f'Unknown card detail {d!r}.', path=f'{path}.detail', node_id=node_id)\\n        return CardDetailValue(self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target), d)\\n    if node == 'value.math' and raw.get('operator') == 'ceil_divide':\\n        self._node(raw, path=path, depth=depth)\\n        a = self._value_input(raw, 'left', path=path, depth=depth, allow_target=allow_target)\\n        b = self._value_input(raw, 'right', path=path, depth=depth, allow_target=allow_target)\\n        return -((-a) // b)\\n    return _q17_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _q17_effect(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'effect.add_to_hand_or_deck':\\n        self._node(raw, path=path, depth=depth)\\n        return _AddToHandOrDeck(self._selector_input(raw, 'target', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'effect.random_one':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        es = raw.get('effects')\\n        if type(es) is not list or not 2 <= len(es) <= 8:\\n            self._fail('INVALID_EFFECTS', 'Give 2 to 8 effects.', path=f'{path}.effects', node_id=node_id)\\n        return RandomOne(tuple(self._effect(e, path=f'{path}.effects[{i}]', depth=depth + 1, allow_target=allow_target) for i, e in enumerate(es)))\\n    if node == 'effect.once_per_turn':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        var = self._variable(raw.get('variable'), path=f'{path}.variable', node_id=node_id)\\n        if not isinstance(var, _StateVar):\\n            self._fail('EXPECTED_REMEMBERED_VARIABLE', '\\"Once per turn\\" needs a variable the card remembers.', path=f'{path}.variable', node_id=node_id)\\n        return _OncePerTurn(var, self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'effect.while':\\n        self._node(raw, path=path, depth=depth)\\n        cond = self._condition(raw['condition'], path=f'{path}.condition', depth=depth + 1, allow_target=allow_target)\\n        return CappedWhile(cond, self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=allow_target))\\n    return _q17_orig_effect(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._selector = _q17_selector\\nIRCompiler._value = _q17_value\\nIRCompiler._effect = _q17_effect\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass NewTribePredicate(_Pred):\\n    selector: object\\n\\n    def test(self, entity, ctx, **kwargs):\\n        from deltacards.dsl.inspection import tribes_of, has_tribe\\n        from deltacards.model.enums import Tribe\\n        mine = [t for t in (tribes_of(entity, default=()) or ()) if t is not Tribe.ALL]\\n        if not mine:\\n            return False\\n        others = self.selector.eval(ctx=ctx)\\n        return any(not any(has_tribe(o, t, default=False) for o in others) for t in mine)\\n\\n    def __repr__(self):\\n        return f'NEW_TRIBE({self.selector!r})'\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass IsThisEventPredicate(_Pred):\\n    def test(self, entity, ctx, **kwargs):\\n        return entity is (ctx.env or {}).get('event_result')\\n\\n    def __repr__(self):\\n        return 'IS_THIS_EVENT'\\n\\n\\n_q17b_orig_predicate = IRCompiler._predicate\\n\\n\\ndef _q17b_predicate(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'predicate.new_tribe':\\n        self._node(raw, path=path, depth=depth)\\n        return NewTribePredicate(self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'predicate.is_this_event':\\n        self._node(raw, path=path, depth=depth)\\n        return IsThisEventPredicate()\\n    return _q17b_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._predicate = _q17b_predicate\\n\\n\\n\\n# 18. Block-gaps groups 4-9 (DC Editor 0.17.0):\\n#   a. implementation.insteadOf: [{event: 'dying' | 'overdrawing', condition: condition | null, effect}] (at most 2,\\n#      one per event): replacement powers, the engine's on_would_die / on_would_overdraw hooks.\\n#      'dying': instead of THIS monster dying (monsters only). 'overdrawing': instead of you overdrawing (any kind).\\n#      The effect runs in place of the death / overdraw; the condition (optional) is checked first.\\n#   b. action.reset_card {target}: the card goes back to its starting state (base stats from the card, no\\n#      buffs, no keywords or statuses it gained) where it is: the engine's _reset (The Heroine's revival).\\n#   c. action.save_board / action.load_board: remember both boards / put them back (Omega Flowey, Load).\\n#   d. selector.artifacts_of {player}: all of the player's artifacts.\\n#      predicate.quest_complete: the candidate is a quest that has reached its goal.\\n#   e. predicate.made_by_this: the candidate was made by this card or a copy of it (creator_base_identity).\\n#   f. Bullseye may use TARGET (the monster it just brought to exactly 0 HP); see below.\\n#   g. selector.create {selector, controller, count}: new cards like generate, but with no creator, so they don't\\n#      count as generated (Big Bob's new Big Bob; GENERATE_CARD(creator=None)).\\nfrom deltacards.actions.base import Action as _Action, Arg as _Arg, ActionOutcome as _AO\\ntry:  # Deltacards has them since 3a6effc (the user's first content pull request)\\n    from deltacards.actions.standard import SaveBoard as _SaveBoard, LoadBoard as _LoadBoard\\nexcept ImportError:\\n  try:  # older engines with Boss Mode's live patch (cards_live.py)\\n    from deltacards.content.cards.cards_live import SaveBoard as _SaveBoard, LoadBoard as _LoadBoard\\n  except ImportError:  # rashidsh's engine as it is: the same two actions, copied from the pull request\\n    from deltacards.actions.base import Action, ActionOutcome  # noqa: F811\\n    from deltacards.actions.results import BoardSlotEnchantedResult, EnchantmentRemovedResult\\n    from deltacards.model.enums import CardZone  # noqa: F811\\n\\n    class SaveBoard(Action):\\n        \\"\\"\\"Remember both boards as they are now (Omega Flowey). One save per game, shared by both players.\\"\\"\\"\\n\\n        def execute(self, *, ctx, **kwargs):\\n            from dataclasses import replace\\n\\n            game = ctx.game\\n            saved = []\\n            for player in game.players.values():\\n                for pos in range(player.board.MAX_CARDS):\\n                    card = player.board[pos]\\n                    if card is None:\\n                        continue\\n                    saved.append(dict(\\n                        template_id=card.template.id,\\n                        controller_id=card.controller_id,\\n                        owner_id=card.owner_id,\\n                        pos=pos,\\n                        base=replace(card.base),\\n                        buffs=replace(card.buffs),\\n                        keywords=card.keywords,\\n                        statuses=dict(card.statuses),\\n                        active_abilities=set(card.active_abilities),\\n                        caught_card=card.caught_card,\\n                        hp_missing=card.hp_missing,\\n                        age=card.age,\\n                        has_attacked=card.has_attacked,\\n                        creator_id=card.creator_id,\\n                        creator_base_identity=card.creator_base_identity,\\n                        state=dict(card.state),\\n                    ))\\n\\n            saved_enchantments = []\\n            for player in game.players.values():\\n                for pos in range(player.board.MAX_CARDS):\\n                    enchantment = game.enchantment_on_slot(game.board_slot(player, pos))\\n                    if enchantment is None:\\n                        continue\\n                    saved_enchantments.append(dict(\\n                        type=type(enchantment),\\n                        controller_id=player.id,\\n                        pos=pos,\\n                        counter=enchantment.counter,\\n                        active=enchantment.active,\\n                        creator_id=enchantment.creator_id,\\n                        creator_base_identity=enchantment.creator_base_identity,\\n                        state=dict(enchantment.state),\\n                    ))\\n\\n            game.saved_board = (saved, saved_enchantments)\\n            return ActionOutcome(success=True)\\n\\n\\n    # upstream: deltacards/actions/standard.py\\n    class LoadBoard(Action):\\n        \\"\\"\\"Replace both boards with the last SaveBoard (Load). Removed monsters don't die; nothing replays.\\"\\"\\"\\n\\n        def execute(self, *, ctx, **kwargs):\\n            from dataclasses import replace\\n\\n            game = ctx.game\\n            if getattr(game, 'saved_board', None) is None:\\n                return ActionOutcome(success=False)\\n            saved, saved_enchantments = game.saved_board\\n\\n            for player in game.players.values():\\n                for pos in range(player.board.MAX_CARDS):\\n                    card = player.board[pos]\\n                    if card is not None:\\n                        game.move_card(card, card.controller_id, CardZone.ERASED)\\n\\n            for s in saved:\\n                card = game.create_card(\\n                    s['template_id'],\\n                    controller_id=s['controller_id'],\\n                    creator_id=s['creator_id'],\\n                    creator_base_identity=s['creator_base_identity'],\\n                )\\n                game.move_card(card, s['controller_id'], CardZone.BOARD, pos=s['pos'])\\n                card.owner_id = s['owner_id']\\n                card.base = replace(s['base'])\\n                card.buffs = replace(s['buffs'])\\n                card.keywords = s['keywords']\\n                card.statuses = dict(s['statuses'])\\n                card.active_abilities = set(s['active_abilities'])\\n                card.caught_card = s['caught_card']\\n                card.hp_missing = s['hp_missing']\\n                card.age = s['age']\\n                card.has_attacked = s['has_attacked']\\n                card.state = dict(s['state'])\\n\\n            results = []\\n            for player in game.players.values():\\n                for pos in range(player.board.MAX_CARDS):\\n                    slot = game.board_slot(player, pos)\\n                    enchantment = game.enchantment_on_slot(slot)\\n                    if enchantment is None:\\n                        continue\\n                    snapshot = enchantment.to_snapshot()\\n                    game.remove_enchantment(enchantment)\\n                    results.append(EnchantmentRemovedResult(\\n                        source_id=ctx.source.id, player_id=player.id, slot_id=slot.id,\\n                        slot=slot.to_snapshot(), enchantment_id=enchantment.id, enchantment=snapshot,\\n                        reason='replaced',\\n                    ))\\n\\n            for s in saved_enchantments:\\n                slot = game.board_slot(s['controller_id'], s['pos'])\\n                enchantment = game.create_enchantment(\\n                    s['type'],\\n                    slot,\\n                    creator_id=s['creator_id'],\\n                    creator_base_identity=s['creator_base_identity'],\\n                )\\n                enchantment.counter = s['counter']\\n                enchantment.active = s['active']\\n                enchantment.state = dict(s['state'])\\n                results.append(BoardSlotEnchantedResult(\\n                    source_id=ctx.source.id, player_id=slot.controller_id, slot_id=slot.id,\\n                    slot=slot.to_snapshot(), enchantment_id=enchantment.id,\\n                    enchantment=enchantment.to_snapshot(), replaced_enchantment=None,\\n                ))\\n\\n            game.rules.invalidate()\\n            return ActionOutcome(success=True, results=results)\\n\\n    _SaveBoard, _LoadBoard = SaveBoard, LoadBoard\\nINSTEAD_EVENTS = ('dying', 'overdrawing')\\n\\n\\nclass ResetCard(_Action):\\n    target: _Arg['Card'] = _Arg()\\n\\n    def execute(self, target, *, ctx, **kwargs):\\n        target._reset()\\n        return _AO(success=True, affected=[target])\\n\\n\\nIR._ACTIONS['action.reset_card'] = ActionSpec(ResetCard, selectors=('target',))\\nIR._ACTIONS['action.save_board'] = ActionSpec(_SaveBoard)\\nIR._ACTIONS['action.load_board'] = ActionSpec(_LoadBoard)\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass ArtifactsOfSelector(_TS):\\n    player: object\\n\\n    def eval(self, ctx, **kwargs):\\n        out = []\\n        for p in self.player.eval(ctx=ctx, **kwargs):\\n            out.extend(getattr(p, 'artifacts', ()))\\n        return out\\n\\n    def __repr__(self):\\n        return f'ARTIFACTS_OF({self.player!r})'\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass QuestCompletePredicate(_Pred):\\n    def test(self, entity, ctx, **kwargs):\\n        if not getattr(entity, 'is_quest', False):\\n            return False\\n        goal = getattr(type(entity), 'quest_goal', None)\\n        return goal is not None and entity.counter >= goal\\n\\n    def __repr__(self):\\n        return 'QUEST_COMPLETE'\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass MadeByThisPredicate(_Pred):\\n    def test(self, entity, ctx, **kwargs):\\n        mine = getattr(ctx.source, 'base_identity', None)\\n        return mine is not None and getattr(entity, 'creator_base_identity', None) == mine\\n\\n    def __repr__(self):\\n        return 'MADE_BY_THIS'\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass InsteadOf:\\n    \\"\\"\\"A port's replacement power: \`wz_instead_of = (InsteadOf('dying', condition, effect), ...)\`.\\"\\"\\"\\n    event: str\\n    condition: object\\n    effect: object\\n\\n\\n_r_orig_selector = IRCompiler._selector\\n_r_orig_predicate = IRCompiler._predicate\\n\\n\\ndef _r_selector(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'selector.artifacts_of':\\n        self._node(raw, path=path, depth=depth)\\n        return ArtifactsOfSelector(self._selector_input(raw, 'player', path=path, depth=depth, allow_target=allow_target))\\n    return _r_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _r_predicate(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'predicate.quest_complete':\\n        self._node(raw, path=path, depth=depth)\\n        return QuestCompletePredicate()\\n    if node == 'predicate.made_by_this':\\n        self._node(raw, path=path, depth=depth)\\n        return MadeByThisPredicate()\\n    return _r_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._selector = _r_selector\\nIRCompiler._predicate = _r_predicate\\n\\n_r_orig_compile = IRCompiler.compile\\n\\n\\ndef _r_compile(self):\\n    prog = _r_orig_compile(self)\\n    raw = self.entity.implementation\\n    if prog is None or type(raw) is not dict or not raw.get('insteadOf'):\\n        return prog\\n    p = f'{self.entity.path}.implementation.insteadOf'\\n    try:\\n        items = raw['insteadOf']\\n        if type(items) is not list or len(items) > len(INSTEAD_EVENTS):\\n            self._fail('INVALID_INSTEAD', 'insteadOf must be a list of at most 2.', path=p)\\n        out, seen = [], set()\\n        for i, it in enumerate(items):\\n            ip = f'{p}[{i}]'\\n            if type(it) is not dict or it.get('event') not in INSTEAD_EVENTS:\\n                self._fail('INVALID_INSTEAD', 'Each \\"instead of\\" needs event \\"dying\\" or \\"overdrawing\\".', path=f'{ip}.event')\\n            ev = it['event']\\n            if ev in seen:\\n                self._fail('INVALID_INSTEAD', f'Only one \\"instead of {ev}\\".', path=f'{ip}.event')\\n            seen.add(ev)\\n            if ev == 'dying' and self.entity.kind not in ('monster', 'artifact'):  # (19c) artifact: you dying\\n                self._fail('INVALID_INSTEAD', '\\"Instead of dying\\" is for monsters and artifacts.', path=f'{ip}.event')\\n            cond = None\\n            if it.get('condition') is not None:\\n                cond = self._condition(it['condition'], path=f'{ip}.condition', depth=1, allow_target=False)\\n            if it.get('effect') is None:\\n                self._fail('MISSING_INPUT', '\\"Instead of\\" needs something to do.', path=f'{ip}.effect')\\n            eff = self._effect(it['effect'], path=f'{ip}.effect', depth=1, allow_target=False)\\n            out.append((ev, cond, eff))\\n    except _CompileAbort:\\n        return None\\n    base = {f.name: getattr(prog, f.name) for f in _dc_fields(type(prog))}\\n    base['instead'] = tuple(out)\\n    return WzCompiledProgram(**base)\\n\\n\\nIRCompiler.compile = _r_compile\\n\\n\\ndef _instead_hooks(cls, instead):\\n    for ev, cond, eff in instead:\\n        if ev == 'dying':\\n            def on_would_die(self, entity, game, _c=cond, _e=eff, **kwargs):\\n                mine = getattr(entity, 'id', None) == self.id or (  # (19c) an artifact's: instead of you dying\\n                    isinstance(self, (_Artifact19, _Soul26)) and isinstance(entity, _Player19) and entity.id == self.controller_id)\\n                if not mine:\\n                    return None\\n                if _c is not None and not bool(evaluate_expr(_c, ctx=ActionContext(game=game, source=self))):\\n                    return None\\n                return [_e]\\n            on_would_die._wz_from_instead = True\\n            cls.on_would_die = on_would_die\\n        else:\\n            def on_would_overdraw(self, player, game, _c=cond, _e=eff, **kwargs):\\n                if getattr(player, 'id', None) != self.controller_id:\\n                    return None\\n                if _c is not None and not bool(evaluate_expr(_c, ctx=ActionContext(game=game, source=self))):\\n                    return None\\n                return [_e]\\n            on_would_overdraw._wz_from_instead = True\\n            cls.on_would_overdraw = on_would_overdraw\\n\\n\\n_r_orig_make = _RT.make_scripted_type\\n\\n\\ndef _r_make_scripted_type(base, definition, *, attributes=None):\\n    cls = _r_orig_make(base, definition, attributes=attributes)\\n    instead = getattr(definition.program, 'instead', ())\\n    if instead:\\n        _instead_hooks(cls, instead)\\n    return cls\\n\\n\\n_RT.make_scripted_type = _r_make_scripted_type\\n_BLD.make_scripted_type = _r_make_scripted_type\\n\\n\\n# 18f. Bullseye may use TARGET: the monster it just brought to exactly 0 HP (the engine passes it as the\\n#      target; Vengeful Virgil, Zoot Susie). The engine's IR only allows TARGET in Magic/Synergy/Delay/Shock.\\n_r_orig_compile_abilities = IRCompiler._compile_abilities\\n\\n\\ndef _r_compile_abilities(self, raw_abilities, *, path, target_available):\\n    if type(raw_abilities) is not list:\\n        return _r_orig_compile_abilities(self, raw_abilities, path=path, target_available=target_available)\\n    bulls = [(i, a) for i, a in enumerate(raw_abilities) if type(a) is dict and a.get('ability') == 'bullseye']\\n    if len(bulls) != 1:\\n        return _r_orig_compile_abilities(self, raw_abilities, path=path, target_available=target_available)\\n    i, raw = bulls[0]\\n    rest = [a for j, a in enumerate(raw_abilities) if j != i]\\n    abilities = _r_orig_compile_abilities(self, rest, path=path, target_available=target_available)\\n    if _Ab.BULLSEYE not in IR._ALLOWED_ABILITIES[self.entity.kind]:\\n        self._fail('ABILITY_NOT_ALLOWED', f\\"'bullseye' is not available to {self.entity.kind} scripted content.\\",\\n                   path=f'{path}[{i}].ability', node_id=self._node_id(raw, path=f'{path}[{i}]'))\\n    self._node_id(raw, path=f'{path}[{i}]')\\n    abilities[_Ab.BULLSEYE] = self._effect(raw.get('effect'), path=f'{path}[{i}].effect', depth=1, allow_target=True)\\n    return abilities\\n\\n\\nIRCompiler._compile_abilities = _r_compile_abilities\\n\\n\\ndef _g_selector(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'selector.create':\\n        self._node(raw, path=path, depth=depth)\\n        sel = self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target)\\n        ctl = self._selector_input(raw, 'controller', path=path, depth=depth, allow_target=allow_target)\\n        count = self._value_input(raw, 'count', path=path, depth=depth, allow_target=allow_target)\\n        return _TR.GENERATE_CARD(sel, controller=ctl, creator=None, count=count)\\n    return _g_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\n_g_orig_selector = IRCompiler._selector\\nIRCompiler._selector = _g_selector\\n\\n\\n\\n# 19. The event and story cards (DC Editor 0.18.0):\\n#  19a. \\"Damage blocked\\": when a lasting effect (an aura, an enchantment, an artifact...) lowers damage, a\\n#       DamageBlockedResult follows the hit: blocker = what lowered it, target = what was hit, amount = how much\\n#       it took off. Event 'damage_blocked' (Respite: \\"after Spear of Courage blocks DMG\\").\\n#  19b. Slot blockers: an enchantment with wz_blocks_slot (block cards: implementation.blocksSlot = true) makes its\\n#       slot unusable: monsters can't be played or summoned there (Splitting Slash).\\n#  19c. \\"Instead of dying\\" on an artifact means instead of its player dying (Undying Soul).\\nfrom deltacards.model.artifacts import Artifact as _Artifact19\\nfrom deltacards.model.player import Player as _Player19\\nfrom deltacards.model.enchantments import Enchantment as _Ench19\\nfrom deltacards.actions.results import ActionResult as _AR19\\nfrom deltacards.engine import game as _G19\\nfrom deltacards.engine.game import Game as _Game19\\nfrom dataclasses import dataclass as _dc19\\n\\n\\n@_dc19(slots=True, kw_only=True)\\nclass DamageBlockedResult(_AR19):\\n    history_subject_attr = 'target'\\n    history_target_id_attr = 'target_id'\\n    blocker_id: int\\n    target_id: object\\n    target: object\\n    amount: int\\n\\n\\nIR._EVENTS['damage_blocked'] = IR.EventSpec(\\n    DamageBlockedResult,\\n    live_roles={'subject': ('target_id',), 'target': ('target_id',), 'blocker': ('blocker_id',)},\\n    snapshot_roles={'subject': 'history_subject', 'target': 'target'},\\n    value_fields={'amount': int, 'blocker_id': int},\\n)\\n\\n\\ndef _rules_damage19(self, q):\\n    self._ensure_compiled()\\n    value, seen = q.amount, set()\\n    log = getattr(self.game, '_wz_blocked', None)\\n    for mod in self._compiled_modifiers[_M.ModKind.DAMAGE]:\\n        if not mod.applies(q):\\n            continue\\n        if mod.unique:\\n            if mod.key in seen:\\n                continue\\n            seen.add(mod.key)\\n        new = mod.apply(value, q)\\n        if log is not None and new < value and value > 0 and getattr(mod.source, 'id', None) is not None:\\n            log.append((mod.source.id, min(value, value - new)))\\n        value = new\\n    return max(value, 0)\\n\\n\\n_M.RulesEngine.damage = _rules_damage19\\n_orig_apply_damage19 = _Game19.apply_damage\\n\\n\\ndef _apply_damage19(self, target, damage, source, kind, **kw):\\n    outer = getattr(self, '_wz_blocked', None)\\n    self._wz_blocked = []\\n    try:\\n        res = _orig_apply_damage19(self, target, damage, source, kind, **kw)\\n        blocked = self._wz_blocked\\n    finally:\\n        self._wz_blocked = outer\\n    if blocked and res.prevented_by not in ('zero', 'invalid_target', 'invulnerable', 'darkspawn'):\\n        tid = getattr(target, 'id', None)\\n        res.results = list(res.results) + [\\n            DamageBlockedResult(source_id=bid, blocker_id=bid, target_id=tid, target=target.to_snapshot(), amount=n)\\n            for bid, n in blocked]\\n    return res\\n\\n\\n_Game19.apply_damage = _apply_damage19\\n\\n\\ndef _slot_blocked19(game, controller, pos):\\n    try:\\n        slot = controller.board_slots[pos]\\n    except (IndexError, AttributeError):\\n        return False\\n    eid = getattr(slot, 'enchantment_id', None)\\n    if eid is None:\\n        return False\\n    try:\\n        ench = game.entity(eid)\\n    except KeyError:\\n        return False\\n    return bool(getattr(type(ench), 'wz_blocks_slot', False))\\n\\n\\ndef _resolve_summon_position19(self, controller, pos):\\n    n = controller.board.MAX_CARDS\\n    if pos is None:\\n        for i in range(n):\\n            if controller.board[i] is None and not _slot_blocked19(self, controller, i):\\n                return True, i, 'ok'\\n        return False, None, 'board_full'\\n    if not (0 <= pos < n):\\n        return False, None, 'invalid_slot'\\n    if controller.board[pos] is not None:\\n        return False, None, 'slot_occupied'\\n    if _slot_blocked19(self, controller, pos):\\n        return False, None, 'slot_blocked'\\n    return True, pos, 'ok'\\n\\n\\n_Game19.resolve_summon_position = _resolve_summon_position19\\n\\n_s19_orig_compile = IRCompiler.compile\\n\\n\\ndef _s19_compile(self):\\n    prog = _s19_orig_compile(self)\\n    raw = self.entity.implementation\\n    if prog is None or type(raw) is not dict or 'blocksSlot' not in raw:\\n        return prog\\n    if type(raw['blocksSlot']) is not bool:\\n        self._fail('INVALID_BLOCKS_SLOT', 'blocksSlot must be true or false.', path=f'{self.entity.path}.implementation.blocksSlot')\\n        return None\\n    if raw['blocksSlot'] and self.entity.kind != 'enchantment':\\n        self._fail('INVALID_BLOCKS_SLOT', 'Only enchantments can block their slot.', path=f'{self.entity.path}.implementation.blocksSlot')\\n        return None\\n    base = {f.name: getattr(prog, f.name) for f in _dc_fields(type(prog))}\\n    base['blocks_slot'] = raw['blocksSlot']\\n    return WzCompiledProgram(**base)\\n\\n\\nIRCompiler.compile = _s19_compile\\n_s19_orig_make = _RT.make_scripted_type\\n\\n\\ndef _s19_make_scripted_type(base, definition, *, attributes=None):\\n    cls = _s19_orig_make(base, definition, attributes=attributes)\\n    if getattr(definition.program, 'blocks_slot', False):\\n        cls.wz_blocks_slot = True\\n    return cls\\n\\n\\n_RT.make_scripted_type = _s19_make_scripted_type\\n_BLD.make_scripted_type = _s19_make_scripted_type\\n\\n\\n# 19d. Packs that stand in for existing content (the live card pack): a pack entity may say\\n#      \\"replaces\\": <card id | artifact id | enchantment key>. Its block version then takes that id, so the game's\\n#      own card data (name, stats, art) stays and every by-name reference finds the block version. Its definition\\n#      name must be the replaced content's name.\\nimport dataclasses as _dcs19\\nfrom deltacards.scripted import builder as _B19\\nfrom deltacards.content.catalog import ContentBuilder as _CB19\\nfrom deltacards.content.library import normalize_content_name as _norm19\\n\\n\\ndef _replaced_names19(pack_data):\\n    out = set()\\n    for e in (pack_data or {}).get('entities') or ():\\n        if type(e) is dict and e.get('replaces') is not None:\\n            out.add(_norm19(str((e.get('definition') or {}).get('name', ''))))\\n    return out\\n\\n\\ndef build_override_catalog(pack_data, *, base, limits=None):\\n    \\"\\"\\"Like build_scripted_catalog, but entities with \\"replaces\\" take over that content's id.\\"\\"\\"\\n    limits = limits or _B19.DEFAULT_SCRIPTED_CONTENT_LIMITS\\n    replaced = _replaced_names19(pack_data)\\n    orig_unique = _B19._validate_unique_names\\n\\n    def _unique(pack, base_, validation):\\n        class _Base:  # base names minus the ones this pack replaces\\n            pass\\n        b = _Base()\\n        b.cards = type('L', (), {'templates': [t for t in base_.cards.templates if _norm19(t.name) not in replaced]})()\\n        b.artifacts = {k: v for k, v in base_.artifacts.items() if _norm19(v.name) not in replaced}\\n        b.enchantments = {k: v for k, v in base_.enchantments.items() if _norm19(v.name) not in replaced}\\n        return orig_unique(pack, b, validation)\\n\\n    _B19._validate_unique_names = _unique\\n    try:\\n        comp = _B19._compile_pack(pack_data, base=base, limits=limits)\\n    finally:\\n        _B19._validate_unique_names = orig_unique\\n    if not comp.validation.valid:\\n        raise _B19.ScriptedContentValidationError(comp.validation.diagnostics)\\n    regs = _B19._build_registrations(comp.pack, comp.validation.assigned_ids, comp.programs)\\n    by_cid = {e['contentId']: e.get('replaces') for e in pack_data['entities'] if type(e) is dict}\\n    assigned = dict(comp.validation.assigned_ids)\\n    cid_of = {v: k for k, v in assigned.items()}\\n    builder = _CB19(base=base)\\n    rt = limits.runtime_limits\\n    if base.runtime_limits is not None:\\n        rt = base.runtime_limits.restricted_by(rt)\\n    builder.set_runtime_limits(rt)\\n    for reg in regs:\\n        rep = by_cid.get(cid_of.get(reg.content_id))\\n        if rep is None:\\n            builder.add_registration(reg)\\n            continue\\n        if reg.kind == 'card':\\n            if base.cards.get(int(rep)) is None:\\n                raise ValueError(f'replaces: no card {rep}')\\n            builder._card_implementations.pop(int(rep), None)\\n            builder.add_registration(_dcs19.replace(reg, content_id=int(rep), template=None, presentation=None))\\n        elif reg.kind == 'artifact':\\n            builder._artifacts.pop(int(rep), None)\\n            builder.add_registration(_dcs19.replace(reg, content_id=int(rep), presentation=None))\\n        else:\\n            builder._enchantments.pop(str(rep), None)\\n            builder.add_registration(_dcs19.replace(reg, content_id=str(rep), presentation=None))\\n        assigned[cid_of[reg.content_id]] = rep\\n    return _B19.ScriptedCatalogBuild(catalog=builder.finalize(), pack_id=comp.pack.pack_id,\\n                                     pack_name=comp.pack.name, assigned_ids=assigned)\\n\\n\\n# ---------------------------------------------------------------------------------------------------------------\\n# 20. Printed keywords, tribes and statuses (Mid Season 125: Echo Fish copies printed keywords, Temmie Statue and\\n#     Blade Prophecy check the card as printed).\\n#   a. predicate.printed_keyword {keyword}: the candidate's card has this keyword as printed (even if it lost it).\\n#   b. predicate.printed_tribe {tribe}: the candidate's card has this tribe as printed.\\n#   c. value.printed_status {selector, status}: the first selected card's printed status number (0 if none).\\nWZ_EXT_VERSION = 14\\nfrom deltacards.model.enums import CardKeyword as _KW20, Tribe as _Tribe20, CardStatusId as _St20\\n\\n\\ndef _tmpl20(e):\\n    return getattr(e, 'template', e)\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass PrintedKeywordPredicate(_Pred):\\n    keyword: object\\n\\n    def test(self, entity, ctx, **kwargs):\\n        t = _tmpl20(entity)\\n        return bool(getattr(t, 'has_keyword', None)) and t.has_keyword(self.keyword)\\n\\n    def __repr__(self):\\n        return f'PRINTED_KEYWORD({self.keyword})'\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass PrintedTribePredicate(_Pred):\\n    tribe: object\\n\\n    def test(self, entity, ctx, **kwargs):\\n        t = _tmpl20(entity)\\n        return bool(getattr(t, 'has_tribe', None)) and t.has_tribe(self.tribe)\\n\\n    def __repr__(self):\\n        return f'PRINTED_TRIBE({self.tribe})'\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass PrintedStatusValue(_VE):\\n    selector: object\\n    status: object\\n\\n    def eval(self, ctx, entity=None, **kwargs):\\n        cards = self.selector.eval(ctx=ctx, **kwargs)\\n        if not cards:\\n            return 0\\n        t = _tmpl20(cards[0])\\n        return t.get_status(self.status) if hasattr(t, 'get_status') else 0\\n\\n    def __repr__(self):\\n        return f'{self.selector!r}.printed_status({self.status})'\\n\\n\\n_p20_orig_predicate = IRCompiler._predicate\\n_p20_orig_value = IRCompiler._value\\n_p20_orig_infer = IRCompiler._inferred_value_type\\n\\n\\ndef _p20_predicate(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'predicate.printed_keyword':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        return PrintedKeywordPredicate(self._enum(raw.get('keyword'), _KW20, path=f'{path}.keyword', node_id=node_id))\\n    if node == 'predicate.printed_tribe':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        return PrintedTribePredicate(self._enum(raw.get('tribe'), _Tribe20, path=f'{path}.tribe', node_id=node_id))\\n    return _p20_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _p20_value(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'value.printed_status':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        sel = self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target)\\n        return PrintedStatusValue(sel, self._enum(raw.get('status'), _St20, path=f'{path}.status', node_id=node_id))\\n    return _p20_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _p20_infer(self, raw):\\n    if type(raw) is dict and raw.get('node') == 'value.printed_status':\\n        return int\\n    return _p20_orig_infer(self, raw)\\n\\n\\nIRCompiler._predicate = _p20_predicate\\nIRCompiler._value = _p20_value\\nIRCompiler._inferred_value_type = _p20_infer\\n\\n\\n# 21. Tribes on spells and custom tribes (DC Editor 0.24.0, 2026-12-21: the powers & tribes checklist).\\n#   a. A spell's definition may have \\"tribes\\" (the game's own tribe names), like a monster's: the engine's spells\\n#      have tribes (the Chaos weapons are CHAOS_WEAPON), only the block format left them out.\\n#   b. A monster's or spell's definition may have \\"wzCustomTribes\\": [{\\"name\\": \\"Gizmo\\", \\"icon\\": \\"data:image/png...\\"}]\\n#      (up to 8, names 1-24 characters; the editor keeps each card's own copy of the icon). The engine's tribe list\\n#      is fixed, so custom tribes are kept beside it, by card id (copies and generated cards share the id).\\n#   c. predicate.custom_tribe {name}: the candidate's card has this custom tribe (names match ignoring case).\\nWZ_EXT_VERSION = 15\\nimport deltacards.scripted.validation as _val21\\nimport deltacards.scripted.builder as _bld21\\nfrom deltacards.model.enums import Tribe as _Tribe21\\n\\nCUSTOM_TRIBES = {}  # card template id -> frozenset of custom tribe names (lower case)\\n_CUSTOM_TRIBE_NAMES = {}  # lower case -> the name as written\\n_p21_orig_parse = _val21._parse_definition\\n\\n\\ndef _custom_tribe_names(raw):\\n    items = raw.get('wzCustomTribes') if type(raw) is dict else None\\n    if items is None:\\n        return []\\n    if type(items) is not list or len(items) > 8:\\n        raise ValueError('wzCustomTribes must be a list of up to 8 custom tribes.')\\n    out = []\\n    for it in items:\\n        name = it.get('name') if type(it) is dict else it\\n        if type(name) is not str or not (1 <= len(name.strip()) <= 24) or any(ch in name for ch in '<>{}'):\\n            raise ValueError('A custom tribe needs a name of 1 to 24 characters (no < > { }).')\\n        out.append(name.strip())\\n    return out\\n\\n\\ndef _p21_parse(raw, kind, **kwargs):\\n    result = _p21_orig_parse(raw, kind, **kwargs)\\n    if kind == 'spell' and type(raw) is dict and raw.get('tribes'):\\n        tribes = raw['tribes']\\n        if type(tribes) is not list or any(type(t) is not str or t not in _Tribe21.__members__ for t in tribes):\\n            raise ValueError('tribes must be a list of tribe names.')\\n        result['tribes'] = list(tribes)\\n    if kind in ('monster', 'spell'):\\n        names = _custom_tribe_names(raw)\\n        if names:\\n            result['wzCustomTribes'] = names\\n    return result\\n\\n\\n_val21._parse_definition = _p21_parse\\n_p21_orig_card_reg = _bld21._build_card_registration\\n\\n\\ndef _p21_card_reg(entity, assigned_id, program):\\n    reg = _p21_orig_card_reg(entity, assigned_id, program)\\n    d = entity.definition\\n    if entity.kind == 'spell' and d.get('tribes'):\\n        reg = _dcs.replace(reg, template=_dcs.replace(reg.template, tribes=tuple(_Tribe21[t] for t in d['tribes'])))\\n    names = d.get('wzCustomTribes') or ()\\n    if names:\\n        CUSTOM_TRIBES[assigned_id] = frozenset(n.lower() for n in names)\\n        for n in names:\\n            _CUSTOM_TRIBE_NAMES.setdefault(n.lower(), n)\\n    else:\\n        CUSTOM_TRIBES.pop(assigned_id, None)\\n    return reg\\n\\n\\n_bld21._build_card_registration = _p21_card_reg\\n\\n\\ndef custom_tribes_of(entity):\\n    t = getattr(entity, 'template', entity)\\n    return CUSTOM_TRIBES.get(getattr(t, 'id', None), frozenset())\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass CustomTribePredicate(_Pred):\\n    name: str\\n\\n    def test(self, entity, ctx, **kwargs):\\n        return self.name.lower() in custom_tribes_of(entity)\\n\\n    def __repr__(self):\\n        return f'CUSTOM_TRIBE({self.name!r})'\\n\\n\\n_p21_orig_predicate = IRCompiler._predicate\\n\\n\\ndef _p21_predicate(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'predicate.custom_tribe':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        name = raw.get('name')\\n        if type(name) is not str or not (1 <= len(name.strip()) <= 24):\\n            self._fail('INVALID_IR_FIELD', 'A custom tribe name needs 1 to 24 characters.', path=f'{path}.name', node_id=node_id)\\n        return CustomTribePredicate(name.strip())\\n    return _p21_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._predicate = _p21_predicate\\n\\n\\n# 22. Custom keywords (DC Editor 0.25.0, 2026-12-21). A keyword the player makes in the editor has its own blocks;\\n#     the editor merges them into every card that has the keyword when the card is saved, so the engine never\\n#     needs to know a keyword's rules. What it does need to know is which cards have one (for blocks like \\"for\\n#     each ally with Gizmo Power\\"):\\n#   a. A monster's or spell's definition may have \\"wzKeywords\\": [{\\"name\\": \\"Gizmo Power\\", \\"x\\": 2 | null, ...}] (up to\\n#      8; names 1-24 characters, no < > { }; x 0-99 or null; the editor also keeps the icon, text and blocks there).\\n#   b. predicate.custom_keyword {name}: the candidate's card has this custom keyword (names match ignoring case).\\nWZ_EXT_VERSION = 16\\nCUSTOM_KEYWORDS = {}  # card template id -> {lower case name: x or None}\\n_p22_orig_parse = _val21._parse_definition\\n\\n\\ndef _custom_keywords(raw):\\n    items = raw.get('wzKeywords') if type(raw) is dict else None\\n    if items is None:\\n        return []\\n    if type(items) is not list or len(items) > 8:\\n        raise ValueError('wzKeywords must be a list of up to 8 custom keywords.')\\n    out, seen = [], set()\\n    for it in items:\\n        name = it.get('name') if type(it) is dict else None\\n        if type(name) is not str or not (1 <= len(name.strip()) <= 24) or any(ch in name for ch in '<>{}'):\\n            raise ValueError('A custom keyword needs a name of 1 to 24 characters (no < > { }).')\\n        x = it.get('x')\\n        if x is not None and (type(x) is not int or not 0 <= x <= 99):\\n            raise ValueError('A custom keyword\\\\'s number must be 0 to 99.')\\n        if name.strip().lower() in seen:\\n            raise ValueError(f'The keyword {name.strip()!r} is on this card twice.')\\n        seen.add(name.strip().lower())\\n        out.append((name.strip(), x))\\n    return out\\n\\n\\ndef _p22_parse(raw, kind, **kwargs):\\n    result = _p22_orig_parse(raw, kind, **kwargs)\\n    if kind in ('monster', 'spell'):\\n        kws = _custom_keywords(raw)\\n        if kws:\\n            result['wzKeywords'] = kws\\n    return result\\n\\n\\n_val21._parse_definition = _p22_parse\\n_p22_orig_card_reg = _bld21._build_card_registration\\n\\n\\ndef _p22_card_reg(entity, assigned_id, program):\\n    reg = _p22_orig_card_reg(entity, assigned_id, program)\\n    kws = entity.definition.get('wzKeywords') or ()\\n    if kws:\\n        CUSTOM_KEYWORDS[assigned_id] = {n.lower(): x for n, x in kws}\\n    else:\\n        CUSTOM_KEYWORDS.pop(assigned_id, None)\\n    return reg\\n\\n\\n_bld21._build_card_registration = _p22_card_reg\\n\\n\\ndef custom_keywords_of(entity):\\n    t = getattr(entity, 'template', entity)\\n    return CUSTOM_KEYWORDS.get(getattr(t, 'id', None), {})\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass CustomKeywordPredicate(_Pred):\\n    name: str\\n\\n    def test(self, entity, ctx, **kwargs):\\n        return self.name.lower() in custom_keywords_of(entity)\\n\\n    def __repr__(self):\\n        return f'CUSTOM_KEYWORD({self.name!r})'\\n\\n\\n_p22_orig_predicate = IRCompiler._predicate\\n\\n\\ndef _p22_predicate(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'predicate.custom_keyword':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        name = raw.get('name')\\n        if type(name) is not str or not (1 <= len(name.strip()) <= 24):\\n            self._fail('INVALID_IR_FIELD', 'A custom keyword name needs 1 to 24 characters.', path=f'{path}.name', node_id=node_id)\\n        return CustomKeywordPredicate(name.strip())\\n    return _p22_orig_predicate(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._predicate = _p22_predicate\\n\\n\\n# 23. DC Editor 0.27.0 (control flow and data):\\n#   a. value.if {condition, then, else}: \\"[A] if [condition] otherwise [B]\\", a value chosen by a condition (only the\\n#      chosen side is worked out). Its type is the then-side's; both sides must be the same kind of value.\\n#   b. selector.empty: no cards at all (\\"empty the list\\": set a card-list variable to it).\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass IfValue(_VE):\\n    cond: object\\n    then: object\\n    other: object\\n\\n    def eval(self, ctx, **kwargs):\\n        pick = self.then if bool(evaluate_expr(self.cond, ctx=ctx, **kwargs)) else self.other\\n        return evaluate_expr(pick, ctx=ctx, **kwargs)\\n\\n    def __repr__(self):\\n        return f'IF({self.cond!r}, {self.then!r}, {self.other!r})'\\n\\n\\n@dataclass(frozen=True, slots=True, eq=False)\\nclass EmptySelector(_TS):\\n    def eval(self, ctx, **kwargs):\\n        return []\\n\\n    def __repr__(self):\\n        return 'EMPTY'\\n\\n\\n_i23_orig_value = IRCompiler._value\\n_i23_orig_selector = IRCompiler._selector\\n_i23_orig_infer = IRCompiler._inferred_value_type\\n\\n\\ndef _i23_value(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'value.if':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        for k in ('condition', 'then', 'else'):\\n            if k not in raw:\\n                self._fail('MISSING_IR_FIELD', f'value.if needs {k!r}.', path=f'{path}.{k}', node_id=node_id)\\n        cond = self._boolean_condition(self._condition(raw['condition'], path=f'{path}.condition', depth=depth + 1,\\n                                                       allow_target=allow_target))\\n        then = self._value_input(raw, 'then', path=path, depth=depth, allow_target=allow_target)\\n        other = self._value_input(raw, 'else', path=path, depth=depth, allow_target=allow_target)\\n        t1, t2 = self._inferred_value_type(raw['then']), self._inferred_value_type(raw['else'])\\n        if t1 is not t2 and object not in (t1, t2) and {t1, t2} != {int, bool}:\\n            self._fail('VALUE_TYPE_MISMATCH', 'Both sides of \\"\\u2026 if \\u2026 otherwise \\u2026\\" must be the same kind of value.',\\n                       path=path, node_id=node_id)\\n        return IfValue(cond, then, other)\\n    return _i23_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _i23_selector(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'selector.empty':\\n        self._node(raw, path=path, depth=depth)\\n        return EmptySelector()\\n    return _i23_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _i23_infer(self, raw):\\n    if type(raw) is dict and raw.get('node') == 'value.if':\\n        return self._inferred_value_type(raw.get('then'))\\n    return _i23_orig_infer(self, raw)\\n\\n\\nIRCompiler._value = _i23_value\\nIRCompiler._selector = _i23_selector\\nIRCompiler._inferred_value_type = _i23_infer\\nWZ_EXT_VERSION = 17\\n\\n\\n# 24. DC Editor 0.28.0 (new mechanics). Each piece reads or changes only what the game already has, and all of it\\n#     is ordinary card logic on the local engine.\\n#   a. effect.stop: the rest of this power doesn't run. effect.break / effect.continue: leave the loop / go on\\n#      with its next round (only inside a loop). Wrappers are added only to powers / loops that use them.\\n#   b. effect.for_range {start, end, indexVariable, effect}: for every whole number from start to end (both\\n#      included, at most 128 rounds), with the number in indexVariable.\\n#   c. action.copy_keywords {target, source, which: all | positive}: the target gets every keyword the source has.\\n#   d. action.buff_for {target, attack, hp, turns} / action.keyword_for {target, keyword, turns}: until the end of\\n#      this turn (turns = 1) or of the Nth turn from now (both players' turns count). Undone then, if it's still there.\\n#   e. effect.later {when: turn_end | next_turn_start | my_next_turn_start, effect}: once, at that time, with this\\n#      card as its source (whatever zone it's in by then).\\n#   f. action.send_signal {name, value}: event 'wz_signal' (fields name, value, sender) for \\"When signal \\u2026 is sent\\".\\n#   g. Text: variables of type \\"text\\" (start as \\"\\"); value.join {parts}: the parts as one text; selector.card_named\\n#      {value}: the card with that name, for new copies.\\n#   h. Card memory: action.set_tag {target, tag, value, visible}; value.tag {selector, tag} (0 when unmarked);\\n#      predicate.tag_compare {tag, operator, value} for filters. A visible tag shows on the card as a counter.\\n#   i. Shared numbers: action.set_shared {player, name, value}; value.shared {player, name}: one number all of a\\n#      player's cards read and change (0 at first).\\n#   j. insteadOf events 'damaged' (this monster), 'healed' (this card), 'drawing' (you draw): value.instead_amount\\n#      (the damage or healing) and selector.instead_source (who dealt / healed it; the card for drawing). Inside the\\n#      replacement the same thing happens normally (no loop).\\n#   k. implementation.watchers [{condition, effect}]: \\"When \\u2026 becomes true\\": checked after every step while the\\n#      card is in play; runs once each time the condition turns from false to true.\\n#   l. action.say {text}: the card says a line (Boss Mode shows UC's dialogue box; elsewhere it's only logged).\\n#   m. action.cost_change {player, predicate, amount, mode: reduce | set, scope: next_one | this_turn}: the next\\n#      matching card(s) that player plays cost less (or exactly amount). In hand only.\\n#   n. value.fatigue {player} (fatigue damage taken so far); selector.creator {selector} (the card that made it).\\n#   o. action.grant_power {target, ability, effect}: the target gains the power (after its own, if it has one).\\n#   p. action.shuffle_deck {player}; action.move_slot {target, slot}: to that board slot (0-4) if it's free.\\n#   q. action.change_tribe {target, tribe, mode: add | remove | clear} (on that card only).\\n#   r. action.transform_keep {target, card, keep: none | buffs}: transform; \\"buffs\\" keeps the ATK / HP buffs.\\n#   s. action.remove_artifact {artifact}: the artifact is gone (turn off stays action.toggle_artifact).\\n#   t. action.take_control {target, player}: the monster moves to that player's first free board slot.\\nimport dataclasses as _dcs24\\nfrom dataclasses import dataclass as _dc24\\nfrom deltacards.scripted.ir import _CompileAbort as _Abort24\\nfrom deltacards.actions.base import Action as _A24, Arg as _Arg24, ActionOutcome as _AO24, ActionCall as _AC24, bind_ctx_var as _bind24\\nfrom deltacards.actions.results import ActionResult as _AR24\\nfrom deltacards.actions import standard as _STD24\\nfrom deltacards.engine import timing_windows as _TW24, modifiers as _M24\\nfrom deltacards.engine.game import Game as _Game24\\nfrom deltacards.engine.effects import EffectBase as _EB24, EffectResult as _ER24, effectify as _fx24\\nfrom deltacards.model.entity import Entity as _Ent24\\nfrom deltacards.model.cards import Card as _Card24, Monster as _Mon24\\nfrom deltacards.model.player import Player as _P24\\nfrom deltacards.model.enums import CardKeyword as _KW24, Ability as _Ab24, CardZone as _Z24, Tribe as _Tribe24\\nfrom deltacards.dsl.vars import Var as _Var24\\nimport json as _json24\\nimport operator as _op24\\n\\nWZ_LOOP_CAP = 128\\n_POSITIVE_KW24 = ('CHARGE', 'HASTE', 'TAUNT', 'KR', 'CANDY', 'ARMOR', 'TRANSPARENCY', 'INVULNERABLE', 'DARKSPAWN', 'FLOWERY_POWER')\\n\\n\\nclass _Stop24(Exception):\\n    pass\\n\\n\\nclass _Break24(Exception):\\n    pass\\n\\n\\nclass _Continue24(Exception):\\n    pass\\n\\n\\n_SIGNALS24 = {'effect.stop': _Stop24, 'effect.break': _Break24, 'effect.continue': _Continue24}\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass JumpEffect(_EB24):\\n    kind: str\\n\\n    def __call__(self, *, ctx, **kwargs):\\n        yield from ()\\n        raise _SIGNALS24[self.kind]()\\n\\n    def __repr__(self):\\n        return self.kind.split('.')[1].upper()\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass Catch24(_EB24):\\n    \\"\\"\\"Runs an effect; the jump it catches ends it quietly (stop: the power; break: the loop; continue: a round).\\"\\"\\"\\n    effect: object\\n    catches: type\\n\\n    def __post_init__(self):\\n        object.__setattr__(self, 'effect', _fx24(self.effect))\\n\\n    def __call__(self, *, ctx, **kwargs):\\n        try:\\n            return (yield from self.effect(ctx=ctx, **kwargs))\\n        except self.catches:\\n            return _ER24(success=True)\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass ForRange(_EB24):\\n    start: object\\n    end: object\\n    effect: object\\n    index_var: object = None\\n\\n    def __post_init__(self):\\n        object.__setattr__(self, 'effect', _fx24(self.effect))\\n\\n    def __call__(self, *, ctx, **kwargs):\\n        a = int(evaluate_expr(self.start, ctx=ctx, **kwargs))\\n        b = int(evaluate_expr(self.end, ctx=ctx, **kwargs))\\n        results, oks = [], []\\n        for n, i in enumerate(range(a, b + 1)):\\n            if n >= WZ_LOOP_CAP:\\n                break\\n            if self.index_var is not None:\\n                with _bind24(ctx, self.index_var.name, i):\\n                    res = yield from self.effect(ctx=ctx, **kwargs)\\n            else:\\n                res = yield from self.effect(ctx=ctx, **kwargs)\\n            oks.append(bool(res.success))\\n            results.extend(res.results)\\n        return _ER24(success=any(oks) if oks else True, results=tuple(results))\\n\\n\\ndef _has_node24(raw, names, stop_at=()):\\n    if isinstance(raw, list):\\n        return any(_has_node24(x, names, stop_at) for x in raw)\\n    if isinstance(raw, dict):\\n        if raw.get('node') in names:\\n            return True\\n        if raw.get('node') in stop_at:\\n            return False\\n        return any(_has_node24(v, names, stop_at) for k, v in raw.items() if k != 'nodeId')\\n    return False\\n\\n\\n_LOOP_NODES24 = ('effect.for', 'effect.for_each', 'effect.repeat', 'effect.while', 'effect.for_range')\\n\\n\\n# ---- per-game lists: \\"later\\" effects, timed buffs / keywords, cost changes\\ndef _g24(game):\\n    st = getattr(game, '_wz24', None)\\n    if st is None:\\n        st = {'later': [], 'timed': [], 'turn_ends': 0}\\n        try:\\n            game._wz24 = st\\n        except AttributeError:\\n            pass\\n    return st\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass LaterEffect(_EB24):\\n    when: str\\n    effect: object\\n\\n    def __post_init__(self):\\n        object.__setattr__(self, 'effect', _fx24(self.effect))\\n\\n    def __call__(self, *, ctx, **kwargs):\\n        yield from ()\\n        src = ctx.source\\n        me = getattr(src, 'controller_id', getattr(src, 'id', None))\\n        _g24(ctx.game)['later'].append({'when': self.when, 'source_id': src.id, 'player_id': me, 'effect': self.effect,\\n                                         'env': dict(ctx.env), 'vars': dict(ctx.vars), 'turn': ctx.game.turn,\\n                                         'turn_player': ctx.game.turn_player.id})\\n        return _ER24(success=True)\\n\\n\\nclass BuffFor(_A24):\\n    target: _Arg24['Card | Player'] = _Arg24(many=True)\\n    attack: _Arg24[int] = _Arg24(default=0)\\n    hp: _Arg24[int] = _Arg24(default=0)\\n    turns: _Arg24[int] = _Arg24(default=1)\\n\\n    def execute(self, target, attack, hp, turns, *, ctx, **kwargs):\\n        if not isinstance(target, _Mon24) or target.zone is not _Z24.BOARD or (not attack and not hp):\\n            return _AO24(success=False)\\n        _g24(ctx.game)['timed'].append({'kind': 'buff', 'id': target.id, 'attack': attack, 'hp': hp,\\n                                         'left': max(1, min(int(turns), 20))})\\n        return _AO24(success=True, action_calls=[_AC24(_STD24.Buff(target=target, attack=attack, hp=hp), source=ctx.source)])\\n\\n\\nclass KeywordFor(_A24):\\n    target: _Arg24['Card'] = _Arg24(many=True)\\n    keyword: _Arg24[_KW24] = _Arg24()\\n    turns: _Arg24[int] = _Arg24(default=1)\\n\\n    def execute(self, target, keyword, turns, *, ctx, **kwargs):\\n        if not isinstance(target, _Card24) or target.has_keyword(keyword):\\n            return _AO24(success=False)\\n        _g24(ctx.game)['timed'].append({'kind': 'keyword', 'id': target.id, 'keyword': keyword, 'left': max(1, min(int(turns), 20))})\\n        return _AO24(success=True, action_calls=[_AC24(_STD24.AddKeyword(target=target, keyword=keyword), source=ctx.source)])\\n\\n\\ndef _turn_end24(ctx, player):\\n    \\"\\"\\"At each turn end: timed buffs / keywords count down and undo; \\"at the end of this turn\\" effects run.\\"\\"\\"\\n    game = ctx.game\\n    st = _g24(game)\\n    keep = []\\n    for t in st['timed']:\\n        t['left'] -= 1\\n        if t['left'] > 0:\\n            keep.append(t)\\n            continue\\n        try:\\n            ent = game.entity(t['id'])\\n        except KeyError:\\n            continue\\n        if t['kind'] == 'buff':\\n            if isinstance(ent, _Mon24) and ent.zone is _Z24.BOARD:\\n                yield _STD24.Buff(target=ent, attack=-t['attack'], hp=-t['hp'], min_hp=1 if t['hp'] > 0 else None)\\n        elif isinstance(ent, _Card24) and ent.has_keyword(t['keyword']):\\n            yield _STD24.RemoveKeyword(target=ent, keyword=t['keyword'])\\n    st['timed'] = keep\\n    yield from _run_later24(game, 'turn_end', player)\\n    # cost changes that last \\"this turn\\"\\n    changed = False\\n    for p in game.players.values():\\n        lst = p.state.get('wz:costs')\\n        if lst:\\n            p.state['wz:costs'] = [c for c in lst if c['scope'] != 'this_turn']\\n            changed = True\\n    if changed:\\n        game.rules.invalidate()\\n\\n\\ndef _run_later24(game, when, player):\\n    st = _g24(game)\\n    due, keep = [], []\\n    for it in st['later']:\\n        ok = (it['when'] == when and (when != 'my_next_turn_start' or player.id == it['player_id'])\\n              and (when != 'next_turn_start' or game.turn != it['turn'] or player.id != it['turn_player']))\\n        (due if ok else keep).append(it)\\n    st['later'] = keep\\n    for it in due:\\n        yield _RunLater24(item=it)\\n\\n\\nclass _RunLater24(_A24):\\n    item: _Arg24[object] = _Arg24(raw=True)\\n\\n    def execute(self, item, *, ctx, **kwargs):\\n        try:\\n            src = ctx.game.entity(item['source_id'])\\n        except KeyError:\\n            return _AO24(success=False)\\n        return _AO24(success=True, action_calls=[_AC24(item['effect'], source=src, env=item['env'], vars=item['vars'])])\\n\\n\\ndef _wrap_window24(orig, at_start):\\n    def window(ctx, player, **kw):\\n        gen = orig(ctx=ctx, player=player, **kw)\\n        if at_start:\\n            yield from _run_later24(ctx.game, 'next_turn_start', player)\\n            yield from _run_later24(ctx.game, 'my_next_turn_start', player)\\n        sent = None\\n        try:\\n            item = gen.send(None)\\n            while True:\\n                if not at_start and isinstance(item, _STD24.AdvanceTurn):\\n                    yield from _turn_end24(ctx, player)\\n                sent = yield item\\n                item = gen.send(sent)\\n        except StopIteration as e:\\n            return e.value\\n    window._wz24 = True\\n    return window\\n\\n\\nif not getattr(_TW24.run_player_end_turn_window, '_wz24', False):\\n    _TW24.run_player_end_turn_window = _wrap_window24(_TW24.run_player_end_turn_window, False)\\n    _TW24.run_player_start_turn_window = _wrap_window24(_TW24.run_player_start_turn_window, True)\\n\\n\\n# ---- signals\\n@_dc24(slots=True, kw_only=True)\\nclass SignalResult(_AR24):\\n    history_subject_attr = 'sender'\\n    sender_id: object = None\\n    sender: object = None\\n    player_id: object = None\\n    name: str = ''\\n    value: int = 0\\n\\n\\nIR._EVENTS['wz_signal'] = IR.EventSpec(\\n    SignalResult,\\n    live_roles={'subject': ('sender_id',), 'sender': ('sender_id',), 'player': ('player_id',)},\\n    snapshot_roles={'subject': 'history_subject', 'sender': 'sender'},\\n    value_fields={'name': str, 'value': int, 'sender_id': int},\\n)\\n\\n\\nclass SendSignal(_A24):\\n    name: _Arg24[str] = _Arg24()\\n    value: _Arg24[int] = _Arg24(default=0)\\n\\n    def execute(self, name, value, *, ctx, **kwargs):\\n        src = ctx.source\\n        pid = getattr(src, 'controller_id', getattr(src, 'id', None))\\n        return _AO24(success=True, results=(SignalResult(source_id=src.id, sender_id=src.id, sender=src.to_snapshot() if hasattr(src, 'to_snapshot') else None,\\n                                                         player_id=pid, name=str(name), value=int(value or 0)),))\\n\\n\\n# ---- text\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass JoinValue(_VE):\\n    parts: tuple\\n\\n    def eval(self, ctx, **kwargs):\\n        out = []\\n        for p in self.parts:\\n            v = evaluate_expr(p, ctx=ctx, **kwargs)\\n            if isinstance(v, list):\\n                v = v[0] if v else ''\\n            out.append(str(getattr(v, 'name', v)) if v is not None else '')\\n        return ''.join(out)[:200]\\n\\n    def __repr__(self):\\n        return f'JOIN{self.parts!r}'\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass CardNamedSelector(_TS):\\n    name: object\\n\\n    def eval(self, ctx, **kwargs):\\n        n = evaluate_expr(self.name, ctx=ctx, **kwargs)\\n        try:\\n            return [ctx.game.content.cards.get_by_name(str(n))]\\n        except (KeyError, LookupError, ValueError):\\n            return []\\n\\n    def __repr__(self):\\n        return f'CARD_NAMED({self.name!r})'\\n\\n\\n# ---- card memory (tags) and shared numbers\\ndef _tag_key24(tag):\\n    return f'wz:tag:{str(tag).strip().lower()[:24]}'\\n\\n\\nclass SetTag(_A24):\\n    target: _Arg24['Entity'] = _Arg24(many=True)\\n    tag: _Arg24[str] = _Arg24()\\n    value: _Arg24[int] = _Arg24()\\n    visible: _Arg24[bool] = _Arg24(default=False)\\n\\n    def execute(self, target, tag, value, visible, *, ctx, **kwargs):\\n        if not hasattr(target, 'state'):\\n            return _AO24(success=False)\\n        k = _tag_key24(tag)\\n        target.state[k] = int(value)\\n        shown = dict(target.state.get('wz:shown') or {})\\n        if visible:\\n            shown[str(tag).strip()[:24]] = k\\n            target.state['wz:shown'] = shown\\n        return _AO24(success=True, affected=[target])\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass TagValue(_VE):\\n    selector: object\\n    tag: str\\n\\n    def eval(self, ctx, **kwargs):\\n        ents = self.selector.eval(ctx=ctx, **kwargs) if hasattr(self.selector, 'eval') else []\\n        for e in ents or ():\\n            st = getattr(e, 'state', None)\\n            if st is not None:\\n                return int(st.get(_tag_key24(self.tag), 0))\\n        return 0\\n\\n    def __repr__(self):\\n        return f'TAG({self.selector!r}, {self.tag!r})'\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass TagPredicate(_Pred):\\n    tag: str\\n    op: object\\n    value: object\\n\\n    def test(self, entity, ctx, **kwargs):\\n        st = getattr(entity, 'state', None)\\n        v = int(st.get(_tag_key24(self.tag), 0)) if st is not None else 0\\n        return bool(self.op(v, evaluate_expr(self.value, ctx=ctx)))\\n\\n    def __repr__(self):\\n        return f'TAG({self.tag!r}) {self.op.__name__} {self.value!r}'\\n\\n\\ndef _player_of24(ent, game):\\n    if isinstance(ent, _P24):\\n        return ent\\n    cid = getattr(ent, 'controller_id', None)\\n    return game.player(cid) if cid is not None else None\\n\\n\\nclass SetShared(_A24):\\n    player: _Arg24['Player'] = _Arg24()\\n    name: _Arg24[str] = _Arg24()\\n    value: _Arg24[int] = _Arg24()\\n\\n    def execute(self, player, name, value, *, ctx, **kwargs):\\n        p = _player_of24(player, ctx.game)\\n        if p is None:\\n            return _AO24(success=False)\\n        p.state[f'wz:shared:{str(name).strip().lower()[:24]}'] = int(value)\\n        return _AO24(success=True)\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass SharedValue(_VE):\\n    player: object\\n    name: str\\n\\n    def eval(self, ctx, **kwargs):\\n        ps = self.player.eval(ctx=ctx, **kwargs)\\n        p = _player_of24(ps[0], ctx.game) if ps else None\\n        return int(p.state.get(f'wz:shared:{self.name.strip().lower()[:24]}', 0)) if p is not None else 0\\n\\n    def __repr__(self):\\n        return f'SHARED({self.player!r}, {self.name!r})'\\n\\n\\n# ---- small readers\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass FatigueValue(_VE):\\n    player: object\\n\\n    def eval(self, ctx, **kwargs):\\n        ps = self.player.eval(ctx=ctx, **kwargs)\\n        p = _player_of24(ps[0], ctx.game) if ps else None\\n        # fatigue_counter is the next fatigue hit; the damage so far is 1 + 2 + \\u2026 + (counter)\\n        n = int(getattr(p, 'fatigue_counter', 0) or 0) if p is not None else 0\\n        return n * (n + 1) // 2\\n\\n    def __repr__(self):\\n        return f'FATIGUE({self.player!r})'\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass CreatorSelector(_TS):\\n    selector: object\\n\\n    def eval(self, ctx, **kwargs):\\n        out = []\\n        for c in self.selector.eval(ctx=ctx, **kwargs):\\n            cid = getattr(c, 'creator_id', None)\\n            if cid is None:\\n                continue\\n            try:\\n                out.append(ctx.game.entity(cid))\\n            except KeyError:\\n                pass\\n        return out\\n\\n    def __repr__(self):\\n        return f'CREATOR({self.selector!r})'\\n\\n\\n# ---- insteadOf: damaged, healed, drawing\\n_INSTEAD24 = ('damaged', 'healed', 'drawing')\\n\\n\\nclass _ClearBusy24(_A24):\\n    holder: _Arg24[object] = _Arg24(raw=True)\\n    key: _Arg24[str] = _Arg24(raw=True)\\n\\n    def execute(self, holder, key, *, ctx, **kwargs):\\n        holder.state.pop(key, None)\\n        return _AO24(success=True)\\n\\n\\ndef _instead_of24(game, event, subject, amount, other):\\n    \\"\\"\\"The first card in play with an \\"instead of <event>\\" power that applies: [ActionCall\\u2026] or None.\\"\\"\\"\\n    for ent in game._iter_event_sources():\\n        for ev, cond, eff in getattr(type(ent), 'wz_instead24', ()):\\n            if ev != event:\\n                continue\\n            mine = (ent.id == getattr(subject, 'id', None)) if event != 'drawing' else (getattr(subject, 'id', None) == getattr(ent, 'controller_id', None))\\n            if not mine:\\n                continue\\n            key = f'wz:busy:{event}'\\n            if ent.state.get(key):\\n                return None  # inside its own replacement: this one happens normally\\n            vars_ = {'_wz_instead_amount': amount, '_wz_instead_source': [other] if other is not None else []}\\n            if cond is not None and not bool(evaluate_expr(cond, ctx=ActionContext(game=game, source=ent, vars=dict(vars_)))):\\n                continue\\n            ent.state[key] = True\\n            return [_AC24(eff, source=ent, vars=vars_), _AC24(_ClearBusy24(holder=ent, key=key), source=ent)]\\n    return None\\n\\n\\n_i24_orig_apply_damage = _Game24.apply_damage\\n\\n\\ndef _i24_apply_damage(self, target, damage, source, kind, **kw):\\n    if damage > 0 and isinstance(target, _Mon24) and target.zone is _Z24.BOARD:\\n        calls = _instead_of24(self, 'damaged', target, damage, source)\\n        if calls:\\n            return _G19.DamageApplyResult(prevented_by='instead', extra_actions=calls)\\n    return _i24_orig_apply_damage(self, target, damage, source, kind, **kw)\\n\\n\\n_Game24.apply_damage = _i24_apply_damage\\n_i24_orig_heal = _STD24.Heal.execute\\n\\n\\ndef _i24_heal(self, target, amount, *, ctx, **kwargs):\\n    if amount > 0 and isinstance(target, (_Mon24, _P24)):\\n        calls = _instead_of24(ctx.game, 'healed', target, amount, ctx.source)\\n        if calls:\\n            return _AO24(success=True, action_calls=calls)\\n    return _i24_orig_heal(self, target, amount, ctx=ctx, **kwargs)\\n\\n\\n_STD24.Heal.execute = _i24_heal\\n_i24_orig_draw = _STD24.perform_card_draw\\n\\n\\ndef _i24_draw(player, card, reason, *, ctx):\\n    if reason not in ('game_start', 'mulligan') and getattr(card, 'zone', None) is _Z24.DECK:\\n        calls = _instead_of24(ctx.game, 'drawing', player, 1, card)\\n        if calls:\\n            return _AO24(success=True, action_calls=calls)\\n    return _i24_orig_draw(player, card, reason, ctx=ctx)\\n\\n\\n_STD24.perform_card_draw = _i24_draw\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass InsteadAmount(_VE):\\n    def eval(self, ctx, **kwargs):\\n        return int(ctx.vars.get('_wz_instead_amount', 0) or 0)\\n\\n    def __repr__(self):\\n        return 'INSTEAD_AMOUNT'\\n\\n\\n@_dc24(frozen=True, slots=True, eq=False)\\nclass InsteadSource(_TS):\\n    def eval(self, ctx, **kwargs):\\n        return list(ctx.vars.get('_wz_instead_source') or [])\\n\\n    def __repr__(self):\\n        return 'INSTEAD_SOURCE'\\n\\n\\n# ---- watchers (\\"When \\u2026 becomes true\\")\\n_W24 = {'any': False}\\n_i24_orig_resolve_one = _Game24._resolve_one\\n\\n\\ndef _i24_resolve_one(self, pending):\\n    res = _i24_orig_resolve_one(self, pending)\\n    if _W24['any']:\\n        try:\\n            sources = list(self._iter_event_sources())\\n        except Exception:  # noqa: BLE001\\n            sources = []\\n        for ent in sources:\\n            for i, (cond, eff) in enumerate(getattr(type(ent), 'wz_watchers24', ())):\\n                try:\\n                    now = bool(evaluate_expr(cond, ctx=ActionContext(game=self, source=ent)))\\n                except Exception:  # noqa: BLE001\\n                    now = False\\n                key = f'wz:watch:{i}'\\n                before = ent.state.get(key)\\n                ent.state[key] = now\\n                if now and before is False:\\n                    self.enqueue_actions(eff, source=ent)\\n    return res\\n\\n\\n_Game24._resolve_one = _i24_resolve_one\\n\\n\\n# ---- say\\nclass Say(_A24):\\n    text: _Arg24[str] = _Arg24()\\n\\n    def execute(self, text, *, ctx, **kwargs):\\n        line = str(text or '').strip()[:200]\\n        if not line:\\n            return _AO24(success=False)\\n        game = ctx.game\\n        n = getattr(game, '_wz_say_n', 0) + 1\\n        try:\\n            game._wz_say_n = n\\n        except AttributeError:\\n            pass\\n        key = f'wz-say-{n}'\\n        try:\\n            import wz_text  # Boss Mode: UC's dialogue box shows the line\\n            wz_text.ENTRIES[key] = line\\n        except ImportError:\\n            pass\\n        q = getattr(game, 'wz_dialogs', None)\\n        if q is None:\\n            q = []\\n            try:\\n                game.wz_dialogs = q\\n            except AttributeError:\\n                pass\\n        q.append({'translationId': key, 'avatar': None, 'sound': None, 'force': False})\\n        return _AO24(success=True)\\n\\n\\n# ---- cost changes\\nclass CostChange(_A24):\\n    player: _Arg24['Player'] = _Arg24()\\n    predicate: _Arg24[object] = _Arg24(raw=True)\\n    amount: _Arg24[int] = _Arg24()\\n    mode: _Arg24[str] = _Arg24(default='reduce')\\n    scope: _Arg24[str] = _Arg24(default='next_one')\\n\\n    def execute(self, player, predicate, amount, mode, scope, *, ctx, **kwargs):\\n        p = _player_of24(player, ctx.game)\\n        if p is None:\\n            return _AO24(success=False)\\n        p.state['wz:costs'] = list(p.state.get('wz:costs') or []) + [{'pred': predicate, 'amount': int(amount), 'mode': mode, 'scope': scope,\\n                                                                    'from': getattr(ctx.source, 'id', None)}]\\n        ctx.game.rules.invalidate()\\n        return _AO24(success=True)\\n\\n\\nclass _CostSource24:\\n    __slots__ = ('id', 'player')\\n\\n    def __init__(self, player):\\n        self.player = player\\n        self.id = 2_000_000_000 + int(player.id)\\n\\n    def _ok(self, c, card, game):\\n        if getattr(card, 'controller_id', None) != self.player.id or getattr(card, 'zone', None) is not _Z24.HAND:\\n            return False\\n        pred = c['pred']\\n        if pred is None:\\n            return True\\n        try:\\n            return bool(pred.test(entity=card, ctx=ActionContext(game=game, source=self.player)))\\n        except Exception:  # noqa: BLE001\\n            return False\\n\\n    def iter_modifiers(self, game):\\n        for i, c in enumerate(self.player.state.get('wz:costs') or ()):\\n            layer = _M24.CostLayer.SET if c['mode'] == 'set' else _M24.CostLayer.ADD\\n            n = c['amount']\\n            yield _M24.IntModifier(kind=_M24.ModKind.COST, layer=layer, source=self, description=f'wz cost change {i}',\\n                                   applies=lambda q, _c=c: self._ok(_c, q.card, q.game),\\n                                   apply=(lambda v, q, _n=n: _n) if c['mode'] == 'set' else (lambda v, q, _n=n: v - _n))\\n\\n\\n_i24_orig_sources = _M24.RulesEngine.iter_modifier_sources\\n\\n\\ndef _i24_sources(self):\\n    yield from _i24_orig_sources(self)\\n    for p in self.game.players.values():\\n        if p.state.get('wz:costs'):\\n            yield _CostSource24(p)\\n\\n\\n_M24.RulesEngine.iter_modifier_sources = _i24_sources\\n\\n\\ndef _i24_used_costs(game, results):\\n    for r in results or ():\\n        if type(r).__name__ != 'CardPlayedResult':\\n            continue\\n        try:\\n            card = game.entity(r.card_id)\\n            p = game.player(card.controller_id)\\n        except (KeyError, AttributeError):\\n            continue\\n        lst = p.state.get('wz:costs')\\n        if not lst:\\n            continue\\n        src = _CostSource24(p)\\n        for i, c in enumerate(lst):\\n            if c['scope'] != 'next_one' or c.get('from') == card.id:  # (the card that made it doesn't use it up)\\n                continue\\n            pred = c['pred']\\n            ok = True\\n            if pred is not None:\\n                try:\\n                    ok = bool(pred.test(entity=card, ctx=ActionContext(game=game, source=p)))\\n                except Exception:  # noqa: BLE001\\n                    ok = False\\n            if ok:\\n                p.state['wz:costs'] = lst[:i] + lst[i + 1:]\\n                game.rules.invalidate()\\n                break\\n\\n\\n_i24_prev_resolve = _Game24._resolve_one\\n\\n\\ndef _i24_resolve_costs(self, pending):\\n    res = _i24_prev_resolve(self, pending)\\n    if res:\\n        _i24_used_costs(self, res)\\n    return res\\n\\n\\n_Game24._resolve_one = _i24_resolve_costs\\n\\n\\n# ---- grant a power\\n_i24_orig_get_ability = _Ent24.get_ability\\n_i24_orig_has_ability = _Ent24.has_ability\\n\\n\\ndef _i24_get_ability(self, ability):\\n    own = _i24_orig_get_ability(self, ability)\\n    extra = (self.state.get('wz:grants') or {}).get(getattr(ability, 'value', ability)) if hasattr(self, 'state') else None\\n    if not extra:\\n        return own\\n    effs = ([own] if own is not None else []) + list(extra)\\n    out = effs[0]\\n    for e in effs[1:]:\\n        out = _fx24(out) >> _fx24(e)\\n    return out\\n\\n\\ndef _i24_has_ability(self, ability):\\n    if _i24_orig_has_ability(self, ability):\\n        return True\\n    return bool((self.state.get('wz:grants') or {}).get(getattr(ability, 'value', ability))) if hasattr(self, 'state') else False\\n\\n\\n_Ent24.get_ability = _i24_get_ability\\n_Ent24.has_ability = _i24_has_ability\\n\\n\\nclass GrantPower(_A24):\\n    target: _Arg24['Entity'] = _Arg24(many=True)\\n    ability: _Arg24[str] = _Arg24(raw=True)\\n    effect: _Arg24[object] = _Arg24(raw=True)\\n\\n    def execute(self, target, ability, effect, *, ctx, **kwargs):\\n        if not hasattr(target, 'state'):\\n            return _AO24(success=False)\\n        g = dict(target.state.get('wz:grants') or {})\\n        g[ability] = list(g.get(ability) or []) + [effect]\\n        target.state['wz:grants'] = g\\n        return _AO24(success=True, affected=[target])\\n\\n\\n# ---- deck, board, tribes, transform, artifacts\\nclass ShuffleDeck(_A24):\\n    player: _Arg24['Player'] = _Arg24()\\n\\n    def execute(self, player, *, ctx, **kwargs):\\n        p = _player_of24(player, ctx.game)\\n        cards = list(p.deck.cards) if p is not None else []\\n        if len(cards) < 2:\\n            return _AO24(success=bool(cards))\\n        ctx.game.rng.shuffle(cards)\\n        for i, c in enumerate(cards):\\n            p.deck.put(c.id, i)\\n        return _AO24(success=True)\\n\\n\\nclass MoveSlot(_A24):\\n    target: _Arg24['Monster'] = _Arg24()\\n    slot: _Arg24[int] = _Arg24()\\n\\n    def execute(self, target, slot, *, ctx, **kwargs):\\n        if not isinstance(target, _Mon24) or target.zone is not _Z24.BOARD:\\n            return _AO24(success=False)\\n        p = ctx.game.player(target.controller_id)\\n        n = p.board.MAX_CARDS\\n        slot = int(slot)\\n        if not (0 <= slot < n) or p.board[slot] is not None or slot == target.pos or _slot_blocked19(ctx.game, p, slot):\\n            return _AO24(success=False)\\n        ctx.game.move_card(target, target.controller_id, _Z24.BOARD, pos=slot)\\n        ctx.game.rules.invalidate()\\n        return _AO24(success=True, affected=[target])\\n\\n\\n_i24_orig_tribes = _Card24.tribes\\n_i24_orig_has_tribe = _Card24.has_tribe\\n\\n\\ndef _i24_tribes_of(card):\\n    base = tuple(_i24_orig_tribes.fget(card))\\n    ch = card.state.get('wz:tribes') if hasattr(card, 'state') else None\\n    if not ch:\\n        return base\\n    if ch.get('clear'):\\n        base = ()\\n    out = [t for t in base if t not in ch.get('removed', ())]\\n    out += [t for t in ch.get('added', ()) if t not in out]\\n    return tuple(out)\\n\\n\\ndef _i24_has_tribe(self, tribe):\\n    if not (hasattr(self, 'state') and self.state.get('wz:tribes')):\\n        return _i24_orig_has_tribe(self, tribe)\\n    ts = _i24_tribes_of(self)\\n    return tribe in ts or _Tribe24.ALL in ts\\n\\n\\n_Card24.tribes = property(_i24_tribes_of)\\n_Card24.has_tribe = _i24_has_tribe\\n\\n\\nclass ChangeTribe(_A24):\\n    target: _Arg24['Card'] = _Arg24(many=True)\\n    tribe: _Arg24[object] = _Arg24(default=None)\\n    mode: _Arg24[str] = _Arg24(default='add')\\n\\n    def execute(self, target, tribe, mode, *, ctx, **kwargs):\\n        if not isinstance(target, _Card24):\\n            return _AO24(success=False)\\n        ch = dict(target.state.get('wz:tribes') or {'added': (), 'removed': ()})\\n        if mode == 'clear':\\n            ch = {'clear': True, 'added': (), 'removed': ()}\\n        elif tribe is not None:\\n            t = tribe if isinstance(tribe, _Tribe24) else _Tribe24[str(tribe)]\\n            if mode == 'add':\\n                ch['added'] = tuple(x for x in ch.get('added', ()) if x != t) + (t,)\\n                ch['removed'] = tuple(x for x in ch.get('removed', ()) if x != t)\\n            else:\\n                ch['removed'] = tuple(x for x in ch.get('removed', ()) if x != t) + (t,)\\n                ch['added'] = tuple(x for x in ch.get('added', ()) if x != t)\\n        target.state['wz:tribes'] = ch\\n        ctx.game.rules.invalidate()\\n        return _AO24(success=True, affected=[target])\\n\\n\\nclass TransformKeep(_A24):\\n    target: _Arg24['Card'] = _Arg24(many=True)\\n    new_card: _Arg24['Card'] = _Arg24()\\n    keep: _Arg24[str] = _Arg24(default='none')\\n\\n    def execute(self, target, new_card, keep, *, ctx, **kwargs):\\n        calls = [_AC24(_STD24.TransformCard(target=target, new_card=new_card), source=ctx.source)]\\n        if keep == 'buffs' and isinstance(target, _Mon24) and isinstance(new_card, _Mon24):\\n            b = target.buffs\\n            if b.attack or b.max_hp or b.cost:\\n                calls.append(_AC24(_STD24.Buff(target=new_card, attack=b.attack, hp=b.max_hp, cost=b.cost), source=ctx.source))\\n        return _AO24(success=True, action_calls=calls)\\n\\n\\nclass TakeControl(_A24):\\n    target: _Arg24['Monster'] = _Arg24(many=True)\\n    player: _Arg24['Player'] = _Arg24()\\n\\n    def execute(self, target, player, *, ctx, **kwargs):\\n        p = _player_of24(player, ctx.game)\\n        if not isinstance(target, _Mon24) or target.zone is not _Z24.BOARD or p is None or target.controller_id == p.id:\\n            return _AO24(success=False)\\n        ok, pos, _why = ctx.game.resolve_summon_position(p, None)\\n        if not ok:\\n            return _AO24(success=False)\\n        ctx.game.move_card(target, p.id, _Z24.BOARD, pos=pos)\\n        ctx.game.rules.invalidate()\\n        return _AO24(success=True, affected=[target])\\n\\n\\nclass RemoveArtifact(_A24):\\n    artifact: _Arg24['Entity'] = _Arg24(many=True)\\n\\n    def execute(self, artifact, *, ctx, **kwargs):\\n        try:\\n            p = ctx.game.player(artifact.controller_id)\\n        except (KeyError, AttributeError):\\n            return _AO24(success=False)\\n        if artifact not in (p.artifacts or []):\\n            return _AO24(success=False)\\n        artifact.active = False\\n        p.artifacts = [a for a in p.artifacts if a is not artifact]\\n        ctx.game.rules.invalidate()\\n        return _AO24(success=True, affected=[artifact])\\n\\n\\nclass CopyKeywords(_A24):\\n    target: _Arg24['Card'] = _Arg24(many=True)\\n    source: _Arg24['Card'] = _Arg24(preserve_list=True)\\n    which: _Arg24[str] = _Arg24(default='positive')\\n\\n    def execute(self, target, source, which, *, ctx, **kwargs):\\n        srcs = source if isinstance(source, list) else [source]\\n        if not isinstance(target, _Card24):\\n            return _AO24(success=False)\\n        calls = []\\n        for kw in _KW24:\\n            if kw is _KW24.NONE or (which == 'positive' and kw.name not in _POSITIVE_KW24):\\n                continue\\n            if any(isinstance(s, _Card24) and s is not target and s.has_keyword(kw) for s in srcs) and not target.has_keyword(kw):\\n                calls.append(_AC24(_STD24.AddKeyword(target=target, keyword=kw), source=ctx.source))\\n        return _AO24(success=bool(calls), action_calls=calls)\\n\\n\\nfor _n24, _spec24 in {\\n    'action.copy_keywords': ActionSpec(CopyKeywords, selectors=('target', 'source'), choices=(('which', ('all', 'positive')),)),\\n    'action.buff_for': ActionSpec(BuffFor, selectors=('target',), values=('attack', 'hp', 'turns')),\\n    'action.keyword_for': ActionSpec(KeywordFor, selectors=('target',), values=('turns',), enums=(('keyword', _KW24),)),\\n    'action.send_signal': ActionSpec(SendSignal, values=('name', 'value')),\\n    'action.set_tag': ActionSpec(SetTag, selectors=('target',), values=('tag', 'value', 'visible')),\\n    'action.set_shared': ActionSpec(SetShared, selectors=('player',), values=('name', 'value')),\\n    'action.say': ActionSpec(Say, values=('text',)),\\n    'action.shuffle_deck': ActionSpec(ShuffleDeck, selectors=('player',)),\\n    'action.move_slot': ActionSpec(MoveSlot, selectors=('target',), values=('slot',)),\\n    'action.change_tribe': ActionSpec(ChangeTribe, selectors=('target',), enums=(('tribe', _Tribe24),), choices=(('mode', ('add', 'remove', 'clear')),)),\\n    'action.transform_keep': ActionSpec(TransformKeep, selectors=('target', 'new_card'), choices=(('keep', ('none', 'buffs')),)),\\n    'action.remove_artifact': ActionSpec(RemoveArtifact, selectors=('artifact',)),\\n    'action.take_control': ActionSpec(TakeControl, selectors=('target', 'player')),\\n}.items():\\n    IR._ACTIONS[_n24] = _spec24\\n\\n\\n# ---- the compiler\\n_i24_orig_effect = IRCompiler._effect\\n_i24_orig_value24 = IRCompiler._value\\n_i24_orig_selector24 = IRCompiler._selector\\n_i24_orig_predicate24 = IRCompiler._predicate\\n_i24_orig_infer24 = IRCompiler._inferred_value_type\\n_OPS24 = {'eq': _op24.eq, 'ne': _op24.ne, 'lt': _op24.lt, 'le': _op24.le, 'gt': _op24.gt, 'ge': _op24.ge}\\n_GRANT_ABILITIES24 = ('magic', 'dust', 'turn_start', 'turn_end', 'support', 'shock', 'bullseye', 'delay')\\n\\n\\ndef _txt24(self, raw, key, path, node_id, n=24):\\n    v = raw.get(key)\\n    if type(v) is not str or not v.strip() or len(v) > n:\\n        self._fail('INVALID_IR_FIELD', f'{key!r} needs 1 to {n} characters.', path=f'{path}.{key}', node_id=node_id)\\n    return v.strip()\\n\\n\\ndef _i24_effect(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node in _SIGNALS24:\\n        self._node(raw, path=path, depth=depth)\\n        return JumpEffect(node)\\n    if node == 'effect.for_range':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        a = self._value_input(raw, 'start', path=path, depth=depth, allow_target=allow_target)\\n        b = self._value_input(raw, 'end', path=path, depth=depth, allow_target=allow_target)\\n        idx = None\\n        if raw.get('indexVariable') is not None:\\n            idx = self._variable(raw['indexVariable'], path=f'{path}.indexVariable', node_id=node_id)\\n        out = ForRange(a, b, self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=allow_target), idx)\\n        return _loop_jumps24(raw, out)\\n    if node == 'effect.later':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        when = raw.get('when')\\n        if when not in ('turn_end', 'next_turn_start', 'my_next_turn_start'):\\n            self._fail('INVALID_IR_FIELD', 'when must be turn_end, next_turn_start or my_next_turn_start.', path=f'{path}.when', node_id=node_id)\\n        return LaterEffect(when, self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=False))\\n    if node == 'action.cost_change':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        pred = None\\n        if raw.get('predicate') is not None:\\n            pred = self._predicate(raw['predicate'], path=f'{path}.predicate', depth=depth + 1, allow_target=allow_target)\\n        if raw.get('mode', 'reduce') not in ('reduce', 'set') or raw.get('scope', 'next_one') not in ('next_one', 'this_turn'):\\n            self._fail('INVALID_IR_FIELD', 'mode is reduce or set; scope is next_one or this_turn.', path=path, node_id=node_id)\\n        act = CostChange(player=self._selector_input(raw, 'player', path=path, depth=depth, allow_target=allow_target),\\n                         predicate=pred, amount=self._value_input(raw, 'amount', path=path, depth=depth, allow_target=allow_target),\\n                         mode=raw.get('mode', 'reduce'), scope=raw.get('scope', 'next_one'))\\n        return _Atomic(act)\\n    if node == 'action.grant_power':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        ab = raw.get('ability')\\n        if ab not in _GRANT_ABILITIES24:\\n            self._fail('INVALID_IR_FIELD', f'ability must be one of {\\", \\".join(_GRANT_ABILITIES24)}.', path=f'{path}.ability', node_id=node_id)\\n        eff = self._effect_input(raw, 'effect', path=path, depth=depth, allow_target=False)\\n        return _Atomic(GrantPower(target=self._selector_input(raw, 'target', path=path, depth=depth, allow_target=allow_target), ability=ab, effect=eff))\\n    out = _i24_orig_effect(self, raw, path=path, depth=depth, allow_target=allow_target)\\n    if node in _LOOP_NODES24:\\n        out = _loop_jumps24(raw, out)\\n    return out\\n\\n\\ndef _loop_jumps24(raw, out):\\n    body = raw.get('effect')\\n    uses_c = _has_node24(body, ('effect.continue',), stop_at=_LOOP_NODES24)\\n    uses_b = _has_node24(body, ('effect.break',), stop_at=_LOOP_NODES24)\\n    if not (uses_b or uses_c):\\n        return out\\n    if uses_c and hasattr(out, 'effect'):\\n        out = _dcs24.replace(out, effect=Catch24(out.effect, _Continue24))\\n    return Catch24(out, _Break24) if uses_b else out\\n\\n\\ndef _i24_value(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'value.join':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        parts = raw.get('parts')\\n        if type(parts) is not list or not 1 <= len(parts) <= 8:\\n            self._fail('INVALID_IR_FIELD', 'join needs 1 to 8 parts.', path=f'{path}.parts', node_id=node_id)\\n        return JoinValue(tuple(self._value(p, path=f'{path}.parts[{i}]', depth=depth + 1, allow_target=allow_target) for i, p in enumerate(parts)))\\n    if node == 'value.tag':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        return TagValue(self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target), _txt24(self, raw, 'tag', path, node_id))\\n    if node == 'value.shared':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        return SharedValue(self._selector_input(raw, 'player', path=path, depth=depth, allow_target=allow_target), _txt24(self, raw, 'name', path, node_id))\\n    if node == 'value.fatigue':\\n        self._node(raw, path=path, depth=depth)\\n        return FatigueValue(self._selector_input(raw, 'player', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'value.instead_amount':\\n        self._node(raw, path=path, depth=depth)\\n        return InsteadAmount()\\n    return _i24_orig_value24(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _i24_infer(self, raw):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'value.join':\\n        return str\\n    if node in ('value.tag', 'value.shared', 'value.fatigue', 'value.instead_amount'):\\n        return int\\n    return _i24_orig_infer24(self, raw)\\n\\n\\ndef _i24_selector(self, raw, *, path, depth, allow_target):\\n    node = raw.get('node') if type(raw) is dict else None\\n    if node == 'selector.card_named':\\n        self._node(raw, path=path, depth=depth)\\n        return CardNamedSelector(self._value_input(raw, 'value', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'selector.creator':\\n        self._node(raw, path=path, depth=depth)\\n        return CreatorSelector(self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target))\\n    if node == 'selector.instead_source':\\n        self._node(raw, path=path, depth=depth)\\n        return InsteadSource()\\n    return _i24_orig_selector24(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\ndef _i24_predicate(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'predicate.tag_compare':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        op = _OPS24.get(raw.get('operator'))\\n        if op is None:\\n            self._fail('INVALID_IR_FIELD', 'Unknown operator.', path=f'{path}.operator', node_id=node_id)\\n        return TagPredicate(_txt24(self, raw, 'tag', path, node_id), op,\\n                            self._value_input(raw, 'value', path=path, depth=depth, allow_target=allow_target))\\n    return _i24_orig_predicate24(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._effect = _i24_effect\\nIRCompiler._value = _i24_value\\nIRCompiler._inferred_value_type = _i24_infer\\nIRCompiler._selector = _i24_selector\\nIRCompiler._predicate = _i24_predicate\\n\\n# text variables\\n_i24_orig_vars = IRCompiler._compile_variables\\n\\n\\ndef _i24_compile_variables(self, raw_variables, *args, **kwargs):\\n    texts = []\\n    if type(raw_variables) is list:\\n        fixed = []\\n        for raw in raw_variables:\\n            if type(raw) is dict and raw.get('type') == 'text':\\n                texts.append((raw.get('name'), raw.get('initial')))\\n                raw = dict(raw, type='integer')\\n                raw.pop('initial', None)\\n            fixed.append(raw)\\n        raw_variables = fixed\\n    out = _i24_orig_vars(self, raw_variables, *args, **kwargs)\\n    for name, init in texts:\\n        old = self.variables.get(name)\\n        if old is None:\\n            continue\\n        v = _Var24(str, default=str(init) if type(init) is str else '')\\n        v.name = old.name\\n        self.variables[name] = v\\n    return out\\n\\n\\nIRCompiler._compile_variables = _i24_compile_variables\\n\\n\\n# programs: stop catchers, break / continue only inside loops, insteadOf 24 events, watchers\\n_i24_orig_compile = IRCompiler.compile\\n\\n\\ndef _jumps_ok24(self, raw, path, in_loop=False):\\n    if isinstance(raw, list):\\n        for i, x in enumerate(raw):\\n            _jumps_ok24(self, x, f'{path}[{i}]', in_loop)\\n        return\\n    if not isinstance(raw, dict):\\n        return\\n    node = raw.get('node')\\n    if node in ('effect.break', 'effect.continue') and not in_loop:\\n        self._fail('JUMP_OUTSIDE_LOOP', f'\\"{node.split(\\".\\")[1]}\\" only works inside a repeat or for-every loop.', path=path, node_id=raw.get('nodeId'))\\n    for k, v in raw.items():\\n        if k != 'nodeId':\\n            _jumps_ok24(self, v, f'{path}.{k}', in_loop or (node in _LOOP_NODES24 and k == 'effect'))\\n\\n\\ndef _i24_compile(self):\\n    raw = self.entity.implementation\\n    extra_instead, watchers_raw = [], []\\n    if type(raw) is dict:\\n        try:\\n            _jumps_ok24(self, {k: raw.get(k) for k in ('abilities', 'reactions', 'insteadOf', 'watchers')}, f'{self.entity.path}.implementation')\\n        except _Abort24:\\n            return None\\n        all_instead = raw.get('insteadOf')\\n        if type(all_instead) is list:\\n            extra_instead = [it for it in all_instead if type(it) is dict and it.get('event') in _INSTEAD24]\\n            if extra_instead:\\n                raw['insteadOf'] = [it for it in all_instead if it not in extra_instead]\\n        watchers_raw = raw.get('watchers') or []\\n    try:\\n        prog = _i24_orig_compile(self)\\n    finally:\\n        if extra_instead:\\n            raw['insteadOf'] = all_instead\\n    if prog is None or type(raw) is not dict:\\n        return prog\\n    p = f'{self.entity.path}.implementation'\\n    try:\\n        inst = []\\n        seen = set()\\n        for i, it in enumerate(extra_instead):\\n            ev = it['event']\\n            if ev in seen:\\n                self._fail('INVALID_INSTEAD', f'Only one \\"instead of {ev}\\".', path=f'{p}.insteadOf')\\n            seen.add(ev)\\n            if ev == 'damaged' and self.entity.kind != 'monster':\\n                self._fail('INVALID_INSTEAD', '\\"Instead of being damaged\\" is for monsters.', path=f'{p}.insteadOf')\\n            cond = None\\n            if it.get('condition') is not None:\\n                cond = self._condition(it['condition'], path=f'{p}.insteadOf.condition', depth=1, allow_target=False)\\n            if it.get('effect') is None:\\n                self._fail('MISSING_INPUT', '\\"Instead of\\" needs something to do.', path=f'{p}.insteadOf.effect')\\n            inst.append((ev, cond, self._effect(it['effect'], path=f'{p}.insteadOf.effect', depth=1, allow_target=False)))\\n        if type(watchers_raw) is not list or len(watchers_raw) > 4:\\n            self._fail('INVALID_WATCHERS', 'watchers must be a list of at most 4.', path=f'{p}.watchers')\\n        watchers = []\\n        for i, w in enumerate(watchers_raw):\\n            if type(w) is not dict or w.get('condition') is None or w.get('effect') is None:\\n                self._fail('INVALID_WATCHERS', 'A \\"when \\u2026 becomes true\\" needs a condition and something to do.', path=f'{p}.watchers[{i}]')\\n            watchers.append((self._condition(w['condition'], path=f'{p}.watchers[{i}].condition', depth=1, allow_target=False),\\n                             self._effect(w['effect'], path=f'{p}.watchers[{i}].effect', depth=1, allow_target=False)))\\n    except _Abort24:\\n        return None\\n    if _has_node24(raw, ('effect.stop',)):\\n        abilities = {k: Catch24(v, _Stop24) for k, v in prog.abilities.items()}\\n        reactions = tuple(_dcs24.replace(r, effect=Catch24(r.effect, _Stop24)) for r in prog.reactions)\\n        changes = {'abilities': abilities, 'reactions': reactions}\\n        if hasattr(prog, 'instead'):\\n            changes['instead'] = tuple((ev, c, Catch24(e, _Stop24)) for ev, c, e in prog.instead)\\n        prog = _dcs24.replace(prog, **changes)\\n        inst = [(ev, c, Catch24(e, _Stop24)) for ev, c, e in inst]\\n        watchers = [(c, Catch24(e, _Stop24)) for c, e in watchers]\\n    if inst or watchers:\\n        base = {f.name: getattr(prog, f.name) for f in _dc_fields(type(prog))}\\n        prog = WzProgram24(**base, instead24=tuple(inst), watchers=tuple(watchers))\\n    return prog\\n\\n\\n@_dc24(frozen=True, slots=True)\\nclass WzProgram24(WzCompiledProgram):\\n    instead24: tuple = ()\\n    watchers: tuple = ()\\n\\n\\nIRCompiler.compile = _i24_compile\\n_i24_orig_make = _RT.make_scripted_type\\n\\n\\ndef _i24_make_scripted_type(base, definition, *, attributes=None):\\n    cls = _i24_orig_make(base, definition, attributes=attributes)\\n    prog = definition.program\\n    if getattr(prog, 'instead24', ()):\\n        cls.wz_instead24 = prog.instead24\\n    if getattr(prog, 'watchers', ()):\\n        cls.wz_watchers24 = prog.watchers\\n        _W24['any'] = True\\n    return cls\\n\\n\\n_RT.make_scripted_type = _i24_make_scripted_type\\n_BLD.make_scripted_type = _i24_make_scripted_type\\n\\n\\n# A visible card memory shows on the card as a counter (\\"WzCounter\\" power icon with its number). The match page\\n# (Boss Mode) draws that icon; the serializer is only there when the bridge is loaded.\\ndef _i24_counters():\\n    try:\\n        from deltacards.app.websocket import serializers as _SER\\n    except Exception:  # noqa: BLE001  (the editor's engine has no bridge)\\n        return\\n    cls = getattr(_SER, 'ViewSerializer', None)\\n    if cls is None or getattr(cls, '_wz24', False):\\n        return\\n    orig = cls.__dict__.get('_status_views')\\n    orig_fn = orig.__func__ if isinstance(orig, staticmethod) else orig\\n\\n    def _status_views(card):\\n        out = list(orig_fn(card))\\n        st = getattr(card, 'state', None)\\n        if isinstance(st, dict):\\n            for label, key in (st.get('wz:shown') or {}).items():\\n                out.append({'name': 'WzCounter', 'counter': int(st.get(key, 0)), 'displayCounter': True, 'wzLabel': label})\\n        return out\\n\\n    cls._status_views = staticmethod(_status_views)\\n    cls._wz24 = True\\n\\n\\n_i24_counters()\\nWZ_EXT_VERSION = 18\\n\\n\\n# 25. DC Editor 0.29.0: block tracing in Test my Card. Off unless TRACE['on'] is set before a pack is compiled\\n#     (Boss Mode's card test does it for DC Editor cards only). It changes nothing that's compiled: the compiler\\n#     notes which engine action each block (nodeId) became, and running that action appends\\n#     (content id, nodeId, turn) to TRACE['log'], which the page takes with trace_take(). Only actions are noted.\\nfrom deltacards.actions.base import Action as _Act25\\nfrom deltacards.scripted.ir import _CompileAbort  # noqa: F401  (items 9 and 18 catch it by this name; it was never imported)\\nfrom deltacards.engine.effects import Atomic as _Atom25\\n\\nTRACE = {'on': False, 'log': [], 'max': 400}\\n_TRACE_MAP25 = {}  # id(action) -> (content id, nodeId)\\n_TRACE_KEEP25 = []  # the noted actions, kept alive so their ids stay theirs\\n\\n_i25_orig_effect = IRCompiler._effect\\n\\n\\ndef _i25_note(obj, cid, node_id):\\n    if isinstance(obj, _Act25):\\n        act = obj\\n    else:\\n        act = getattr(obj, 'action', None)\\n        if not isinstance(act, _Act25):\\n            return\\n    if id(act) not in _TRACE_MAP25:\\n        _TRACE_MAP25[id(act)] = (cid, node_id)\\n        _TRACE_KEEP25.append(act)\\n\\n\\ndef _i25_effect(self, raw, *, path, depth, allow_target):\\n    out = _i25_orig_effect(self, raw, path=path, depth=depth, allow_target=allow_target)\\n    if TRACE['on'] and type(raw) is dict and isinstance(raw.get('nodeId'), str) and str(raw.get('node', '')).startswith('action.'):\\n        try:\\n            _i25_note(out, getattr(self.entity, 'content_id', None), raw['nodeId'])\\n        except Exception:  # noqa: BLE001  (tracing never stops a card from compiling)\\n            pass\\n    return out\\n\\n\\nIRCompiler._effect = _i25_effect\\n_i25_orig_atomic = _Game24._resolve_atomic_action\\n\\n\\ndef _i25_resolve_atomic(self, pending, *args, **kwargs):\\n    hit = _TRACE_MAP25.get(id(pending.action)) if _TRACE_MAP25 else None\\n    if hit is None:\\n        return _i25_orig_atomic(self, pending, *args, **kwargs)\\n    before = len(self.action_log)\\n    out = _i25_orig_atomic(self, pending, *args, **kwargs)\\n    if len(self.action_log) > before:  # it ran (not only split into one step per target, nor fizzled)\\n        log = TRACE['log']\\n        log.append({'cid': hit[0], 'node': hit[1], 'turn': getattr(self, 'turn', None)})\\n        if len(log) > TRACE['max']:\\n            del log[:len(log) - TRACE['max']]\\n    return out\\n\\n\\n_Game24._resolve_atomic_action = _i25_resolve_atomic\\n\\n\\ndef trace_take():\\n    \\"\\"\\"The steps since the last call (and forgets them).\\"\\"\\"\\n    out = list(TRACE['log'])\\n    TRACE['log'].clear()\\n    return out\\n\\n\\ndef trace_reset():\\n    TRACE['log'].clear()\\n    _TRACE_MAP25.clear()\\n    _TRACE_KEEP25.clear()\\n\\n\\nWZ_EXT_VERSION = 19\\n\\n\\n# 26. Custom souls and spells of several souls (Wizascript 1.10.0, 2026-12-24).\\n#   a. A spell's definition may have \\"wzSouls\\": the souls it belongs to, by name (\\"PATIENCE\\") or by the UUID of a custom\\n#      soul (its \\"soulId\\" may be such a UUID too). A spell of several souls counts as a spell of each of them, everywhere\\n#      the game compares souls (deck building, \\"a spell of your soul\\", \\"another soul's spell\\"); it's drawn as the first one.\\n#   b. An artifact whose definition has \\"wzSoul\\": {\\"spells\\": [soul, ...]} becomes a Soul: its blocks run as the soul's\\n#      passive. Its id is soul_key(uuid). \\"spells\\" = other souls whose spells its decks may also have. Those spells still\\n#      belong to their own soul, so effects that ask for a card's soul don't change. Its counter is shown by the player's name.\\nimport re as _re26\\nfrom deltacards.model.souls import Soul as _Soul26\\n\\n_SOUL_UUID26 = _re26.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')\\n\\n\\ndef soul_key(soul):\\n    \\"\\"\\"The engine's (and the page's) name of a soul: a custom soul's UUID -> WZS..., others as they are.\\"\\"\\"\\n    return 'WZS' + soul.replace('-', '').upper() if _SOUL_UUID26.match(soul) else soul\\n\\n\\nclass MultiSoul(str):\\n    \\"\\"\\"The soul of a spell that belongs to several: reads as the first one, equals each of them.\\"\\"\\"\\n\\n    def __new__(cls, first, souls=()):\\n        self = str.__new__(cls, first)\\n        self.souls = frozenset(str(s) for s in souls) | {str.__str__(self)}\\n        return self\\n\\n    def __getnewargs__(self):\\n        return str.__str__(self), tuple(self.souls)\\n\\n    def __eq__(self, other):\\n        if isinstance(other, MultiSoul):\\n            return bool(self.souls & other.souls)\\n        return isinstance(other, str) and other in self.souls\\n\\n    def __ne__(self, other):\\n        return not self == other\\n\\n    __hash__ = str.__hash__\\n\\n\\ndef _souls26(raw, what):\\n    if type(raw) is not list or len(raw) > 60 or any(type(s) is not str or not (_SOUL_UUID26.match(s) or _re26.match(r'^[A-Z][A-Z_]{1,40}$', s)) for s in raw):\\n        raise ValueError(f'{what} must be a list of souls.')\\n    return list(dict.fromkeys(soul_key(s) for s in raw))\\n\\n\\n_i26_orig_parse = _VAL._parse_definition\\n\\n\\ndef _i26_parse(raw, kind, *, limits, base):\\n    if type(raw) is dict and kind == 'spell':\\n        souls = raw.get('wzSouls')\\n        if souls is None and type(raw.get('soulId')) is str and _SOUL_UUID26.match(raw['soulId']):\\n            souls = [raw['soulId']]\\n        if souls:\\n            souls = _souls26(souls, 'wzSouls')\\n            for s in souls:\\n                if not s.startswith('WZS') and s not in base.souls:\\n                    raise ValueError('Spell uses an unknown Soul.')\\n            out = _i26_orig_parse(dict(raw, soulId=None), kind, limits=limits, base=base)\\n            out['soulId'] = souls[0] if len(souls) == 1 else MultiSoul(souls[0], souls)\\n            return out\\n    if type(raw) is dict and kind == 'artifact' and raw.get('wzSoul') is not None:\\n        spells = _souls26((raw['wzSoul'].get('spells') if type(raw['wzSoul']) is dict else None) or [], 'wzSoul.spells')\\n        out = _i26_orig_parse(dict(raw, rarity='LEGENDARY', questGoal=None, initialCounter=raw.get('initialCounter') or 0), kind, limits=limits, base=base)\\n        out['wzSoul'] = tuple(spells)\\n        return out\\n    return _i26_orig_parse(raw, kind, limits=limits, base=base)\\n\\n\\n_VAL._parse_definition = _i26_parse\\n\\n\\nclass ScriptedSoul(_Soul26):\\n    __slots__ = ('counter', 'active')\\n    initial_counter = 0\\n    wz_spell_souls = ()\\n\\n    def __init__(self, id, controller_id):\\n        super().__init__(id, controller_id)\\n        self.counter = self.initial_counter\\n        self.active = True\\n\\n\\n_i26_orig_build_artifact = _BLD._build_artifact_registration\\n\\n\\ndef _i26_build_artifact(entity, assigned_id, program):\\n    reg = _i26_orig_build_artifact(entity, assigned_id, program)\\n    d = entity.definition\\n    if d.get('wzSoul') is None:\\n        return reg\\n    key = soul_key(entity.content_id)\\n    impl = _BLD.make_scripted_type(\\n        ScriptedSoul, _SDef(content_id=entity.content_id, kind=entity.kind, program=program),\\n        attributes={'definition_id': key, 'name': d['name'], 'initial_counter': d['initialCounter'], 'wz_spell_souls': d['wzSoul']})\\n    return _dcs.replace(reg, kind='soul', content_id=key, implementation=impl,\\n                        presentation=_BLD._presentation(kind='soul', content_id=key, definition=d, image=_BLD._scripted_image(d['image'])))\\n\\n\\n_BLD._build_artifact_registration = _i26_build_artifact\\n\\n\\n# c. value.soul {soul}: a soul, to compare a card's or a player's soul with (a name, or a custom soul's UUID).\\n_i26_orig_value = IRCompiler._value\\n\\n\\ndef _i26_value(self, raw, *, path, depth, allow_target):\\n    if type(raw) is dict and raw.get('node') == 'value.soul':\\n        _, node_id = self._node(raw, path=path, depth=depth)\\n        try:\\n            return LiteralValue(_souls26([raw.get('soul')], 'soul')[0])\\n        except ValueError:\\n            self._fail('UNKNOWN_SOUL', 'Pick a soul.', path=f'{path}.soul', node_id=node_id)\\n    return _i26_orig_value(self, raw, path=path, depth=depth, allow_target=allow_target)\\n\\n\\nIRCompiler._value = _i26_value\\n\\n\\ndef soul_takes(soul_type, card_soul):\\n    \\"\\"\\"Whether a deck of this soul may have a spell of card_soul: its own, or one of a soul it lists.\\"\\"\\"\\n    return card_soul == soul_type.definition_id or any(card_soul == s for s in getattr(soul_type, 'wz_spell_souls', ()))\\n\\n\\nWZ_EXT_VERSION = 20\\n\\n# 27. More for the Card Gallery's cards (Wizascript 1.10.0, 2026-12-25). The first part is the same as in gallery-boss/cards.py:\\n#     both can be loaded in a match, and whichever comes first installs it (deltacards.actions.results._wz27).\\n#   a. Events: wz_turn_ended (a player's turn ends, after their Turn end effects), wz_program (a Program effect was paid;\\n#      amount), wz_candy_healed (Candy healed a monster; amount).\\n#   b. action.take_less {target, amount}: takes that much less DMG from all sources, until Silenced or off the board.\\n#      action.random_magic {}: a random non-TOKEN monster's Magic, with this as its source and a random target.\\n#   c. implementation.wzRules: lends {affects: predicate, keywords: [..]} (ally monsters that fit have them while this is on\\n#      the board); paysProgram n (ally Program effects costing up to n deal DMG to this instead of spending G); locksCards\\n#      condition (this card's player can't play cards while it's true); fromHand true (its reactions work from the hand too).\\n# ---- shared engine pieces (batch 4; the same block is item 27 of Wizascript's wz_ir_ext.py: whichever loads first installs it)\\nimport deltacards.engine.timing_windows as _tw27\\nimport deltacards.actions.results as _res27\\nfrom deltacards.actions.base import ActionContext as _Ctx27, evaluate_expr as _eval27, Action as _Action27, ActionCall as _Call27, ActionOutcome as _Outcome27, Arg as _Arg27\\nfrom deltacards.actions.standard import SpendGold as _Spend27, Hit as _Hit27, AdvanceTurn as _Advance27, TriggerAbility as _Trigger27\\nfrom deltacards.engine.game import Game as _Game27\\nfrom deltacards.engine.modifiers import RulesEngine as _Rules27, IntModifier as _Mod27, ModKind as _Kind27, DamageLayer as _DLayer27\\nfrom deltacards.model.cards import Card as _Card27, Monster as _Monster27\\nfrom deltacards.model.enums import Ability as _Ab27, CardKeyword as _Kw27, CardStatusId as _St27, CardZone as _Zone27\\n\\n\\ndef _install27():\\n    from dataclasses import dataclass\\n    from typing import ClassVar\\n    from deltacards.model.entity import Entity\\n\\n    # \\"a turn ends\\" (either player's; after their Turn end effects) and \\"a Program effect is triggered\\", as events\\n    @dataclass(slots=True, kw_only=True)\\n    class TurnEndedResult(_res27.ActionResult):\\n        history_player_id_attr: ClassVar[str | None] = 'player_id'\\n        player_id: object\\n\\n    @dataclass(slots=True, kw_only=True)\\n    class ProgramTriggeredResult(_res27.ActionResult):\\n        history_player_id_attr: ClassVar[str | None] = 'player_id'\\n        player_id: object\\n        amount: int\\n\\n    # Candy heals its monster directly at the end of its owner's turn (no healing event): told here, for \\"whenever this is healed\\"\\n    @dataclass(slots=True, kw_only=True)\\n    class CandyHealedResult(_res27.ActionResult):\\n        history_player_id_attr: ClassVar[str | None] = 'player_id'\\n        player_id: object\\n        monster_id: int\\n        amount: int\\n\\n    class AnnounceCandy(_Action27):\\n        healed: _Arg27[object] = _Arg27(raw=True)\\n\\n        def execute(self, healed, *, ctx, **kwargs):\\n            return _Outcome27(success=True, presentation_results=(), results=[\\n                CandyHealedResult(source_id=m.id, player_id=m.controller_id, monster_id=m.id, amount=n) for m, n in healed])\\n\\n    class AnnounceTurnEnd(_Action27):\\n        player: _Arg27['Player'] = _Arg27()\\n\\n        def execute(self, player, *, ctx, **kwargs):\\n            return _Outcome27(success=True, results=[TurnEndedResult(source_id=player.id, player_id=player.id)], presentation_results=())\\n\\n    orig_end = _tw27.run_player_end_turn_window\\n\\n    def end_window(ctx, player):\\n        candy = [(m, m.hp_missing) for m in player.board.cards if m.keywords & _Kw27.CANDY]\\n        gen, sent, first = orig_end(ctx, player), None, True\\n        while True:\\n            try:\\n                item = gen.send(sent)\\n            except StopIteration:\\n                return\\n            if first:\\n                first = False\\n                healed = [(m, before - m.hp_missing) for m, before in candy if before > m.hp_missing]\\n                if healed:\\n                    yield AnnounceCandy(healed=healed)\\n            if isinstance(item, _Advance27):\\n                yield AnnounceTurnEnd(player=player)\\n            sent = yield item\\n\\n    _tw27.run_player_end_turn_window = end_window\\n    import deltacards.actions.standard as std\\n    if hasattr(std, 'run_player_end_turn_window'):\\n        std.run_player_end_turn_window = end_window\\n\\n    # Rules a card's class can carry (blocks: implementation \\"wzRules\\"):\\n    #   wz_pays_program = 5             ally Program effects costing up to that deal DMG to this instead of spending G\\n    #   wz_lends = (predicate, keywords)  ally monsters the predicate fits have these keywords while this is on the board\\n    #   wz_locks_cards = condition      while it's true, this card's player can't play cards\\n    #   wz_from_hand = True             its event reactions also work from its owner's hand\\n    for name, value in (('wz_pays_program', 0), ('wz_lends', None), ('wz_locks_cards', None), ('wz_from_hand', False)):\\n        setattr(Entity, name, value)\\n    orig_spend = _Spend27.execute\\n\\n    def spend(self, player, amount, allow_partial, reason, card, is_generated, *, ctx, **kwargs):\\n        if reason != 'program':\\n            return orig_spend(self, player, amount, allow_partial, reason, card, is_generated, ctx=ctx, **kwargs)\\n        paid = next((m for m in player.board.cards if 0 < amount <= m.wz_pays_program and not m.silenced), None)\\n        note = lambda: ProgramTriggeredResult(source_id=ctx.source.id, player_id=player.id, amount=amount)\\n        if paid is not None:\\n            return _Outcome27(success=True, results=[note()], presentation_results=(), affected=[player],\\n                              action_calls=[_Call27(_Hit27(target=paid, damage=amount), source=ctx.source)])\\n        out = orig_spend(self, player, amount, allow_partial, reason, card, is_generated, ctx=ctx, **kwargs)\\n        if out.success:\\n            shown = list(out.results)\\n            out.results = [*shown, note()]\\n            out.presentation_results = shown\\n        return out\\n\\n    _Spend27.execute = spend\\n\\n    # \\"takes N less DMG\\": a status, so Silence and leaving the board end it and exact copies keep it. It shows as a number on the card.\\n    tough = object.__new__(_St27)\\n    tough._name_, tough._value_, tough.__objclass__, tough._sort_order_ = 'WZ_TOUGH', 'wz_tough', _St27, 99   # (shown as the Armor icon with its number)\\n    try:\\n        import wz_text   # Boss Mode's own texts: what hovering the icon says\\n        wz_text.ENTRIES['status-wz-tough'] = \\"This monster takes that much less {{DMG}} from all sources. (Positive status effect)\\"\\n    except ImportError:\\n        pass\\n\\n    class ToughMods:\\n        def __init__(self, card, n):\\n            self.id, self.card, self.n = card.id, card, n\\n\\n        def iter_modifiers(self, game):\\n            card, n = self.card, self.n\\n            yield _Mod27(kind=_Kind27.DAMAGE, layer=_DLayer27.ADD, source=card, description=f'Takes {n} less DMG',\\n                         applies=lambda q: q.target is card, apply=lambda dmg, q: dmg - n)\\n\\n    orig_sources = _Rules27.iter_modifier_sources\\n\\n    def sources(self):\\n        yield from orig_sources(self)\\n        for player in self.game.players.values():\\n            for card in player.board.cards:\\n                n = card.statuses.get(tough, 0)\\n                if n:\\n                    yield ToughMods(card, n)\\n\\n    _Rules27.iter_modifier_sources = sources\\n\\n    class TakeLess(_Action27):\\n        target: _Arg27['Monster'] = _Arg27(many=True)\\n        amount: _Arg27[int] = _Arg27()\\n\\n        def execute(self, target, amount, *, ctx, **kwargs):\\n            if not isinstance(target, _Monster27) or target.zone is not _Zone27.BOARD or amount <= 0:\\n                return _Outcome27(success=False)\\n            target.set_status(tough, target.statuses.get(tough, 0) + amount)\\n            return _Outcome27(success=True, affected=[target])\\n\\n    # keywords a card lends its allies\\n    def aura_of(card):\\n        out = _Kw27.NONE\\n        if isinstance(card, _Monster27) and card.zone is _Zone27.BOARD and card.game is not None:\\n            for o in card.game.players[card.controller_id].board.cards:\\n                lends = o.wz_lends\\n                if lends is not None and not o.__dict__.get('_wz_kw', _Kw27.NONE) & _Kw27.SILENCED \\\\\\n                        and lends[0].test(entity=card, ctx=_Ctx27(game=card.game, source=o)):\\n                    out |= lends[1]\\n        return out\\n\\n    def get_kw(self):\\n        own = self.__dict__.get('_wz_kw', _Kw27.NONE)\\n        return own | aura_of(self)\\n\\n    def set_kw(self, value):\\n        own = self.__dict__.get('_wz_kw', _Kw27.NONE)\\n        lent = aura_of(self) & ~own if hasattr(self, '_zone') and hasattr(self, 'game') else _Kw27.NONE\\n        self.__dict__['_wz_kw'] = value & ~lent\\n\\n    _Card27.keywords = property(get_kw, set_kw)\\n    orig_add = _Card27.add_keyword\\n\\n    def add_keyword(self, keyword):\\n        self.__dict__['_wz_kw'] = self.__dict__.get('_wz_kw', _Kw27.NONE) | keyword   # really its own, aura or not\\n        self._invalidate_rules()\\n\\n    _Card27.add_keyword = add_keyword\\n\\n    orig_exact = _Card27.copy_exact_state_from\\n\\n    def copy_exact(self, other):\\n        orig_exact(self, other)\\n        self.__dict__['_wz_kw'] = other.__dict__.get('_wz_kw', _Kw27.NONE) & ~_Kw27.HASTE   # not what an aura lent it\\n        self._invalidate_rules()\\n\\n    _Card27.copy_exact_state_from = copy_exact\\n\\n    orig_can = _Game27.can_play_from_hand\\n\\n    def can_play(self, player, card_id, pos=None):\\n        for e in (*player.artifacts, *player.board.cards):\\n            if e.wz_locks_cards is not None and getattr(e, 'active', True) and not getattr(e, 'silenced', False) \\\\\\n                    and bool(_eval27(e.wz_locks_cards, ctx=_Ctx27(game=self, source=e))):\\n                return False, 'cannot_play'\\n        return orig_can(self, player, card_id, pos)\\n\\n    _Game27.can_play_from_hand = can_play\\n\\n    orig_events = _Game27._iter_event_sources_of_player\\n\\n    def event_sources(self, player, board_only=False):\\n        yield from orig_events(self, player, board_only)\\n        if not board_only:\\n            for c in list(player.hand.cards):\\n                if c.wz_from_hand:\\n                    yield c\\n\\n    _Game27._iter_event_sources_of_player = event_sources\\n\\n    # a random monster's Magic, as if \`source\` had it: random target, random choices\\n    class RandomMagic(_Action27):\\n        def execute(self, *, ctx, **kwargs):\\n            game, me = ctx.game, ctx.source\\n            if not isinstance(me, _Card27):\\n                return _Outcome27(success=False)\\n            player = game.player(me.controller_id)\\n            pool = []\\n            for t in game.content.cards.templates:\\n                if t.id >= 1_000_000 or t.type.name != 'MONSTER' or t.rarity.name == 'TOKEN':\\n                    continue\\n                pool.append(t)\\n            rng = game.rng\\n            for _ in range(200):\\n                t = rng.choice(pool)\\n                donor = game.create_card(t.id, controller_id=player.id, creator_id=me.id, creator_base_identity=me.base_identity)\\n                effect = donor.get_ability(_Ab27.MAGIC)\\n                if effect is None:\\n                    continue\\n                target = None\\n                if donor.targets is not None:\\n                    options = [o for o in game.play_target_options(card=donor, player=player) if o is not me]\\n                    if not options:\\n                        continue\\n                    target = rng.choice(options)\\n                return _Outcome27(success=True, affected=[me], action_calls=[\\n                    _Call27(effect, source=me, env={'target': target, 'loop_copy': None, '_auto_choose': True, 'wz_magic_of': t.name})])\\n            return _Outcome27(success=False)\\n\\n    # a spell of several souls: its soul reads as the first one and equals each of them (like wz_ir_ext 26)\\n    class MultiSoul(str):\\n        def __new__(cls, first, souls=()):\\n            self = str.__new__(cls, first)\\n            self.souls = frozenset(str.__str__(s) for s in souls) | {str.__str__(self)}\\n            return self\\n\\n        def __getnewargs__(self):\\n            return str.__str__(self), tuple(self.souls)\\n\\n        def __eq__(self, other):\\n            if hasattr(other, 'souls'):\\n                return bool(self.souls & other.souls)\\n            return isinstance(other, str) and other in self.souls\\n\\n        def __ne__(self, other):\\n            return not self == other\\n\\n        __hash__ = str.__hash__\\n\\n    class Wz27:\\n        pass\\n    api = Wz27()\\n    api.MultiSoul, api.CandyHealed = MultiSoul, CandyHealedResult\\n    api.TurnEnded, api.ProgramTriggered, api.TOUGH, api.TakeLess, api.RandomMagic = \\\\\\n        TurnEndedResult, ProgramTriggeredResult, tough, TakeLess, RandomMagic\\n    _res27._wz27 = api\\n\\n\\nif not hasattr(_res27, '_wz27'):\\n    _install27()\\nWZ27 = _res27._wz27\\n\\n# the blocks for the pieces above\\nIR._EVENTS['wz_turn_ended'] = IR.EventSpec(WZ27.TurnEnded, live_roles={'subject': ('player_id',), 'player': ('player_id',)}, snapshot_roles={}, value_fields={})\\nIR._EVENTS['wz_program'] = IR.EventSpec(WZ27.ProgramTriggered, live_roles={'subject': ('player_id',), 'player': ('player_id',)}, snapshot_roles={}, value_fields={'amount': int})\\nIR._EVENTS['wz_candy_healed'] = IR.EventSpec(WZ27.CandyHealed, live_roles={'subject': ('monster_id',), 'monster': ('monster_id',), 'player': ('player_id',)}, snapshot_roles={}, value_fields={'amount': int, 'monster_id': int})\\nIR._ACTIONS['action.take_less'] = ActionSpec(WZ27.TakeLess, selectors=('target',), values=('amount',))\\nIR._ACTIONS['action.random_magic'] = ActionSpec(WZ27.RandomMagic)\\n_RULES27 = {'lends': ('monster',), 'paysProgram': ('monster',), 'locksCards': ('monster', 'artifact'), 'fromHand': ('monster', 'spell')}\\n_i27_orig_compile = IRCompiler.compile\\n\\n\\ndef _i27_compile(self):\\n    prog = _i27_orig_compile(self)\\n    raw = self.entity.implementation\\n    rules = raw.get('wzRules') if type(raw) is dict else None\\n    if prog is None or rules is None:\\n        return prog\\n    p = f'{self.entity.path}.implementation.wzRules'\\n    out = {}\\n    try:\\n        if type(rules) is not dict or not rules:\\n            self._fail('INVALID_RULES', 'wzRules must say at least one rule.', path=p)\\n        for k, v in rules.items():\\n            if self.entity.kind not in _RULES27.get(k, ()):\\n                self._fail('INVALID_RULES', f'{k!r} isn\\\\'t a rule for a {self.entity.kind}.', path=p)\\n            if k == 'lends':\\n                kws = v.get('keywords') if type(v) is dict else None\\n                if type(kws) is not list or not kws or any(x not in _Kw27.__members__ or x in ('NONE', 'SILENCED') for x in kws):\\n                    self._fail('INVALID_RULES', 'Pick the keywords it gives.', path=f'{p}.lends.keywords')\\n                flags = _Kw27.NONE\\n                for x in kws:\\n                    flags |= _Kw27[x]\\n                if v.get('affects') is None:\\n                    self._fail('MISSING_INPUT', 'Say which ally monsters get them.', path=f'{p}.lends.affects')\\n                out['wz_lends'] = (self._predicate(v['affects'], path=f'{p}.lends.affects', depth=1, allow_target=False), flags)\\n            elif k == 'paysProgram':\\n                if type(v) is not int or not 1 <= v <= 99:\\n                    self._fail('INVALID_RULES', 'The highest cost it pays must be 1-99.', path=f'{p}.paysProgram')\\n                out['wz_pays_program'] = v\\n            elif k == 'locksCards':\\n                out['wz_locks_cards'] = self._condition(v, path=f'{p}.locksCards', depth=1, allow_target=False)\\n            elif v is True:\\n                out['wz_from_hand'] = True\\n    except _Abort24:\\n        return None\\n    base = {f.name: getattr(prog, f.name) for f in _dc_fields(type(prog))}\\n    return WzProgram27(**base, rules27=out)\\n\\n\\n@_dc24(frozen=True, slots=True)\\nclass WzProgram27(WzProgram24):\\n    rules27: object = None\\n\\n\\nIRCompiler.compile = _i27_compile\\n_i27_orig_make = _RT.make_scripted_type\\n\\n\\ndef _i27_make_scripted_type(base, definition, *, attributes=None):\\n    cls = _i27_orig_make(base, definition, attributes=attributes)\\n    for k, v in (getattr(definition.program, 'rules27', None) or {}).items():\\n        setattr(cls, k, v)\\n    return cls\\n\\n\\n_RT.make_scripted_type = _i27_make_scripted_type\\n_BLD.make_scripted_type = _i27_make_scripted_type\\n\\nWZ_EXT_VERSION = 21\\n";
   const PYREACT_PY = "# Probe 1: turn Python event handlers (@on_event methods) into scripted-IR reactions.\\n#\\n# Each handler is run symbolically: \`res\`, \`self\` and \`game\` are stand-ins that hand back Deltacards\\n# DSL objects (EVENT values, event selectors, SELF.x ...). Every \`if\` on a symbolic value is a\\n# decision; all true/false combinations are explored (depth-first), and every path that returns an\\n# effect becomes one reaction: condition = AND of that path's decisions, effect = the returned DSL.\\n# Conditions are built so they can never crash while being checked (the IR's AND does not\\n# short-circuit): facts about an event card are written as \\"this card, filtered by ..., exists\\".\\nimport ast, builtins, dataclasses, copy, inspect, operator, textwrap, types as _types\\nfrom deltacards.dsl import core as D\\nfrom deltacards.dsl.events import EVENT, EventValue\\nfrom deltacards.dsl.selectors import RESOLVE_ENTITY, ResolveEntitySelector\\nfrom deltacards.dsl import values as V\\nfrom deltacards.actions.base import Action\\nfrom deltacards.scripted import ir as IR\\nfrom deltacards.model.cards import Monster, Spell, Card\\nfrom deltacards.model.player import Player\\nfrom deltacards.model.entity import EventHandler\\n\\nMAX_PATHS = 64\\n\\n\\nclass Unsupported(Exception):\\n    pass\\n\\n\\n# ---------------------------------------------------------------- symbolic stand-ins\\nclass RoleId(D.ValueExpr):\\n    \\"\\"\\"res.<role>_id: the id of an entity taking part in the event.\\"\\"\\"\\n    __slots__ = ('role', 'path', 'snap')\\n\\n    def __init__(self, role, path, snap):\\n        object.__setattr__(self, 'role', role)\\n        object.__setattr__(self, 'path', path)\\n        object.__setattr__(self, 'snap', snap)\\n\\n    def eval(self, ctx, entity=None, **kw):\\n        raise Unsupported('symbolic id evaluated')\\n\\n    def live(self):\\n        return RESOLVE_ENTITY(EventValue(self.path))\\n\\n    def ident(self):  # safe selector for identity tests (snapshot: None -> nobody)\\n        return EVENT.select(self.snap) if self.snap else self.live()\\n\\n    __hash__ = object.__hash__\\n\\n\\nclass EntAttr(V.SelectorAttrValue):\\n    \\"\\"\\"An attribute of an event card (may be a player, may be gone): compared by filtering.\\"\\"\\"\\n    __slots__ = ()\\n\\n\\nclass Fact:\\n    \\"\\"\\"A comparison whose false side is written with the opposite operator (reads better as blocks).\\"\\"\\"\\n    __slots__ = ('sel', 'left', 'op', 'right')\\n\\n    def __init__(self, sel, left, op, right):\\n        self.sel, self.left, self.op, self.right = sel, left, op, right\\n\\n    def dsl(self, truth):\\n        op = self.op if truth else _NEG[self.op]\\n        p = D.ComparisonPredicate(self.left, op, self.right)\\n        return p if self.sel is None else self.sel & p\\n\\n\\nclass Lit:\\n    \\"\\"\\"A yes/no fact: \`sel\` has someone in it (or not, when positive is False).\\"\\"\\"\\n    __slots__ = ('sel', 'positive')\\n\\n    def __init__(self, sel, positive=True):\\n        self.sel, self.positive = sel, positive\\n\\n    def __bool__(self):\\n        v = BR.decide(self.sel)\\n        return v if self.positive else not v\\n\\n    def __invert__(self):\\n        return Lit(self.sel, not self.positive)\\n\\n\\ndef _safe_sels():\\n    from deltacards.dsl import selectors as S\\n    out = set()\\n    for n in ('SELF', 'YOU', 'OPPONENT', 'TURN_PLAYER'):\\n        out.add(id(getattr(S, n)))\\n    return out\\n\\n\\nclass Ctx:\\n    \\"\\"\\"Per-catalog helpers (predicates built through the IR compiler so they translate back).\\"\\"\\"\\n\\n    def __init__(self, oracle, catalog):\\n        self.o = oracle\\n        self.C = catalog\\n        from deltacards.dsl import selectors as S\\n        self.S = S\\n        self.safe = _safe_sels()\\n        self.cand = {}\\n        for key, (val, _ty) in IR._CANDIDATE_VALUES.items():\\n            if key not in IR._SELECTOR_ATTRIBUTES:  # base stats (wz_ir_ext 14) have no live-attribute twin\\n                continue\\n            attr = IR._SELECTOR_ATTRIBUTES[key][0]\\n            self.cand[attr] = val\\n        for key, attr in (('baseCost', 'base_cost'), ('baseAttack', 'base_attack'), ('baseHp', 'base_hp')):\\n            if key in IR._CANDIDATE_VALUES:  # card.base.cost (wz_ir_ext 14)\\n                self.cand[attr] = IR._CANDIDATE_VALUES[key][0]\\n        self.names = {}\\n        for t in self.C.cards._by_id.values():\\n            self.names.setdefault(t.name, []).append(t.id)\\n\\n    def pred(self, raw):\\n        out = self.o.compile('predicate', raw)\\n        if type(out).__name__ == '_Fail':\\n            raise Unsupported(f'predicate {raw}')\\n        return out\\n\\n    def is_safe(self, sel):\\n        return id(sel) in self.safe\\n\\n\\nCX = None  # set by translate_handlers\\n\\n\\nclass Ent:\\n    \\"\\"\\"A game entity. Safe ones (SELF, YOU, TURN_PLAYER) give plain values; event cards give EntAttr.\\"\\"\\"\\n\\n    def __init__(self, sel, safe):\\n        self._sel, self._safe = sel, safe\\n\\n    @property\\n    def actions(self):\\n        return self._sel\\n\\n    def _g(self):\\n        \\"\\"\\"The selector narrowed by any isinstance() already true on this path. The IR's AND checks every\\n        part, so 'defender is a monster AND its rarity ...' must not read rarity from a player.\\"\\"\\"\\n        return self._sel if self._safe else BR.guards.get(repr(self._sel), self._sel)\\n\\n    def _attr(self, a):\\n        return V.SelectorAttrValue(self._sel, a) if self._safe else EntAttr(self._g(), a)\\n\\n    def __getattr__(self, name):\\n        if name.startswith('_'):\\n            raise AttributeError(name)\\n        if name in ('id', 'cost', 'attack', 'hp', 'max_hp', 'hp_missing', 'age', 'pos', 'controller_id',\\n                    'creator_id', 'gold', 'turn', 'counter', 'quest_goal', 'template_id', 'name', 'rarity', 'slot_id'):\\n            return self._attr(name)\\n        if name == 'template':\\n            return _Template(self)\\n        if name == 'buffs':\\n            return _BuffsP(self)\\n        if name == 'base':\\n            return _BaseP(self)\\n        if name == 'controller':\\n            if self._sel is CX.S.SELF:\\n                return Ent(CX.S.YOU, True)\\n            return Ent(_of('controller', self._sel), False)\\n        if name == 'opponent':\\n            if self._sel is CX.S.YOU:\\n                return Ent(CX.S.OPPONENT, True)\\n            return Ent(_of('opponent', self._sel), self._safe)\\n        if name == 'slot_id':\\n            return self._attr('slot_id')\\n        if name in ('board', 'hand', 'deck', 'dustpile') and self._safe:\\n            return _ZoneP(self._sel, name.upper())\\n        if name == 'zone':\\n            return _ZoneAttr(self)\\n        if name == 'soul' and self._safe:  # player.soul.id: the player's soul\\n            return _SoulP(self._sel)\\n        if name in ('is_generated', 'generated'):\\n            return Lit(self._g() & CX.pred({'node': 'predicate.generated', 'generated': True}))\\n        if name == 'silenced':\\n            return Lit(self._g() & CX.pred({'node': 'predicate.has_status', 'status': 'SILENCED'}))\\n        raise Unsupported(f'entity.{name}')\\n\\n    def __eq__(self, other):  # \`x is None\` / \`x is y\` (is -> == when run symbolically)\\n        if isinstance(other, SelfP):\\n            other = Ent(CX.S.SELF, True)\\n        if other is None:\\n            if self._safe:\\n                return False\\n            return Lit(self._sel, False)\\n        if isinstance(other, Ent):\\n            return Lit(self._sel & other._sel)\\n        return NotImplemented\\n\\n    def __ne__(self, other):\\n        r = self.__eq__(other)\\n        if r is NotImplemented:\\n            return r\\n        return (not r) if isinstance(r, bool) else ~r\\n\\n    __hash__ = object.__hash__\\n\\n    def get_status(self, st):\\n        return _StatusP(self, st)\\n\\n    def has_tribe(self, t):\\n        return Lit(self._g() & CX.pred({'node': 'predicate.has_tribe', 'tribe': t.name}))\\n\\n    def has_ability(self, a):\\n        return Lit(self._g() & CX.pred({'node': 'predicate.has_ability', 'ability': a.name}))\\n\\n    def has_keyword(self, k):\\n        return Lit(self._g() & CX.pred({'node': 'predicate.has_keyword', 'keyword': k.name}))\\n\\n    def has_status(self, s, *a):\\n        return Lit(self._g() & CX.pred({'node': 'predicate.has_status', 'status': s.name}))\\n\\n\\ndef _of(kind, sel):\\n    \\"\\"\\"CONTROLLER_OF / OPPONENT_OF through the IR compiler, so the result translates back.\\"\\"\\"\\n    import deltacards.scripted.ir as _ir\\n    fn = getattr(_ir, 'CONTROLLER_OF' if kind == 'controller' else 'OPPONENT_OF')\\n    return fn(sel)\\n\\n\\nclass _StatusP:\\n    \\"\\"\\"entity.get_status(X) compared with 0: 'has X' / 'doesn't have X'.\\"\\"\\"\\n    def __init__(self, ent, st):\\n        self.e, self.st = ent, st\\n\\n    def _has(self):\\n        return Lit(self.e._g() & CX.pred({'node': 'predicate.has_status', 'status': self.st.name}))\\n\\n    def __gt__(self, o):\\n        if o == 0:\\n            return self._has()\\n        raise Unsupported('status amount compared')\\n\\n    def __ge__(self, o):\\n        if o == 1:\\n            return self._has()\\n        raise Unsupported('status amount compared')\\n\\n    def __eq__(self, o):\\n        if o == 0:\\n            return ~self._has()\\n        raise Unsupported('status amount compared')\\n\\n    __hash__ = object.__hash__\\n\\n\\nclass _ZoneAttr:\\n    \\"\\"\\"card.zone == CardZone.X: 'is in a hand / on a board ...' (either player's).\\"\\"\\"\\n    def __init__(self, ent):\\n        self.e = ent\\n\\n    def _in(self, zone):\\n        S = CX.S\\n        sel = S.ZoneSelector(zone=zone, player=S.YOU) | S.ZoneSelector(zone=zone, player=S.OPPONENT)\\n        return Lit(self.e._g() & InSelector(sel))\\n\\n    def __eq__(self, z):\\n        return self._in(z)\\n\\n    def __ne__(self, z):\\n        return ~self._in(z)\\n\\n    __hash__ = object.__hash__\\n\\n\\nclass _Template:\\n    def __init__(self, ent):\\n        self.e = ent\\n\\n    def __eq__(self, other):  # card.template is self.template: same card (template id)\\n        if isinstance(other, _Template):\\n            return self.e._attr('template_id') == other.e._attr('template_id')\\n        return NotImplemented\\n\\n    def __ne__(self, other):\\n        if isinstance(other, _Template):\\n            return self.e._attr('template_id') != other.e._attr('template_id')\\n        return NotImplemented\\n\\n    __hash__ = object.__hash__\\n\\n    def __getattr__(self, name):\\n        if name == 'name':\\n            return self.e._attr('name')\\n        if name == 'rarity':\\n            return self.e._attr('rarity')\\n        if name == 'id':\\n            return self.e._attr('template_id')\\n        if name == 'tribes':\\n            raise Unsupported('template.tribes')\\n        if name in ('cost', 'attack', 'hp', 'soul_id'):  # the card as printed (wz_ir_ext 17l)\\n            return _detail(self.e, {'cost': 'printedCost', 'attack': 'printedAttack', 'hp': 'printedHp', 'soul_id': 'soul'}[name])\\n        raise Unsupported(f'template.{name}')\\n\\n\\nclass Res:\\n    def __init__(self, ev):\\n        self.ev = ev\\n        self.spec = IR._EVENTS[ev]\\n\\n    def __getattr__(self, name):\\n        sp = self.spec\\n        # attacker_id is also a plain number since wz_ir_ext 14; Python handlers use it as the attacker\\n        if name in sp.value_fields and name != 'attacker_id':\\n            return EventValue((name,))\\n        roles = [r for r, path in sp.live_roles.items() if path == (name,)]\\n        roles.sort(key=lambda r: r == 'subject')  # prefer the named role ('attacker') over 'subject'\\n        if roles:\\n            role = roles[0]\\n            snap = sp.snapshot_roles.get(role)\\n            return RoleId(role, (name,), snap if snap and snap != 'history_subject' else None)\\n        for role, field in sp.snapshot_roles.items():\\n            if field == name:\\n                return Ent(EVENT.select(field), False)\\n        if name == 'turn_player_id':\\n            return V.SelectorAttrValue(CX.S.TURN_PLAYER, 'id')\\n        raise Unsupported(f'event detail res.{name} (not exposed to blocks for {self.ev})')\\n\\n\\nclass SelfP:\\n    def __init__(self, cls):\\n        object.__setattr__(self, '_cls', cls)\\n\\n    def __getattr__(self, name):\\n        cls = self._cls\\n        if name == 'actions':\\n            return CX.S.SELF\\n        if name == 'state':\\n            raise Unsupported('per-card memory (self.state)')\\n        if name == 'silenced':      # a Silenced monster hears no events, and a disabled artifact neither: these checks are always passed\\n            return False\\n        if name == 'active':\\n            return True\\n        if name in cls.__dict__ or any(name in c.__dict__ for c in cls.__mro__[1:] if c.__module__.startswith('deltacards.content')):\\n            v = getattr(cls, name)\\n            if isinstance(v, _types.FunctionType):\\n                return _types.MethodType(symbolic(v), self)\\n            return v\\n        return getattr(Ent(CX.S.SELF, True), name)\\n\\n    def has_tribe(self, t): return Ent(CX.S.SELF, True).has_tribe(t)\\n    def has_ability(self, a): return Ent(CX.S.SELF, True).has_ability(a)\\n    def has_keyword(self, k): return Ent(CX.S.SELF, True).has_keyword(k)\\n\\n\\nclass _PlayersP:\\n    def __init__(self, game):\\n        self.g = game\\n\\n    def __getitem__(self, x):\\n        return self.g.entity(x)\\n\\n\\ndef _detail(ent, d):\\n    import wz_ir_ext as _W  # (17l) printed stats, buffs, soul\\n    return _W.CardDetailValue(ent._g() if not ent._safe else ent._sel, d)\\n\\n\\nclass _SoulP:\\n    def __init__(self, player):\\n        self.p = player\\n\\n    def __getattr__(self, name):\\n        if name == 'id':\\n            from deltacards.dsl.history import PLAYER_SOUL\\n            return PLAYER_SOUL(player=self.p)\\n        raise Unsupported(f'soul.{name}')\\n\\n\\nclass _BuffsP:\\n    \\"\\"\\"card.buffs.attack / .max_hp: what buffs added (value.card_detail bonusAttack / bonusHp).\\"\\"\\"\\n    def __init__(self, ent):\\n        self.e = ent\\n\\n    def __getattr__(self, name):\\n        if name == 'attack':\\n            return _detail(self.e, 'bonusAttack')\\n        if name in ('max_hp', 'hp'):\\n            return _detail(self.e, 'bonusHp')\\n        raise Unsupported(f'buffs.{name}')\\n\\n\\nclass GameP:\\n    def __getattr__(self, name):\\n        if name == 'turn_player':\\n            return Ent(CX.S.TURN_PLAYER, True)\\n        if name == 'log_by_type':\\n            return _LogP()\\n        if name == 'turn':\\n            return _GameTurn()\\n        if name == 'players':  # game.players[some_id]: same as game.player(some_id)\\n            return _PlayersP(self)\\n        raise Unsupported(f'game.{name}')\\n\\n    def entity(self, x):\\n        if isinstance(x, RoleId):\\n            return Ent(x.live(), False)\\n        if type(x) is V.SelectorAttrValue and x.attr == 'id' and CX.is_safe(x.selector):\\n            return Ent(x.selector, True)\\n        if type(x) is V.SelectorAttrValue and x.attr == 'controller_id' and x.selector is CX.S.SELF:\\n            return Ent(CX.S.YOU, True)\\n        if isinstance(x, EntAttr) and x.attr == 'id':\\n            sp = IR._EVENTS[BR.ev]\\n            sel = x.selector\\n            path = getattr(sel, 'path', None)\\n            for role, field in sp.snapshot_roles.items():\\n                if path == (field,) and role in sp.live_roles and role != 'subject':\\n                    return Ent(RESOLVE_ENTITY(EventValue(sp.live_roles[role])), False)\\n        raise Unsupported('game.entity(<computed>)')\\n\\n    def player(self, x):\\n        return self.entity(x)\\n\\n    def active_enchantments(self, player):\\n        if isinstance(player, Ent) and player._safe:\\n            import deltacards.scripted.ir as _ir\\n            return Coll(_ir.ENCHANTMENTS_OF(player._sel))\\n        raise Unsupported('enchantments of a computed player')\\n\\n\\n# ---------------------------------------------------------------- the decision recorder\\nclass Brancher:\\n    def __init__(self):\\n        self.forced, self.trace, self.guards = [], [], {}\\n\\n    def decide(self, x):\\n        cond = canon(x)\\n        if isinstance(cond, bool):\\n            return cond\\n        key = _fact_key(cond)\\n        if key is not None:  # the same fact asked twice in one run gets the same answer (\`a and b\` reads a twice)\\n            for c, v in self.trace:\\n                if _fact_key(c) == key:\\n                    return v\\n        k = len(self.trace)\\n        v = self.forced[k] if k < len(self.forced) else True\\n        self.trace.append((cond, v))\\n        return v\\n\\n\\nBR = Brancher()\\n\\n\\ndef _fact_key(c):\\n    try:\\n        from dsl2ir import norm\\n    except ImportError:\\n        from wz_dsl2ir import norm\\n    try:\\n        if isinstance(c, Fact):\\n            return ('F', repr(norm(c.dsl(True))))\\n        if isinstance(c, tuple) and c and c[0] == 'not':\\n            return ('N', repr(norm(c[1])))\\n        if type(c).__name__ == '_KindFact':\\n            return ('K', c.kind)\\n        return ('P', repr(norm(c)))\\n    except Exception:  # noqa\\n        return None\\n\\n_NEG = {operator.eq: operator.ne, operator.ne: operator.eq, operator.lt: operator.ge, operator.ge: operator.lt,\\n        operator.le: operator.gt, operator.gt: operator.le}\\n_OPS = {operator.eq: operator.ne, operator.ne: operator.eq, operator.lt: operator.gt, operator.gt: operator.lt,\\n        operator.le: operator.ge, operator.ge: operator.le}\\n\\n\\ndef CX_fields(role_id):\\n    return IR._EVENTS[BR.ev].value_fields\\n\\n\\ndef _un(x):\\n    return x.value if isinstance(x, D.LiteralValue) else x\\n\\n\\ndef canon(x):\\n    \\"\\"\\"-> a DSL condition (Predicate / selector / bool ValueExpr), possibly wrapped ('not', c).\\"\\"\\"\\n    if isinstance(x, HistFact):\\n        return x\\n    if isinstance(x, Lit):\\n        return x.sel if x.positive else ('not', x.sel)\\n    if isinstance(x, D.ComparisonPredicate):\\n        a, op, b = _un(x.left), x.op, _un(x.right)\\n        sym = lambda v: isinstance(v, (RoleId, EntAttr))\\n        if sym(b) and not sym(a):\\n            a, b, op = b, a, (_OPS.get(op) or op)\\n        if isinstance(a, RoleId):\\n            if op not in (operator.eq, operator.ne):\\n                raise Unsupported('ordering of ids')\\n            pos = op is operator.eq\\n            if b is None:\\n                if not a.snap:\\n                    raise Unsupported(f'res.{a.path[0]} is None')\\n                return canon(Lit(EVENT.select(a.snap), not pos))\\n            if isinstance(b, RoleId):\\n                return canon(Lit(a.ident() & b.ident(), pos))\\n            if type(b) is V.SelectorAttrValue and b.attr == 'id' and not a.snap and a.path[0] in CX_fields(a):\\n                return Fact(None, EventValue(a.path), op, b)\\n            if type(b) in (V.SelectorAttrValue, EntAttr) and b.attr == 'id':\\n                return canon(Lit(a.ident() & b.selector, pos))\\n            if type(b) is V.SelectorAttrValue and b.attr == 'controller_id' and b.selector is CX.S.SELF:\\n                return canon(Lit(a.ident() & CX.S.YOU, pos))\\n            raise Unsupported(f'id compared with {b!r}')\\n        if isinstance(a, EntAttr):\\n            if a.attr == 'slot_id' and type(b) is V.SelectorAttrValue and b.attr == 'slot_id' and CX.is_safe(b.selector):\\n                # same board slot: same position and same side as the slot of SELF\\n                if op not in (operator.eq, operator.ne):\\n                    raise Unsupported('ordering of slots')\\n                slot = CX.S.SlotOfSelector(b.selector)\\n                f = a.selector & D.ComparisonPredicate(CX.cand['pos'], operator.eq, V.SelectorAttrValue(slot, 'pos')) \\\\\\n                    & D.ComparisonPredicate(CX.cand['controller_id'], operator.eq, V.SelectorAttrValue(slot, 'controller_id'))\\n                return canon(Lit(f, op is operator.eq))\\n            cand = CX.cand.get(a.attr)\\n            if cand is None:\\n                raise Unsupported(f'compare event card {a.attr}')\\n            if isinstance(b, EntAttr):\\n                raise Unsupported('two event-card attributes compared')\\n            if a.attr == 'name' and isinstance(b, str):\\n                from deltacards.dsl.history import TEMPLATE_NAME\\n                if op not in (operator.eq, operator.ne):\\n                    raise Unsupported('ordering of names')\\n                return Fact(a.selector, TEMPLATE_NAME, op, D.LiteralValue(b))\\n            if op in _NEG:\\n                return Fact(a.selector, cand, op, D.to_value(clean(b)))\\n            return canon(Lit(a.selector & D.ComparisonPredicate(cand, op, D.to_value(clean(b))), True))\\n        if x.op in _NEG:\\n            return Fact(None, clean(x.left), x.op, clean(x.right))\\n        return D.ComparisonPredicate(clean(x.left), x.op, clean(x.right))\\n    if isinstance(x, (RoleId,)):\\n        raise Unsupported('id used as yes/no')\\n    if isinstance(x, EntAttr):\\n        cand = CX.cand.get(x.attr)\\n        if cand is None:\\n            raise Unsupported(f'event card {x.attr} as yes/no')\\n        return canon(Lit(x.selector & D.ComparisonPredicate(cand, operator.eq, D.LiteralValue(True))))\\n    return clean(x)\\n\\n\\n# ---------------------------------------------------------------- turning results into plain DSL\\ndef clean(o, depth=0):\\n    if depth > 60:\\n        raise Unsupported('too deep')\\n    c = lambda v: clean(v, depth + 1)\\n    if isinstance(o, RoleId):\\n        return o.live()\\n    if isinstance(o, EntAttr) and o.attr in ('base_cost', 'base_attack', 'base_hp'):  # card.base.cost as a value\\n        return V.SelectorBaseStatValue(c(o.selector), o.attr[5:])\\n    if isinstance(o, EntAttr):\\n        return V.SelectorAttrValue(c(o.selector), o.attr)\\n    if type(o).__name__ == 'CardDetailValue':\\n        return type(o)(c(o.selector), o.detail)\\n    if isinstance(o, Ent):\\n        return o._sel\\n    if isinstance(o, (Lit, SelfP, GameP, Res, _Template)):\\n        raise Unsupported(f'{type(o).__name__} used inside an effect')\\n    if isinstance(o, (D.ComparisonPredicate, D.BinaryValue)):  # operands are values: an id stays an id\\n        val = lambda v: V.SelectorAttrValue(_un(v).live(), 'id') if isinstance(_un(v), RoleId) else c(v)\\n        n = copy.copy(o)\\n        object.__setattr__(n, 'left', val(o.left))\\n        object.__setattr__(n, 'right', val(o.right))\\n        return n\\n    if isinstance(o, ResolveEntitySelector):\\n        inner = _un(o.entity_id)\\n        if isinstance(inner, RoleId):\\n            return inner.live()\\n        if type(inner) is V.SelectorAttrValue and inner.attr == 'id':\\n            return c(inner.selector)\\n        return ResolveEntitySelector(c(o.entity_id))\\n    if isinstance(o, D.LiteralValue):\\n        v = _un(o)\\n        if isinstance(v, (RoleId, EntAttr, Ent)):\\n            return c(v)\\n        return o\\n    if isinstance(o, Action):\\n        n = copy.copy(o)\\n        n._exprs = {k: c(v) for k, v in o._exprs.items()}\\n        return n\\n    if isinstance(o, (list, tuple)):\\n        return type(o)(c(v) for v in o)\\n    if isinstance(o, dict):\\n        return {k: c(v) for k, v in o.items()}\\n    if dataclasses.is_dataclass(o) and not isinstance(o, type) and type(o).__module__.startswith('deltacards'):\\n        ch = {}\\n        for f in dataclasses.fields(o):\\n            v = getattr(o, f.name)\\n            nv = c(v)\\n            if nv is not v:\\n                ch[f.name] = nv\\n        if not ch:\\n            return o\\n        n = copy.copy(o)\\n        for k, v in ch.items():\\n            object.__setattr__(n, k, v)\\n        return n\\n    return o\\n\\n\\n# ---------------------------------------------------------------- running a handler symbolically\\nclass _IsToEq(ast.NodeTransformer):\\n    def visit_Call(self, node):\\n        self.generic_visit(node)\\n        f = node.func\\n        if isinstance(f, ast.Name) and f.id in ('sum', 'any') and len(node.args) == 1 and isinstance(node.args[0], ast.GeneratorExp):\\n            g = node.args[0]\\n            if len(g.generators) == 1 and isinstance(g.generators[0].target, ast.Name):\\n                comp = g.generators[0]\\n                conds = list(comp.ifs) + ([g.elt] if f.id == 'any' else [])\\n                test = conds[0] if len(conds) == 1 else (ast.BoolOp(op=ast.And(), values=conds) if conds else ast.Constant(True))\\n                body = ast.IfExp(test=test, body=ast.Constant(True) if f.id == 'any' else g.elt, orelse=ast.Constant(None))\\n                lam = ast.Lambda(args=ast.arguments(posonlyargs=[], args=[ast.arg(arg=comp.target.id)], kwonlyargs=[],\\n                                                    kw_defaults=[], defaults=[]), body=body)\\n                return ast.Call(func=ast.Name(id='__wz_' + f.id, ctx=ast.Load()), args=[lam, comp.iter], keywords=[])\\n        return node\\n\\n    def visit_For(self, node):\\n        # for x in coll: (if c: continue)* ; n += 1   ->   n += sum(1 for x in coll if not c ...)\\n        self.generic_visit(node)\\n        body = node.body\\n        if (not node.orelse and isinstance(node.target, ast.Name) and body and isinstance(body[-1], ast.AugAssign)\\n                and isinstance(body[-1].op, ast.Add) and isinstance(body[-1].value, ast.Constant) and body[-1].value.value == 1\\n                and isinstance(body[-1].target, ast.Name)\\n                and all(isinstance(st, ast.If) and not st.orelse and len(st.body) == 1 and isinstance(st.body[0], ast.Continue)\\n                        for st in body[:-1])):\\n            expr = ast.Constant(1)\\n            for st in reversed(body[:-1]):\\n                expr = ast.IfExp(test=st.test, body=ast.Constant(None), orelse=expr)\\n            lam = ast.Lambda(args=ast.arguments(posonlyargs=[], args=[ast.arg(arg=node.target.id)], kwonlyargs=[],\\n                                                kw_defaults=[], defaults=[]), body=expr)\\n            total = ast.Call(func=ast.Name(id='__wz_sum', ctx=ast.Load()), args=[lam, node.iter], keywords=[])\\n            return ast.AugAssign(target=ast.Name(id=body[-1].target.id, ctx=ast.Store()), op=ast.Add(), value=total)\\n        return node\\n\\n    def visit_Tuple(self, node):\\n        self.generic_visit(node)\\n        if node.elts and all(isinstance(e, ast.Starred) for e in node.elts) and isinstance(node.ctx, ast.Load):\\n            return ast.Call(func=ast.Name(id='__wz_union', ctx=ast.Load()), args=[e.value for e in node.elts], keywords=[])\\n        return node\\n\\n    def visit_Compare(self, node):\\n        self.generic_visit(node)\\n        node.ops = [ast.Eq() if isinstance(op, ast.Is) else ast.NotEq() if isinstance(op, ast.IsNot) else op for op in node.ops]\\n        return node\\n\\n\\ndef _sym_isinstance(x, classes):\\n    if isinstance(x, (Ent, SelfP)):\\n        sel = x._sel if isinstance(x, Ent) else CX.S.SELF\\n        cl = classes if isinstance(classes, tuple) else (classes,)\\n        parts = []\\n        for k in cl:\\n            if k is Monster:\\n                parts.append(sel & CX.pred({'node': 'predicate.is_monster'}))\\n            elif k is Spell:\\n                parts.append(sel & CX.pred({'node': 'predicate.is_spell'}))\\n            elif k is Player:\\n                parts.append(sel & CX.S.ALL_PLAYERS)\\n            elif k is Card:\\n                parts.append(sel & (CX.pred({'node': 'predicate.is_monster'}) | CX.pred({'node': 'predicate.is_spell'})))\\n            else:\\n                raise Unsupported(f'isinstance(..., {k.__name__})')\\n        s = parts[0]\\n        for p in parts[1:]:\\n            s = s | p\\n        v = bool(Lit(s))\\n        if v and isinstance(x, Ent) and not x._safe:\\n            BR.guards[repr(x._sel)] = s\\n        return v\\n    if isinstance(x, (RoleId, EntAttr, HistFact)):   # plain Python would say False here, and quietly drop that whole path\\n        raise Unsupported('isinstance() of an event value')\\n    return builtins.isinstance(x, classes)\\n\\n\\n_SYMCACHE = {}\\nSYM_GLOBALS = {}  # extra names for symbolic runs (aura.py adds IntModifier)\\n\\n\\n# ---------------------------------------------------------------- the game's log (\\"cards you played this game\\")\\nclass _BaseP:\\n    \\"\\"\\"card.base.cost: the card's printed stats (BASE_COST ...), compared like its other stats.\\"\\"\\"\\n    def __init__(self, ent):\\n        self.e = ent\\n\\n    def __getattr__(self, name):\\n        if name in ('cost', 'attack', 'hp'):\\n            return EntAttr(self.e._g(), 'base_' + name)\\n        raise Unsupported(f'base.{name}')\\n\\n\\nclass _LogP:\\n    def __getitem__(self, result_type):\\n        return HistColl(result_type)\\n\\n\\nclass HistColl:\\n    \\"\\"\\"game.log_by_type[X]: the recorded results of X, counted / checked like a set of cards.\\"\\"\\"\\n    def __init__(self, result_type):\\n        self.result_type = result_type\\n\\n    def __iter__(self):\\n        raise Unsupported('python loop over the game log')\\n\\n\\nclass _GameTurn:\\n    \\"\\"\\"game.turn (only compared with an entry's turn).\\"\\"\\"\\n    def __eq__(self, other):\\n        if isinstance(other, _HistTag) and other.what == 'turn':\\n            return other.__eq__(self)\\n        raise Unsupported('game.turn compared')\\n\\n    __hash__ = object.__hash__\\n\\n\\nclass HistFact:\\n    \\"\\"\\"A fact about a log entry that the history selector itself expresses: whose it is, which turn.\\"\\"\\"\\n    __slots__ = ('what', 'value')\\n\\n    def __init__(self, what, value):\\n        self.what, self.value = what, value\\n\\n    def __bool__(self):\\n        return BR.decide(self)\\n\\n    def __repr__(self):\\n        return f'HIST({self.what}={self.value!r})'\\n\\n\\nclass _NotHist:\\n    def __init__(self, f):\\n        self.f = f\\n\\n    def __bool__(self):\\n        return not bool(self.f)\\n\\n\\nclass _HistTag:\\n    def __init__(self, what):\\n        self.what = what\\n\\n    def __eq__(self, other):\\n        S = CX.S\\n        if self.what == 'player' and type(other) is V.SelectorAttrValue and other.attr == 'controller_id' and other.selector is S.SELF:\\n            return HistFact('player', 'you')\\n        if self.what == 'turn' and isinstance(other, _GameTurn):\\n            return HistFact('turn', 'this')\\n        if self.what == 'turn_player' and type(other) is V.SelectorAttrValue and other.attr == 'id' and other.selector is S.TURN_PLAYER:\\n            return HistFact('turn_player', 'this')\\n        raise Unsupported(f'log entry {self.what} compared with {other!r}')\\n\\n    def __ne__(self, other):\\n        return _NotHist(self.__eq__(other))\\n\\n    __hash__ = object.__hash__\\n\\n\\nclass HistRes:\\n    \\"\\"\\"One entry of game.log_by_type[...] while counting: its card is the entry's subject.\\"\\"\\"\\n    def __init__(self, mark, result_type):\\n        self._mark, self._rt = mark, result_type\\n\\n    def __getattr__(self, name):\\n        if name.startswith('_'):\\n            raise AttributeError(name)\\n        if name == 'player_id':\\n            return _HistTag('player')\\n        if name == 'turn':\\n            return _HistTag('turn')\\n        if name == 'turn_player_id':\\n            return _HistTag('turn_player')\\n        if name == 'card' and getattr(self._rt, 'history_subject_attr', None) == 'card':\\n            return Ent(self._mark, False)\\n        if name in ('is_played', 'has_need_condition', 'need_fulfilled'):\\n            from deltacards.dsl.history import HistoryAttrValue\\n            return Lit(self._mark & D.ComparisonPredicate(HistoryAttrValue(name), operator.eq, D.LiteralValue(True)))\\n        raise Unsupported(f'log entry .{name}')\\n\\n\\n# ---------------------------------------------------------------- collections (\\"for monster in your board\\")\\nclass Mark(D.TargetSelector):\\n    \\"\\"\\"Stands for 'the one being looked at' (an element of a collection, an aura's subject).\\"\\"\\"\\n    __slots__ = ('name',)\\n\\n    def __init__(self, name):\\n        object.__setattr__(self, 'name', name)\\n\\n    def eval(self, ctx, **kw):\\n        raise Unsupported('symbolic element evaluated')\\n\\n    def __repr__(self):\\n        return f'<{self.name}>'\\n\\n    __hash__ = object.__hash__\\n\\n\\nclass Coll:\\n    def __init__(self, sel):\\n        self.sel = sel\\n\\n    def __iter__(self):\\n        raise Unsupported('python loop over cards')\\n\\n\\nclass _ZoneP:\\n    def __init__(self, player, zone):\\n        self.player, self.zone = player, zone\\n\\n    @property\\n    def cards(self):\\n        from deltacards.model.enums import CardZone as _CZ\\n        return Coll(CX.S.ZoneSelector(zone=getattr(_CZ, self.zone), player=self.player))\\n\\n\\ndef mentions(o, mark, depth=0):\\n    if o is mark:\\n        return True\\n    if depth > 60:\\n        return False\\n    if isinstance(o, Fact):\\n        return any(mentions(x, mark, depth + 1) for x in (o.sel, o.left, o.right))\\n    if isinstance(o, tuple):\\n        return any(mentions(x, mark, depth + 1) for x in o)\\n    if isinstance(o, Action):\\n        return any(mentions(v, mark, depth + 1) for v in o._exprs.values())\\n    if dataclasses.is_dataclass(o) and not isinstance(o, type):\\n        return any(mentions(getattr(o, f.name), mark, depth + 1) for f in dataclasses.fields(o))\\n    return False\\n\\n\\ndef _true_pred():\\n    return None\\n\\n\\ndef sel_pred(sel, mark):\\n    \\"\\"\\"A selector built on \`mark\` (mark & SELF, mark filtered by \\u2026) -> the predicate it applies to mark.\\"\\"\\"\\n    if sel is mark:\\n        return []\\n    S = CX.S\\n    if type(sel) is D.FilterSelector:\\n        base = sel_pred(sel.inner, mark)\\n        return None if base is None else base + [sel.pred]\\n    if type(sel) is D.UnionSelector:  # isinstance(x, (Monster, Spell)): \\"is a monster or a spell\\"\\n        l, r = sel_pred(sel.left, mark), sel_pred(sel.right, mark)\\n        if l is None or r is None or not l or not r:\\n            return None\\n        join = lambda ps: ps[0] if len(ps) == 1 else __import__('functools').reduce(lambda a, b: a & b, ps)\\n        return [join(l) | join(r)]\\n    if type(sel) is D.IntersectionSelector:\\n        base = sel_pred(sel.left, mark)\\n        if base is None:\\n            return None\\n        r = sel.right\\n        if r is S.ALL_PLAYERS:\\n            return base + [InSelector(S.ALL_PLAYERS)]\\n        if any(r is x for x in (S.SELF, S.YOU, S.OPPONENT, S.TURN_PLAYER)) or not mentions(r, mark):\\n            return base + [D.ComparisonPredicate(CX.cand['id'], operator.eq, V.SelectorAttrValue(r, 'id'))\\n                           if any(r is x for x in (S.SELF, S.YOU, S.OPPONENT, S.TURN_PLAYER)) else InSelector(r)]\\n    return None\\n\\n\\ndef InSelector(sel):\\n    import wz_ir_ext as WX\\n    return WX.InSelectorPredicate(sel)\\n\\n\\ndef _pkey(p):\\n    try:\\n        from dsl2ir import norm\\n    except ImportError:\\n        from wz_dsl2ir import norm\\n    return repr(norm(p))\\n\\n\\ndef lit_pred(c, truth, mark, known=()):\\n    \\"\\"\\"Fact c (with value truth) about \`mark\` -> a list of predicates (AND), or None if it isn't one.\\n    known: predicates already required (a negated check drops those: \\"not (a monster with Armor)\\" after\\n    \\"is a monster\\" reads \\"doesn't have Armor\\").\\"\\"\\"\\n    if isinstance(c, Fact):\\n        if c.sel is None:\\n            return None\\n        return sel_pred(c.dsl(truth), mark)\\n    neg = isinstance(c, tuple) and c[0] == 'not'\\n    sel = c[1] if neg else c\\n    if not isinstance(sel, D.TargetSelector):\\n        return None\\n    parts = sel_pred(sel, mark)\\n    if parts is None:\\n        return None\\n    holds = truth != neg\\n    if holds:\\n        return parts\\n    kk = {_pkey(k) for k in known}\\n    parts = [x for x in parts if _pkey(x) not in kk] or parts\\n    p = parts[0]\\n    for x in parts[1:]:\\n        p = p & x\\n    return [D.NotPredicate(p)]\\n\\n\\ndef and_preds(parts):\\n    out, seen = [], set()\\n    for p in parts:\\n        k = _pkey(p)\\n        if k not in seen:\\n            seen.add(k); out.append(p)\\n    if not out:\\n        return None\\n    p = out[0]\\n    for x in out[1:]:\\n        p = D.AndPredicate(p, x)\\n    return p\\n\\n\\ndef enumerate_paths(run):\\n    \\"\\"\\"All decision paths of run() (nested-safe): [(trace, result)].\\"\\"\\"\\n    saved = (BR.forced, BR.trace, BR.guards)\\n    out = []\\n    try:\\n        forced, n = [], 0\\n        while True:\\n            n += 1\\n            if n > MAX_PATHS:\\n                raise Unsupported('too many branches')\\n            BR.forced, BR.trace, BR.guards = list(forced), [], {}\\n            res = run()\\n            trace = list(BR.trace)\\n            out.append((trace, res))\\n            vals = [v for _, v in trace]\\n            while vals and vals[-1] is False:\\n                vals.pop()\\n            if not vals:\\n                break\\n            vals[-1] = False\\n            forced = vals\\n    finally:\\n        BR.forced, BR.trace, BR.guards = saved\\n    return out\\n\\n\\ndef _counted_history(fn, coll, what):\\n    from deltacards.dsl import history as H\\n    from deltacards.dsl import aggregates as AG\\n    mark = Mark('entry')\\n    paths = enumerate_paths(lambda: fn(HistRes(mark, coll.result_type)))\\n    hits = [(t, r) for t, r in paths if r is not None and r is not False]\\n    if len(hits) != 1:\\n        raise Unsupported(f'{what}() over the log with {len(hits)} ways to match')\\n    trace, r = hits[0]\\n    kw, scope, parts = {}, H.THIS_GAME, []\\n    turn_bits = set()\\n    for c, v in trace:\\n        if isinstance(c, HistFact):\\n            if not v:\\n                raise Unsupported('a log entry that is NOT yours / this turn')\\n            if c.what == 'player':\\n                kw['player'] = CX.S.YOU\\n            else:\\n                turn_bits.add(c.what)\\n            continue\\n        lp = lit_pred(c, v, mark, parts)\\n        if lp is None:\\n            raise Unsupported(f'{what}() over the log: condition not about the entry')\\n        parts += lp\\n    if turn_bits:\\n        if turn_bits != {'turn', 'turn_player'}:\\n            raise Unsupported('log entry: only half of \\"this turn\\"')\\n        scope = H.THIS_TURN\\n    sel = H.HistorySelector(coll.result_type, scope=scope, **kw)\\n    p = and_preds(parts)\\n    if p is not None:\\n        sel = sel & p\\n    if what == 'any':\\n        return AG.ExistsValue(sel)\\n    if r == 1 and type(r) is int:\\n        return AG.CountValue(sel)\\n    raise Unsupported('sum() of something other than 1')\\n\\n\\ndef _counted(fn, coll, what):\\n    if isinstance(coll, HistColl):\\n        return _counted_history(fn, coll, what)\\n    if not isinstance(coll, Coll):\\n        raise Unsupported(f'{what}() over something that isn\\\\'t a set of cards')\\n    mark = Mark('each')\\n    paths = enumerate_paths(lambda: fn(Ent(mark, False)))\\n    hits = [(t, r) for t, r in paths if r is not None and r is not False]\\n    if not hits:\\n        return D.LiteralValue(0) if what == 'sum' else D.LiteralValue(False)\\n    if len(hits) > 1:\\n        raise Unsupported(f'{what}() with several ways to match')\\n    trace, r = hits[0]\\n    parts = []\\n    for c, v in trace:\\n        lp = lit_pred(c, v, mark, parts)\\n        if lp is None:\\n            raise Unsupported(f'{what}() condition not about the card')\\n        parts += lp\\n    p = and_preds(parts)\\n    sel = coll.sel if p is None else (coll.sel & p)\\n    from deltacards.dsl import aggregates as AG\\n    if what == 'any':\\n        return AG.ExistsValue(sel)\\n    if r == 1 and type(r) is int:\\n        return AG.CountValue(sel)\\n    raise Unsupported('sum() of something other than 1')\\n\\n\\ndef _sym_minmax(mode, real):\\n    def f(*args):\\n        if len(args) == 2 and any(isinstance(a, D.ValueExpr) for a in args):\\n            return V.LeastGreatestValue(mode, D.to_value(args[0]), D.to_value(args[1]))\\n        return real(*args)\\n    return f\\n\\n\\ndef _sym_len(x):\\n    if isinstance(x, Coll):\\n        from deltacards.dsl import aggregates as AG\\n        return AG.CountValue(x.sel)\\n    return len(x)\\n\\n\\ndef _union(*parts):\\n    if not all(isinstance(p, Coll) for p in parts):\\n        raise Unsupported('joining things that aren\\\\'t sets of cards')\\n    s = parts[0].sel\\n    for p in parts[1:]:\\n        s = s | p.sel\\n    return Coll(s)\\n\\n\\nclass _SymMath:\\n    \\"\\"\\"math.ceil(a / b) / math.floor(a / b) on symbolic values: -((-a) // b) / a // b.\\"\\"\\"\\n    def __getattr__(self, name):\\n        import math as _m\\n        real = getattr(_m, name)\\n        if name in ('ceil', 'floor'):\\n            def f(x):\\n                if isinstance(x, D.BinaryValue) and x.op is __import__('operator').truediv:\\n                    return -((-x.left) // x.right) if name == 'ceil' else x.left // x.right\\n                if isinstance(x, D.ValueExpr):\\n                    raise Unsupported(f'math.{name} of a computed value')\\n                return real(x)\\n            return f\\n        return real\\n\\n\\nSYM_GLOBALS['math'] = _SymMath()\\n\\nclass _AdjProbe:\\n    \\"\\"\\"abs(x.pos - self.pos) == 1: x is next to this on the board (the board's 'adjacent' relation).\\"\\"\\"\\n    def __init__(self, ent_sel):\\n        self.sel = ent_sel\\n\\n    def __eq__(self, n):\\n        if n != 1:\\n            raise Unsupported('distance on the board other than 1')\\n        rel = __import__('deltacards.dsl.selectors', fromlist=['ADJACENT']).ADJACENT(CX.S.SELF)\\n        return Lit(self.sel & InSelector(rel))\\n\\n    def __ne__(self, n):\\n        return ~self.__eq__(n)\\n\\n    __hash__ = object.__hash__\\n\\n\\ndef _sym_abs(x):\\n    if isinstance(x, D.BinaryValue) and x.op is operator.sub:\\n        a, b = x.left, x.right\\n        if isinstance(a, EntAttr) and a.attr == 'pos' and type(b) is V.SelectorAttrValue and b.attr == 'pos' and b.selector is CX.S.SELF:\\n            return _AdjProbe(a.selector)\\n    if isinstance(x, D.ValueExpr):\\n        raise Unsupported('abs() of a computed value')\\n    return abs(x)\\n\\n\\nSYM_BUILTINS = {'abs': _sym_abs,'min': _sym_minmax('least', min), 'max': _sym_minmax('greatest', max), 'len': _sym_len,\\n                '__wz_sum': lambda fn, coll: _counted(fn, coll, 'sum'), '__wz_any': lambda fn, coll: _counted(fn, coll, 'any'),\\n                '__wz_union': _union}\\n\\n\\ndef symbolic(fn):\\n    if fn in _SYMCACHE:\\n        return _SYMCACHE[fn]\\n    src = textwrap.dedent(inspect.getsource(fn))\\n    tree = ast.parse(src)\\n    fdef = tree.body[0]\\n    fdef.decorator_list = []\\n    tree = ast.fix_missing_locations(_IsToEq().visit(tree))\\n    bdict = dict(vars(builtins))\\n    bdict['isinstance'] = _sym_isinstance\\n    bdict.update(SYM_BUILTINS)\\n    g = dict(fn.__globals__)\\n    g.update(SYM_GLOBALS)\\n    g['__builtins__'] = bdict\\n    ns = {}\\n    exec(compile(tree, f'<sym {fn.__qualname__}>', 'exec'), g, ns)\\n    out = ns[fdef.name]\\n    _SYMCACHE[fn] = out\\n    return out\\n\\n\\n_PATCH = (D.ValueExpr, D.Predicate, D.TargetSelector)\\n\\n\\ndef run_paths(fn, cls, ev, keep_none=False):\\n    \\"\\"\\"-> [(decisions, effect)] for every path (only those that return an effect unless keep_none).\\"\\"\\"\\n    sfn = symbolic(fn)\\n    BR.ev = ev\\n    olds = [c.__dict__.get('__bool__') for c in _PATCH]\\n    for c in _PATCH:\\n        c.__bool__ = lambda self: BR.decide(self)\\n    paths = []\\n    try:\\n        forced = []\\n        n = 0\\n        while True:\\n            n += 1\\n            if n > MAX_PATHS:\\n                raise Unsupported('too many branches')\\n            BR.forced, BR.trace, BR.guards = list(forced), [], {}\\n            ret = sfn(SelfP(cls), Res(ev), game=GameP())\\n            trace = list(BR.trace)\\n            if ret is not None or keep_none:\\n                paths.append((trace, None if ret is None else clean(ret)))\\n            vals = [v for _, v in trace]\\n            while vals and vals[-1] is False:\\n                vals.pop()\\n            if not vals:\\n                break\\n            vals[-1] = False\\n            forced = vals\\n    finally:\\n        for c, old in zip(_PATCH, olds):\\n            if old is None:\\n                try:\\n                    del c.__bool__\\n                except AttributeError:\\n                    pass\\n            else:\\n                c.__bool__ = old\\n    return paths\\n\\n\\n# ---------------------------------------------------------------- shaping: one power per handler\\n# The paths are rebuilt into the handler's own decision tree. Early \\"return None\\" checks at the top\\n# become the reaction's condition (checked when the event happens, as in Python); the rest becomes\\n# if / else blocks inside the power, the way a person would build it.\\ndef _tree(paths, d=0):\\n    if len(paths) == 1 and len(paths[0][0]) == d:\\n        return ('leaf', paths[0][1])\\n    if any(len(t) <= d for t, _ in paths):\\n        raise Unsupported('paths disagree')\\n    c = paths[0][0][d][0]\\n    T = [p for p in paths if p[0][d][1]]\\n    F = [p for p in paths if not p[0][d][1]]\\n    return ('if', c, _tree(T, d + 1) if T else ('leaf', None), _tree(F, d + 1) if F else ('leaf', None))\\n\\n\\ndef _full(node):\\n    \\"\\"\\"Every way through this subtree does something (so a merged power never fires for nothing).\\"\\"\\"\\n    return node[1] is not None if node[0] == 'leaf' else (_full(node[2]) and _full(node[3]))\\n\\n\\ndef _empty(node):\\n    return node[1] is None if node[0] == 'leaf' else (_empty(node[2]) and _empty(node[3]))\\n\\n\\ndef _role_of(sel, live=False):\\n    \\"\\"\\"The event role a plain-language condition can name for this selector, or None.\\"\\"\\"\\n    from wz_ir_ext import event_role_selector, event_role_live\\n    try:\\n        from dsl2ir import norm\\n    except ImportError:  # in the browser it's shipped as wz_dsl2ir\\n        from wz_dsl2ir import norm\\n    spec = IR._EVENTS[BR.ev]\\n    for r in list(spec.live_roles) + list(spec.snapshot_roles):\\n        if r == 'subject':\\n            continue\\n        rs = (event_role_live if live else event_role_selector)(spec, r)\\n        if rs is not None and norm(rs) == norm(sel):\\n            return r\\n    return None\\n\\n\\ndef _sugar(c, truth):\\n    \\"\\"\\"Plain-language condition node for this fact (or None).\\"\\"\\"\\n    try:\\n        import wz_ir_ext  # noqa: F401\\n    except ImportError:\\n        return None\\n    S = CX.S\\n    if isinstance(c, Fact):\\n        op = c.op if truth else _NEG[c.op]\\n        if op not in (operator.eq, operator.ne):\\n            return None\\n        r_self_ctrl = type(c.right) is V.SelectorAttrValue and c.right.attr == 'controller_id' and c.right.selector is S.SELF\\n        if c.sel is None and r_self_ctrl and type(c.left) is V.SelectorAttrValue and c.left.attr == 'id' and c.left.selector is S.TURN_PLAYER:\\n            return {'node': 'condition.turn', 'whose': 'yours' if op is operator.eq else 'opponents'}\\n        if c.sel is not None and r_self_ctrl and c.left is CX.cand.get('controller_id'):\\n            role = _role_of(c.sel)\\n            if role:\\n                return {'node': 'condition.event_side', 'role': role, 'side': 'yours' if op is operator.eq else 'opponents'}\\n        return None\\n    neg = isinstance(c, tuple) and c[0] == 'not'\\n    sel = c[1] if neg else c\\n    holds = truth != neg  # is \\"sel has someone\\" true on this path?\\n    import wz_ir_ext as WX\\n    if type(sel) is D.FilterSelector or (type(sel) is D.IntersectionSelector and sel.right is S.ALL_PLAYERS):\\n        k = sel.pred if type(sel) is D.FilterSelector else S.ALL_PLAYERS\\n        kind = next((n for n, v in WX.EVENT_KINDS.items() if v is k), None)\\n        role = _role_of(sel.inner if type(sel) is D.FilterSelector else sel.left, live=True) if kind else None\\n        if role:\\n            return {'node': 'condition.event_kind', 'role': role, 'operator': 'is' if holds else 'is_not', 'kind': kind}\\n    if type(sel) is D.IntersectionSelector:\\n        who = next((k for k, v in (('this', S.SELF), ('you', S.YOU), ('opponent', S.OPPONENT)) if sel.right is v), None)\\n        role = _role_of(sel.left) if who else None\\n        if role:\\n            return {'node': 'condition.event_is', 'role': role, 'operator': 'is' if holds else 'is_not', 'who': who}\\n    return None\\n\\n\\ndef _lit(tr, c, truth, alone):\\n    \\"\\"\\"IR condition for fact c having value \`truth\`. alone: not inside and/not (bare selectors are fine).\\"\\"\\"\\n    sug = _sugar(c, truth)\\n    if sug is not None:\\n        return tr.nid(sug)\\n    if isinstance(c, Fact):\\n        raw = tr.cond(c.dsl(truth))\\n        return raw if alone else exists(tr, raw)\\n    neg = isinstance(c, tuple) and c[0] == 'not'\\n    base = c[1] if neg else c\\n    raw = tr.cond(base)\\n    if neg == truth:  # the fact is false on this path\\n        return tr.nid({'node': 'predicate.not', 'predicate': exists(tr, raw)})\\n    return raw if alone else exists(tr, raw)\\n\\n\\ndef _and(tr, conds):\\n    if not conds:\\n        return None\\n    if len(conds) == 1:\\n        return conds[0]\\n    return tr.nid({'node': 'predicate.and', 'predicates': [exists(tr, c) for c in conds]})\\n\\n\\ndef _effect(tr, node):\\n    if node[0] == 'leaf':\\n        return tr.eff(node[1])\\n    _, c, A, B = node\\n    if _empty(A):\\n        return tr.nid({'node': 'effect.if', 'condition': _lit(tr, c, False, True), 'then': _effect(tr, B), 'else': None})\\n    if _empty(B):\\n        return tr.nid({'node': 'effect.if', 'condition': _lit(tr, c, True, True), 'then': _effect(tr, A), 'else': None})\\n    return tr.nid({'node': 'effect.if', 'condition': _lit(tr, c, True, True), 'then': _effect(tr, A), 'else': _effect(tr, B)})\\n\\n\\nSPLIT = False  # True: one reaction per path (Probe 1's first form, every check made when the event happens)\\n\\n\\ndef handler_reactions(tr, cls, h, ev):\\n    \\"\\"\\"IR reactions for one Python handler (raises Unsupported / Untranslatable).\\"\\"\\"\\n    paths = run_paths(h.function, cls, ev, keep_none=True)\\n    node = _tree(paths)\\n    if _empty(node):\\n        return []\\n    guards = []\\n    while node[0] == 'if':\\n        _, c, A, B = node\\n        if _empty(A):\\n            guards.append((c, False)); node = B\\n        elif _empty(B):\\n            guards.append((c, True)); node = A\\n        else:\\n            break\\n    if SPLIT or not _full(node):\\n        # some way through does nothing: one reaction per way that does something, every check made when\\n        # the event happens (a merged power would 'trigger' visibly and then do nothing)\\n        out = []\\n        for trace, eff in paths:\\n            if eff is None:\\n                continue\\n            conds = [tr.cond(h.condition)] if h.condition is not True else []\\n            conds += [_lit(tr, c, v, False) for c, v in trace]\\n            out.append(tr.nid({'event': ev, 'condition': _and(tr, conds), 'effect': tr.eff(eff)}))\\n        return out\\n    conds = [tr.cond(h.condition)] if h.condition is not True else []\\n    conds += [_lit(tr, c, v, len(guards) == 1 and not conds) for c, v in guards]\\n    return [tr.nid({'event': ev, 'condition': _and(tr, conds), 'effect': _effect(tr, node)})]\\n\\n\\ndef exists(tr, raw):\\n    \\"\\"\\"Selectors inside and/not are wrapped in 'there is ...' (value.exists).\\n    Deltacards bug (88ecd09): and/not evaluate a bare selector through BooleanValue, which passes\\n    entity= on to selector.eval; a filter selector then calls pred.test(x, entity=...) twice -> TypeError.\\"\\"\\"\\n    if isinstance(raw, dict) and str(raw.get('node', '')).startswith('selector.'):\\n        return tr.nid({'node': 'value.exists', 'selector': raw})\\n    return raw\\n";
@@ -49581,7 +49834,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     return p;
   }
 
-  // ---- ways in: a button and F8
+  // ---- ways in: F8, and a button (the dev script's; Wizascript has its own in the footer)
   function addButton() {
     if (document.getElementById('wz-dceditor-btn')) return;
     const b = document.createElement('button');
@@ -49601,7 +49854,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     const ov = document.querySelector('.dc-editor-overlay');
     return !!(ov && !ov.hidden && ov.style.display !== 'none' && ov.offsetParent !== null);
   }
-  setInterval(() => {
+  if (!WZ_HOSTED) setInterval(() => {
     const b = document.getElementById('wz-dceditor-btn'); if (!b) return;
     const want = editorShown() ? 'none' : '';
     if (b.style.display !== want) b.style.display = want;
@@ -49609,7 +49862,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   W.addEventListener('keydown', (e) => {
     if (e.key === 'F8' && !e.repeat) { e.preventDefault(); open().catch((err) => note('open failed', String(err))); }
   });
-  addButton();
+  if (!WZ_HOSTED) addButton();
   W.wzDcEditor = { open, openClassic, cardEditor, engine, log, blocks, library: () => lib(), newContent, setDeck: (code) => localStorage.setItem(DECK_KEY, code) };
 })();`;
 
@@ -49630,6 +49883,19 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (window.top !== window.self) return;
     const W2 = getPageWindow();
     if (W2.wzDcEditor) return;
+    const open = () => {
+      if (!W2.wzDcEditor) startEditor(W2);
+      if (W2.wzDcEditor) W2.wzDcEditor.open().catch((e) => console.warn("[Wizascript] The Deltacards Editor didn't open.", e));
+    };
+    addFooterIcon("wz-dceditor-btn", () => footerIcon("Deltacards Editor (F8)", "DCE", open));
+    W2.addEventListener("keydown", (e) => {
+      if (e.key === "F8" && !e.repeat && !W2.wzDcEditor) {
+        e.preventDefault();
+        open();
+      }
+    });
+  }
+  function startEditor(W2) {
     W2.wzCardText = (text, d) => cardTextFormatter(W2, { keywords: (d && d.wzKeywords || []).map((k) => k.name), tribes: (d && d.wzCustomTribes || []).map((t2) => t2.name) })(String(text || ""));
     W2.wzCardTheme = { can: canHaveTheme, is: isTheme, pick: pickTheme, play: playTheme, stop: stopTheme };
     W2.wzGallery = { needs: (id) => needs(W2, id), send: async (id) => {
@@ -50403,9 +50669,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         divsBox.appendChild(b);
       }
       seasonBox.querySelector(".wz-label").textContent = `${seasonLabel(state4.season)} Season`;
-      const [prev, next] = seasonBox.querySelectorAll(".wz-arrow");
+      const [prev, next2] = seasonBox.querySelectorAll(".wz-arrow");
       prev.disabled = state4.season <= state4.earliest;
-      next.disabled = state4.season >= current;
+      next2.disabled = state4.season >= current;
       graphBtn.style.display = showGraph() ? "" : "none";
       if (!showGraph() && win2.style.display !== "none") setOpen2(false, false);
       if (emptyRow) {
@@ -50624,13 +50890,13 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     let wheelLock = 0;
     table.addEventListener("wheel", (e) => {
       if (!wheelPaging() || !e.deltaY || pages() <= 1) return;
-      const next = Math.min(pages(), Math.max(1, page2 + (e.deltaY > 0 ? 1 : -1)));
-      if (next === page2) return;
+      const next2 = Math.min(pages(), Math.max(1, page2 + (e.deltaY > 0 ? 1 : -1)));
+      if (next2 === page2) return;
       e.preventDefault();
       const now = Date.now();
       if (now < wheelLock) return;
       wheelLock = now + 250;
-      go(next);
+      go(next2);
     }, { passive: false });
     render3();
     async function load4() {
@@ -51154,8 +51420,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   function knownKeys(prefix) {
     try {
       const i = page$().i18n();
-      const store2 = i.messageStore;
-      const msgs = Object.assign({}, store2.messages.en || {}, store2.messages[i.locale] || {});
+      const store3 = i.messageStore;
+      const msgs = Object.assign({}, store3.messages.en || {}, store3.messages[i.locale] || {});
       return Object.keys(msgs).filter((k) => k.startsWith(prefix) && !/-desc$/.test(k)).map((k) => k.slice(prefix.length));
     } catch (e) {
       return [];
@@ -51268,21 +51534,14 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var toggleWindow = () => {
   };
   function addUsageButton() {
-    if (document.getElementById("wz-usage-btn")) return true;
-    const cm = document.getElementById("wz-cardmaker-btn");
-    const friends = document.querySelector("a span.nbFriends");
-    const before = cm || friends && friends.closest("li");
-    if (!before) return false;
-    injectStyle4();
-    footerItem = document.createElement("li");
-    footerItem.id = "wz-usage-btn";
-    footerItem.innerHTML = `<a href="#" title="Usage Statistics" aria-label="Usage Statistics" role="button" aria-pressed="false">${ICON}</a>`;
-    footerItem.querySelector("a").addEventListener("click", (e) => {
-      e.preventDefault();
-      toggleWindow();
+    addFooterIcon("wz-usage-btn", () => {
+      injectStyle4();
+      const icon = document.createElement("span");
+      icon.innerHTML = ICON;
+      footerItem = footerIcon("Usage Statistics", icon.firstElementChild, () => toggleWindow());
+      footerItem.querySelector("a").setAttribute("aria-pressed", String(!!win && win.style.display !== "none"));
+      return footerItem;
     });
-    before.parentNode.insertBefore(footerItem, before);
-    return true;
   }
   function injectStyle4() {
     if (document.getElementById(STYLE_ID8)) return;
@@ -51499,8 +51758,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var pct2 = (x) => `${(Math.round((x || 0) * 1e3) / 10).toFixed(1)}%`;
   var meter = (x, cls = "") => `<span class="uw-meter ${cls}"><i style="width:${Math.min(100, (x || 0) * 100)}%"></i></span><span class="uw-pct">${pct2(x)}</span>`;
   var rate2 = (w, n) => n ? `<span class="${w / n >= 0.5 ? "green" : "red"}">${pct2(w / n)}</span>` : "-";
-  function buttons(box, list, key3, labelFn, info = {}, extra) {
-    box.replaceChildren();
+  function buttons(box2, list, key3, labelFn, info = {}, extra) {
+    box2.replaceChildren();
     for (const [id, text] of list) {
       const b = document.createElement("button");
       b.type = "button";
@@ -51514,9 +51773,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         if (key3 === "time" && !files[id]) fetchWindow(id).then(render2);
         render2();
       });
-      box.appendChild(b);
+      box2.appendChild(b);
     }
-    if (extra) box.append(...extra());
+    if (extra) box2.append(...extra());
   }
   function render2() {
     if (!win || win.style.display === "none") return;
@@ -51828,8 +52087,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
           undoing = false;
         }, 0);
       }
-      const box = document.getElementById(`underscript.plugin.Wizascript.${"usageStats.enabled"}`);
-      if (box) box.checked = false;
+      const box2 = document.getElementById(`underscript.plugin.Wizascript.${"usageStats.enabled"}`);
+      if (box2) box2.checked = false;
     };
     const linked = linkedAccount();
     const shown = dialog2("Usage Statistics: opt in?", `
@@ -52039,13 +52298,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       log3(`linked as ${name}; page ${location.pathname}${location.search}`);
       if (matchesPage("/Profile")) startOnTable("Profile", findStatsTable, () => startProfile({ showGraph: () => !graphSetting || !!graphSetting.value() }));
       if (matchesPage("/History")) startOnTable("History", findHistoryTable, () => startHistory({ wheelPaging: () => !wheelSetting2 || !!wheelSetting2.value(), mergePageOne: () => !pageOneSetting || !!pageOneSetting.value() }));
-      if (!addUsageButton()) {
-        const watch2 = new MutationObserver(() => {
-          if (addUsageButton()) watch2.disconnect();
-        });
-        watch2.observe(document.documentElement, { childList: true, subtree: true });
-        setTimeout(() => watch2.disconnect(), 1e4);
-      }
+      addUsageButton();
     });
   }
 
@@ -52464,10 +52717,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     function redo() {
       if (!redoStack.length) return false;
       const current = snapshotState();
-      const next = redoStack.pop();
+      const next2 = redoStack.pop();
       undoStack2.push(current);
       if (undoStack2.length > MAX_HISTORY) undoStack2.shift();
-      restoreState(next);
+      restoreState(next2);
       notifyHistoryChange();
       return true;
     }
@@ -52730,9 +52983,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   function recordRecentColor(entry) {
     const existing = getRecentColors();
     const deduped = existing.filter((c) => c.color !== entry.color);
-    const next = [entry, ...deduped].slice(0, MAX_RECENT);
-    setRecentColors(next);
-    return next;
+    const next2 = [entry, ...deduped].slice(0, MAX_RECENT);
+    setRecentColors(next2);
+    return next2;
   }
   function buildRecentColorsRow({ signal, onSelect }) {
     const wrap = document.createElement("div");
@@ -53446,17 +53699,17 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const boxes = tags.map((tag) => {
       const row2 = document.createElement("label");
       row2.style.cssText = "display:flex;align-items:center;gap:8px;padding:4px 0;font-weight:normal;cursor:pointer;";
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = true;
+      const box2 = document.createElement("input");
+      box2.type = "checkbox";
+      box2.checked = true;
       const dot = document.createElement("span");
       dot.style.cssText = `width:10px;height:10px;border-radius:50%;flex-shrink:0;background:${tag.color};`;
       const text = document.createElement("span");
       const n = countCards(tag.id);
       text.textContent = `${tag.name} (${n} card${n === 1 ? "" : "s"})`;
-      row2.append(box, dot, text);
+      row2.append(box2, dot, text);
       list.appendChild(row2);
-      return { tag, box };
+      return { tag, box: box2 };
     });
     wrapper.appendChild(list);
     const status = document.createElement("div");
@@ -54370,15 +54623,15 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const where = s.section === "Sale" ? "on sale" : `in ${s.section}`;
     return `Last seen ${where}, ${whenText(s.at)}${s.cost != null ? ` \xB7 ${s.cost} UCP` : ""}`;
   }
-  function renderList2(box, label2) {
+  function renderList2(box2, label2) {
     const pins = getItemList();
     if (label2) label2.textContent = `Your Wishlist (${pins.length})`;
-    box.textContent = "";
+    box2.textContent = "";
     if (!pins.length) {
       const empty = document.createElement("div");
       empty.className = "wz-wl-list-empty";
       empty.textContent = "Nothing pinned yet. Right-click an avatar, emote or profile skin anywhere on the site and choose Add to Wishlist.";
-      box.appendChild(empty);
+      box2.appendChild(empty);
       return;
     }
     pins.forEach((pin) => {
@@ -54405,7 +54658,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         removeItem2(pin.key);
       });
       row2.append(img, text, del);
-      box.appendChild(row2);
+      box2.appendChild(row2);
     });
   }
   function registerTabWidgets() {
@@ -54417,16 +54670,16 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       if (!row2) return;
       const label2 = row2.querySelector("label");
       if (label2) label2.style.fontWeight = "bold";
-      const box = document.createElement("div");
-      box.className = "wz-wl-list";
-      row2.appendChild(box);
-      renderList2(box, label2);
+      const box2 = document.createElement("div");
+      box2.className = "wz-wl-list";
+      row2.appendChild(box2);
+      renderList2(box2, label2);
       const off = onItemsChange(() => {
-        if (!box.isConnected) {
+        if (!box2.isConnected) {
           off();
           return;
         }
-        renderList2(box, label2);
+        renderList2(box2, label2);
       });
     });
     let checking4 = false;
@@ -54451,8 +54704,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         } else if (result.matches.length) {
           status.textContent = `In the shop now: ${result.matches.map((m) => m.name).join(", ")}. Close Settings to see the message with Take me there!`;
         } else {
-          const next = getState().nextDailyAt;
-          status.textContent = "Nothing from your wishlist is in the shop right now." + (next ? ` Next daily refresh in ${formatIn(next - Date.now())}.` : "");
+          const next2 = getState().nextDailyAt;
+          status.textContent = "Nothing from your wishlist is in the shop right now." + (next2 ? ` Next daily refresh in ${formatIn(next2 - Date.now())}.` : "");
         }
       })(el8);
     });
@@ -54784,8 +55037,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     let work = nested ? String(text) : String(text).replace(/^[\s.,;:!?\-–—]+/, "");
     work = holdSwitches(work, (code2, n, inner) => {
       const body = formatText2(inner, f, verKey, true);
-      const box = render(`{{${code2}:${n}|${SWITCH_BODY}}}`, inner);
-      return hold(box.includes(SWITCH_BODY) ? box.replace(SWITCH_BODY, () => body) : body, inner);
+      const box2 = render(`{{${code2}:${n}|${SWITCH_BODY}}}`, inner);
+      return hold(box2.includes(SWITCH_BODY) ? box2.replace(SWITCH_BODY, () => body) : body, inner);
     });
     f.plain.forEach((re) => {
       work = work.replace(re, (m) => hold(`<span>${escHtml(m)}</span>`, m));
@@ -55040,15 +55293,15 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       }
     }, true);
   }
-  async function copy2(text, box) {
+  async function copy2(text, box2) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
     } catch (e) {
     }
     try {
-      box.focus();
-      box.select();
+      box2.focus();
+      box2.select();
       return document.execCommand("copy");
     } catch (e) {
       return false;
@@ -55163,7 +55416,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     q.title = label2.title + (note ? `
 ${note}` : "");
   }
-  function tidy2(el8) {
+  function tidy3(el8) {
     [...el8.classList].filter((c) => /^col-/.test(c)).forEach((c) => el8.classList.remove(c));
     el8.classList.remove("pointer");
     el8.removeAttribute("id");
@@ -55223,7 +55476,7 @@ ${note}` : "");
     card.statuses = Array.isArray(ver.statuses) ? ver.statuses.map((x) => ({ statusType: "POSITIVE", statusBehavior: x.displayCounter ? "STACKABLE" : "UNIQUE", ...x })) : [];
     if (ver.soul !== void 0) card.soul = ver.soul;
     const el8 = makeCard(card);
-    tidy2(el8);
+    tidy3(el8);
     const art = el8.querySelector(".cardImage");
     if (ver.sprite && art) art.style.backgroundImage = `url("${spriteUrl(ver.sprite)}")`;
     const usedToday = ver.image && allCards().some((c) => c.image === ver.image);
@@ -55271,7 +55524,7 @@ ${note}` : "");
   var n0 = (x) => x === null || x === void 0 ? void 0 : x;
   function cardHistoryView(base, data2, f, index) {
     const nowEl = makeCard(JSON.parse(JSON.stringify(base)));
-    tidy2(nowEl);
+    tidy3(nowEl);
     const nowDesc = nowEl.querySelector(".cardDesc");
     const currentDescHtml = nowDesc ? nowDesc.innerHTML : null;
     const versions = (data2 && data2.versions ? data2.versions : []).slice();
@@ -55425,9 +55678,9 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     return n ? `My Reports (${n})` : "My Reports";
   };
   function openShell(title, wikiUrl) {
-    const box = document.createElement("div");
-    box.className = "wz-ch-loading";
-    box.innerHTML = '<div class="wz-ch-loading-title">Loading...</div><div class="wz-ch-step"></div>';
+    const box2 = document.createElement("div");
+    box2.className = "wz-ch-loading";
+    box2.innerHTML = '<div class="wz-ch-loading-title">Loading...</div><div class="wz-ch-step"></div>';
     const state4 = { url: wikiUrl, shown: false, onShown: null };
     const api = dialogApi();
     let off = null;
@@ -55435,7 +55688,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       api.BD.show({
         title,
         size: api.BD.SIZE_WIDE,
-        message: api.$(box),
+        message: api.$(box2),
         onshown: () => {
           state4.shown = true;
           if (state4.onShown) state4.onShown();
@@ -55451,23 +55704,23 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         ]
       });
     } else {
-      document.body.appendChild(box);
+      document.body.appendChild(box2);
       state4.shown = true;
     }
     off = onReportsChanged(() => {
-      repaintAll(box);
+      repaintAll(box2);
       const b = document.getElementById("wz-ch-myreports-btn");
       if (b) b.textContent = reportsLabel();
     });
     return {
       step(text) {
-        const el8 = box.querySelector(".wz-ch-step");
+        const el8 = box2.querySelector(".wz-ch-step");
         if (el8) el8.textContent = text;
       },
       fill(node, fit2, url) {
         if (url) state4.url = url;
-        box.className = "";
-        box.replaceChildren(node);
+        box2.className = "";
+        box2.replaceChildren(node);
         if (!fit2) return;
         const run = () => {
           fit2();
@@ -55478,7 +55731,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         else state4.onShown = run;
       },
       fail(err) {
-        const t2 = box.querySelector(".wz-ch-loading-title");
+        const t2 = box2.querySelector(".wz-ch-loading-title");
         if (t2) t2.textContent = "Couldn't load the history.";
         this.step(String(err && err.message ? err.message : err));
       }
@@ -55590,7 +55843,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
   var warn = (...a) => {
     if (debugLoggingSetting.value()) console.warn("[Wizascript Card History]", ...a);
   };
-  var busy = false;
+  var busy2 = false;
   async function openCard(id) {
     const base = findCard(id);
     if (!base) return;
@@ -55654,13 +55907,13 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       const image2 = id ? null : artifactUnder(e);
       if (!id && !image2) return;
       e.preventDefault();
-      if (busy) return;
-      busy = true;
+      if (busy2) return;
+      busy2 = true;
       try {
         if (id) await openCard(id);
         else await openArtifact(image2);
       } finally {
-        busy = false;
+        busy2 = false;
       }
     }, true);
   }
@@ -56470,8 +56723,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         if (!oskTarget.contains(sel.focusNode)) setOskCaretEdge(dir < 0);
       } else {
         const cur = oskTarget.selectionStart == null ? oskTarget.value.length : oskTarget.selectionStart;
-        const next = Math.max(0, Math.min(oskTarget.value.length, cur + dir));
-        oskTarget.setSelectionRange(next, next);
+        const next2 = Math.max(0, Math.min(oskTarget.value.length, cur + dir));
+        oskTarget.setSelectionRange(next2, next2);
         scrollFieldToCaret(oskTarget);
       }
     }

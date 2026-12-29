@@ -428,47 +428,51 @@ def wz_set_editor_pack(text):
     return True
 
 def _wz_add_editor_cards(base):
-    import wz_ir_ext  # noqa: F401  (the editor's new blocks)
-    from deltacards.scripted.builder import validate_scripted_pack, build_scripted_catalog
+    import wz_ir_ext  # the editor's new blocks
+    from deltacards.scripted.builder import ScriptedContentValidationError, build_scripted_catalog
+    from deltacards.scripted.limits import ScriptedContentLimits
+    # Both players' cards, their tokens and every gallery card random effects can make are one pack. The engine's limits for one
+    # (128 cards) are meant for a server; a card's own limits stay as they are.
+    limits = ScriptedContentLimits(max_pack_bytes=64 * 1024 * 1024, max_entities=20_000, max_ir_nodes_per_pack=5_000_000)
     pack = dict(WZ_EDITOR['pack'])
     ents = [e for e in pack.get('entities') or [] if isinstance(e, dict)]
     names = {e.get('contentId'): (e.get('definition') or {}).get('name', '?') for e in ents}
-    skipped, marks = [], {}
+    skipped, marks, build = [], {}, None
+    tr = getattr(wz_ir_ext, 'TRACE', None) if WZ_EDITOR['trace'] else None
     while ents:
-        v = validate_scripted_pack(dict(pack, entities=ents), base=base)
-        if v.valid:
+        try:
+            if tr is not None:
+                wz_ir_ext.trace_reset()
+                tr['on'] = True
+            build = build_scripted_catalog(dict(pack, entities=ents), base=base, limits=limits)
             break
+        except ScriptedContentValidationError as e:
+            problems = e.diagnostics
+        finally:
+            if tr is not None:
+                tr['on'] = False
         # A card may be named like one that's already there (the game's, a gallery card, another of yours): the engine wants
         # different names, so it gets an invisible mark (wz_display_name takes it off again on the page).
-        twins = {d.entity_id for d in v.diagnostics if d.entity_id and _wz_re.search(r'conflicts with existing (card|artifact) content|is used more than once', d.message)}
+        twins = {d.entity_id for d in problems if d.entity_id and _wz_re.search(r'conflicts with existing (card|artifact) content|is used more than once', d.message)}
         twins = {c for c in twins if marks.get(c, 0) < 6}
         if twins:
             for c in twins:
                 marks[c] = marks.get(c, 0) + 1
             ents = [dict(e, definition=dict(e['definition'], name=e['definition']['name'] + '\u200b')) if e.get('contentId') in twins else e for e in ents]
             continue
-        bad = {d.entity_id for d in v.diagnostics}
+        bad = {d.entity_id for d in problems}
         if not bad or None in bad:
-            skipped += [{'id': e.get('contentId'), 'name': names.get(e.get('contentId')), 'why': v.diagnostics[0].message} for e in ents]
+            skipped += [{'id': e.get('contentId'), 'name': names.get(e.get('contentId')), 'why': problems[0].message} for e in ents]
             ents = []
             break
         why = {}
-        for d in v.diagnostics:
+        for d in problems:
             why.setdefault(d.entity_id, d.message)
         skipped += [{'id': c, 'name': names.get(c), 'why': why[c]} for c in bad]
         ents = [e for e in ents if e.get('contentId') not in bad]
     WZ_EDITOR['skipped'] = skipped
-    if not ents:
+    if build is None:
         return base
-    tr = getattr(wz_ir_ext, 'TRACE', None)
-    if tr is not None and WZ_EDITOR['trace']:
-        wz_ir_ext.trace_reset()
-        tr['on'] = True
-    try:
-        build = build_scripted_catalog(dict(pack, entities=ents), base=base)
-    finally:
-        if tr is not None:
-            tr['on'] = False
     WZ_EDITOR['ids'] = dict(build.assigned_ids)
     for e in ents:   # a custom soul's id is its name in the game
         if (e.get('definition') or {}).get('wzSoul') is not None:

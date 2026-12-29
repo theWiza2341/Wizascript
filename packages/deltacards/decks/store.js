@@ -11,7 +11,7 @@
 // A deck is named by a ref, which is what the match page's address carries, so a match never guesses:
 //   "PATIENCE" = the real UC deck · "dc:PATIENCE" = the current Deltacards deck · "dc:PATIENCE:3" = its save slot 3
 import { SOUL_KEY, STANDARD_SOULS, UUID, isPoolId, isPoolSoul, isReady, poolSouls, readDb, readPool, readSouls, soulId } from '../content.js';
-import { deckCheck, postsIn, readAll, setAdded } from '../collection.js';
+import { deckCheck, hasAdded, postsIn, readAll, setAdded } from '../collection.js';
 
 const PREFIX = 'underscript.plugin.Wizascript.deltacards.decks.';
 const KEY = PREFIX + 'saved';
@@ -58,8 +58,12 @@ export function savedDecks(W) {
   for (const [soul, d] of [...Object.entries(u.working), ...Object.entries(u.slots).flatMap(([s, x]) => Object.values(x || {}).map((d) => [s, d]))]) if (isDeck(d)) out.push({ ...d, soul });
   return out;
 }
+// Does one of these decks have gallery cards, or ones that aren't there any more? own: the ids of your own cards
+const hasOthers = (decks, own) => decks.some((d) => [...d.cards.map((c) => c.id), ...d.artifacts, d.soul, soulId(d.soul)].some((id) => isPoolId(id) || isPoolSoul(id) || (UUID.test(id) && !own.has(id))));
 // Everything this player can use (collection.js readAll). Gallery cards that are in one of their decks count as added.
+// The gallery itself is only read when they have any of its cards.
 export async function readMine(W) {
+  if (!hasAdded()) { const own = await readAll(W, false); if (!hasOthers(savedDecks(W), new Set(own.records.map((r) => r.contentId)))) return own; }
   const all = await readAll(W); const used = [...postsIn(savedDecks(W), all.pool, all.index)].filter((id) => !all.added(id)); if (!used.length) return all;
   setAdded(used, true); return readAll(W);
 }
@@ -72,7 +76,7 @@ export async function listDecks(W) {
   if (!saved.length) return out;
   // (the gallery is only asked when a deck might need it: a card that isn't one of yours)
   let records = ((await readDb(W)) || {}).entities || []; let may = () => true; const own = new Set(records.map((r) => r.contentId));
-  if (saved.some((d) => [...d.cards.map((c) => c.id), ...d.artifacts, d.soul, soulId(d.soul)].some((id) => isPoolId(id) || isPoolSoul(id) || (UUID.test(id) && !own.has(id))))) { const all = await readMine(W); records = all.records; may = deckCheck(all); }
+  if (hasOthers(saved, own)) { const all = await readMine(W); records = all.records; may = deckCheck(all); }
   const ready = new Set(records.filter(isReady).map((r) => r.contentId));
   const all = [...Object.keys(u.working), ...Object.keys(u.slots)];
   const shared = all.some(isPoolSoul) ? poolSouls(await readPool(), null) : [];

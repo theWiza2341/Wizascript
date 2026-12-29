@@ -212,10 +212,6 @@ export function initUsageStats(p) {
     log(`linked as ${name}; page ${location.pathname}${location.search}`);
     if (matchesPage("/Profile")) startOnTable("Profile", findStatsTable, () => startProfile({ showGraph: () => !graphSetting || !!graphSetting.value() }));
     if (matchesPage("/History")) startOnTable("History", findHistoryTable, () => startHistory({ wheelPaging: () => !wheelSetting || !!wheelSetting.value(), mergePageOne: () => !pageOneSetting || !!pageOneSetting.value() }));
-    if (!addUsageButton()) {
-      const watch = new MutationObserver(() => { if (addUsageButton()) watch.disconnect(); });
-      watch.observe(document.documentElement, { childList: true, subtree: true });
-      setTimeout(() => watch.disconnect(), 10000);
-    }
+    addUsageButton();
   });
 }

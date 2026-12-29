@@ -163,7 +163,7 @@ export const PLUGINS = [
     parent: "deltacards",
     name: "Deltacards Editor",
     key: "deltacards.editor.enabled",
-    note: "Make your own cards with blocks. Open it with the DC Editor button or F8."
+    note: "Make your own cards with blocks. Open it with DCE in the footer, or F8."
   },
   {
     id: "dcDecks",

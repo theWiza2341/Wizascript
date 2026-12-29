@@ -7,7 +7,8 @@
 // The editor is the DC Editor that was tested as its own userscript (dev builds 0.3.0-0.31.0). It is built
 // elsewhere (a chain of patches, see claude/editor/README.md in the project) and kept here as one file,
 // editor/dc-editor.txt, which runs in the page itself as that userscript did (@grant none): it needs the
-// page's own globals (jQuery, appendCard, the game's card data). Nothing of it runs unless the editor is on.
+// page's own globals (jQuery, appendCard, the game's card data). It's almost 1 MB, so it only goes into a page when it's
+// opened there: with DCE in the footer (core/footer.js) or F8.
 //
 // The editor reads two settings itself each time it opens (Show Advanced Mode, Enable AI Compatibility),
 // straight from UnderScript's storage, so turning them on or off needs no refresh.
@@ -15,6 +16,7 @@
 import { isPluginEnabled } from "../core/plugins.js";
 import { isBossPage, isWatchPage } from "../core/boss-page.js";
 import { matchesPage } from "../core/page-match.js";
+import { addFooterIcon, footerIcon } from "../core/footer.js";
 import { getPageWindow } from "../core/page-window.js";
 import { cardTextFormatter } from "./card-text.js";
 import { startDeckPages } from "./decks/page.js";
@@ -43,11 +45,21 @@ export function initDeltacards() {
   if (!isPluginEnabled("dcEditor")) return;
   // Not on Boss Mode's match pages (they're a game page), nor inside frames (the editor is full-screen).
   if (isBossPage() || isWatchPage()) return;
-  // Nor in any match, played or spectated: its button would sit on the board, and F8 would cover the match.
+  // Nor in any match, played or spectated: F8 would cover it.
   if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }])) return;
   if (window.top !== window.self) return;
   const W = getPageWindow();
   if (W.wzDcEditor) return; // the dev test script is installed and already running: leave it be
+  const open = () => {
+    if (!W.wzDcEditor) startEditor(W);
+    if (W.wzDcEditor) W.wzDcEditor.open().catch((e) => console.warn("[Wizascript] The Deltacards Editor didn't open.", e));
+  };
+  addFooterIcon("wz-dceditor-btn", () => footerIcon("Deltacards Editor (F8)", "DCE", open));
+  // (once it's in the page, the editor listens for F8 itself)
+  W.addEventListener("keydown", (e) => { if (e.key === "F8" && !e.repeat && !W.wzDcEditor) { e.preventDefault(); open(); } });
+}
+
+function startEditor(W) {
   // The editor's card preview formats plain words ("1 G", "Magic") the way decks and matches do.
   W.wzCardText = (text, d) => cardTextFormatter(W, { keywords: ((d && d.wzKeywords) || []).map((k) => k.name), tribes: ((d && d.wzCustomTribes) || []).map((t) => t.name) })(String(text || ""));
   // Card themes: its crop window and player (theme.js), shared with the rest of Wizascript.

@@ -155,7 +155,7 @@ const GUIDES = {
     points: () => [
       'Pick a <b>Play deck</b> (a full 25-card deck with artifacts; your Deltacards decks come first), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.',
       'Click a boss\'s name to read its soul passive. Bad Time bosses have extra HP and a Bad Time effect.',
-      'The first match loads the game engine (about 30 MB, then cached). Press <b>Play</b> when the bar is done.',
+      'The first match downloads the game engine (about 6 MB, then it\'s kept). Press <b>Play</b> when the bar is done.',
       'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.',
       'With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it. A deck with custom cards can\'t be watched.'
     ]
@@ -173,12 +173,12 @@ const GUIDES = {
       '<b>Bosses</b>: with Legacy Boss Mode on, you can host a game as a boss.',
       '<b>Watching</b>: live matches are on the home page. Click a player to watch their side. Only their friends see their hand.',
       'Nothing here is sent to Undercards, and nothing counts for quests, Elo or rewards.',
-      'It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time loads about 30 MB, then it\'s cached.'
+      'It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time downloads about 6 MB, then it\'s kept.'
     ]
   },
   dcEditor: {
     tab: "Deltacards",
-    pages: "every page but matches: the DC Editor button at the bottom left, or F8",
+    pages: "every page but matches: DCE in the footer, or F8",
     summary: "Make your own cards, artifacts, quests, enchantments and souls with blocks. The Deltacards engine checks them.",
     points: () => [
       'New to it? <b>? Help me</b> at the top has short lessons: make a card, test it, build one from other cards.',

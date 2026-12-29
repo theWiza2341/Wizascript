@@ -3,31 +3,54 @@
 // Moved from runtime.js so watch-view.js can use it too: game.js asks for images/<kind>/<name>.png, and
 // for content UC's server doesn't have (Boss Mode's custom cards, gallery art) another URL is used instead.
 // registerArt(path, url) adds one; hookArt() starts swapping (img.src, inline CSS, HTML strings, jQuery).
+//
+// 1.10.0: a Card Gallery picture is only downloaded when the page shows it (deltacards/pictures.js). Until it's here, a blank one
+// with a number stands in, and everything that shows the blank one gets the picture then. early(text) looks through a message
+// of the match, which usually comes a moment before the page draws it, and asks for the pictures it mentions.
+import { isGalleryPicture, loadPicture, pictureNow } from '../deltacards/pictures.js';
 
 export const MISSING_GIF = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+const STAND_IN = /data:image\/gif;base64,[A-Za-z0-9+/=]+#wz(\d+)/g;
 
 export function createArtSwap(W, note = () => {}) {
   const artMap = new Map(); // absolute URL of the image the game asks for → the URL to show instead
+  const waiting = new Map(); // a gallery picture's address → the number of its stand-in
+  const arrived = new Map(); // that number → the picture
+  const names = new Map(); // the name the match knows it by (images/cards/<name>.png) → its address, while it hasn't been asked for
   function registerArt(path, url) {
-    try { artMap.set(new URL(path, location.origin + '/').href, url); } catch {}
+    try { artMap.set(new URL(path, location.origin + '/').href, url); } catch { return; }
+    if (isGalleryPicture(url) && !pictureNow(url)) names.set(path.split('/').pop().replace(/\.png$/, ''), url);
+  }
+  function shown(to) {
+    if (!isGalleryPicture(to)) return to;
+    const now = pictureNow(to); if (now) return now;
+    if (!waiting.has(to)) waiting.set(to, String(waiting.size + 1));
+    const n = waiting.get(to); loadPicture(to).then((pic) => { if (pic && !arrived.has(n)) { arrived.set(n, pic); swapElement(document.documentElement); } });
+    return `${MISSING_GIF}#wz${n}`;
+  }
+  const settle = (text) => text.replace(STAND_IN, (m, n) => arrived.get(n) || m);
+  function early(text) {
+    for (const [name, url] of names) if (text.includes(name)) { names.delete(name); loadPicture(url); }
   }
   function swapUrl(u) {
     if (typeof u !== 'string' || !artMap.size) return u;
-    try { return artMap.get(new URL(u, location.href).href) || u; } catch { return u; }
+    if (u.startsWith('data:')) return u.includes('#wz') ? settle(u) : u;
+    try { const to = artMap.get(new URL(u, location.href).href); return to ? shown(to) : u; } catch { return u; }
   }
   function swapHtml(html) {
     if (typeof html !== 'string' || !artMap.size || !html.includes('images/')) return html;
     return html.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/gi, (m, pre, q, u) => { const r = swapUrl(u); return r === u ? m : `${pre}"${r}"`; })
-      .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q, u) => { const r = swapUrl(u); return r === u ? m : `url("${r}")`; });
+      // (the same quotes as before: it can stand in a style="…")
+      .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q, u) => { const r = swapUrl(u); return r === u ? m : q === '"' ? `url("${r}")` : `url('${r.replace(/'/g, '%27')}')`; });
   }
   function swapElement(node) {
     if (!(node instanceof Element)) return;
-    const els = node.matches('img[src], [style*="images/"]') ? [node] : [];
-    els.push(...node.querySelectorAll('img[src], [style*="images/"]'));
+    const ours = 'img[src], [style*="images/"], [style*="#wz"]'; const els = node.matches(ours) ? [node] : [];
+    els.push(...node.querySelectorAll(ours));
     for (const e of els) {
       if (e.tagName === 'IMG') { const s = e.getAttribute('src'), r = swapUrl(s); if (r !== s) e.setAttribute('src', r); }
       const st = e.getAttribute('style');
-      if (st && st.includes('images/')) { const r = swapHtml(st); if (r !== st) e.setAttribute('style', r); }
+      if (st && (st.includes('images/') || st.includes('#wz'))) { const r = settle(swapHtml(st)); if (r !== st) e.setAttribute('style', r); }
     }
   }
   let artHooked = false;
@@ -104,5 +127,5 @@ export function createArtSwap(W, note = () => {}) {
     swapElement(document.body);
   }
   const has = (path) => { try { return artMap.has(new URL(path, location.origin + '/').href); } catch { return false; } };
-  return { registerArt, has, entries: () => [...artMap], hookArt, swapElement, size: () => artMap.size };
+  return { registerArt, has, early, entries: () => [...artMap], hookArt, swapElement, size: () => artMap.size };
 }

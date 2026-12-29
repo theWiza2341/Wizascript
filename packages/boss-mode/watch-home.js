@@ -17,7 +17,8 @@
 import { server } from "../core/account.js";
 import { getPageWindow } from "../core/page-window.js";
 import { isPluginEnabled } from "../core/plugins.js";
-import { heart, poolArt, poolSouls, readPool, soulCss } from "../deltacards/content.js";
+import { heart, poolSouls, readPool, soulCss } from "../deltacards/content.js";
+import { galleryIndex, poolSoulPictures } from "../deltacards/collection.js";
 import { bossById } from "./bosses.js";
 import { BOSS_LOOK, bossLevel } from "./look.js";
 import { isBoss } from "../deltacards/duel/bosses.js";
@@ -68,7 +69,7 @@ const image = (kind, n, fallback) => (NAME_RE.test(String(n || "")) ? `images/${
 let shared = null; // the gallery's souls (Switch), read when a match with one is listed
 function sharedSouls() {
   if (shared) return shared; shared = [];
-  Promise.all([readPool(), poolArt()]).then(([view, pack]) => { shared = poolSouls(view, pack); if (!shared.length) return; document.head.append(el("style", {}, soulCss(shared))); for (const [id, tr] of rows) if ((rooms.get(id) || {}).duel) { rows.delete(id); tr.remove(); } place(); }, () => {});
+  Promise.all([readPool(), galleryIndex()]).then(async ([view, index]) => { shared = poolSouls(view, await poolSoulPictures(view, index)); if (!shared.length) return; document.head.append(el("style", {}, soulCss(shared))); for (const [id, tr] of rows) if ((rooms.get(id) || {}).duel) { rows.delete(id); tr.remove(); } place(); }).catch(() => {});
   return shared;
 }
 function duelRow(r) {

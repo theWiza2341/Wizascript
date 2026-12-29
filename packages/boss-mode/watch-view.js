@@ -24,7 +24,8 @@ import { cleanEntry, cleanMessage, cleanValue } from "./watch-clean.js";
 import { createPacer } from "./pace.js";
 import { duelUrl, runningMatch, takeSeat } from "../deltacards/duel/net.js";
 import { HIDDEN_ART, picturesShown, showPictures, watchPictures } from "../deltacards/duel/pictures.js";
-import { UUID, SOUL_KEY, blendNames, heart, isPoolId, nearestSoul, poolArt, poolSouls, poolThemes, readPool, soulCss } from "../deltacards/content.js";
+import { UUID, SOUL_KEY, blendNames, heart, isPoolId, nearestSoul, poolSouls, poolThemes, readPool, soulCss } from "../deltacards/content.js";
+import { galleryIndex, poolSoulPictures } from "../deltacards/collection.js";
 import { playHosted } from "../deltacards/theme.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
@@ -124,6 +125,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     deliverClean(text);
   }
   function deliverClean(text) {
+    artSwap.early(text);
     if (!fake || fake.readyState !== 1) { pending.push(text); return; }
     const action = actionOf(text);
     if (VIEWER_DROP.has(action)) return;
@@ -183,14 +185,12 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
       return true;
     };
     if (!addCards()) { const t = setInterval(() => { if (addCards()) clearInterval(t); }, 100); setTimeout(() => clearInterval(t), 60000); }
-    // Pictures: gallery cards from the gallery branch (paths the player's page served from the engine).
+    // Pictures: gallery cards from the gallery branch, downloaded when they're shown (paths the player's page served from the engine).
     const ok = (u) => typeof u === "string" && /^https:\/\/raw\.githubusercontent\.com\/theWiza2341\/Wizascript\//.test(u);
     for (const [path, url] of Object.entries(c.art || {})) if (/^\/images\//.test(path) && ok(url)) artSwap.registerArt(path, url);
-    // (the pictures' one file, when it's there: one download, and a picture whose post was deleted still shows)
-    poolArt().then((pack) => { if (pack) for (const [path, url] of Object.entries(c.art || {})) { const k = (/\/gallery\/art\/([\w-]+)\.png$/.exec(url) || [])[1]; const u = k && ok(url) && /^\/images\//.test(path) && pack.url(k); if (u) artSwap.registerArt(path, u); } });
     // the souls that come with the gallery cards (Switch): sprite, breaking animation, colours
-    if ((c.cards || []).some((x) => x.fixedId > 7100000 && x.fixedId < 7100900)) Promise.all([readPool(), poolArt()]).then(([view, pack]) => {
-      const souls = poolSouls(view, pack); if (!souls.length) return;
+    if ((c.cards || []).some((x) => x.fixedId > 7100000 && x.fixedId < 7100900)) Promise.all([readPool(), galleryIndex()]).then(async ([view, index]) => {
+      const souls = poolSouls(view, await poolSoulPictures(view, index)); if (!souls.length) return;
       for (const s of souls) { artSwap.registerArt(`/images/souls/${s.key}.png`, s.picture); artSwap.registerArt(`/images/breakAnimations/${s.key}_Soul_Break.gif`, `/images/breakAnimations/${nearestSoul(s.color)}_Soul_Break.gif`); }
       const st = document.createElement("style"); st.textContent = soulCss(souls); (document.head || document.documentElement).append(st);
     });

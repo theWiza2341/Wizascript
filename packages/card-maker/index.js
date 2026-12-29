@@ -42,6 +42,7 @@ import { reviewerKey, forgetKey as dropKey, recheckKey, keyButton, openKeyOverla
 import { mountGalleryNav } from "./gallery/nav.js";
 import { newNoteAlerts, alertText } from "./gallery/notes.js";
 import { toastClick } from "../core/toast.js";
+import { addFooterIcon, footerIcon } from "../core/footer.js";
 import PACK_ICON from "../../assets/pack.png";
 
 // No word from Wizascript inside feildmaster's editor this long after it
@@ -332,27 +333,17 @@ function updateFooterButton() {
   footerButton.querySelector("a").setAttribute("aria-pressed", String(isCardMakerOpen()));
 }
 
+// (its place in the bar: core/footer.js)
 function addFooterButton() {
-  const friends = document.querySelector("a span.nbFriends");
-  const item = friends && friends.closest("li");
-  if (!item) return false;
-  injectCardMakerStyle();
-  footerButton = document.createElement("li");
-  footerButton.id = "wz-cardmaker-btn";
-  const a = document.createElement("a");
-  a.href = "#";
-  a.title = "Card Maker";
-  a.setAttribute("aria-label", "Card Maker");
-  a.setAttribute("role", "button");
-  a.setAttribute("aria-pressed", "false");
-  const img = document.createElement("img");
-  img.src = PACK_ICON;
-  img.alt = "";
-  a.appendChild(img);
-  a.addEventListener("click", (e) => { e.preventDefault(); toggleCardMaker(); });
-  footerButton.appendChild(a);
-  item.parentNode.insertBefore(footerButton, item);
-  return true;
+  addFooterIcon("wz-cardmaker-btn", () => {
+    injectCardMakerStyle();
+    const img = document.createElement("img");
+    img.src = PACK_ICON;
+    img.alt = "";
+    footerButton = footerIcon("Card Maker", img, () => toggleCardMaker());
+    updateFooterButton();
+    return footerButton;
+  });
 }
 
 // ---- gallery keys (review and contest judging) ------------------------------------
@@ -447,10 +438,5 @@ export function initCardMaker(plugin) {
   // (not during a match), at most one check every 5 minutes.
   if (!gallerySetting || gallerySetting.value()) setTimeout(() => announceNotes(plugin), 5000);
 
-  if (!addFooterButton()) {
-    // Footer drawn later than us on some pages: watch briefly for it.
-    const watch = new MutationObserver(() => { if (addFooterButton()) watch.disconnect(); });
-    watch.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(() => watch.disconnect(), 10000);
-  }
+  addFooterButton();
 }

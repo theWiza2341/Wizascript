@@ -13,11 +13,11 @@
 //   - "blocks": sent from the Deltacards Editor (post.blocks). They become records like your own cards, with new ids made from
 //     the post and the card (galleryId): the same for everyone, and never the ones their author's own copy has.
 // The owner's marks (part.dc) say what a card may be used for. A pool card without marks: by its rarity (marksOf).
-import { UUID, cleanDef, eachNamed, isPoolId, isPoolSoul, numericId, readDb, readPool, soulId, soulKey } from './content.js';
+import { GALLERY_RAW as RAW, UUID, cleanDef, eachNamed, isPoolId, isPoolSoul, numericId, readDb, readFile, readPool, soulId, soulKey, soulSprite } from './content.js';
+import { pictureBlob } from './pictures.js';
 import { postPack } from './submit.js';
 
 const KEY = 'underscript.plugin.Wizascript.deltacards.collection';
-const RAW = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/';
 const POST = /^[0-9a-z]{3,8}$/;
 
 // ---- what was added ----
@@ -27,6 +27,7 @@ export function readCollection() {
 export function writeCollection(c) { localStorage.setItem(KEY, JSON.stringify(c)); }
 export function setAdded(ids, on) { const c = readCollection(); for (const id of [].concat(ids)) if (on) c.posts[id] = c.posts[id] || Date.now(); else delete c.posts[id]; writeCollection(c); }
 export function setAll(on) { writeCollection({ ...readCollection(), all: !!on }); }
+export const hasAdded = () => { const c = readCollection(); return c.all || Object.keys(c.posts).length > 0; };
 
 // ---- the gallery as it is now ----
 const store = async () => { try { return await caches.open('wizascript-gallery'); } catch (e) { return null; } };
@@ -34,18 +35,7 @@ let got = null; let at = 0;
 // { posts: Map(id -> post), gone: Set(ids that were taken down) }, or null when it can't be read and never was. At most once a minute.
 export function galleryIndex(force) {
   if (!got || force || Date.now() - at > 60000) {
-    at = Date.now(); const mine = (got = (async () => {
-      const box = await store(); const copy = `${RAW}index.json`; let text = null;
-      try {
-        const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 8000);
-        try { const r = await fetch(`${copy}?t=${Math.floor(Date.now() / 60000)}`, { signal: stop.signal }); if (!r.ok) throw new Error(String(r.status)); text = await r.text(); readIndex(text); } finally { clearTimeout(timer); }
-        if (box) box.put(copy, new Response(text)).catch(() => {});
-      } catch (e) {
-        console.warn('[Wizascript] The Card Gallery was not read.', e); text = null; if (got === mine) got = null;
-        try { const had = box && await box.match(copy); if (had) text = await had.text(); } catch (x) { /* none */ }
-      }
-      try { return text ? readIndex(text) : null; } catch (e) { return null; }
-    })());
+    at = Date.now(); const mine = (got = readFile(`${RAW}index.json`, readIndex).catch(() => { if (got === mine) got = null; return null; }));
   }
   return got;
 }
@@ -58,6 +48,16 @@ function readIndex(text) {
 // ---- the cards made for the Wiza fight ----
 const level = (r) => String(r || '').replace(/^[A-Z]+_/, '');
 const splitKey = (art) => { const m = /^([0-9a-z]{3,8})-(\d{1,2})(?:-|$)/.exec(art || ''); return m ? [m[1], Number(m[2])] : null; };
+// Where a pool card's picture is ("post-n"): the one its post has now, or null when it has none (some enchantments). Where there's no
+// single file of it (the post is gone, or only has a picture of the whole card), the usual name: pictures.js finds it elsewhere.
+export function poolPicture(index, art) {
+  const k = splitKey(art); if (!k) return null; const p = index && index.posts.get(k[0]); const x = p && p.parts[k[1]];
+  return x && (x.art || !x.picture || x.type === 'Enchantment') ? artUrl(x.art) : `${RAW}art/${k[0]}-${k[1]}.png`;
+}
+// The souls that come with these cards (Switch): Map("post-n" -> its picture at a soul's size), for poolSouls. want(key): only these.
+export async function poolSoulPictures(view, index, want = () => true) {
+  const out = new Map(); await Promise.all(((view && view.souls) || []).filter((s) => s && want(s.key)).map(async (s) => { try { const u = s.art && poolPicture(index, s.art); const b = u && await pictureBlob(u); const small = b && await soulSprite(b); if (small) out.set(s.art, small); } catch (e) { /* its heart */ } })); return out;
+}
 // What a card may be used for: { add, random, queue }. rarity: without its set.
 export function marksOf(part, { rarity, kind }) {
   const dc = part && part.dc; if (dc && (dc.pool || dc.id)) return { add: !!dc.add, random: !!dc.random, queue: !!dc.queue };
@@ -112,8 +112,9 @@ export const canAdd = (post, items) => hasBlocks(post) || items.some((i) => i.po
 // pictures are addresses, so they're only loaded where they're shown.
 // -> { records: your own cards + the added ones with blocks, assets: your own pictures, pics: Map(picture id -> address) of the added ones,
 //      pool: poolItems, added(post id), index, view }
-export async function readAll(W) {
-  const [db, view, index] = await Promise.all([readDb(W), readPool(), galleryIndex()]); const c = readCollection(); const added = (id) => c.all || Object.prototype.hasOwnProperty.call(c.posts, id);
+// gallery false: only your own (index and view are null). That's for a player who has nothing of the gallery's, so nothing is downloaded.
+export async function readAll(W, gallery = true) {
+  const [db, view, index] = await Promise.all([readDb(W), gallery ? readPool() : null, gallery ? galleryIndex() : null]); const c = readCollection(); const added = (id) => c.all || Object.prototype.hasOwnProperty.call(c.posts, id);
   const mine = (db && db.entities) || []; const pics = new Map(); const records = [];
   const posts = index ? [...index.posts.values()].filter((p) => added(p.id) && hasBlocks(p)).sort((a, b) => (a.id < b.id ? -1 : 1)) : [];
   let i = 0; const read = new Map(); await Promise.all(Array.from({ length: 6 }, async () => { while (i < posts.length) { const p = posts[i++]; try { read.set(p.id, await postRecords(p)); } catch (e) { console.warn('[Wizascript] A gallery post could not be used.', p.id, e); } } }));
@@ -135,6 +136,7 @@ export function postsIn(decks, items, index) {
 // ---- random effects ----
 // The gallery cards random effects may make for this player, as "post-n" (both players' lists count in a match).
 export async function randomList() {
+  if (!hasAdded()) return [];
   const [view, index] = await Promise.all([readPool(), galleryIndex()]); if (!index) return []; const c = readCollection(); const added = (id) => c.all || Object.prototype.hasOwnProperty.call(c.posts, id);
   const out = poolItems(view, index).filter((i) => i.random && i.kind === 'card' && added(i.post)).map((i) => `${i.post}-${i.n}`);
   for (const p of index.posts.values()) if (typeof p.blocks === 'string' && added(p.id)) p.parts.forEach((x, n) => { if (x.dc && x.dc.id && x.dc.random && (x.type === 'Monster' || x.type === 'Spell')) out.push(`${p.id}-${n}`); });

@@ -182,60 +182,42 @@ export function cleanDef(d) {
 // is what those cards look like, made by its view.py from the same files. Whatever is in that pool can be used in
 // Deltacards decks by everyone; a card that isn't in it (never tagged, or taken out again) shows up nowhere.
 export const isPoolId = (id) => Number.isInteger(id) && id > 7100000 && id < 7100900;   // 7,100,900+ are the boss's own
-export const POOL_ART = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/';
-const POOL_SRC = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/';
-const POOL_VIEW = POOL_SRC + 'view.json';
-const POOL_COPY = 'underscript.plugin.Wizascript.deltacards.decks.pool';   // the last one read, for when GitHub can't be reached (not in Back up)
+export const GALLERY_RAW = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/';
+export const POOL_SRC = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/';
+
+// A public file of ours that changes now and then (view.json here, the gallery's index.json in collection.js). GitHub is asked
+// whether there's a newer one: when there isn't, its answer is empty and the browser uses what it has. (Adding ?t=… downloaded
+// it whole each time, and never got a newer one: GitHub's own copy is up to 5 minutes old either way.)
+// When that takes longer than reading.wait, or fails, the copy from last time does; what still arrives is kept for next time.
+export const reading = { wait: 1500 };   // (a match waits longer, boss-mode/runtime.js: both players' browsers should have the same cards)
+export async function readFile(url, parse) {
+  const box = await (async () => caches.open('wizascript-gallery'))().catch(() => null); const copy = async () => { try { const had = box && await box.match(url); return had ? parse(await had.text()) : null; } catch (e) { return null; } };
+  const news = (async () => {
+    const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 10000);
+    try {
+      const r = await fetch(url, { cache: 'no-cache', signal: stop.signal }); if (!r.ok) throw new Error(`${r.status} for ${url}`);
+      const text = await r.text(); const got = parse(text); if (box) box.put(url, new Response(text)).catch(() => { /* no space: no copy */ }); return got;
+    } finally { clearTimeout(timer); }
+  })();
+  let why = null; const first = await Promise.race([news.catch((e) => { why = e; return null; }), new Promise((ok) => setTimeout(ok, reading.wait, null))]);
+  if (first) return first; const old = await copy(); if (why) console.warn('[Wizascript] A gallery file was not read.', why);
+  return old || news;   // (none kept: then wait for it, or fail)
+}
+const POOL_COPY = 'underscript.plugin.Wizascript.deltacards.decks.pool';   // (where the copy was before)
 let poolGot = null;
 const usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
+const tidy = (v) => { if (!usable(v)) throw new Error('unknown format'); for (const c of v.cards) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text); return v; };
 // { cards, artifacts, text } or null. Read once per page.
-const tidy = (v) => { for (const c of v.cards || []) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text); return v; };
 export function readPool() {
   if (!poolGot) poolGot = (async () => {
-    try {
-      const stop = new AbortController(); setTimeout(() => stop.abort(), 6000);   // the page's buttons wait for this
-      const r = await fetch(`${POOL_VIEW}?t=${Math.floor(Date.now() / 60000)}`, { signal: stop.signal }); if (!r.ok) throw new Error(String(r.status));
-      const t = await r.text(); const v = JSON.parse(t); if (!usable(v)) throw new Error('unknown format');
-      try { localStorage.setItem(POOL_COPY, t); } catch (e) { /* no space: no copy */ }
-      return tidy(v);
-    } catch (e) {
-      console.warn('[Wizascript] The gallery cards for Deltacards decks were not read.', e); poolGot = null;
-      try { const v = JSON.parse(localStorage.getItem(POOL_COPY)); return usable(v) ? tidy(v) : null; } catch (x) { return null; }
-    }
+    try { localStorage.removeItem(POOL_COPY); } catch (e) { /* fine */ }
+    try { return await readFile(`${POOL_SRC}view.json`, (t) => tidy(JSON.parse(t))); } catch (e) { poolGot = null; return null; }
   })();
   return poolGot;
 }
-// Their pictures: art.json, one file with all of them ({ art: { '<post>-<n>': base64 PNG } }), kept by the browser until
-// view.json's stamp for it changes. (One download per picture, on every page and in every match, is what left some of them
-// blank: GitHub doesn't answer dozens of requests at once reliably, and a picture that failed was never asked for again.)
-// Returns { bytes(key), url(key) } with null for a picture there isn't, or null when the file can't be had. Read once per page.
-let artGot = null;
-export function poolArt() {
-  if (!artGot) artGot = (async () => {
-    const view = await readPool(); if (!view || !/^[0-9a-f]+$/.test(view.art || '')) return null;
-    const url = `${POOL_SRC}art.json?v=${view.art}`; const read = (t) => { const v = JSON.parse(t); if (!v || v.format !== 1 || !v.art) throw new Error('unknown format'); return v.art; };
-    let box = null; let art = null;
-    try { box = await caches.open('wizascript-pictures'); const had = await box.match(url); if (had) art = read(await had.text()); } catch (e) { /* no cache here, or a damaged copy: download */ }
-    for (let i = 0; !art && i < 4; i++) {
-      const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 20000);
-      try {
-        if (i) await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
-        const r = await fetch(url, { signal: stop.signal }); if (r.status === 404) break; if (!r.ok) throw new Error(String(r.status));
-        const t = await r.text(); art = read(t);
-        if (box) try { for (const k of await box.keys()) await box.delete(k); await box.put(url, new Response(t)); } catch (e) { /* no space: no copy */ }
-      } catch (e) { if (i === 3) console.warn('[Wizascript] The gallery cards\' pictures were not read.', e); } finally { clearTimeout(timer); }
-    }
-    if (!art) { artGot = null; return null; }
-    const urls = new Map(); const has = (k) => Object.prototype.hasOwnProperty.call(art, k);
-    const bytes = (k) => (has(k) ? Uint8Array.from(atob(art[k]), (c) => c.charCodeAt(0)) : null);
-    for (const s of view.souls || []) if (s && s.art && has(s.art)) { const u = await soulSprite(new Blob([bytes(s.art)], { type: 'image/png' })); if (u) urls.set(s.art, u); }
-    return { bytes, url: (k) => { if (!has(k)) return null; if (!urls.has(k)) urls.set(k, URL.createObjectURL(new Blob([bytes(k)], { type: 'image/png' }))); return urls.get(k); } };
-  })();
-  return artGot;
-}
 // The gallery cards' themes: card id -> { url, seconds } (theme.js playHosted). Empty when there are none or GitHub can't be reached.
 // post-n -> theme, for any gallery card
-export async function galleryThemes() { try { const r = await fetch(`${THEMES_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`); return r.ok ? readThemes(await r.json()) : {}; } catch (e) { return {}; } }
+export async function galleryThemes() { try { const r = await fetch(`${THEMES_RAW}index.json`, { cache: 'no-cache' }); return r.ok ? readThemes(await r.json()) : {}; } catch (e) { return {}; } }
 export async function poolThemes() {
   try {
     const [view, themes] = await Promise.all([readPool(), galleryThemes()]); if (!view) return new Map(); const key = (c) => (/^[0-9a-z]{3,8}-\d{1,2}/.exec(c.art || '') || [])[0];
@@ -243,12 +225,13 @@ export async function poolThemes() {
   } catch (e) { return new Map(); }
 }
 // Souls that come with the gallery cards (view.json "souls"): in everyone's Deltacards soul list, like a custom soul of your own, but
-// nothing of them is in your browser. Their keys start with WZS7100000000.
+// nothing of them is in your browser. Their keys start with WZS7100000000. pics: Map("post-n" -> its small picture, poolSoulPictures in
+// collection.js); without one it's a heart in its colour.
 export const isPoolSoul = (key) => /^WZS7100000000/.test(String(key || ''));
-export function poolSouls(view, art) {
+export function poolSouls(view, pics) {
   return ((view && view.souls) || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
     const [color, color2] = [].concat(s.colors || []).map(hex);
-    return { key: s.key, id: null, name: (cleanName(s.name) || 'Soul').toUpperCase(), color: color || '#ffffff', color2: color2 || null, text: cleanText(s.text), picture: (art && s.art && art.url(s.art)) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
+    return { key: s.key, id: null, name: (cleanName(s.name) || 'Soul').toUpperCase(), color: color || '#ffffff', color2: color2 || null, text: cleanText(s.text), picture: (pics && pics.get(s.art)) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
   });
 }
 // name -> code for the enchantments these cards come with

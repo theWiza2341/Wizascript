@@ -1,6 +1,6 @@
 # Wizascript privacy notice
 
-Last updated: 2026-12-28 (Wizascript 1.10.0, server 1.32.0)
+Last updated: 2026-12-28 (Wizascript 1.10.0, server 1.32.1)
 
 Wizascript is a free, fan-made UnderScript plugin for Undercards. It isn't made by or connected to Undercards' developers. This page says what Wizascript keeps about you, why, for how long, and how to see or delete it.
 
@@ -39,14 +39,14 @@ Ask me about anything on this page, or to see, correct or delete your data.
 
 - **Cloudflare** hosts the Wizascript server and its database (in the US and Europe). Cloudflare is certified under the EU-U.S. Data Privacy Framework.
 - **GitHub** hosts the Card Gallery's public files: approved posts and card themes, with the posts' author's Undercards name. GitHub keeps the history of those files: **a deleted post or theme leaves the gallery, but an older copy can remain in the branch's history.** Ask me if you need it gone from the history too.
-  Boss Mode and Deltacards Decks also download public files from GitHub (the boss fights' cards, and the gallery cards you can use in decks, with their pictures). Like any website, GitHub sees your IP address when that happens; nothing about you or your decks is sent with it.
+  Boss Mode and Deltacards Decks also download public files from GitHub: the boss fights' cards, the gallery's lists, and a gallery card's picture the first time you see that card. Python for the matches comes from cdnjs and jsDelivr, and jsDelivr also has a copy of the pictures for when GitHub doesn't answer. Like any website, they see your IP address and which file was asked for; nothing else about you or your decks is sent with it.
 - **Discord**: linking reads Undercards' public void (chat room 0) log, as relayed to Discord, to find the one-time line you send. Nothing else from it is kept.
 
 Nothing is sold, and nothing is used for ads.
 
 ## On your own device
 
-Wizascript keeps your settings, notes, tier lists, wishlist and similar data in your browser (Tampermonkey storage). The cards you make in the Deltacards Editor (with their pictures and themes) and your Deltacards decks are kept there too (the browser's own storage for undercards.net), with a copy of the shared gallery cards' pictures. They only leave it if you share a card or deck code yourself: a deck code contains that deck's custom cards, with their pictures. This includes the opponents' names above, the names you give your decks in My Stats, and, while Usage Statistics is off, a count of your PvP games (used only to show a reminder every 20 games, which you can turn off with "Don't ask again"). None of these are sent. That data stays on your device unless you export a backup. Uninstalling Wizascript, or clearing its storage, removes it.
+Wizascript keeps your settings, notes, tier lists, wishlist and similar data in your browser (Tampermonkey storage). The cards you make in the Deltacards Editor (with their pictures and themes) and your Deltacards decks are kept there too (the browser's own storage for undercards.net), with a copy of the gallery card pictures you've seen. They only leave it if you share a card or deck code yourself: a deck code contains that deck's custom cards, with their pictures. This includes the opponents' names above, the names you give your decks in My Stats, and, while Usage Statistics is off, a count of your PvP games (used only to show a reminder every 20 games, which you can turn off with "Don't ask again"). None of these are sent. That data stays on your device unless you export a backup. Uninstalling Wizascript, or clearing its storage, removes it.
 
 ## Your rights
 

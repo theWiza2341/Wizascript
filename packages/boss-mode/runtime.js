@@ -33,8 +33,9 @@ import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
 import { createPacer } from './pace.js';
-import { SOUL_KEY, blendNames, cleanDef, dropSoulNames, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolArt, poolSouls, poolThemes, galleryThemes, readPool, readSouls, soulColor, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
-import { deckCheck, galleryPictures, randomList, readAll, readRandom, settleNames } from '../deltacards/collection.js';
+import { POOL_SRC, SOUL_KEY, blendNames, cleanDef, dropSoulNames, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolSouls, poolThemes, galleryThemes, readPool, readSouls, reading, soulColor, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
+import { deckCheck, galleryIndex, galleryPictures, hasAdded, poolPicture, poolSoulPictures, randomList, readAll, readRandom, settleNames } from '../deltacards/collection.js';
+import { isGalleryPicture } from '../deltacards/pictures.js';
 import { canHaveTheme, isTheme, playHosted, playInMatch, themeBlob } from '../deltacards/theme.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck, readMine } from '../deltacards/decks/store.js';
@@ -67,9 +68,6 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     (p, sha) => `https://cdn.jsdelivr.net/gh/rashidsh/deltacards@${sha}/${p}`,
   ];
   const BOSS_FILES = { sans: SANS_PY, asgore: ASGORE_PY, toriel: TORIEL_PY, jevil: JEVIL_PY, muffet: MUFFET_PY, omega: OMEGA_PY, gallery: GALLERY_PY, gallerytest: GALLERY_PY };
-  // The Gallery boss's cards live on the repo (boss branch, gallery-boss/), their art on the gallery branch.
-  const GALLERY_SRC = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/';
-  const GALLERY_ART = 'https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/';
   const STORE = 'wzBossDev.'; // console-only overrides (e.g. wzBossDev.waits), as in the dev build
   const boss = duelRoom ? { id: 'duel', name: 'Deltacards Match' } : bossById(bossId);
   // A secret boss's shown name can come from the page that sent you here (secret.js), never from the URL.
@@ -500,6 +498,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     if (watch) watch.player(text); // spectating (1.9.2): the engine's own output, before the pacing below
     deliveryQueue.push(text);
     if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
+    artSwap.early(text);
   };
   const PLAYER_ACTIONS = new Set(['playMonster', 'playSpell', 'attack', 'endTurn', 'effectTarget', 'cancelWaitingTarget', 'mulligan', 'surrender', 'deltacardsAddCard']);
   function holdReplies(action) {
@@ -535,7 +534,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   // and, for gallery cards, where their pictures are.
   let lastBuilt = null, watchContentCache = null;
   const artUrls = {};          // page path (/images/cards/X.png) → public URL, for viewers
-  const galleryArtByHash = new Map(); // hash of a picture's bytes → its URL on the gallery branch
+  const standIns = new Map(); // hash of the tiny picture the engine has for a gallery card → where the real one is (prepareGallery)
   const hashBytes = (b) => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 0x01000193) >>> 0; } return `${b.length}:${h}`; };
   function watchContent() {
     if (watchContentCache) return watchContentCache;
@@ -686,8 +685,11 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     const wrong = JSON.parse(String(py.globals.get('wz_wrong_spells')(myDeck.soul, JSON.stringify(myDeck.cardIds))));
     if (wrong.length) throw Object.assign(new Error(`Your deck can't be played: ${SOUL_KEY.test(myDeck.soul) ? ownSoulName(myDeck.soul) : myDeck.soul[0] + myDeck.soul.slice(1).toLowerCase()} can't have these spells: ${wrong.join(', ')}. Take them out on the Decks page.`), { deckProblem: true });
     note('deltacards deck', { soul: myDeck.soul, custom: customIds.size });
+    deckArt(myDeck);
     showDeckLine();   // (now it's known which cards are gallery ones)
   }
+  // Your own deck's gallery pictures are asked for before the match starts; the others when they turn up in it.
+  function deckArt(d) { const ids = new Set([...d.cardIds, ...d.artifactIds]); artSwap.early([...(customView.cards || []).filter((c) => ids.has(c.fixedId)), ...(customView.artifacts || []).filter((a) => ids.has(a.id))].map((x) => x.image).join(' ')); }
   // Other players' pages would show these cards' names, text and pictures, and nobody has reviewed them: a match with
   // any custom card in the deck can't be watched. The shared gallery cards (savedDeck.pool) can: they're the reviewed ones,
   // the same as in the Wiza fight, and viewers get their pictures from the gallery.
@@ -783,7 +785,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
 
   async function bootEngine() {
     try {
-      setStage('Loading Python (first time: ~10 MB, then cached)…', 0.05);
+      expectGallery();
+      setStage('Loading Python (first time: ~6 MB, then kept)…', 0.05);
       let pyOpts = { indexURL: PYODIDE_CDNJS, stdLibURL: `${PYODIDE_URL}python_stdlib.zip`, lockFileURL: `${PYODIDE_URL}pyodide-lock.json` };
       if (typeof W.loadPyodide !== 'function') {
         try { await loadScript(PYODIDE_CDNJS + 'pyodide.js'); }
@@ -1028,7 +1031,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       else if (fromEditor) {
         try { const p = JSON.parse(localStorage.getItem('wzDcEditor.testPick') || 'null'); if (p && Array.isArray(p.ids)) editorPick = p.ids.map(String); } catch { /* none */ }
       }
-      const got = tried || gallery || await readAll(W); const extra = random ? neededRecords(random.records, random.records.filter((r) => r.wzRandom).map((r) => r.contentId)) : [];
+      const got = tried || gallery || await readAll(W, !!given); const extra = random ? neededRecords(random.records, random.records.filter((r) => r.wzRandom).map((r) => r.contentId)) : [];
       const records = tried ? tried.entities : got.records;
       for (const r of records) if (r && r.contentId && r.definition) editorNames[r.contentId] = String(r.definition.name || 'Unnamed');
       showDeckLine();
@@ -1095,40 +1098,36 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     } catch (e) { note('editor state failed', String(e)); }
   }
 
-  // gallery-boss/cards.py + pool.json from the boss branch (fresh each minute), and every card's art
-  // (art/<post>-<n>.png) from the gallery branch. Art that can't be fetched gets a blank stand-in, so
-  // one missing picture never stops the fight.
+  // gallery-boss/cards.py + pool.json from the boss branch. The cards' pictures stay out of the engine, which only has to know that
+  // a card has one: each gets a tiny file of its own, no two the same, and the page downloads the real one from the gallery when
+  // the card is shown (art-swap.js). A card without a picture gets the blank file itself.
   const BLANK_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  let galleryAsked = null;
+  const galleryFiles = () => (galleryAsked = galleryAsked || Promise.all(['cards.py', 'pool.json'].map((f) => retry(() => askText(POOL_SRC + f, { cache: 'no-cache' })))));
+  // What the match will probably need from the gallery is asked for while Python still loads.
+  function expectGallery() {
+    reading.wait = 8000;   // (rather a moment longer than yesterday's cards)
+    let uses = isGallery || (dcDeck && hasAdded()); if (dcDeck && !uses) try { const d = openDeck(W, deckRef); uses = d.pool.length > 0 || d.poolSoul; } catch { /* loadMyDeck says what's wrong */ }
+    if (!uses && !duelRoom) return;
+    readPool(); galleryIndex(); if (uses) galleryFiles().catch(() => { /* prepareGallery asks and says so */ });
+  }
   async function prepareGallery() {
-    const fresh = `?t=${Math.floor(Date.now() / 60000)}`;
-    const must = (u) => retry(() => askText(u, { cache: 'no-cache' }));
     let cardsPy, poolText;
-    try {
-      [cardsPy, poolText] = await Promise.all([must(GALLERY_SRC + 'cards.py' + fresh), must(GALLERY_SRC + 'pool.json' + fresh)]);
-    } catch (e) { note('gallery cards failed', String(e)); throw new Error('GitHub isn\'t responding right now, so the gallery cards couldn\'t be loaded (tried several times). Refresh to try again.'); }
+    try { [cardsPy, poolText] = await galleryFiles(); } catch (e) { note('gallery cards failed', String(e)); throw new Error('GitHub isn\'t responding right now, so the gallery cards couldn\'t be loaded (tried several times). Refresh to try again.'); }
+    const [view, index] = await Promise.all([readPool(), galleryIndex()]);
     py.FS.writeFile('/dc/custom_content/gallery_cards.py', cardsPy);
     py.FS.writeFile('/dc/custom_content/gallery_pool.json', poolText);
     py.FS.mkdirTree('/dc/custom_content/art');
-    const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))];
-    // All pictures come in one file the browser keeps (content.js, poolArt). One by one from the gallery is the way out
-    // when that file can't be had.
-    const pack = await poolArt();
-    gallerySouls = poolSouls(await readPool(), pack); showDeckLine();
-    const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0));
-    // (a picture that was replaced has another name there: pool.json's "pic")
-    let pics = {}; try { pics = Object.fromEntries(JSON.parse(poolText).cards.filter((c) => c.pic).map((c) => [c.key.replace(':', '-'), c.pic])); } catch { /* names as usual */ }
-    let i = 0, missing = 0;
-    const worker = async () => {
-      while (i < keys.length) {
-        const k = keys[i++];
-        let bytes = pack && pack.bytes(k);
-        if (!bytes && !pack) try { bytes = await retry(() => ask(`${GALLERY_ART}art/${pics[k] || k}.png`, { cache: 'force-cache' }), [1500, 4000]); } catch { missing++; }
-        if (bytes) galleryArtByHash.set(hashBytes(bytes), `${GALLERY_ART}art/${k}.png`);
-        py.FS.writeFile(`/dc/custom_content/art/${k}.png`, bytes || blank);
-      }
-    };
-    await Promise.all(Array.from({ length: 6 }, worker));
-    note('gallery loaded', { art: keys.length, missing, pack: !!pack });
+    const keys = [...new Set([...cardsPy.matchAll(/"([0-9a-z]+):(\d+)":\s/g)].map((m) => `${m[1]}-${m[2]}`))]; const blank = Uint8Array.from(atob(BLANK_PNG), (c) => c.charCodeAt(0)); let none = 0;
+    for (const k of keys) {
+      const at = poolPicture(index, k); const file = at ? new Uint8Array([...blank, ...new TextEncoder().encode(k)]) : blank;
+      if (at) standIns.set(hashBytes(file), at); else none++;
+      py.FS.writeFile(`/dc/custom_content/art/${k}.png`, file);
+    }
+    // (their souls: a heart in the soul's colour until its small picture is here)
+    gallerySouls = poolSouls(view, null); showDeckLine();
+    poolSoulPictures(view, index).then((x) => { for (const s of gallerySouls) if (x.get(s.art)) { s.picture = x.get(s.art); registerArt(`/images/souls/${s.key}.png`, s.picture); } });
+    note('gallery loaded', { cards: keys.length, withoutPicture: none });
   }
 
   // Card test mode (bottom left): "+ Custom card" plays Pick a Blueprint (gallery.py): choose a gallery
@@ -1397,41 +1396,35 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   }
 
   // ---------- custom art on the page: the game asks for images/cards/<name>.png ----------
-  // (art-swap.js; registerArt also notes each gallery picture's public URL for viewers, watchContent)
+  // (art-swap.js; registerArt also notes where each gallery picture is, for viewers, watchContent)
   const artSwap = createArtSwap(W, note);
   const hookArt = artSwap.hookArt;
-  function registerArt(path, blobUrl) {
-    artSwap.registerArt(path, blobUrl);
-    if (artPublic && artPublic[blobUrl]) artUrls[path] = artPublic[blobUrl];
+  function registerArt(path, url) {
+    artSwap.registerArt(path, url);
+    if (isGalleryPicture(url)) artUrls[path] = url;   // (viewers take it from the gallery too)
   }
-  let artPublic = null;
   function serveCustomArt(built) {
-    const blobs = {};
-    const empty = new Set(); // gallery pictures that don't exist: prepareGallery wrote a blank in their place
-    const pub = {}; // asset URL → the same picture on the gallery branch (for viewers, watchContent)
+    const pics = {};         // the engine's address of a picture → the one to show
+    const empty = new Set(); // gallery cards without a picture (prepareGallery's blank file)
     for (const [u, a] of Object.entries(built.assets || {})) {
       const bin = Uint8Array.from(atob(a.b64), (c) => c.charCodeAt(0));
-      blobs[u] = URL.createObjectURL(new Blob([bin], { type: a.type || 'image/png' }));
+      pics[u] = standIns.get(hashBytes(bin)) || URL.createObjectURL(new Blob([bin], { type: a.type || 'image/png' }));
       if (a.b64 === BLANK_PNG) empty.add(u);
-      const src = galleryArtByHash.get(hashBytes(bin));
-      if (src) pub[blobs[u]] = src;
     }
-    for (const u of galleryPics.values()) pub[u] = u;
-    artPublic = pub;
     const v = built.view || {};
     for (const c of v.cards || []) {
-      if (c.imageUrl && blobs[c.imageUrl]) {
-        registerArt(`/images/cards/${c.image}.png`, blobs[c.imageUrl]);
-        if (c.baseImage) registerArt(`/images/cards/${c.baseImage}.png`, blobs[c.baseImageUrl || c.imageUrl] || blobs[c.imageUrl]);
+      if (c.imageUrl && pics[c.imageUrl]) {
+        registerArt(`/images/cards/${c.image}.png`, pics[c.imageUrl]);
+        if (c.baseImage) registerArt(`/images/cards/${c.baseImage}.png`, pics[c.baseImageUrl || c.imageUrl] || pics[c.imageUrl]);
       }
     }
     for (const a of v.artifacts || []) {
-      if (a.imageUrl && blobs[a.imageUrl]) {
-        registerArt(`/images/artifacts/${a.image}.png`, blobs[a.imageUrl]);
-        registerArt(`/images/artifacts/overlays/${a.image}.png`, blobs[a.overlayUrl] || blobs[a.imageUrl]);
+      if (a.imageUrl && pics[a.imageUrl]) {
+        registerArt(`/images/artifacts/${a.image}.png`, pics[a.imageUrl]);
+        registerArt(`/images/artifacts/overlays/${a.image}.png`, pics[a.overlayUrl] || pics[a.imageUrl]);
       }
     }
-    for (const sl of v.souls || []) if (sl.imageUrl && blobs[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, blobs[sl.imageUrl]);
+    for (const sl of v.souls || []) if (sl.imageUrl && pics[sl.imageUrl]) registerArt(`/images/souls/${sl.name}.png`, pics[sl.imageUrl]);
     // DC Editor cards (card test): uploaded pictures come from the editor's own database (a picture
     // that isn't there any more shows as nothing rather than asking UC's server for it)
     const mine = (id) => editorArt[id] || (duelRoom ? HIDDEN_ART : MISSING_GIF);   // (the other player's pictures: only after "Show pictures", duel/pictures.js)
@@ -1445,7 +1438,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     // Deltacards' own bridge). One without any picture gets the look picked on the Deltacards tab.
     const look = enchantLook();
     for (const en of v.enchantments || []) {
-      const real = (u) => (empty.has(u) ? null : blobs[u]);
+      const real = (u) => (empty.has(u) ? null : pics[u]);
       const ov = real(en.overlayUrl); const bg = real(en.backgroundUrl) || (en.clientAssetId && editorArt[en.clientAssetId]) || (ov ? null : enchantPicture(en.name, look));
       registerArt(`/images/enchants/backgrounds/${en.name}.png`, bg || MISSING_GIF);
       registerArt(`/images/enchants/overlays/${en.name}.png`, ov || MISSING_GIF);
@@ -1677,7 +1670,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       if (got.entities.length || (random && random.records.length)) await prepareEditorCards(null, got, random);
       if (picturesShown(room)) await loadPictures();   // (after your own cards: a soul of theirs keeps its heart, and your pictures win)
       const built = JSON.parse(call('wz_build', true)); formatTexts(built); showCustomOnPage(built); noteEditorCards();
-      const st = JSON.parse(String(call('wz_editor_state'))); const decks = got.decks.map((d) => engineDeck(d, st.ids || {}, got.entities, st.skipped));
+      const st = JSON.parse(String(call('wz_editor_state'))); const decks = got.decks.map((d) => engineDeck(d, st.ids || {}, got.entities, st.skipped)); deckArt(decks[seat]);
       for (const d of [...got.entities, ...(random ? random.records : [])]) { const id = (st.ids || {})[d.contentId]; if (id != null) customIds.add(id); }
       const looks = {}; s.looks.forEach((l, i) => { const o = {}; if (l.level) o.level = l.level; if (l.avatar) o.avatar = { image: l.avatar, rarity: l.rarity }; if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, ' '), image: l.banner }; looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o; });
       const files = [VERSION, engineId, SETUP_PY, MATCH_PY, DUEL_PY, WZ_IR_EXT_PY, shared, ...files_].join('\n');

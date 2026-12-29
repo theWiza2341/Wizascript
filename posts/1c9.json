@@ -1,0 +1,118 @@
+{
+  "id": "1c9",
+  "kind": "set",
+  "title": "Tradeable Keyword",
+  "author": "gilzinPvP",
+  "postedAt": 1798497948691,
+  "parts": [
+    {
+      "type": "Enchantment",
+      "name": "Tradeable (Keyword)",
+      "desc": "While this card is in your hand, you can spend 1 G to send it to your deck and draw a card."
+    },
+    {
+      "type": "Monster",
+      "name": "Monster Poster",
+      "desc": "_Tradeable_. Magic: Add a {Susiezilla} to your hand. Give it +1/+1 for every 4 monsters in the enemy dustpile.",
+      "cost": 2,
+      "atk": 1,
+      "hp": 4,
+      "rarity": "DELTARUNE_RARE",
+      "art": "art/1c9-1.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Cardmaster",
+      "desc": "_Tradeable_. Taunt. Magic: Earn 2 G and add a {Draft} to your hand for every 3 G the opponent has.",
+      "cost": 7,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "UTY_EPIC",
+      "art": "art/1c9-2.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Royal Papyrus",
+      "desc": "_Tradeable_. Haste. Need: 10+ non-Generated monsters costing 9+ G in your dustpile. Magic: Equip the _Underground Army_ artifact.",
+      "cost": 10,
+      "atk": 6,
+      "hp": 9,
+      "rarity": "BASE_LEGENDARY",
+      "tribes": [
+        {
+          "name": "ROYAL_GUARD",
+          "icon": "art/tribe-0bed8c469e91.png"
+        }
+      ],
+      "art": "art/1c9-3.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Ace",
+      "desc": "_Tradeable_. Need: You drew this card this turn. Magic: Deal 2 DMG.",
+      "cost": 2,
+      "atk": 2,
+      "hp": 3,
+      "rarity": "UTY_RARE",
+      "art": "art/1c9-4.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Name Panel",
+      "desc": "_Tradeable_. Magic: Choose an enemy monster. Draw a card with cost equal to it.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 4,
+      "rarity": "DELTARUNE_COMMON",
+      "art": "art/1c9-5.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Bits & Bites",
+      "desc": "Magic: Give a card in your hand _Tradeable_.",
+      "cost": 3,
+      "atk": 4,
+      "hp": 3,
+      "rarity": "UTY_COMMON",
+      "art": "art/1c9-6.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Mooch",
+      "desc": "_Tradeable_. Magic: Silence every enemy monster with less ATK than this.",
+      "cost": 5,
+      "atk": 4,
+      "hp": 3,
+      "rarity": "UTY_RARE",
+      "art": "art/1c9-7.png"
+    },
+    {
+      "type": "Monster",
+      "name": "The Hacker",
+      "desc": "Magic: Add a {Blue Checkmark} to your hand and 2 to your deck.",
+      "cost": 5,
+      "atk": 4,
+      "hp": 6,
+      "rarity": "DELTARUNE_EPIC",
+      "art": "art/1c9-8.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Blue Checkmark",
+      "desc": "_Tradeable_. Deal 1 DMG to a monster and heal HP to you equal to DMG dealt. When you _Trade_ this, increase the DMG this card deals by 2.",
+      "cost": 1,
+      "rarity": "DELTARUNE_TOKEN",
+      "art": "art/1c9-9.png"
+    },
+    {
+      "type": "Monster",
+      "name": "Marketable Plushie",
+      "desc": "Whenever you _Trade_, add a {Change of Winds} to your hand instead of drawing a card.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 4,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/1c9-10.png"
+    }
+  ]
+}

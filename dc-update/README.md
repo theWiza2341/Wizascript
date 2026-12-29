@@ -1,6 +1,6 @@
 # Deltacards updates
 
-Updates to [rashidsh/deltacards](https://github.com/rashidsh/deltacards) (GPL-3.0) that aren't merged there yet. Wizascript loads rashidsh's engine and puts the files of this branch over it. This branch is never merged into `main`.
+Updates to [rashidsh/deltacards](https://github.com/rashidsh/deltacards) (GPL-3.0) that aren't merged there yet. Wizascript loads the engine from here: rashidsh's files with ours over them. This branch is never merged into `main`.
 
 ## Add an update
 
@@ -16,7 +16,7 @@ About a minute later the Action has stacked everything and `REPORT.md` says ✅ 
 
 ## Once rashidsh merged an update
 
-Delete its folder in `updates/`. The Action then moves to his newest commit. With no folders left, the engine comes straight from his repo at that commit. `REPORT.md` also says when everything in a folder is in Deltacards.
+Delete its folder in `updates/`. The Action then moves to his newest commit. With no folders left, players get his engine as it is at that commit. `REPORT.md` also says when everything in a folder is in Deltacards.
 
 **Keep the branch when it's empty.** Without the branch, Wizascript uses the Deltacards commit built into the script (`BUILT_IN` in `packages/deltacards/engine.js`), which may be older.
 
@@ -24,4 +24,6 @@ Delete its folder in `updates/`. The Action then moves to his newest commit. Wit
 
 - `updates/`: the updates, one folder each. The only thing to change by hand.
 - `base.txt` (optional): a Deltacards commit to stay on, instead of the newest.
-- `bundle.json`, `REPORT.md`, `current/`: written by the Action.
+- `engine.json`: what Wizascript loads, the whole engine in one download. Written by the Action, like the rest:
+- `bundle.json`: only our files. The Action reads it back, and Wizascript uses it if `engine.json` is missing.
+- `REPORT.md`, `current/`, `LICENSE` (Deltacards' own).

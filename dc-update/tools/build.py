@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Stacks the updates in dc-update/updates/ over rashidsh/deltacards and writes dc-update/bundle.json (what Wizascript loads).
+"""Stacks the updates in dc-update/updates/ over rashidsh/deltacards and writes dc-update/engine.json (what Wizascript loads: the
+whole engine, one download) and bundle.json (only the updated files: this script reads it back, and so do older Wizascripts).
 
     python dc-update/tools/build.py <deltacards clone, with history> [dc-update folder]
 
 Updates go on top of each other in the order of their names, so the newest version of every file wins. Players only get the
-result if it passes every check; otherwise bundle.json stays as it is and REPORT.md says what to fix. Exit code 1 = not updated.
+result if it passes every check; otherwise both files stay as they are and REPORT.md says what to fix. Exit code 1 = not updated.
 """
 import ast, functools, hashlib, io, json, pathlib, re, subprocess, sys, tarfile, tempfile
 
@@ -149,6 +150,10 @@ print('\n'.join(report))
 if problems: sys.exit(1)
 bundle = {'format': 1, 'id': ident, 'base': base, 'madeOn': {n: made_on[n] for n, _f, _g in layers}, 'updates': [n for n, _f, _g in layers if n not in merged_up], 'list': lst, 'files': over}
 (ROOT / 'bundle.json').write_text(json.dumps(bundle, ensure_ascii=False, separators=(',', ':')), 'utf-8', newline='\n')
+whole = {'format': 1, 'about': 'The files of https://github.com/rashidsh/deltacards (GPL-3.0, see LICENSE) with the updates of this branch', 'id': ident, 'base': base, 'updates': bundle['updates'], 'list': lst, 'files': {p: over.get(p, at(base, p)) for p in lst}}
+(ROOT / 'engine.json').write_text(json.dumps(whole, ensure_ascii=False, separators=(',', ':')), 'utf-8', newline='\n')
+licence = git('show', f'{base}:LICENSE', ok=True)
+if licence: (ROOT / 'LICENSE').write_text(licence, 'utf-8', newline='\n')
 # current/: the newest version of every file there's an update for, to start the next update from
 cur = ROOT / 'current'
 if cur.exists():

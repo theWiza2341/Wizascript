@@ -8,7 +8,7 @@
     {
       "type": "Monster",
       "name": "Shop Rouxls",
-      "desc": "Magic: Add a {Jar of Worms} to your hand. Turn end: Switch: Add a [[{Dainty Scard}]] or [[{Brave Axe}]] to your hand.",
+      "desc": "Magic: Add a {Jar of Worms} to your hand. Turn end: Switch: Add a [[{Dainty Scarf}]] or [[{Brave Axe}]] to your hand.",
       "cost": 8,
       "atk": 6,
       "hp": 9,

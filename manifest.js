@@ -58,6 +58,7 @@ initDarkInputs();
 shareFaced(); // what a match page needs of this part of the script (1.10.0)
 
 bootstrap(plugin => {
+  shareFaced(plugin);
   // Must run before anything reads a plugin toggle.
   const installState = runMigrations();
 

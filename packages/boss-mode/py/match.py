@@ -44,6 +44,41 @@ def _wz_effect_source_event(self, *, result, record, records, viewer_id, visible
     return event, log
 wz_adapter.FrontendAdapter._effect_source_event = _wz_effect_source_event
 
+# "Affected" (the pink look of what an effect hits): Deltacards counts a player as soon as a step has to do with them, also when
+# they only get gold, draw or start a turn, so "Gain 2 G" looked like it hit somebody. Now only when it's about their HP.
+# And nothing at all for steps that only take notes (nothing on the card changes).
+_WZ_HP_ACTIONS = {'Damage', 'Heal', 'Kill', 'Buff', 'SetPlayerHP', 'Attack', 'CombatDamage', 'AttackAftermath'}
+_WZ_NOTES = {'SetTag', 'ScheduleEffect', 'EmitPlayResults', 'RemoveCardFromStack'}
+_wz_orig_affected = wz_adapter.FrontendAdapter._affected_entities
+def _wz_affected_entities(self, *, root, records, **kw):
+    cards, slots, players = _wz_orig_affected(self, root=root, records=[r for r in records if r.id == root.id or r.action_name not in _WZ_NOTES], **kw)
+    if players:
+        hit = set()
+        for r in self._descendants(root, records):
+            for x in r.results:
+                if isinstance(x, (wz_adapter.EntityDamagedResult, wz_adapter.EntityHealedResult)):
+                    hit.update([x.target_id] if isinstance(x.target_id, PlayerId) else [])
+            if r.action_name in _WZ_HP_ACTIONS:
+                hit.update(i for i in r.affected_ids if isinstance(i, PlayerId))
+        players = [p for p in players if p in hit]
+    return cards, slots, players
+wz_adapter.FrontendAdapter._affected_entities = _wz_affected_entities
+
+# How the match ended, for those who watch it (watch-view.js).
+_wz_orig_result = wz_adapter.FrontendAdapter.game_result_event
+def _wz_game_result_event(self, viewer_id):
+    ev = _wz_orig_result(self, viewer_id)
+    if str(self.game.termination_reason or '') == 'surrender' or getattr(self.game, 'wz_surrendered', False):
+        ev['wzCause'] = 'surrender'
+    return ev
+_wz_orig_surrender = WebSocketSession._handle_surrender
+async def _wz_handle_surrender(self, data):
+    if self.hosted.game.setup_complete and not self.hosted.game.game_over:
+        self.hosted.game.wz_surrendered = True
+    await _wz_orig_surrender(self, data)
+WebSocketSession._handle_surrender = _wz_handle_surrender
+wz_adapter.FrontendAdapter.game_result_event = _wz_game_result_event
+
 # Names ending in invisible zero-width characters ("Bomb​"): the catalog refuses two cards with
 # the same name, so boss cards that reuse a real card's name end in one or more zero-width spaces.
 # They are stripped from everything the page sees (game.js builds file names, e.g. a card's theme

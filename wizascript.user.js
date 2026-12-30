@@ -2220,6 +2220,41 @@ def _wz_effect_source_event(self, *, result, record, records, viewer_id, visible
     return event, log
 wz_adapter.FrontendAdapter._effect_source_event = _wz_effect_source_event
 
+# "Affected" (the pink look of what an effect hits): Deltacards counts a player as soon as a step has to do with them, also when
+# they only get gold, draw or start a turn, so "Gain 2 G" looked like it hit somebody. Now only when it's about their HP.
+# And nothing at all for steps that only take notes (nothing on the card changes).
+_WZ_HP_ACTIONS = {'Damage', 'Heal', 'Kill', 'Buff', 'SetPlayerHP', 'Attack', 'CombatDamage', 'AttackAftermath'}
+_WZ_NOTES = {'SetTag', 'ScheduleEffect', 'EmitPlayResults', 'RemoveCardFromStack'}
+_wz_orig_affected = wz_adapter.FrontendAdapter._affected_entities
+def _wz_affected_entities(self, *, root, records, **kw):
+    cards, slots, players = _wz_orig_affected(self, root=root, records=[r for r in records if r.id == root.id or r.action_name not in _WZ_NOTES], **kw)
+    if players:
+        hit = set()
+        for r in self._descendants(root, records):
+            for x in r.results:
+                if isinstance(x, (wz_adapter.EntityDamagedResult, wz_adapter.EntityHealedResult)):
+                    hit.update([x.target_id] if isinstance(x.target_id, PlayerId) else [])
+            if r.action_name in _WZ_HP_ACTIONS:
+                hit.update(i for i in r.affected_ids if isinstance(i, PlayerId))
+        players = [p for p in players if p in hit]
+    return cards, slots, players
+wz_adapter.FrontendAdapter._affected_entities = _wz_affected_entities
+
+# How the match ended, for those who watch it (watch-view.js).
+_wz_orig_result = wz_adapter.FrontendAdapter.game_result_event
+def _wz_game_result_event(self, viewer_id):
+    ev = _wz_orig_result(self, viewer_id)
+    if str(self.game.termination_reason or '') == 'surrender' or getattr(self.game, 'wz_surrendered', False):
+        ev['wzCause'] = 'surrender'
+    return ev
+_wz_orig_surrender = WebSocketSession._handle_surrender
+async def _wz_handle_surrender(self, data):
+    if self.hosted.game.setup_complete and not self.hosted.game.game_over:
+        self.hosted.game.wz_surrendered = True
+    await _wz_orig_surrender(self, data)
+WebSocketSession._handle_surrender = _wz_handle_surrender
+wz_adapter.FrontendAdapter.game_result_event = _wz_game_result_event
+
 # Names ending in invisible zero-width characters ("Bomb\u200B"): the catalog refuses two cards with
 # the same name, so boss cards that reuse a real card's name end in one or more zero-width spaces.
 # They are stripped from everything the page sees (game.js builds file names, e.g. a card's theme
@@ -11898,7 +11933,6 @@ def _blueprint_choice(ctx):
     const m = /^boss:(\w+):(normal|badtime)$/.exec(String(ref || ""));
     return m && BOSS_LOOK[m[1]] ? { id: m[1], bad: m[2] === "badtime" } : null;
   };
-  var bossName = (b) => `${bossById(b.id).name}${b.bad ? " (Bad Time)" : ""}`;
   var bossDress = (b) => ({ level: bossLevel(b.id), avatar: BOSS_LOOK[b.id].avatar, profileSkin: BOSS_LOOK[b.id].profileSkin });
 
   // packages/deltacards/duel/net.js
@@ -14683,7 +14717,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, " "), image: l.banner };
           looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o;
         });
-        const files = ["934f3dd6d53a", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
+        const files = ["063d988c6882", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
         const r = JSON.parse(call2("wz_duel_start", JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, random: random ? { pool: random.pool, ids: random.records.filter((r2) => r2.wzRandom).map((r2) => r2.contentId) } : null, watch: s.watch, waits: matchWaits("uc"), files })));
         call2("wz_set_looks", JSON.stringify(looks));
         mineAt.set(0, r.hash);
@@ -14901,6 +14935,11 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     return out;
   }
 
+  // packages/core/toast.js
+  function toastClick(fn) {
+    return { onClick: fn, onclick: fn };
+  }
+
   // packages/boss-mode/watch-view.js
   var LS5 = "underscript.plugin.Wizascript.";
   var lsOn2 = (key) => {
@@ -14930,6 +14969,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     const artSwap = createArtSwap(W, note);
     const RealWebSocket = W.WebSocket;
     let fake = null;
+    let told = false;
     const pending = [];
     class FakeSocket extends EventTarget {
       constructor(u) {
@@ -15047,16 +15087,21 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       for (const t of paced.slice(0, -1)) fake._message(t);
       text2 = paced[paced.length - 1];
       if (action === "getVictory" || action === "getDefeat" || action === "getResult") {
-        ended = true;
-        lookBg = null;
+        if (told) return;
+        ended = told = true;
+        if (action !== "getResult") text2 = asResult(action, text2);
       }
       if (action === "connect") {
         pickTheme();
         onlyWatching();
+        try {
+          const c = JSON.parse(text2);
+          names = [c.you, c.enemy].map((p) => (typeof p === "string" ? JSON.parse(p) : p).username || "?");
+        } catch (e) {
+        }
       }
       fake._message(text2);
       if (action === "connect") applyMatchLook();
-      if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
       if (!animationsOff && (action === "getSpellPlayed" || action === "getShowCard" || action === "getMonsterPlayed")) {
         let anim;
         try {
@@ -15171,7 +15216,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         st.textContent = soulCss(souls);
         (document.head || document.documentElement).append(st);
       }
-      showBanner();
+      tellPictures();
     }
     async function loadPictures() {
       if (!duel || !Object.keys(own).length || !picturesShown(room)) return;
@@ -15271,11 +15316,17 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       if (typeof W.askSurrender === "function") W.askSurrender = () => {
       };
     }
-    function setEndLinks() {
-      for (const a of document.querySelectorAll(".returnLink")) {
-        a.textContent = "Return Home";
-        a.setAttribute("href", "/");
+    let names = ["?", "?"];
+    function asResult(action, text2) {
+      let m = {};
+      try {
+        m = JSON.parse(text2);
+      } catch (e) {
       }
+      const won = action === "getVictory";
+      const cause = m.wzCause === "surrender" ? "game-end-surrender" : m.wzCause === "left" ? "game-end-disconnection" : "game-end-lethal";
+      if (m.wzCause && Array.isArray(W.eventQueue)) W.eventQueue.length = 0;
+      return JSON.stringify({ action: "getResult", winner: names[won ? 0 : 1], looser: names[won ? 1 : 0], cause });
     }
     let box2 = null;
     function el(tag, attrs, ...kids) {
@@ -15313,40 +15364,30 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     function hideOverlay() {
       if (box2) box2.style.display = "none";
     }
-    function showBanner() {
-      if (duel) return showDuelBanner();
-      if (!meta || !document.body || document.getElementById("wzw-who")) return;
-      const b = bossById(meta.boss);
-      const who = el("div", { id: "wzw-who", style: `position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid ${RED2};border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none` });
-      who.textContent = `\u{1F441} Watching ${meta.name || "?"} vs ${b ? b.name : "a boss"}${meta.mode === "badtime" ? " (Bad Time)" : ""}${boss ? `, from ${b ? b.name : "the boss"}'s side` : ""}`;
-      document.body.append(who);
-    }
-    let away = false;
-    function showDuelBanner() {
-      if (!meta || !Array.isArray(meta.names)) return;
-      if (!document.body) {
-        document.addEventListener("DOMContentLoaded", showDuelBanner, { once: true });
+    const noTags = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+    function say(text2, buttons, tries2 = 0) {
+      if (typeof WZ_SHARED !== "object" || !WZ_SHARED.toast) {
+        if (tries2 < 60) setTimeout(() => say(text2, buttons, tries2 + 1), 500);
         return;
       }
-      let who = document.getElementById("wzw-who");
-      if (!who) {
-        who = el("div", { id: "wzw-who", style: "position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid #fff;border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none" });
-        document.body.append(who);
+      try {
+        WZ_SHARED.toast({ title: "Deltacards", text: text2, className: "dismissable", ...buttons ? { buttons } : {} });
+      } catch (e) {
+        note("message not shown", String(e));
       }
-      const as = (s) => {
-        const b2 = (meta.bosses || [])[s];
-        return isBoss(b2) ? ` as ${bossName(b2)}` : "";
-      };
-      const [me, them] = [meta.names[duelSeat], meta.names[1 - duelSeat]];
-      who.replaceChildren(`\u{1F441} Watching ${me}${as(duelSeat)} vs ${them}${as(1 - duelSeat)}${away && !ended ? `. ${me} left, but can still come back.` : ""}`);
-      if (!Object.keys(own).length) return;
-      const b = el("a", { href: "#", id: "wzw-pics", title: "Cards they made themselves: nobody has reviewed these pictures", style: "pointer-events:auto;color:#7fc4ff;margin-left:8px" }, picturesShown(room) ? "Hide pictures" : "Show pictures");
-      b.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        showPictures(room, !picturesShown(room));
-        location.reload();
-      });
-      who.append(b);
+    }
+    let toldPics = false;
+    function tellPictures() {
+      if (toldPics || !duel || !Object.keys(own).length) return;
+      toldPics = true;
+      const on = picturesShown(room);
+      say(
+        on ? "You're seeing the pictures of cards the players made." : "The players made some of these cards. Their pictures are hidden, because nobody has reviewed them.",
+        [{ text: on ? "Hide pictures" : "Show pictures", className: "wzw-pics", ...toastClick(() => {
+          showPictures(room, !on);
+          location.reload();
+        }) }]
+      );
     }
     function onMeta(m) {
       meta = m || {};
@@ -15355,12 +15396,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       look2 = BOSS_LOOK[bossId] || played[0] && BOSS_LOOK[played[0].id] || null;
       wiza = played.some((b) => b.id === "gallery");
       hide = hiddenBossArtifacts(bossId);
-      if (document.body) showBanner();
-      else document.addEventListener("DOMContentLoaded", showBanner, { once: true });
     }
     async function onSnap(m) {
       if (live) return;
-      away = false;
       if (!meta) onMeta({ boss: m.c && m.c.boss, mode: m.c && m.c.mode });
       applyContent(m.c);
       customLook = await resolveCustomLook(look2, DEFAULT_ART_BASE, note);
@@ -15435,14 +15473,16 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           for (const l of queued.splice(0)) onFrame(l);
         } else if (m.t === "f") onFrame(m.m);
         else if (m.t === "wait") {
-          away = true;
           if (!live) overlay("Waiting for the player's game\u2026");
-          else if (duel) showBanner();
+          else if (duel && !ended) say(`${noTags(meta && Array.isArray(meta.names) && meta.names[duelSeat] || "The player")} left, but can still come back.`);
         } else if (m.t === "again") {
           if (!ended) setTimeout(() => location.reload(), Math.random() * 1500);
         } else if (m.t === "end" || m.t === "gone") {
           if (!ended && m.t === "gone") overlay(m.why === "paused" ? "Live matches are paused for now." : m.why === "left" && duel ? "Both players left the match." : m.why === "left" ? "The player left the match." : "This match has ended.", { home: true });
           ended = true;
+          if (m.t === "end") setTimeout(() => {
+            if (!told) overlay("This match has ended.", { home: true });
+          }, 1500);
         }
       };
       ws.onclose = (ev) => {
@@ -16523,7 +16563,8 @@ Most of this comes with one new switch: **Enable Deltacards** (General tab).
 ### Fixes
 - **Boss matches** no longer end in "Disconnected" when the page loads before Wizascript does.
 - **Boss matches:** a download that doesn't arrive is tried again, and if something blocks it, the message says what.
-- **Watching a match:** cards that can attack or be played glow, as they do for the player. Also a **Return Home** button, a working **Spectate link**, and rows on the home page that no longer blink.
+- **Watching a match:** cards that can attack or be played glow, as they do for the player. When it ends, you get the usual message with **Return Home**, after a surrender too. Also a working **Spectate link**, and rows on the home page that no longer blink.
+- **Boss matches:** effects that only give or take G no longer look like they hit a player.
 - **Text boxes:** what you type in Wizascript's windows is no longer invisible.
 - **Card Gallery:** missing power icons, colours and underlines in card texts, and pictures that didn't arrive.
 
@@ -39441,53 +39482,48 @@ ${NOTES_CSS}
     const select = document.getElementById("playDecks");
     const at2 = row2.getBoundingClientRect();
     const of = select && select.offsetHeight ? select.getBoundingClientRect() : at2;
-    const x = at2.left + at2.width / 2, y = of.top + of.height / 2;
+    const mode = document.querySelector('[onclick*="sendJoinRankedQueue"]');
+    const tile2 = mode && mode.getBoundingClientRect();
+    const middle = at2.left + at2.width / 2;
+    const center2 = tile2 && tile2.width > 60 ? tile2.left + tile2.width / 2 : middle;
+    const x = Math.abs(center2 - middle) < 80 ? center2 : middle, y = of.top + of.height / 2, off = x - middle;
     const covers = (el9) => {
       const r = el9.getBoundingClientRect();
       return r.left <= at2.left && r.right >= at2.right && r.top <= at2.top && r.bottom >= at2.bottom;
     };
     const free = (dx, dy) => !document.elementsFromPoint(x + dx, y + dy).some((el9) => el9 !== row2 && !el9.contains(row2) && !el9.closest(OURS) && !covers(el9) && isThing(el9) && !isOverlay(el9));
     const put2 = (el9, mid) => {
-      el9.style.left = `calc(50% + ${Math.round(mid)}px)`;
+      el9.style.left = `calc(50% + ${Math.round(off + mid)}px)`;
       el9.style.top = `${Math.round(y - at2.top)}px`;
     };
     let right = 0;
     const GAP3 = 12, BOSS2 = 40;
     if (pvp) {
-      const extra = boss ? GAP3 + BOSS2 : 0;
-      let tall = 44;
-      const side = (h2) => [-110, -55, 0, 55, 110].every((dx) => free(dx, h2 / 2 + 3) && free(dx, -h2 / 2 - 3));
-      pvp.classList.remove("wz-small");
-      while (tall < 68 && side(tall + 4)) tall += 4;
-      const room = (mid2, wide2) => {
-        if (wide2 > at2.width) return false;
-        for (let dx = mid2 - wide2 / 2 - 4; dx < mid2 + wide2 / 2 + 12; dx += 12) if (!free(Math.min(dx, mid2 + wide2 / 2 + 4), 0)) return false;
+      const room = (mid2, wide) => {
+        if (Math.abs(off + mid2) + wide / 2 > at2.width / 2) return false;
+        for (let dx = mid2 - wide / 2 - 4; dx < mid2 + wide / 2 + 12; dx += 12) if (!free(Math.min(dx, mid2 + wide / 2 + 4), 0)) return false;
         return true;
       };
-      const size = (h2, icon2) => {
-        pvp.style.height = `${h2}px`;
-        pvp.classList.toggle("wz-low", h2 < 60);
-        pvp.classList.toggle("wz-small", icon2);
-        return pvp.offsetWidth + extra;
-      };
-      let mid = 0, wide = size(tall, false);
-      if (!room(0, wide)) {
+      pvp.classList.remove("wz-small");
+      let mid = 0;
+      if (document.readyState === "complete" && !room(0, pvp.offsetWidth)) {
+        pvp.classList.add("wz-small");
+        const wide = pvp.offsetWidth + (boss ? GAP3 + BOSS2 : 0);
         const beside = [0];
         for (let d = 8; d < at2.width / 2; d += 8) beside.push(d, -d);
-        mid = void 0;
-        for (const h2 of tall > 44 ? [tall, 44] : [44]) {
-          wide = size(h2, true);
-          mid = beside.find((d) => Math.abs(d) + wide / 2 <= at2.width / 2 && room(d, wide));
-          if (mid !== void 0) break;
-        }
-        if (mid === void 0) mid = 0;
+        const spot2 = beside.find((d) => room(d, wide));
+        mid = (spot2 === void 0 ? 0 : spot2) - (wide - pvp.offsetWidth) / 2;
       }
-      put2(pvp, mid - extra / 2);
-      right = mid + (pvp.offsetWidth + GAP3) / 2;
+      put2(pvp, mid);
+      right = mid + (pvp.offsetWidth + BOSS2) / 2 + GAP3;
+      const rewards = document.getElementById("rewardsBtn");
+      const from2 = x + mid + pvp.offsetWidth / 2;
+      const to = rewards && rewards.offsetWidth ? rewards.getBoundingClientRect().left : 0;
+      if (!pvp.classList.contains("wz-small") && to - from2 >= BOSS2 + 2 * GAP3) right = (from2 + to) / 2 - x;
     }
     if (boss) put2(boss, right);
     if (say2) {
-      say2.style.left = `calc(50% + ${Math.round(right)}px)`;
+      say2.style.left = `calc(50% + ${Math.round(off + right)}px)`;
       say2.style.top = `${Math.round(y - at2.top) + 28}px`;
     }
   }
@@ -39539,6 +39575,7 @@ ${NOTES_CSS}
     const place3 = () => placeButtons(row2);
     place3();
     window.addEventListener("resize", place3);
+    window.addEventListener("load", place3);
     const speak = (text, mad) => {
       if (!say2) {
         say2 = document.createElement("div");
@@ -42342,7 +42379,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     const edits = JSON.stringify(poolEdits(view2, asPosted(view2, index)));
     let h2 = 0;
     for (const c of edits === "{}" ? "" : edits) h2 = Math.imul(h2, 31) + c.charCodeAt(0) >>> 0;
-    return ["934f3dd6d53a", engine.id, view2.built || 0, h2].join(".");
+    return ["063d988c6882", engine.id, view2.built || 0, h2].join(".");
   }
   async function deckMark(W2, refText) {
     const ref = parseRef(refText);
@@ -43187,9 +43224,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
           else setTimeout(connect2, WAITS3[Math.min(tries2++, WAITS3.length - 1)]);
         }
         async function lookAgain() {
-          if (Date.now() - rec.looked < LOOK && rec.code === "934f3dd6d53a") return;
+          if (Date.now() - rec.looked < LOOK && rec.code === "063d988c6882") return;
           rec.looked = Date.now();
-          rec.code = "934f3dd6d53a";
+          rec.code = "063d988c6882";
           keep();
           try {
             const rules = await matchRules(W2, true);
@@ -43332,7 +43369,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         put("seen", at2);
         put("alive", at2);
         for (const k of ["decks", "changed", "small", "waited"]) put(k, null);
-        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "934f3dd6d53a" });
+        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "063d988c6882" });
         hold();
       },
       again() {
@@ -43448,20 +43485,16 @@ ${main.outerHTML.slice(0, 6e4)}`);
 .wz-pvp-icon.spin::before { content: ""; position: absolute; inset: 0; box-sizing: border-box; border: 3px dashed #ffd84a; border-radius: 50%; animation: wz-pvp-spin 6s linear infinite; }
 @keyframes wz-pvp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wz-pvp-icon.spin::before { animation: none; } }
-.wz-pvp-play { position: absolute; left: 50%; transform: translate(-50%, -50%); z-index: 5; box-sizing: border-box; width: max-content; min-width: 200px; height: 68px; padding: 0 14px 0 10px; display: flex; align-items: center; gap: 12px;
+.wz-pvp-play { position: absolute; left: 50%; transform: translate(-50%, -50%); z-index: 5; box-sizing: border-box; width: 280px; height: 60px; padding: 0 8px; justify-content: center; display: flex; align-items: center; gap: 12px;
   background: #000; border: 3px solid #fff; border-radius: 4px; color: #fff; font: inherit; text-align: left; line-height: 1; cursor: pointer; box-shadow: 0 0 6px rgba(255,255,255,.25); }
 .wz-pvp-play:hover { border-color: #ffd700; box-shadow: 0 0 8px rgba(255,215,0,.6); }
 .wz-pvp-play:active { transform: translate(-50%, -50%) scale(.97); }
 .wz-pvp-play .wz-pvp-icon { width: 46px !important; height: 46px !important; }
-.wz-pvp-play b { display: block; font-size: 23px; font-weight: normal; color: #ffd84a; white-space: nowrap; }
-.wz-pvp-play small { display: block; margin-top: 6px; font-size: 16px; color: #d6daea; white-space: nowrap; }
+.wz-pvp-play b { display: block; line-height: 1; font-size: 23px; font-weight: normal; color: #ffd84a; white-space: nowrap; }
+.wz-pvp-play small { display: block; margin-top: 5px; line-height: 1; font-size: 14px; color: #d6daea; white-space: nowrap; }
 .wz-pvp-play small:empty { display: none; }
-.wz-pvp-play.wz-low { border-width: 2px; }
-.wz-pvp-play.wz-low .wz-pvp-icon { width: 32px !important; height: 32px !important; }
-.wz-pvp-play.wz-low b { font-size: 20px; }
-.wz-pvp-play.wz-low small { margin-top: 3px; font-size: 13px; }
-.wz-pvp-play.wz-small { width: auto; min-width: 0; aspect-ratio: 1; padding: 0; justify-content: center; }
-.wz-pvp-play.wz-small > span:last-child { display: none; }
+.wz-pvp-play.wz-small { width: auto; height: 44px; border-width: 2px; min-width: 0; aspect-ratio: 1; padding: 0; justify-content: center; }
+.wz-pvp-play.wz-small > span:last-child { display: none; } .wz-pvp-play.wz-small .wz-pvp-icon { width: 32px !important; height: 32px !important; }
 .wz-pvp-window p { margin: 0 0 6px; }
 .wz-pvp-window select { margin-bottom: 14px; }
 .wz-pvp-window .wz-pvp-count { margin: 0 0 4px; color: #ffd84a; }
@@ -52727,14 +52760,17 @@ ${dc_editor_default}
   var CSS9 = `${TILE_CSS}
 #wz-faced { position: relative; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94vw; margin-top: 26px; color: #fff; font-size: 16px; line-height: 1.4; text-align: center; }
 #wz-faced.float { position: fixed; bottom: 10px; margin: 0; z-index: 1060; padding: 8px 12px; background: rgba(0, 0, 0, .92); border: 2px solid #fff; }
-#wz-faced .title { margin-bottom: 8px; color: #ffd84a; }
-#wz-faced .row_ { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 0 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #888 #000; } #wz-faced.float .row_ { max-height: 44vh !important; } #wz-faced .one { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#wz-faced .title { color: #ffd84a; font-size: 16px; line-height: 26px; padding: 0 12px; } #wz-faced .title::before { content: "\\25B8"; display: inline-block; width: 1.2em; text-align: left; } #wz-faced .title[aria-expanded=true]::before { content: "\\25BE"; }
+#wz-faced .row_ { display: grid; justify-content: center; gap: 12px; margin-top: 10px; padding: 0 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #888 #000; } #wz-faced .row_[hidden] { display: none; } #wz-faced .one { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #wz-faced .pic { position: relative; zoom: .62; } #wz-faced .black .pic > :first-child { opacity: .5; }
 #wz-faced .black .pic::after { content: ""; position: absolute; left: 50%; top: 129px; margin-left: -39px; width: 78px; height: 78px; background: url(/images/cardAssets/silence.png) no-repeat; } #wz-faced .black .pic.mid::after { top: 84px; }
 #wz-faced button { background: #000; border: 1px solid #aaa; color: #fff; font-family: inherit; font-size: 13px; line-height: 20px; padding: 0 8px; cursor: pointer; white-space: nowrap; } #wz-faced button:hover { border-color: #fff; }
 #wz-faced .black button { border-color: #ff5b5b; color: #ff8585; }`;
-  function shareFaced() {
-    if (typeof WZ_SHARED === "object") WZ_SHARED.showFaced = showFaced;
+  function shareFaced(plugin2) {
+    if (typeof WZ_SHARED === "object") {
+      WZ_SHARED.showFaced = showFaced;
+      if (plugin2) WZ_SHARED.toast = (o) => plugin2.toast(o);
+    }
   }
   async function withoutPost({ view: view2, index }, id) {
     const c = view2.cards.find((x) => x.id === id) || view2.artifacts.find((x) => x.id === id);
@@ -52754,38 +52790,58 @@ ${dc_editor_default}
     }))).filter((x) => x.part);
     if (!list3.length) return;
     if (!document.getElementById("wz-faced-css")) document.head.append(h("style", { id: "wz-faced-css", text: CSS9 }));
-    const row2 = h("div", { class: "row_" });
-    const box2 = h("div", { id: "wz-faced" }, h("div", { class: "title", text: `Gallery cards you faced${list3.length > 9 ? ` (${list3.length})` : ""}` }), row2);
+    const row2 = h("div", { class: "row_", hidden: "" });
+    const label2 = h("button", { type: "button", class: "title", "aria-expanded": "false", text: `Gallery cards you faced (${list3.length})` });
+    const box2 = h("div", { id: "wz-faced" }, label2, row2);
     const draw2 = () => {
       row2.replaceChildren(...list3.map(one2));
       fitText(row2);
+      fit2();
     };
+    let drawn = false;
+    const fit2 = () => {
+      const card = row2.firstChild;
+      if (row2.hidden || !card) return;
+      row2.style.gridTemplateColumns = "";
+      row2.style.maxHeight = "";
+      const wide = Math.max(...[...row2.children].map((x) => Math.max(...[...x.children].map((y) => y.getBoundingClientRect().width))), 80);
+      const n = Math.max(1, Math.min(5, list3.length, Math.floor((innerWidth * 0.94 - 30) / (wide + 12))));
+      row2.style.gridTemplateColumns = `repeat(${n}, max-content)`;
+      const line = card.offsetHeight;
+      const room = box2.classList.contains("float") ? innerHeight * 0.6 : innerHeight - row2.getBoundingClientRect().top - 12;
+      row2.style.maxHeight = `${Math.max(line, Math.min(line * 2 + 12, room))}px`;
+      if (row2.scrollHeight > row2.clientHeight) row2.style.paddingRight = "14px";
+      if (box2.classList.contains("float") || box2.getBoundingClientRect().bottom <= innerHeight) return;
+      for (const n2 of [document.documentElement, document.body]) n2.style.overflowY = "auto";
+      const s = document.scrollingElement;
+      if (s.scrollHeight <= s.clientHeight) float();
+    };
+    label2.addEventListener("click", () => {
+      row2.hidden = !row2.hidden;
+      label2.setAttribute("aria-expanded", String(!row2.hidden));
+      if (row2.hidden) return;
+      if (drawn) {
+        fit2();
+        return;
+      }
+      drawn = true;
+      draw2();
+      Promise.all([checkFrameImages(), whenFontsReady()]).then(draw2);
+    });
+    window.addEventListener("resize", fit2);
     const float = () => {
       box2.classList.add("float");
       document.body.append(box2);
+      fit2();
     };
     const at2 = action !== "getResult" && (document.querySelector(`${action === "getVictory" ? "#messageVictory" : "#messageDefeat"} .wzReturnHome`) || document.querySelector(".wzReturnHome"));
-    if (at2) at2.after(box2);
-    else float();
-    draw2();
-    Promise.all([checkFrameImages(), whenFontsReady()]).then(draw2);
-    if (!at2) return;
-    for (let i = 0; i < 30 && !box2.getClientRects().length; i++) await new Promise((ok) => setTimeout(ok, 200));
-    if (!box2.getClientRects().length) {
+    if (!at2) {
       float();
       return;
     }
-    const fit2 = () => {
-      row2.style.maxHeight = `${Math.max(row2.firstChild.offsetHeight, innerHeight - row2.getBoundingClientRect().top - 12)}px`;
-    };
-    fit2();
-    window.addEventListener("resize", () => {
-      if (!box2.classList.contains("float")) fit2();
-    });
-    if (box2.getBoundingClientRect().bottom <= innerHeight) return;
-    for (const n of [document.documentElement, document.body]) n.style.overflowY = "auto";
-    const s = document.scrollingElement;
-    if (s.scrollHeight <= s.clientHeight) float();
+    at2.after(box2);
+    for (let i = 0; i < 30 && !box2.getClientRects().length; i++) await new Promise((ok) => setTimeout(ok, 200));
+    if (!box2.getClientRects().length) float();
   }
   function one2({ ref, part: part2, parts }) {
     const n = h("div", { class: "one" }, h("div", { class: `pic${part2.type === "Artifact" || part2.picture ? " mid" : ""}` }, tile(part2, parts)));
@@ -61649,6 +61705,7 @@ chrome: ${chromeStates[chromeIndex] ? chromeStates[chromeIndex].type : "?"}`;
   initDarkInputs();
   shareFaced();
   bootstrap((plugin2) => {
+    shareFaced(plugin2);
     const installState = runMigrations();
     registerPluginToggles(plugin2);
     registerAboutSection(plugin2);

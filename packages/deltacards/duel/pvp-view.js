@@ -38,20 +38,16 @@ const CSS = `
 .wz-pvp-icon.spin::before { content: ""; position: absolute; inset: 0; box-sizing: border-box; border: 3px dashed #ffd84a; border-radius: 50%; animation: wz-pvp-spin 6s linear infinite; }
 @keyframes wz-pvp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wz-pvp-icon.spin::before { animation: none; } }
-.wz-pvp-play { position: absolute; left: 50%; transform: translate(-50%, -50%); z-index: 5; box-sizing: border-box; width: max-content; min-width: 200px; height: 68px; padding: 0 14px 0 10px; display: flex; align-items: center; gap: 12px;
+.wz-pvp-play { position: absolute; left: 50%; transform: translate(-50%, -50%); z-index: 5; box-sizing: border-box; width: 280px; height: 60px; padding: 0 8px; justify-content: center; display: flex; align-items: center; gap: 12px;
   background: #000; border: 3px solid #fff; border-radius: 4px; color: #fff; font: inherit; text-align: left; line-height: 1; cursor: pointer; box-shadow: 0 0 6px rgba(255,255,255,.25); }
 .wz-pvp-play:hover { border-color: #ffd700; box-shadow: 0 0 8px rgba(255,215,0,.6); }
 .wz-pvp-play:active { transform: translate(-50%, -50%) scale(.97); }
 .wz-pvp-play .wz-pvp-icon { width: 46px !important; height: 46px !important; }
-.wz-pvp-play b { display: block; font-size: 23px; font-weight: normal; color: #ffd84a; white-space: nowrap; }
-.wz-pvp-play small { display: block; margin-top: 6px; font-size: 16px; color: #d6daea; white-space: nowrap; }
+.wz-pvp-play b { display: block; line-height: 1; font-size: 23px; font-weight: normal; color: #ffd84a; white-space: nowrap; }
+.wz-pvp-play small { display: block; margin-top: 5px; line-height: 1; font-size: 14px; color: #d6daea; white-space: nowrap; }
 .wz-pvp-play small:empty { display: none; }
-.wz-pvp-play.wz-low { border-width: 2px; }
-.wz-pvp-play.wz-low .wz-pvp-icon { width: 32px !important; height: 32px !important; }
-.wz-pvp-play.wz-low b { font-size: 20px; }
-.wz-pvp-play.wz-low small { margin-top: 3px; font-size: 13px; }
-.wz-pvp-play.wz-small { width: auto; min-width: 0; aspect-ratio: 1; padding: 0; justify-content: center; }
-.wz-pvp-play.wz-small > span:last-child { display: none; }
+.wz-pvp-play.wz-small { width: auto; height: 44px; border-width: 2px; min-width: 0; aspect-ratio: 1; padding: 0; justify-content: center; }
+.wz-pvp-play.wz-small > span:last-child { display: none; } .wz-pvp-play.wz-small .wz-pvp-icon { width: 32px !important; height: 32px !important; }
 .wz-pvp-window p { margin: 0 0 6px; }
 .wz-pvp-window select { margin-bottom: 14px; }
 .wz-pvp-window .wz-pvp-count { margin: 0 0 4px; color: #ffd84a; }

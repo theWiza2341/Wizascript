@@ -1,7 +1,8 @@
 // packages/deltacards/duel/faced-view.js (1.10.0)
 //
 // "Gallery cards you faced": under the links of the game's end screen, the Card Gallery's cards the other player played, drawn as the
-// gallery draws them, each with a Blacklist button. Which ones: faced.js, during the match.
+// gallery draws them, each with a Blacklist button. Which ones: faced.js, during the match. Closed until the button is pressed;
+// then at most five in a line and about two lines high, the rest scrolls (also with 100 of them).
 import { h } from '../../card-maker/gallery/dom.js';
 import { TILE_CSS, checkFrameImages, fitText, tile, whenFontsReady } from '../../card-maker/gallery/render.js';
 import { partsOf, poolPicture, readBlacklist, setBlacklisted } from '../collection.js';
@@ -11,15 +12,16 @@ import { plainCodes } from './cards.js';
 const CSS = `${TILE_CSS}
 #wz-faced { position: relative; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94vw; margin-top: 26px; color: #fff; font-size: 16px; line-height: 1.4; text-align: center; }
 #wz-faced.float { position: fixed; bottom: 10px; margin: 0; z-index: 1060; padding: 8px 12px; background: rgba(0, 0, 0, .92); border: 2px solid #fff; }
-#wz-faced .title { margin-bottom: 8px; color: #ffd84a; }
-#wz-faced .row_ { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 0 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #888 #000; } #wz-faced.float .row_ { max-height: 44vh !important; } #wz-faced .one { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#wz-faced .title { color: #ffd84a; font-size: 16px; line-height: 26px; padding: 0 12px; } #wz-faced .title::before { content: "\\25B8"; display: inline-block; width: 1.2em; text-align: left; } #wz-faced .title[aria-expanded=true]::before { content: "\\25BE"; }
+#wz-faced .row_ { display: grid; justify-content: center; gap: 12px; margin-top: 10px; padding: 0 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #888 #000; } #wz-faced .row_[hidden] { display: none; } #wz-faced .one { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #wz-faced .pic { position: relative; zoom: .62; } #wz-faced .black .pic > :first-child { opacity: .5; }
 #wz-faced .black .pic::after { content: ""; position: absolute; left: 50%; top: 129px; margin-left: -39px; width: 78px; height: 78px; background: url(/images/cardAssets/silence.png) no-repeat; } #wz-faced .black .pic.mid::after { top: 84px; }
 #wz-faced button { background: #000; border: 1px solid #aaa; color: #fff; font-family: inherit; font-size: 13px; line-height: 20px; padding: 0 8px; cursor: pointer; white-space: nowrap; } #wz-faced button:hover { border-color: #fff; }
 #wz-faced .black button { border-color: #ff5b5b; color: #ff8585; }`;
 
 // The match page's own part of the script has no gallery code: it asks this one (WZ_SHARED, build.js).
-export function shareFaced() { if (typeof WZ_SHARED === 'object') WZ_SHARED.showFaced = showFaced; }
+// Messages for it, too: UnderScript's toasts come through the plugin, which only this part has.
+export function shareFaced(plugin) { if (typeof WZ_SHARED === 'object') { WZ_SHARED.showFaced = showFaced; if (plugin) WZ_SHARED.toast = (o) => plugin.toast(o); } }
 
 // A few of the cards made for the Wiza fight have no post any more: drawn from what the match knows about them.
 async function withoutPost({ view, index }, id) {
@@ -30,20 +32,26 @@ async function withoutPost({ view, index }, id) {
 async function showFaced(cards, gallery, action) {
   const list = (await Promise.all(cards.map(async (c) => { const x = { ref: c.ref, ...partsOf(gallery.index, c.ref) }; if (!x.part) { x.part = await withoutPost(gallery, c.id); x.parts = [x.part]; } return x; }))).filter((x) => x.part); if (!list.length) return;
   if (!document.getElementById('wz-faced-css')) document.head.append(h('style', { id: 'wz-faced-css', text: CSS }));
-  const row = h('div', { class: 'row_' }); const box = h('div', { id: 'wz-faced' }, h('div', { class: 'title', text: `Gallery cards you faced${list.length > 9 ? ` (${list.length})` : ''}` }), row); const draw = () => { row.replaceChildren(...list.map(one)); fitText(row); };
-  const float = () => { box.classList.add('float'); document.body.append(box); };
+  const row = h('div', { class: 'row_', hidden: '' }); const label = h('button', { type: 'button', class: 'title', 'aria-expanded': 'false', text: `Gallery cards you faced (${list.length})` }); const box = h('div', { id: 'wz-faced' }, label, row);
+  const draw = () => { row.replaceChildren(...list.map(one)); fitText(row); fit(); }; let drawn = false;
+  // up to five in a line, and two lines if the window has the room (one at the least)
+  const fit = () => {
+    const card = row.firstChild; if (row.hidden || !card) return; row.style.gridTemplateColumns = ''; row.style.maxHeight = '';
+    const wide = Math.max(...[...row.children].map((x) => Math.max(...[...x.children].map((y) => y.getBoundingClientRect().width))), 80); const n = Math.max(1, Math.min(5, list.length, Math.floor((innerWidth * 0.94 - 30) / (wide + 12)))); row.style.gridTemplateColumns = `repeat(${n}, max-content)`;
+    const line = card.offsetHeight; const room = box.classList.contains('float') ? innerHeight * 0.6 : innerHeight - row.getBoundingClientRect().top - 12;
+    row.style.maxHeight = `${Math.max(line, Math.min(line * 2 + 12, room))}px`; if (row.scrollHeight > row.clientHeight) row.style.paddingRight = '14px';
+    // a small window: the page scrolls, or else they go to the bottom of the window
+    if (box.classList.contains('float') || box.getBoundingClientRect().bottom <= innerHeight) return;
+    for (const n of [document.documentElement, document.body]) n.style.overflowY = 'auto';
+    const s = document.scrollingElement; if (s.scrollHeight <= s.clientHeight) float();
+  };
+  label.addEventListener('click', () => { row.hidden = !row.hidden; label.setAttribute('aria-expanded', String(!row.hidden)); if (row.hidden) return; if (drawn) { fit(); return; } drawn = true; draw(); Promise.all([checkFrameImages(), whenFontsReady()]).then(draw); });
+  window.addEventListener('resize', fit); const float = () => { box.classList.add('float'); document.body.append(box); fit(); };
   const at = action !== 'getResult' && (document.querySelector(`${action === 'getVictory' ? '#messageVictory' : '#messageDefeat'} .wzReturnHome`) || document.querySelector('.wzReturnHome'));
-  if (at) at.after(box); else float();
-  draw(); Promise.all([checkFrameImages(), whenFontsReady()]).then(draw); if (!at) return;
+  if (!at) { float(); return; } at.after(box);
   // the end screen comes about 3 seconds after the message; if it doesn't, another script draws its own instead
   for (let i = 0; i < 30 && !box.getClientRects().length; i++) await new Promise((ok) => setTimeout(ok, 200));
-  if (!box.getClientRects().length) { float(); return; }
-  // Many cards: they scroll in what's left of the window under the links, however many there are (one row at the least).
-  const fit = () => { row.style.maxHeight = `${Math.max(row.firstChild.offsetHeight, innerHeight - row.getBoundingClientRect().top - 12)}px`; }; fit(); window.addEventListener('resize', () => { if (!box.classList.contains('float')) fit(); });
-  if (box.getBoundingClientRect().bottom <= innerHeight) return;
-  // a small window: the page scrolls, or else they go to the bottom of the window
-  for (const n of [document.documentElement, document.body]) n.style.overflowY = 'auto';
-  const s = document.scrollingElement; if (s.scrollHeight <= s.clientHeight) float();
+  if (!box.getClientRects().length) float();
 }
 function one({ ref, part, parts }) {
   const n = h('div', { class: 'one' }, h('div', { class: `pic${part.type === 'Artifact' || part.picture ? ' mid' : ''}` }, tile(part, parts)));

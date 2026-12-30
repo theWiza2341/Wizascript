@@ -19,7 +19,8 @@ Most of these come from the Deltacards engine. Fixes arrive by themselves, witho
 - Doki-Meter - Does not gain its +1 counter at the start of each turn.
 - Sad Customer - Not working at all?
 - Snowman - Does not remove itself at base 1 hp.
-
+- Librarian - Does not reduce the cost of drawn cards by 1.
+  
 **Custom Cards**
 - Chef Ralsei - Triggering whenever a spell you own is played, not just on Shock.
 

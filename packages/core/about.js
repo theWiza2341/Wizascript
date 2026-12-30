@@ -20,6 +20,7 @@ import { registerSettingWidget, asButton, asInfo } from "./setting-widgets.js";
 import { HEADER, canOpenVoid, openVoid } from "./uc-report.js";
 import { showInfoDialog } from "./share-code.js";
 import { toastClick } from "./toast.js";
+import { http } from "./http.js";
 
 const LAST_SEEN_KEY = "wizascript.lastSeenVersion";
 const CATEGORY = "Wizascript";
@@ -100,6 +101,16 @@ export function registerAboutSection(plugin) {
   });
   registerSettingWidget("about.changelog", asButton("View", () => openChangelog()));
 
+  settingsApi.add({
+    key: "about.knownIssues",
+    name: "Known Issues",
+    note: "Bugs that are already known. Look here before you report one.",
+    type: "text",
+    default: "View",
+    category: CATEGORY
+  });
+  registerSettingWidget("about.knownIssues", asButton("View", () => openKnownIssues()));
+
   // Report a Bug: opens room 0 (the "void" room) with "#WZ1 v1.6.0: <describe
   // the bug here>" typed in and the prompt selected; the player writes over it
   // and presses Enter. The UC Report Hub collects it (core/uc-report.js).
@@ -112,6 +123,39 @@ export function registerAboutSection(plugin) {
     category: CATEGORY
   });
   registerSettingWidget("about.reportBug", asButton("Report", () => openBugReport()));
+}
+
+// Known Issues: KNOWN-ISSUES.md on the `sounds` branch (plain Markdown, only the maintainer edits it), read each time the
+// button is pressed, so it changes without an update of Wizascript. The last copy is kept for when GitHub doesn't answer.
+const ISSUES_URL = "https://raw.githubusercontent.com/theWiza2341/Wizascript/sounds/KNOWN-ISSUES.md";
+const ISSUES_KEY = "wizascript.knownIssues";
+
+export async function openKnownIssues() {
+  const BootstrapDialog = getPageWindow().BootstrapDialog;
+  if (!BootstrapDialog || typeof BootstrapDialog.show !== "function") return;
+  const box = document.createElement("div");
+  box.className = "wizascript-changelog";
+  box.style.whiteSpace = "normal";
+  box.textContent = "Loading…";
+  BootstrapDialog.show({
+    title: "Known Issues",
+    message: box,
+    cssClass: "mono",
+    buttons: [
+      { label: "Report a Bug", action: (d) => { d.close(); openBugReport(); } },
+      { label: "Close", cssClass: "btn-primary", action: (d) => d.close() }
+    ]
+  });
+  let text = "";
+  try {
+    const r = await http("GET", `${ISSUES_URL}?t=${Math.floor(Date.now() / 60000)}`, { timeout: 10000 });
+    if (r.status === 200) text = String(r.text || "").trim();
+    if (text) GM_setValue(ISSUES_KEY, text);
+  } catch (e) { /* the last copy, below */ }
+  if (!text) text = String(GM_getValue(ISSUES_KEY, "") || "");
+  if (!text) { box.textContent = "The list couldn't be loaded. Try again in a moment."; return; }
+  box.innerHTML = markdownToHtml(text.replace(/^#\s.*(\r?\n)+/, "").replace(/&/g, "&amp;").replace(/</g, "&lt;")); // (Markdown only, no HTML; the window has the title already)
+  box.querySelectorAll("a").forEach((a) => { if (!/^https:/i.test(a.href)) a.removeAttribute("href"); a.target = "_blank"; a.rel = "noopener"; });
 }
 
 const BUG_PROMPT = "<describe the bug here>";

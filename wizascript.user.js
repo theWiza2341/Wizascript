@@ -1923,9 +1923,9 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       text2 = text2.split(id).join(to).split(flat(id)).join(flat(to)).split(soulKey(id)).join(soulKey(to)).replace(new RegExp(`(\\{\\{(?:CARD|ARTIFACT):)${numericId(id)}(?!\\d)`, "g"), `$1${numericId(to)}`);
     }
     const pictures = new Map(Object.entries(pack.pictures).filter(([, u]) => typeof u === "string" && (u.startsWith(GALLERY_RAW) || /^data:image\/(png|jpeg|gif|webp);base64,/.test(u))).map(([id, u]) => [galleryId(post2.id, id), u]));
-    const place = new Map(blocks.cards.map((id, n) => [id && galleryId(post2.id, id), n]).filter(([id]) => id));
+    const place2 = new Map(blocks.cards.map((id, n) => [id && galleryId(post2.id, id), n]).filter(([id]) => id));
     return { pictures, records: JSON.parse(text2).map((e) => {
-      const n = place.get(e.contentId);
+      const n = place2.get(e.contentId);
       const dc = n !== void 0 && post2.parts[n].dc || {};
       const definition = cleanDef(e.definition);
       if (n !== void 0) definition.wzGallery = `${post2.id}-${n}`;
@@ -11000,8 +11000,8 @@ def _blueprint_choice(ctx):
     }
     function owed(factor) {
       if (!group) return 0;
-      const shown = Math.max(free, now()) - group.at;
-      const left = group.need * factor * speed() - shown;
+      const shown2 = Math.max(free, now()) - group.at;
+      const left = group.need * factor * speed() - shown2;
       group = null;
       return Math.max(0, left);
     }
@@ -11072,6 +11072,49 @@ def _blueprint_choice(ctx):
     } };
   }
 
+  // packages/core/eye.js
+  var GAP = 2;
+  var HEIGHT = 28;
+  var ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2" fill="#fff" stroke="none"/></svg>';
+  var eyeOn = () => storedOn("misc.viewers.enabled");
+  var eye = null;
+  var shown = 0;
+  function place() {
+    const timer = document.querySelector("div.timer, .timer");
+    if (!timer || !timer.parentElement) return false;
+    const st = getComputedStyle(timer);
+    const px = (v, or) => Number.isFinite(parseFloat(v)) ? parseFloat(v) : or;
+    const top = px(st.top, 280) - HEIGHT - GAP;
+    Object.assign(eye.style, { position: "absolute", left: `${px(st.left, -64)}px`, top: `${top}px`, width: `${px(st.width, 64)}px` });
+    timer.parentElement.append(eye);
+    const log = document.querySelector("#game-history.left");
+    if (log) {
+      const at2 = getComputedStyle(log);
+      const from2 = px(at2.top, 70);
+      if (from2 < top && from2 + px(at2.height, 0) > top) eye.dataset.log = `${top - GAP - from2}px`;
+    }
+    return true;
+  }
+  function showEye(n) {
+    shown = Math.max(0, Number(n) || 0);
+    if (!eye && (!shown || !eyeOn())) return;
+    if (!eye) {
+      eye = document.createElement("div");
+      eye.id = "wz-eye";
+      eye.innerHTML = `${ICON}<span></span>`;
+      eye.style.cssText = `box-sizing:border-box;height:${HEIGHT}px;z-index:2;display:none;align-items:center;justify-content:center;gap:5px;background:rgba(0,0,0,.5);color:#fff;font-size:16px;line-height:1;cursor:default`;
+      if (!place()) {
+        Object.assign(eye.style, { position: "fixed", left: "8px", top: "8px", padding: "0 8px" });
+        document.body.append(eye);
+      }
+    }
+    eye.lastChild.textContent = shown > 99 ? "99+" : String(shown);
+    eye.title = shown === 1 ? "A Wizascript player is watching this match" : "Wizascript players watching this match";
+    eye.style.display = shown ? "flex" : "none";
+    const log = document.querySelector("#game-history");
+    if (log && eye.dataset.log) log.style.height = shown && log.classList.contains("left") ? eye.dataset.log : "";
+  }
+
   // packages/boss-mode/watch-host.js
   var LS3 = "underscript.plugin.Wizascript.bossMode.";
   var MIN_GAP = 250;
@@ -11106,7 +11149,6 @@ def _blueprint_choice(ctx):
     let ws = null, room = null, token = null, base = null;
     let stopped = false, ended = false, tries2 = 0, timer = null, lastSent = 0, pingTimer = null;
     const snapping = /* @__PURE__ */ new Set();
-    let badge = null;
     const open = (ws2) => ws2 && ws2.readyState === 1;
     function sendRaw(obj) {
       if (!open(ws)) return false;
@@ -11152,22 +11194,6 @@ def _blueprint_choice(ctx):
       buf[side].push(text2);
       schedule();
     }
-    function showBadge() {
-      const n = counts.p + counts.b;
-      if (!n) {
-        if (badge) badge.style.display = "none";
-        return;
-      }
-      if (!badge) {
-        badge = document.createElement("div");
-        badge.id = "wzb-watching";
-        badge.title = "Wizascript players watching this match (Boss Mode tab: Let Others Watch)";
-        badge.style.cssText = "position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid #ff4b4b;border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none";
-        document.body.append(badge);
-      }
-      badge.textContent = `\u{1F441} ${n} watching`;
-      badge.style.display = "";
-    }
     async function snap(side) {
       if (snapping.has(side)) return;
       snapping.add(side);
@@ -11194,7 +11220,7 @@ def _blueprint_choice(ctx):
           note("watch: boss side failed", String(e));
         }
       }
-      showBadge();
+      showEye(counts.p + counts.b);
     }
     function connect() {
       if (stopped) return;
@@ -11296,7 +11322,7 @@ def _blueprint_choice(ctx):
 
   // packages/deltacards/duel/watch.js
   var KEY4 = "wzDuel.friends";
-  var GAP = 250;
+  var GAP2 = 250;
   var MAX2 = 2e5;
   function isFriend(W, name) {
     const low = String(name).toLowerCase();
@@ -11315,7 +11341,6 @@ def _blueprint_choice(ctx):
     const buf = { p: [], h: [] };
     let timer = null;
     let last = 0;
-    let badge = null;
     function flush() {
       clearTimeout(timer);
       timer = null;
@@ -11340,19 +11365,7 @@ def _blueprint_choice(ctx):
     function push(k, text2) {
       if (!on[k] || VIEWER_DROP.has(actionOf2(text2)) || actionOf2(text2) === "connect") return;
       buf[k].push(text2);
-      if (!timer) timer = setTimeout(flush, Math.max(0, GAP - (Date.now() - last)));
-    }
-    function show() {
-      const n = on.p + on.h;
-      if (!badge) {
-        if (!n) return;
-        badge = document.createElement("div");
-        badge.id = "wzb-watching";
-        badge.style.cssText = "position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid #fff;border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none";
-        document.body.append(badge);
-      }
-      badge.textContent = `\u{1F441} ${n} watching you`;
-      badge.style.display = n ? "" : "none";
+      if (!timer) timer = setTimeout(flush, Math.max(0, GAP2 - (Date.now() - last)));
     }
     function full(k) {
       if (!begun) {
@@ -11388,7 +11401,7 @@ def _blueprint_choice(ctx):
           on.p = Number(m.p) || 0;
           on.h = Number(m.h) || 0;
           for (const k of ["p", "h"]) if (!on[k]) buf[k].length = 0;
-          show();
+          showEye(on.p + on.h);
           return true;
         }
         if (m.t === "look") {
@@ -11402,7 +11415,7 @@ def _blueprint_choice(ctx):
         return false;
       },
       hide() {
-        if (badge) badge.style.display = "none";
+        showEye(0);
       },
       counts: () => ({ ...on })
     };
@@ -11416,7 +11429,7 @@ def _blueprint_choice(ctx):
   function createFaced({ note, played, names }) {
     const seen = /* @__PURE__ */ new Set();
     let them = null;
-    let shown = false;
+    let shown2 = false;
     const add = (id) => {
       if (id != null && CUSTOM.test(String(id))) seen.add(String(id));
     };
@@ -11435,8 +11448,8 @@ def _blueprint_choice(ctx):
       }
     }
     async function show(action) {
-      if (shown) return;
-      shown = true;
+      if (shown2) return;
+      shown2 = true;
       try {
         played().forEach(add);
         if (!seen.size) return;
@@ -12211,7 +12224,7 @@ def _blueprint_choice(ctx):
       }
       if (isGalleryPicture(url) && !pictureNow(url)) names.set(path.split("/").pop().replace(/\.png$/, ""), url);
     }
-    function shown(to) {
+    function shown2(to) {
       if (!isGalleryPicture(to)) return to;
       const now = pictureNow(to);
       if (now) return now;
@@ -12237,7 +12250,7 @@ def _blueprint_choice(ctx):
       if (u.startsWith("data:")) return u.includes("#wz") ? settle(u) : u;
       try {
         const to = artMap.get(new URL(u, location.href).href);
-        return to ? shown(to) : u;
+        return to ? shown2(to) : u;
       } catch {
         return u;
       }
@@ -13193,19 +13206,29 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       return fn();
     }
     let retrying = false;
+    const noAnswer = /* @__PURE__ */ new Set();
+    const hostOf = (url) => new URL(url, location.href).hostname;
     async function ask(url, opts = {}, ms = 25e3) {
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), ms);
       try {
         const r = await fetch(url, { ...opts, signal: stop.signal });
+        noAnswer.delete(hostOf(url));
         if (!r.ok) throw new Error(`${r.status} for ${url}`);
         return new Uint8Array(await r.arrayBuffer());
+      } catch (e) {
+        if (e instanceof TypeError) noAnswer.add(hostOf(url));
+        throw e;
       } finally {
         clearTimeout(timer);
       }
     }
     const askText = async (url, opts) => new TextDecoder().decode(await ask(url, opts));
-    const DOWNLOAD_ERROR = "A file the match needs could not be downloaded, after several tries. GitHub or the download server may be down for a moment: refresh to try again.";
+    function downloadError() {
+      if (navigator.onLine === false) return new Error("You're offline. Refresh once you're connected again.");
+      if (noAnswer.size) return new Error(`Your browser can't reach ${[...noAnswer].join(" and ")}, where part of the match comes from. An ad blocker, or a school or work network, may be blocking it. Allow it, then refresh.`);
+      return new Error("A file the match needs could not be downloaded, after several tries. GitHub or the download server may be down for a moment: refresh to try again.");
+    }
     async function loadScript(src) {
       while (!document.head && !document.documentElement) await sleep2(5);
       return new Promise((resolve, reject) => {
@@ -13213,7 +13236,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         s.src = src;
         s.async = true;
         s.onload = resolve;
-        s.onerror = () => reject(new Error("Could not load " + src));
+        s.onerror = () => {
+          noAnswer.add(hostOf(src));
+          reject(new Error("Could not load " + src));
+        };
         (document.head || document.documentElement).append(s);
       });
     }
@@ -13229,7 +13255,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       throw last;
     }).catch((e) => {
       note("engine file failed", String(e));
-      throw new Error(DOWNLOAD_ERROR);
+      throw downloadError();
     });
     let sameAsNew = true;
     async function whichEngine() {
@@ -13239,8 +13265,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       sameAsNew = !want;
       engineId = engine.id;
       stats.engine = engine.id;
-      const shown = document.getElementById("wzb-engine");
-      if (shown) shown.textContent = engineId;
+      const shown2 = document.getElementById("wzb-engine");
+      if (shown2) shown2.textContent = engineId;
       return engine;
     }
     async function waitForAllCards() {
@@ -13264,9 +13290,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       } catch (e) {
         note("pyodide: cdnjs didn't answer, trying jsDelivr", String(e));
         await retry(() => loadScript(PYTHON[1].script)).catch(() => {
-          throw new Error(DOWNLOAD_ERROR);
+          throw downloadError();
         });
         python = PYTHON[1];
+        noAnswer.delete(hostOf(PYTHON[0].script));
       }
       return python;
     }
@@ -13331,7 +13358,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         return retry(() => W.loadPyodide({ ...PYTHON[1].opts }));
       }).catch((e) => {
         note("pyodide failed", String(e));
-        throw new Error(/fetch|network|load/i.test(String(e)) ? DOWNLOAD_ERROR : String(e && e.message || e));
+        if (!/fetch|network|load/i.test(String(e))) throw new Error(String(e && e.message || e));
+        noAnswer.add(hostOf(PYTHON[1].script));
+        throw downloadError();
       });
       setStage("Loading the engine\u2026", 0.15);
       const filesP = engineP.then((engine) => engineFiles(engine, fileFrom, (f) => {
@@ -13746,7 +13775,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         got2 = await galleryFiles();
       } catch (e) {
         note("gallery cards failed", String(e));
-        throw new Error("GitHub isn't responding right now, so the gallery cards couldn't be loaded (tried several times). Refresh to try again.");
+        throw downloadError();
       }
       if (poolIn && poolIn !== await poolOf(got2)) {
         await forgetSaved();
@@ -13969,8 +13998,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           ui2.say(why, true);
           return;
         }
-        const shown = { cost: (_a = spec.cost) != null ? _a : picked2.cost, atk: (_b = spec.attack) != null ? _b : picked2.atk, hp: (_c = spec.hp) != null ? _c : picked2.hp };
-        ui2.say(`Spawned ${picked2.name} (${picked2.monster ? `${shown.cost}G ${shown.atk}/${shown.hp}` : `${shown.cost}G`})`);
+        const shown2 = { cost: (_a = spec.cost) != null ? _a : picked2.cost, atk: (_b = spec.attack) != null ? _b : picked2.atk, hp: (_c = spec.hp) != null ? _c : picked2.hp };
+        ui2.say(`Spawned ${picked2.name} (${picked2.monster ? `${shown2.cost}G ${shown2.atk}/${shown2.hp}` : `${shown2.cost}G`})`);
       });
       return ui2;
     }
@@ -14250,9 +14279,9 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n) customThemes.set(jingleKey(n), theme);
         }
       }
-      const shown = customView;
-      if ((shown.cards || []).some((c) => isPoolId(c.fixedId))) poolThemes().then((themes) => {
-        for (const c of shown.cards) if (themes.has(c.fixedId)) {
+      const shown2 = customView;
+      if ((shown2.cards || []).some((c) => isPoolId(c.fixedId))) poolThemes().then((themes) => {
+        for (const c of shown2.cards) if (themes.has(c.fixedId)) {
           for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n && !customThemes.has(jingleKey(n))) customThemes.set(jingleKey(n), themes.get(c.fixedId));
         }
         if (themes.size) note("gallery themes", themes.size);
@@ -14260,7 +14289,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       if ([...galleryIn.values()].some(Boolean)) galleryThemes().then((themes) => {
         const ids = JSON.parse(String(py.globals.get("wz_editor_state")())).ids || {};
         const at2 = new Map([...galleryIn].map(([id, k]) => [ids[id], k]));
-        for (const c of shown.cards || []) {
+        for (const c of shown2.cards || []) {
           const t = themes[at2.get(c.fixedId)];
           if (t) {
             for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n && !customThemes.has(jingleKey(n))) customThemes.set(jingleKey(n), t);
@@ -14623,7 +14652,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, " "), image: l.banner };
           looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o;
         });
-        const files = ["8d3c2d2255c4", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
+        const files = ["4efa2257efd4", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
         const r = JSON.parse(call2("wz_duel_start", JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, random: random ? { pool: random.pool, ids: random.records.filter((r2) => r2.wzRandom).map((r2) => r2.contentId) } : null, watch: s.watch, waits: matchWaits("uc"), files })));
         call2("wz_set_looks", JSON.stringify(looks));
         mineAt.set(0, r.hash);
@@ -14663,11 +14692,11 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         if (asked2 === from2 && now - askedAt < 4e3) return;
         const here2 = (now - since) / 1e3;
         const t = typeof W.time === "number" ? W.time / 10 : null;
-        const shown = W.userTurn === void 0 || W.userTurn === W.userId === eng.mine;
+        const shown2 = W.userTurn === void 0 || W.userTurn === W.userId === eng.mine;
         let up = false;
         if (eng.setup) up = eng.asked ? mullAt && now - mullAt > 15500 : here2 > 25;
-        else if (eng.mine) up = shown && (t !== null && t < 0 || t === null && here2 > 100);
-        else up = shown && t !== null && t < -5 || t === null && here2 > 105;
+        else if (eng.mine) up = shown2 && (t !== null && t < 0 || t === null && here2 > 100);
+        else up = shown2 && t !== null && t < -5 || t === null && here2 > 105;
         if (!eng.setup && here2 > (eng.short ? 60 : 200)) up = true;
         if (!up) return;
         asked2 = from2;
@@ -15718,6 +15747,14 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       note: "Middle-click a card or artifact to see its earlier versions."
     },
     {
+      // 1.10.0: misc/viewers.js and core/eye.js; also for boss and Deltacards matches.
+      id: "viewers",
+      tab: "Miscellaneous",
+      name: "Dynamic Spectators in your Matches",
+      key: "misc.viewers.enabled",
+      note: "An eye above the timer when Wizascript players are watching you."
+    },
+    {
       // A joke setting (community suggestion, 1.9.0): no tab, no guide page, works without a refresh.
       id: "bog",
       tab: "Miscellaneous",
@@ -16423,100 +16460,33 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ## 1.10.0
 
+Most of this comes with one new switch: **Enable Deltacards** (General tab).
+
 ### New
-- **Deltacards PvP:** fight random players who have Wizascript. The button is on the **Play** page, with how many are searching. Pick a deck, press **Find an opponent** and do something else: the search goes on in the background, on every page. When somebody is found, you both have 30 seconds to enter. No rank, gold or XP.
-- **Deltacards PvP:** you only meet decks without cards from your **Blacklist** (and they without theirs). The window lets you allow a few. Decks with cards you made yourself are for the Custom page.
-- **Deltacards multiplayer:** play other Wizascript players with your Deltacards or real decks, custom cards included. On the **Custom** page, **Create game** has a new Game Type, **DELTACARDS**, and open rooms are in the same list as the game's. Both of you need a linked account. Matches are just for fun: no rank, gold or XP.
-- **Deltacards multiplayer:** before you press **Ready**, you can read the cards your opponent made. Their pictures stay hidden until you press **Show pictures**.
-- **Deltacards multiplayer:** turns last 1:30, as in the game. If you do nothing on the page for a whole turn, you're AFK: your turns last 10 seconds until you're back. If you leave or refresh, you can come back while your opponent is still there.
-- **Deltacards multiplayer:** host a game as a boss! With Legacy Boss Mode on, pick one in Create game, normal or Bad Time, and play its soul, deck and artifacts yourself. Your opponent can bring a deck or a boss of their own (Bad Time only if yours is). Omega Flowey still Saves and Loads by himself.
-- **Deltacards multiplayer:** matches can be watched. They're on the home page with the live boss matches: click the player you want to watch. Only friends of that player see their hand. **Let Others Watch My Deltacards Matches** (Deltacards tab) turns that off for yours: both players have to allow it. **Show Live Deltacards Matches on Home** hides the rows.
-- **Deltacards multiplayer:** after a match, you see the gallery cards your opponent played, each with a **Blacklist** button.
-- **Deltacards (Custom UC Content):** one new switch on the General tab, **Enable Deltacards**, turns on everything built on the Deltacards engine: **Deltacards Decks**, **Legacy Boss Mode** (Boss Mode's new name), the **Deltacards Editor**, and the Card Gallery with the Card Maker. After the refresh, a message shows where to start. Turn off what you don't want on the new **Deltacards** tab.
-- **Custom souls:** make your own soul in the Deltacards Editor (**New: Soul**): a sprite or a heart in the colour you pick, a passive made with blocks, and a counter that shows by your name. Turn on the Deltacards deck (DC) on the Decks page and it's in the soul list, with its own deck and save slots. Its decks work in boss matches, and deck codes carry it with its spells.
-- **Custom souls:** a soul can also let its decks use other souls' spells. Those still count as their own soul's spells for effects like "another soul's spell".
-- **Spells with several souls:** in the editor, a spell's soul is now a list of ticks. A spell with more than one is a spell of each of them, and its name has all their colours.
-- **Test my Card:** tick a soul to play your deck as it.
-- **Deltacards Editor:** a new Quick block, "it's [your / the enemy's] turn". The game's cards that check this show it too.
-- **Deltacards Decks:** your custom cards on the game's own pages. On **Decks** and **Crafting**, the card icon next to the filters shows only your custom cards. On **Artifacts**, the **Deltacards** button adds custom artifacts and quests to the list, also the ones that only come with a card.
-- **Deltacards Decks:** **DC**, next to your passive on the Decks page, switches to a **Deltacards deck** with its own save slots. Add custom cards and artifacts next to your own cards, with the usual limits. Your real decks are never changed.
-- **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
-- **Deltacards Decks:** the save slots, buttons and windows look and work like UnderScript's and the game's own.
-- **Gallery cards in your decks:** every card in the Card Gallery that can be played is on your Decks page, with nothing to add, also those approved later. When a post is changed, the card in your deck changes too. Hover one to see who made it. In the gallery's Browse, **Playable** shows only these.
-- **Blacklist:** don't want to play with a gallery card? Put it on your Blacklist and it's gone from your Decks page, and random effects don't make it. The button is in the gallery's Browse (for one card, a whole set, or everything a search finds), on Crafting (click the card) and Artifacts (click **CUSTOM**), and on the screen after a match. On Crafting, blacklisted cards stay, with the game's Silence icon.
-- **Random card effects** in Deltacards matches can make gallery cards, except the ones on your Blacklist or your opponent's. The host can turn that off in Create game.
-- **128 more Card Gallery cards** can go in decks (and Wiza can draw them), with the tokens, artifacts and enchantments they use. That makes 182.
-- **The Switch soul** (from the Card Gallery) is in the Decks page's soul list, with its 11 spells. Its passive: every 2 turns, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
-- **Spells of two souls** from the gallery (Squeme, Grand Meal, Harsh Rain\u2026) fit decks of either soul.
-- **Deltacards Decks:** hover a custom card in your deck, or its name in a card's text, to see the full card, as with the game's own cards.
-- **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, \`{Card name}\` for a card, \`_text_\` to underline, \`[[text]]\` for Switch, and \`\\word\` to leave a word alone. It works in decks, in matches and in the editor's preview. Gallery cards look the same in the gallery and in the game, also after an edit.
-- **Legacy Boss Mode:** the deck list shows each deck in its soul's colour.
-- **Legacy Boss Mode:** fight bosses with your Deltacards decks. They come first in the deck list. If a custom card can't be loaded, the match says which one instead of starting.
-- **Deltacards Editor:** make your own cards, artifacts, quests and enchantments with blocks, one power per tab, checked by the engine. Open it with **DCE** in the footer, or F8 (right-click **DCE** to turn the editor off). **Find a card** shows any game card as blocks to copy, and **Test my Card** plays your cards against a CPU.
-- **Deltacards Editor:** artifacts and quests use a small sprite, like the game's (64\xD764). Quests use Deltacards' default meter with the quest's sprite.
-- **Deltacards Editor:** **Show Advanced Mode** (Deltacards tab) adds Advanced mode, for writing cards in Deltacards Python. **Enable AI Compatibility** adds **Copy AI brief**: paste it to an AI with your idea, paste its code back and turn it into blocks. If something's wrong, **Copy this for the AI** tells it what to fix. Both are off until you turn them on.
-- **Deltacards Editor: Help me.** Four short lessons in the editor that light up where to click: what's where, make your first card, test it in a match, and build one card from parts of three others. Each step can also do itself for you.
-- **Deltacards Editor: Help me** also has two advanced lessons: make your own keyword (a rule you give to many cards), and make your own soul with a spell that belongs to it.
-- **Deltacards Editor:** **Variables** has its own category in the block menu, with buttons to make one and ready blocks for the ones on your card.
-- **Deltacards Editor:** five colour themes (\u{1F3A8} at the top): Midnight, Undercards, Light, High contrast and Gray. The block menu is easier to read in all of them.
-- **Deltacards Editor:** double-click the red **Delete** button to delete the card you have open (with an Undo). One click lets you pick several.
-- **Deltacards Editor:** new blocks: when a turn ends, when a Program effect is paid, when Candy heals, take N less DMG, a random Magic, and four rules (keywords for your other monsters, paying Programs with HP, no card plays while\u2026, working from the hand).
-- **Test my Card:** the Deltacards Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
-- **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
-- **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes or nothing.
-- **Card themes:** a Legendary or DETERMINATION monster you make in the Deltacards Editor can have its own theme, played when the card is, like the game's. Pick a sound or video under the card and drag a window over the part you want (up to 10 seconds). It plays in your own matches and follows the game's jingle setting. Share codes and deck codes don't carry it.
-- **Card Gallery: themes.** Legendary and DETERMINATION monsters can have a theme there too. Add one under the card in Submit, or later with **\u266A** under your post in Browse. Every theme is listened to before it goes public. A card with a **\u266A** has one: click its art to hear it. It also plays in matches when that card is played. The gallery website has all of this too.
-- **The Switch soul:** Alphys now gives its Royal Invention, Royal Switch.
+- **Deltacards Decks:** build decks with custom cards. Press **DC** on the Decks page. Your real decks are never changed.
+- **182 Card Gallery cards** can be played, with their own spells, artifacts and a new soul, **Switch**. More arrive by themselves.
+- **Blacklist:** don't like a gallery card? Blacklist it in the gallery, on Crafting, or after a match.
+- **Deltacards PvP:** a button on the Play page finds you a random opponent. The search goes on in the background while you browse the site.
+- **Deltacards rooms:** on the Custom page, create a game with the type **DELTACARDS**. You can also play as a boss. Other players can watch.
+- **Deltacards Editor:** make cards, artifacts, quests, enchantments and souls with blocks, no code needed. Open it with **DCE** in the footer (or F8), start with **Help me**, and try your cards with **Test my Card**.
+- **Card Gallery:** submit cards from the editor, edit your own posts with **\u270E**, search, and add a theme to your Legendary and DETERMINATION monsters.
+- **Dynamic Spectators in your Matches** (Miscellaneous tab, off by default): an eye above the timer shows how many Wizascript players are watching you, in all your matches.
+- **Known Issues** (General tab): bugs that are already known.
 
 ### Changes
-- **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once. Buffs, debuffs, cost changes and poison now show Undercards' own arrows and numbers, Dusts show their card first, and spells glow as long as in the game. Long chains gradually speed up, like in Undercards. **Original Match Pacing** (Deltacards tab) turns the extra moments off. The same goes for matches you watch.
-- **Matches start faster:** after your first boss or Deltacards match, the next ones are ready in about a second. Wizascript also gets a match ready while the boss list or a Deltacards game room is open.
-- **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
-- **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
-- **Card Gallery (owner):** **Review \u2192 Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
-- **Deltacards updates:** boss matches, Deltacards matches and the Deltacards Editor now run the same, newest version of the game's cards (Mid Season 125). New card updates arrive by themselves, without a Wizascript update.
-- **Submit to Gallery** in the Deltacards Editor: shares a card with its blocks. The engine checks it, then the Card Gallery's Submit opens with the card and any of your cards it uses, as a set. Look it over there and press Upload.
-- **Card Gallery: edit your posts.** Press **\u270E** under your own post in Browse, then click any part of the card and type right on it: name, cost, text, ATK, HP, rarity, soul or art. It works like sernon158's UC Editor. The edit is checked first. Until it's accepted the post stays as it is, and it keeps its votes.
-- **Card Gallery: card text.** While you type, a bubble next to the card shows the marks for card names, underline, Switch text and colours, and names you could mark with one click. In Submit, **Edit card** changes a card the same way.
-- **Card Gallery: search.** Find posts in Browse by card name, set name, card text, tribe or author.
-- **Card Gallery (owner):** **Review \u2192 Post edits** shows each edit next to the card as it is now, to accept, adjust or refuse. It says when the card has block code to check.
-- **Card Gallery (owner):** uploads with blocks have **\u25B6 Try it**, a match with that post's cards. Once the engine takes them, tick what each card may be used for. It can be changed later in Edit cards.
-- **Card Gallery (owner):** built cards in **Review \u2192 Boss pool** have the same three ticks. None ticked: only for the Wiza fight. Cards of posts their author deleted stay playable; take one down for good in **Edit cards**.
-- **Boss Mode** is now **Legacy Boss Mode**, on the Deltacards tab. If you had it on, Enable Deltacards is turned on for you.
-- **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the Deltacards Editor (marked "yours", with your pictures). Click the empty search box to list them.
-- **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when \u2026 becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
+- **Boss Mode** is now **Legacy Boss Mode**, on the Deltacards tab. If you had it on, it stays on. Bosses can be fought with Deltacards decks.
+- **Matches** start much faster after your first one, and play at Undercards' own pace, with its own effects.
+- **New game cards** reach boss and Deltacards matches without a Wizascript update.
+- **Card Gallery:** a new post starts with your own upvote. All cards now have real text and stats, so they can be searched.
+- **Settings:** the **Miscellaneous** list has its own tab.
+- **Deltacards** matches are just for fun: no rank, gold or XP. Playing others needs a linked account.
 
 ### Fixes
-- **Matches:** opening a boss or Deltacards match could end in "Disconnected" until you refreshed. That happened when the page loaded before Wizascript did. The match now starts anyway.
-- **Matches:** the music no longer changes at your first click (often the mulligan).
-- **Matches:** the **Spectate link** in the settings window now works for Deltacards and boss matches.
-- **Watching a match:** **Return Home** next to the settings button, and no more Surrender.
-- **Live boss matches:** their rows look like the game's: the same gaps, and the coloured line by the time.
-- **Live boss matches:** their rows on the home page no longer blink when the list refreshes.
-- **Live boss matches:** everything a watched match sends is checked before your page shows it.
-- **Deltacards Editor:** the conditions of "After\u2026" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
-- **Card Gallery:** the **\u26BF** and **\u{1F4F1}** buttons moved to the gallery's top row, so they no longer cover cards or buttons in a small window.
-- **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.
-- **Home page matches:** the name of a player with a two-colour soul (like Switch) is half and half again, whatever their level.
-- **Deltacards decks:** your cards that another card adds or summons now come along in matches and deck codes.
-- **Deck codes:** gallery cards in a code are only named, not copied, so loading one adds them to your cards.
-- **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
-- **Custom enchantments:** the picture you upload now shows in matches.
-- **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention\u2026) when you copy one from **Find a card**.
-- **Deltacards Editor:** you can delete all your cards. A new card is only saved once you change something, so a blank "My Monster" no longer turns up in your decks, crafting or matches.
-- **Custom cards without text** no longer show their own code (like "card-1234") as their text.
-- **Pictures of custom cards:** your browser now keeps the gallery cards' pictures, instead of downloading them again on every page and in every match. A picture stays even if its gallery post is deleted.
-- **Deltacards Editor:** share codes no longer leave out big pictures, and a card you load from **Find a card** asks again for a picture that didn't arrive.
-- **Boss Mode:** a download that doesn't arrive is asked for again for about 15 seconds before the match gives up.
-- **Boss Mode:** pictures of custom cards show right away, and the console stays quiet about files that don't exist.
-- **Gallery cards:** The SOUL works in decks against Wiza, and its upgraded SOULs are in: with only odd or only even costs in your deck, your SOUL is swapped for the artifact Frisk would give.
-- **Boss Mode:** a card you made can have the same name as another card (the game's, a gallery card or another of yours). It used to be left out of the match.
-- **Deltacards Editor:** share codes from other players are cleaned before they're added, so a card's name or text can't slip anything into the page.
-- **Card Gallery:** "Program (2): \u2026" and "Shock, Support and Magic: \u2026" show their power icons, "Turn Start" / "Turn End" are underlined like "Turn start", and Switch SOUL spells have their two colours.
-- **Card Gallery:** a picture that doesn't arrive is asked for again. After **Edit cards**, the page shows the new cards right away.
-- **Gallery cards:** both halves of a Switch have their colours in decks and matches.
-- **Watching boss matches:** a gap between the soul and the name on the home page.
-- **Text boxes everywhere:** text you type in Wizascript's windows no longer turns invisible (light text on a white box). Every box is dark with light text unless a feature styles it itself.
+- **Boss matches** no longer end in "Disconnected" when the page loads before Wizascript does.
+- **Boss matches:** a download that doesn't arrive is tried again, and if something blocks it, the message says what.
+- **Watching a match:** a **Return Home** button, a working **Spectate link**, and rows on the home page that no longer blink.
+- **Text boxes:** what you type in Wizascript's windows is no longer invisible.
+- **Card Gallery:** missing power icons, colours and underlines in card texts, and pictures that didn't arrive.
 
 ## 1.9.2
 
@@ -17068,6 +17038,58 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     return { onClick: fn, onclick: fn };
   }
 
+  // packages/core/http.js
+  function gmRequest() {
+    if (typeof GM_xmlhttpRequest === "function") return GM_xmlhttpRequest;
+    if (typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function") return GM.xmlHttpRequest.bind(GM);
+    return null;
+  }
+  var failure = (kind, message) => Object.assign(new Error(message), { kind });
+  function http(method, url, { headers = {}, body, timeout = 2e4 } = {}) {
+    const h2 = { ...headers };
+    if (body === void 0 || body === null) Object.keys(h2).forEach((k) => {
+      if (k.toLowerCase() === "content-type") delete h2[k];
+    });
+    const gm = gmRequest();
+    if (gm) {
+      return new Promise((resolve2, reject) => {
+        try {
+          gm({
+            method,
+            url,
+            headers: h2,
+            data: body,
+            timeout,
+            onload: (r) => resolve2({ status: r.status, text: r.responseText || "" }),
+            onerror: () => reject(failure("network", "network error")),
+            ontimeout: () => reject(failure("timeout", "timed out"))
+          });
+        } catch (e) {
+          reject(failure("network", e && e.message || "network error"));
+        }
+      });
+    }
+    const ctl2 = typeof AbortController === "function" ? new AbortController() : null;
+    let timedOut = false;
+    const timer2 = ctl2 && timeout ? setTimeout(() => {
+      timedOut = true;
+      ctl2.abort();
+    }, timeout) : null;
+    return fetch(url, { method, headers: h2, body: body === null ? void 0 : body, signal: ctl2 ? ctl2.signal : void 0, credentials: "omit" }).then(async (r) => ({ status: r.status, text: await r.text() })).catch(() => {
+      throw timedOut ? failure("timeout", "timed out") : failure("network", "network error");
+    }).finally(() => clearTimeout(timer2));
+  }
+  async function getJson(url, { timeout } = {}) {
+    const r = await http("GET", url, { timeout });
+    if (r.status === 404) return null;
+    if (r.status !== 200) throw failure("http", `HTTP ${r.status}`);
+    try {
+      return JSON.parse(r.text);
+    } catch (e) {
+      throw failure("json", "bad JSON");
+    }
+  }
+
   // packages/core/about.js
   var LAST_SEEN_KEY = "wizascript.lastSeenVersion";
   var CATEGORY = "Wizascript";
@@ -17142,6 +17164,15 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     });
     registerSettingWidget("about.changelog", asButton("View", () => openChangelog()));
     settingsApi.add({
+      key: "about.knownIssues",
+      name: "Known Issues",
+      note: "Bugs that are already known. Look here before you report one.",
+      type: "text",
+      default: "View",
+      category: CATEGORY
+    });
+    registerSettingWidget("about.knownIssues", asButton("View", () => openKnownIssues()));
+    settingsApi.add({
       key: "about.reportBug",
       name: "Report a Bug",
       note: "Opens the chat with a bug report started. Describe it, press Enter.",
@@ -17150,6 +17181,46 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       category: CATEGORY
     });
     registerSettingWidget("about.reportBug", asButton("Report", () => openBugReport()));
+  }
+  var ISSUES_URL = "https://raw.githubusercontent.com/theWiza2341/Wizascript/sounds/KNOWN-ISSUES.md";
+  var ISSUES_KEY = "wizascript.knownIssues";
+  async function openKnownIssues() {
+    const BootstrapDialog2 = getPageWindow().BootstrapDialog;
+    if (!BootstrapDialog2 || typeof BootstrapDialog2.show !== "function") return;
+    const box2 = document.createElement("div");
+    box2.className = "wizascript-changelog";
+    box2.style.whiteSpace = "normal";
+    box2.textContent = "Loading\u2026";
+    BootstrapDialog2.show({
+      title: "Known Issues",
+      message: box2,
+      cssClass: "mono",
+      buttons: [
+        { label: "Report a Bug", action: (d) => {
+          d.close();
+          openBugReport();
+        } },
+        { label: "Close", cssClass: "btn-primary", action: (d) => d.close() }
+      ]
+    });
+    let text = "";
+    try {
+      const r = await http("GET", `${ISSUES_URL}?t=${Math.floor(Date.now() / 6e4)}`, { timeout: 1e4 });
+      if (r.status === 200) text = String(r.text || "").trim();
+      if (text) GM_setValue(ISSUES_KEY, text);
+    } catch (e) {
+    }
+    if (!text) text = String(GM_getValue(ISSUES_KEY, "") || "");
+    if (!text) {
+      box2.textContent = "The list couldn't be loaded. Try again in a moment.";
+      return;
+    }
+    box2.innerHTML = markdownToHtml(text.replace(/^#\s.*(\r?\n)+/, "").replace(/&/g, "&amp;").replace(/</g, "&lt;"));
+    box2.querySelectorAll("a").forEach((a) => {
+      if (!/^https:/i.test(a.href)) a.removeAttribute("href");
+      a.target = "_blank";
+      a.rel = "noopener";
+    });
   }
   var BUG_PROMPT = "<describe the bug here>";
   function openBugReport() {
@@ -17184,58 +17255,6 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
 
   // packages/core/privacy.js
   var PRIVACY_URL = "https://github.com/theWiza2341/Wizascript/blob/main/legal/PRIVACY.md";
-
-  // packages/core/http.js
-  function gmRequest() {
-    if (typeof GM_xmlhttpRequest === "function") return GM_xmlhttpRequest;
-    if (typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function") return GM.xmlHttpRequest.bind(GM);
-    return null;
-  }
-  var failure = (kind, message) => Object.assign(new Error(message), { kind });
-  function http(method, url, { headers = {}, body, timeout = 2e4 } = {}) {
-    const h2 = { ...headers };
-    if (body === void 0 || body === null) Object.keys(h2).forEach((k) => {
-      if (k.toLowerCase() === "content-type") delete h2[k];
-    });
-    const gm = gmRequest();
-    if (gm) {
-      return new Promise((resolve2, reject) => {
-        try {
-          gm({
-            method,
-            url,
-            headers: h2,
-            data: body,
-            timeout,
-            onload: (r) => resolve2({ status: r.status, text: r.responseText || "" }),
-            onerror: () => reject(failure("network", "network error")),
-            ontimeout: () => reject(failure("timeout", "timed out"))
-          });
-        } catch (e) {
-          reject(failure("network", e && e.message || "network error"));
-        }
-      });
-    }
-    const ctl2 = typeof AbortController === "function" ? new AbortController() : null;
-    let timedOut = false;
-    const timer2 = ctl2 && timeout ? setTimeout(() => {
-      timedOut = true;
-      ctl2.abort();
-    }, timeout) : null;
-    return fetch(url, { method, headers: h2, body: body === null ? void 0 : body, signal: ctl2 ? ctl2.signal : void 0, credentials: "omit" }).then(async (r) => ({ status: r.status, text: await r.text() })).catch(() => {
-      throw timedOut ? failure("timeout", "timed out") : failure("network", "network error");
-    }).finally(() => clearTimeout(timer2));
-  }
-  async function getJson(url, { timeout } = {}) {
-    const r = await http("GET", url, { timeout });
-    if (r.status === 404) return null;
-    if (r.status !== 200) throw failure("http", `HTTP ${r.status}`);
-    try {
-      return JSON.parse(r.text);
-    } catch (e) {
-      throw failure("json", "bad JSON");
-    }
-  }
 
   // packages/core/account.js
   var DEFAULT_WORKER = "https://wizascript-gallery.thewiza2341.workers.dev";
@@ -17827,6 +17846,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   var KIND = "BACKUP";
   var CATEGORY3 = "Wizascript";
   var SKIP_GM = /* @__PURE__ */ new Set([
+    "wizascript.knownIssues",
     "wizascript.migration.v150",
     "wizascript.lastSeenVersion",
     "wizascript.cardMaker.galleryAuth",
@@ -19410,6 +19430,17 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         `<b>\u{1F4CA}</b> in the footer (or ${key("toggleUsageStats", "KeyI")}): <b>Community</b> shows what everyone plays (trends this week, soul + artifact combos); <b>My Stats</b> shows your decks, card win rates, matchups and streaks.`,
         "<b>Profile</b>: your stats per division and True Hub (1820+ Elo), earlier seasons with \u25C0 \u25B6, the <b>Elo Graph</b>, and a switcher for your alts.",
         `<b>History</b>: every PvP game this season, 20 a page. <b>Download My Data</b> / <b>Delete My Data</b>: everything you've sent. <a href="` + PRIVACY_URL + '" target="_blank" rel="noopener">Privacy</a>'
+      ]
+    },
+    viewers: {
+      tab: null,
+      pages: "your matches",
+      summary: "See when Wizascript players are watching you.",
+      points: () => [
+        "An <b>eye</b> with a number shows up right above the turn timer while somebody watches. Nobody watching: no eye.",
+        "It only counts players with Wizascript, and it never says who they are.",
+        "Works in every match: the game's own, boss matches and Deltacards matches.",
+        "When you watch a match, you're counted the same way: no name, no account."
       ]
     },
     cardHistory: {
@@ -27191,7 +27222,7 @@ Version: v${version}`;
     let lastRect = null;
     let held = null;
     let sendMenu = null;
-    let shown = true;
+    let shown2 = true;
     let lastTier = null;
     let lastPanel = null;
     let highlighted = null;
@@ -27295,13 +27326,13 @@ Version: v${version}`;
     function draw2(color) {
       root.classList.add("wz-tl-pad");
       if (color) root.style.setProperty("--wz-tl-pad-color", color);
-      if (!dirty && shown && highlighted && highlighted.isConnected && highlighted.dataset.padId === focusId) {
+      if (!dirty && shown2 && highlighted && highlighted.isConnected && highlighted.dataset.padId === focusId) {
         if (held && marker && !marker.isConnected) placeMarker({ id: focusId, el: highlighted });
         if (held) syncHeld();
         return;
       }
       dirty = false;
-      const it = shown ? current() : null;
+      const it = shown2 ? current() : null;
       const el9 = it ? it.el : null;
       if (el9 !== highlighted || el9 && el9.dataset.padId !== (it && it.id)) {
         if (highlighted) highlighted.classList.remove("wz-tl-pad-focus");
@@ -27534,16 +27565,16 @@ Version: v${version}`;
       clearDrawing,
       // Cursor mode (stick moved): hide the highlight and drop any held item.
       setShown(value) {
-        if (shown === !!value) return;
-        shown = !!value;
-        if (!shown) {
+        if (shown2 === !!value) return;
+        shown2 = !!value;
+        if (!shown2) {
           held = null;
           closeSendMenu();
           clearDrawing();
         }
         dirty = true;
       },
-      isShown: () => shown,
+      isShown: () => shown2,
       // "send" | "holding" | "idle" - Controller Support writes the HUD text
       // with the player's actual button names.
       state() {
@@ -28212,12 +28243,12 @@ Version: v${version}`;
       const vp = viewport3();
       const width = Math.max(Math.min(MIN_W2, vp.w), Math.min(g.width, vp.w));
       const height = Math.max(Math.min(MIN_H2, vp.h), Math.min(g.height, vp.h));
-      const shown = ui.minimised ? BAR_H + 4 : height;
+      const shown2 = ui.minimised ? BAR_H + 4 : height;
       return {
         width,
         height,
         left: Math.max(0, Math.min(g.left, vp.w - width)),
-        top: Math.max(0, Math.min(g.top, vp.h - shown))
+        top: Math.max(0, Math.min(g.top, vp.h - shown2))
       };
     };
     const defaults = () => {
@@ -31197,9 +31228,9 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       text = text.split(id).join(to).split(flat(id)).join(flat(to)).split(soulKey(id)).join(soulKey(to)).replace(new RegExp(`(\\{\\{(?:CARD|ARTIFACT):)${numericId(id)}(?!\\d)`, "g"), `$1${numericId(to)}`);
     }
     const pictures2 = new Map(Object.entries(pack.pictures).filter(([, u]) => typeof u === "string" && (u.startsWith(GALLERY_RAW) || /^data:image\/(png|jpeg|gif|webp);base64,/.test(u))).map(([id, u]) => [galleryId(post2.id, id), u]));
-    const place2 = new Map(blocks.cards.map((id, n) => [id && galleryId(post2.id, id), n]).filter(([id]) => id));
+    const place3 = new Map(blocks.cards.map((id, n) => [id && galleryId(post2.id, id), n]).filter(([id]) => id));
     return { pictures: pictures2, records: JSON.parse(text).map((e) => {
-      const n = place2.get(e.contentId);
+      const n = place3.get(e.contentId);
       const dc = n !== void 0 && post2.parts[n].dc || {};
       const definition = cleanDef(e.definition);
       if (n !== void 0) definition.wzGallery = `${post2.id}-${n}`;
@@ -32259,16 +32290,16 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       GM_setValue(NOTES_CHECK_KEY, JSON.stringify({ at: Date.now(), notLinked: e && e.code === "not_linked" }));
       return [];
     }
-    let shown = {};
+    let shown2 = {};
     try {
-      shown = JSON.parse(GM_getValue(NOTES_SHOWN_KEY, "{}")) || {};
+      shown2 = JSON.parse(GM_getValue(NOTES_SHOWN_KEY, "{}")) || {};
     } catch (e) {
-      shown = {};
+      shown2 = {};
     }
-    const fresh = threads.filter((t2) => t2.unread && t2.status === "open" && shown[t2.id] !== t2.lastAt);
+    const fresh = threads.filter((t2) => t2.unread && t2.status === "open" && shown2[t2.id] !== t2.lastAt);
     const keep = {};
     threads.forEach((t2) => {
-      if (shown[t2.id]) keep[t2.id] = shown[t2.id];
+      if (shown2[t2.id]) keep[t2.id] = shown2[t2.id];
     });
     fresh.forEach((t2) => {
       keep[t2.id] = t2.lastAt;
@@ -33018,7 +33049,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       });
       return { res, list: out };
     }
-    function entryItem(e, { place: place2, cls, below, style } = {}) {
+    function entryItem(e, { place: place3, cls, below, style } = {}) {
       const isSet = e.kind === "set";
       const info = { author: e.author, days: daysAgo(e.approvedAt || e.postedAt), status: e.status || "approved", reason: e.reason };
       return h(
@@ -33026,7 +33057,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         { class: `wz-gl-item${isSet ? " set" : ""}${cls ? " " + cls : ""}`, "data-key": e.id, style },
         isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" })) : null,
         h("div", { class: "wz-gl-row" }, e.parts.map((p) => ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, info))),
-        place2 || below ? h("div", { class: "wz-gl-votes" }, place2 || null, below || null) : null
+        place3 || below ? h("div", { class: "wz-gl-votes" }, place3 || null, below || null) : null
       );
     }
     const placeTag = (i) => h("span", { class: `wz-gl-place${i < 3 ? ` p${i + 1}` : ""}`, text: i < 3 ? PLACES[i] : `# ${i + 1}` });
@@ -35020,8 +35051,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       if (!refs(e).includes(ref)) return node;
       const on = readBlacklist().has(ref);
       const p = e.parts[n];
-      const shown = on ? h("div", { class: `wz-gl-out${p.type === "Artifact" || p.picture ? " mid" : ""}` }, node) : node;
-      return e.parts.length < 2 ? shown : h("div", { class: "wz-gl-col" }, shown, toggle([ref], on, `"${p.name}"`, on ? "Blacklisted" : "Blacklist", on ? "Take it off your Blacklist" : "Don't play with this card"));
+      const shown2 = on ? h("div", { class: `wz-gl-out${p.type === "Artifact" || p.picture ? " mid" : ""}` }, node) : node;
+      return e.parts.length < 2 ? shown2 : h("div", { class: "wz-gl-col" }, shown2, toggle([ref], on, `"${p.name}"`, on ? "Blacklisted" : "Blacklist", on ? "Take it off your Blacklist" : "Don't play with this card"));
     }
     function postButton(e) {
       if (!ctx.on) return null;
@@ -35151,7 +35182,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   function showBubble(owner, spot2, near, content) {
     hideBubble();
     const el9 = h("div", { class: "wz-gl-bub", onmousedown: (e) => e.preventDefault() }, content);
-    const place2 = () => {
+    const place3 = () => {
       const card = owner.getBoundingClientRect(), at2 = near().getBoundingClientRect(), W2 = el9.offsetWidth, H2 = el9.offsetHeight;
       const mid = at2.top + at2.height / 2;
       let side = "right", x = card.right + 10, y = Math.max(6, Math.min(mid - 22, innerHeight - H2 - 6));
@@ -35170,10 +35201,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       el9.style.setProperty("--arrow", `${Math.max(6, Math.min(mid - y - 7, H2 - 20))}px`);
     };
     document.body.appendChild(el9);
-    place2();
-    addEventListener("scroll", place2, true);
-    addEventListener("resize", place2);
-    bub = { el: el9, spot: spot2, owner, place: place2, watch: setInterval(() => {
+    place3();
+    addEventListener("scroll", place3, true);
+    addEventListener("resize", place3);
+    bub = { el: el9, spot: spot2, owner, place: place3, watch: setInterval(() => {
       if (!owner.isConnected) hideBubble();
     }, 300) };
     return el9;
@@ -35889,16 +35920,16 @@ ${NOTES_CSS}
         const approveBtn = button2("", () => decide(p.id, true), { primary: true, title: p.contest ? "Accept it into the contest" : "Add it to the gallery (one commit on the gallery branch)" });
         const rejectBtn = button2("Reject", () => decide(p.id, false), { title: "Don't add it; the author sees it as not approved" });
         approveBtn.disabled = rejectBtn.disabled = !!rev.busy[p.id] || !post2;
-        const shown = post2 ? h("div", { class: `wz-gl-item${p.kind === "set" ? " set" : ""}` }) : null;
+        const shown2 = post2 ? h("div", { class: `wz-gl-item${p.kind === "set" ? " set" : ""}` }) : null;
         const live = () => {
           const x = asEdited();
           approveBtn.textContent = rev.busy[p.id] || (editsFor(p.id) ? "Approve with changes" : "Approve");
-          if (!shown || ed) return;
-          shown.replaceChildren(...[
+          if (!shown2 || ed) return;
+          shown2.replaceChildren(...[
             p.kind === "set" ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: x.title })) : null,
             h("div", { class: "wz-gl-row" }, x.parts.map((c) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(c, x.parts)), c, null)))
           ].filter(Boolean));
-          requestAnimationFrame(() => fitText(shown));
+          requestAnimationFrame(() => fitText(shown2));
         };
         live();
         return h(
@@ -35913,7 +35944,7 @@ ${NOTES_CSS}
             h("b", { text: p.author }),
             h("span", { class: "dim", text: ` \xB7 ${new Date(p.postedAt).toLocaleString()} \xB7 #${p.id}` })
           ),
-          shown ? ed && isOwner() ? editBox(ed, raw, { live }) : shown : h("p", { class: "wz-gl-note", text: "Loading its cards\u2026" }),
+          shown2 ? ed && isOwner() ? editBox(ed, raw, { live }) : shown2 : h("p", { class: "wz-gl-note", text: "Loading its cards\u2026" }),
           h(
             "div",
             { class: "wz-gl-bar wz-gl-revactions" },
@@ -35980,7 +36011,7 @@ ${NOTES_CSS}
       );
       if (!isOpen) return h("div", { class: "wz-gl-ctx" }, head);
       const items = list3.map((o) => {
-        const shown = o.status === "approved" && o.parts ? withArt2(o) : o;
+        const shown2 = o.status === "approved" && o.parts ? withArt2(o) : o;
         const label2 = o.status === "deleted" ? `deleted by them (${CTX_WAS[o.deletedFrom] || "earlier"})` : CTX_LABEL[o.status] || o.status;
         const info = { author: o.author, days: daysAgo2(o.postedAt), status: o.status === "rejected" ? "rejected" : "approved", reason: o.reason };
         return h(
@@ -35992,7 +36023,7 @@ ${NOTES_CSS}
             h("b", { text: o.title || "(no name)" }),
             h("span", { class: "dim", text: ` \xB7 ${label2}${o.reason ? `: ${o.reason}` : ""} \xB7 #${o.id}${o.author !== d.author ? ` \xB7 ${o.author}` : ""}` })
           ),
-          shown.parts ? h("div", { class: "wz-gl-revcards" }, shown.parts.map((x) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(x, shown.parts)), x, info))) : h("div", { class: "dim", text: "Its cards weren't kept." })
+          shown2.parts ? h("div", { class: "wz-gl-revcards" }, shown2.parts.map((x) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(x, shown2.parts)), x, info))) : h("div", { class: "dim", text: "Its cards weren't kept." })
         );
       });
       return h("div", { class: "wz-gl-ctx open" }, head, h("div", { class: "wz-gl-ctxlist" }, items));
@@ -39382,9 +39413,9 @@ ${NOTES_CSS}
       el9.style.top = `${Math.round(y - at2.top)}px`;
     };
     let right = 0;
-    const GAP2 = 12, BOSS2 = 40;
+    const GAP3 = 12, BOSS2 = 40;
     if (pvp) {
-      const extra = boss ? GAP2 + BOSS2 : 0;
+      const extra = boss ? GAP3 + BOSS2 : 0;
       let tall = 44;
       const side = (h2) => [-110, -55, 0, 55, 110].every((dx) => free(dx, h2 / 2 + 3) && free(dx, -h2 / 2 - 3));
       pvp.classList.remove("wz-small");
@@ -39413,7 +39444,7 @@ ${NOTES_CSS}
         if (mid === void 0) mid = 0;
       }
       put2(pvp, mid - extra / 2);
-      right = mid + (pvp.offsetWidth + GAP2) / 2;
+      right = mid + (pvp.offsetWidth + GAP3) / 2;
     }
     if (boss) put2(boss, right);
     if (say2) {
@@ -39466,9 +39497,9 @@ ${NOTES_CSS}
     let openTimer = null;
     let say2 = null;
     let fighting = false;
-    const place2 = () => placeButtons(row2);
-    place2();
-    window.addEventListener("resize", place2);
+    const place3 = () => placeButtons(row2);
+    place3();
+    window.addEventListener("resize", place3);
     const speak = (text, mad) => {
       if (!say2) {
         say2 = document.createElement("div");
@@ -39477,7 +39508,7 @@ ${NOTES_CSS}
         row2.appendChild(say2);
       }
       say2.classList.toggle("wz-mad", !!mad);
-      place2();
+      place3();
       say2.textContent = "";
       let i = 0;
       clearInterval(say2._typing);
@@ -40433,7 +40464,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
     function statusesOf(d, impl) {
       var _a;
       const out = [];
-      const add = (name, counter, shown) => out.push({ statusType: "POSITIVE", name, statusBehavior: shown ? "STACKABLE" : "UNIQUE", counter, displayCounter: shown });
+      const add = (name, counter, shown2) => out.push({ statusType: "POSITIVE", name, statusBehavior: shown2 ? "STACKABLE" : "UNIQUE", counter, displayCounter: shown2 });
       for (const k of d.keywords || []) add(pascal(k), 1, false);
       for (const [k, n] of Object.entries(d.statuses || {})) add(pascal(k), n, true);
       const abilities = (impl && impl.abilities || []).map((a) => a && a.ability);
@@ -41027,7 +41058,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       if (nb) nb.textContent = deck.length;
       refreshGrid(Number(W2.currentPage) || 0);
       if (S.events) S.events.emit("Deck:Change", { action: "wzdc", data: {} });
-      place2();
+      place3();
     }
     function changed5(action) {
       const s = store3();
@@ -41122,7 +41153,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
           drawSlots();
         } else if (S.filter) refreshGrid(0);
         if (S.soulList) S.soulList.refresh();
-        setTimeout(place2, 0);
+        setTimeout(place3, 0);
         return r;
       };
     }
@@ -41283,7 +41314,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       refreshGrid(Number(W2.currentPage) || 0);
       hideHover();
       if (S.events) S.events.emit("Deck:Change", { action: "wzdc", data: {} });
-      place2();
+      place3();
     }
     let switching2 = false;
     async function toggleDeck() {
@@ -41440,7 +41471,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
         err0.textContent = "";
         try {
           const got2 = await readCode3(W2, area.value, S.records);
-          const shown = got2.records.filter((r) => !r.wzHelperOf);
+          const shown2 = got2.records.filter((r) => !r.wzHelperOf);
           if (!got2.records.length) {
             await useCode(got2);
             return;
@@ -41449,8 +41480,8 @@ ${html2.replace(/<[^>]+>/g, "")}`);
           win2(
             "This deck comes with custom cards",
             [
-              el9("p", { textContent: `${plural3(shown.length, "card")} you don't have yet. They'll be added to your Deltacards Editor cards.` }),
-              el9("ul", {}, ...shown.map((r) => el9("li", { textContent: `${r.definition.name} (${isSoul(r) ? "soul" : `${r.definition.rarity.toLowerCase()} ${r.definition.questGoal ? "quest" : r.kind}`})` }))),
+              el9("p", { textContent: `${plural3(shown2.length, "card")} you don't have yet. They'll be added to your Deltacards Editor cards.` }),
+              el9("ul", {}, ...shown2.map((r) => el9("li", { textContent: `${r.definition.name} (${isSoul(r) ? "soul" : `${r.definition.rarity.toLowerCase()} ${r.definition.questGoal ? "quest" : r.kind}`})` }))),
               err
             ],
             [["Add them and load", async () => {
@@ -41767,7 +41798,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       else putAt(b, Math.max(r.right - b.offsetWidth, i.right + 5), (i.top + i.bottom) / 2 - b.offsetHeight / 2);
       return true;
     }
-    function place2() {
+    function place3() {
       if (S.soulList) S.soulList.refresh();
       if (S.filterBtn) placeFilter();
       if (S.deckBtn) placeDeckButton();
@@ -41965,12 +41996,12 @@ ${main.outerHTML.slice(0, 6e4)}`);
           readEarly(S.deckBtn);
         }
       }
-      place2();
-      setTimeout(place2, 600);
-      setTimeout(place2, 2500);
+      place3();
+      setTimeout(place3, 600);
+      setTimeout(place3, 2500);
       if (S.deckBtn && askedFor("deck")) toggleDeck();
-      W2.addEventListener("resize", place2);
-      if (W2.ResizeObserver) new W2.ResizeObserver(place2).observe(doc.querySelector(".mainContent") || doc.body);
+      W2.addEventListener("resize", place3);
+      if (W2.ResizeObserver) new W2.ResizeObserver(place3).observe(doc.querySelector(".mainContent") || doc.body);
     }
     W2.wzDcCards = { report, state: S };
     let tries2 = 0;
@@ -41983,6 +42014,49 @@ ${main.outerHTML.slice(0, 6e4)}`);
         warn2("The page never got ready.");
       }
     }, 125);
+  }
+
+  // packages/core/eye.js
+  var GAP2 = 2;
+  var HEIGHT = 28;
+  var ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2" fill="#fff" stroke="none"/></svg>';
+  var eyeOn = () => storedOn("misc.viewers.enabled");
+  var eye = null;
+  var shown = 0;
+  function place2() {
+    const timer2 = document.querySelector("div.timer, .timer");
+    if (!timer2 || !timer2.parentElement) return false;
+    const st = getComputedStyle(timer2);
+    const px = (v, or) => Number.isFinite(parseFloat(v)) ? parseFloat(v) : or;
+    const top = px(st.top, 280) - HEIGHT - GAP2;
+    Object.assign(eye.style, { position: "absolute", left: `${px(st.left, -64)}px`, top: `${top}px`, width: `${px(st.width, 64)}px` });
+    timer2.parentElement.append(eye);
+    const log4 = document.querySelector("#game-history.left");
+    if (log4) {
+      const at2 = getComputedStyle(log4);
+      const from2 = px(at2.top, 70);
+      if (from2 < top && from2 + px(at2.height, 0) > top) eye.dataset.log = `${top - GAP2 - from2}px`;
+    }
+    return true;
+  }
+  function showEye(n) {
+    shown = Math.max(0, Number(n) || 0);
+    if (!eye && (!shown || !eyeOn())) return;
+    if (!eye) {
+      eye = document.createElement("div");
+      eye.id = "wz-eye";
+      eye.innerHTML = `${ICON}<span></span>`;
+      eye.style.cssText = `box-sizing:border-box;height:${HEIGHT}px;z-index:2;display:none;align-items:center;justify-content:center;gap:5px;background:rgba(0,0,0,.5);color:#fff;font-size:16px;line-height:1;cursor:default`;
+      if (!place2()) {
+        Object.assign(eye.style, { position: "fixed", left: "8px", top: "8px", padding: "0 8px" });
+        document.body.append(eye);
+      }
+    }
+    eye.lastChild.textContent = shown > 99 ? "99+" : String(shown);
+    eye.title = shown === 1 ? "A Wizascript player is watching this match" : "Wizascript players watching this match";
+    eye.style.display = shown ? "flex" : "none";
+    const log4 = document.querySelector("#game-history");
+    if (log4 && eye.dataset.log) log4.style.height = shown && log4.classList.contains("left") ? eye.dataset.log : "";
   }
 
   // packages/deltacards/duel/watch.js
@@ -42223,7 +42297,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     const edits = JSON.stringify(poolEdits(view2, asPosted(view2, index)));
     let h2 = 0;
     for (const c of edits === "{}" ? "" : edits) h2 = Math.imul(h2, 31) + c.charCodeAt(0) >>> 0;
-    return ["8d3c2d2255c4", engine.id, view2.built || 0, h2].join(".");
+    return ["4efa2257efd4", engine.id, view2.built || 0, h2].join(".");
   }
   async function deckMark(W2, refText) {
     const ref = parseRef(refText);
@@ -42394,12 +42468,12 @@ ${main.outerHTML.slice(0, 6e4)}`);
     let games = [];
     let mine3 = null;
     function row2(g) {
-      const join2 = el6("a", { href: "#" }, t2("lobby-join-game", "Join Game"));
-      join2.addEventListener("click", (ev) => {
+      const join3 = el6("a", { href: "#" }, t2("lobby-join-game", "Join Game"));
+      join3.addEventListener("click", (ev) => {
         ev.preventDefault();
         askJoin(g);
       });
-      return el6("tr", { class: "wz-duel-row", "data-room": g.id }, ...[g.title, isBoss(g.boss) ? el6("span", {}, TYPE2, el6("br"), "vs ", bossLabel(g.boss)) : TYPE2, g.owner, `${g.n}/2`, g.locked ? t2("lobby-yes", "YES") : t2("lobby-no", "NO"), join2].map((x) => el6("td", {}, x)));
+      return el6("tr", { class: "wz-duel-row", "data-room": g.id }, ...[g.title, isBoss(g.boss) ? el6("span", {}, TYPE2, el6("br"), "vs ", bossLabel(g.boss)) : TYPE2, g.owner, `${g.n}/2`, g.locked ? t2("lobby-yes", "YES") : t2("lobby-no", "NO"), join3].map((x) => el6("td", {}, x)));
     }
     function draw2() {
       const rows2 = [...table.querySelectorAll("tr")];
@@ -42631,14 +42705,14 @@ ${main.outerHTML.slice(0, 6e4)}`);
       lobby.style.display = "none";
       lobby.after(box2);
       const see = el6("a", { href: "#", id: "wz-duel-see", title: "Cards they made themselves. Not their deck." });
-      let shown = null;
+      let shown2 = null;
       see.addEventListener("click", (ev) => {
         ev.preventDefault();
         net.send({ t: "cards" });
       });
       const hideCards = () => {
-        if (shown) shown.close();
-        shown = null;
+        if (shown2) shown2.close();
+        shown2 = null;
       };
       let now = null;
       let going = false;
@@ -42723,7 +42797,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         else if (m.t === "room") fill(m.room);
         else if (m.t === "cards") {
           hideCards();
-          if (Array.isArray(m.cards) && m.cards.length) shown = showCards(W2, { room, token: token2, name: m.name, cards: m.cards });
+          if (Array.isArray(m.cards) && m.cards.length) shown2 = showCards(W2, { room, token: token2, name: m.name, cards: m.cards });
         } else if (m.t === "start" || m.t === "hi" && !m.room) {
           if (going) return;
           going = true;
@@ -42880,7 +42954,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         let busy3 = inMatch();
         let who = me;
         const unsent = [];
-        state4 = { phase: busy3 ? "busy" : "search", since: rec.at, n: 0, near: 0, old: false, back: null, found: null, deck: rec.deck, ref: rec.ref, allow: rec.allow };
+        state4 = { phase: busy3 ? "busy" : "search", queued: recent("queue"), since: rec.at, n: 0, near: 0, old: false, back: null, found: null, deck: rec.deck, ref: rec.ref, allow: rec.allow };
         const mine3 = () => {
           const s = get("search");
           return !!s && s.ticket === rec.ticket;
@@ -42890,6 +42964,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         };
         const searching = () => {
           state4.phase = busy3 ? "busy" : "search";
+          state4.queued = recent("queue");
         };
         function close() {
           closed = true;
@@ -42940,7 +43015,13 @@ ${main.outerHTML.slice(0, 6e4)}`);
           },
           refresh() {
             const now = inMatch();
-            if (now === busy3) return;
+            if (now === busy3) {
+              if (busy3 && state4.queued !== recent("queue")) {
+                searching();
+                share();
+              }
+              return;
+            }
             busy3 = now;
             send({ t: "busy", on: busy3 });
             if (busy3) state4.found = null;
@@ -43059,9 +43140,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
           else setTimeout(connect2, WAITS3[Math.min(tries2++, WAITS3.length - 1)]);
         }
         async function lookAgain() {
-          if (Date.now() - rec.looked < LOOK && rec.code === "8d3c2d2255c4") return;
+          if (Date.now() - rec.looked < LOOK && rec.code === "4efa2257efd4") return;
           rec.looked = Date.now();
-          rec.code = "8d3c2d2255c4";
+          rec.code = "4efa2257efd4";
           keep();
           try {
             const rules = await matchRules(W2, true);
@@ -43096,10 +43177,38 @@ ${main.outerHTML.slice(0, 6e4)}`);
         connect2();
       });
     }
-    const inMatch = () => {
-      const t2 = get("match");
+    const recent = (k) => {
+      const t2 = get(k);
       return !!t2 && Date.now() - t2 < 75e3;
     };
+    const inMatch = () => recent("match") || recent("queue");
+    function watchQueue(plugin2) {
+      if (!matchesPage("/Play") || !plugin2 || !plugin2.events) return;
+      let timer2 = null;
+      const said2 = () => {
+        tell({ match: 1 });
+        if (session) session.refresh();
+      };
+      const out = () => {
+        if (!timer2) return;
+        clearInterval(timer2);
+        timer2 = null;
+        put("queue", null);
+        said2();
+      };
+      const mark = () => {
+        put("queue", Date.now());
+        said2();
+      };
+      plugin2.events.on("getJoinedQueue", () => {
+        if (!timer2) {
+          timer2 = setInterval(mark, 4e3);
+          mark();
+        }
+      });
+      plugin2.events.on("getLeaveQueue", out);
+      window.addEventListener("pagehide", out);
+    }
     function watchMatch(plugin2) {
       if (!matchesPage("/Game") && !new URLSearchParams(location.search).has("wzDuel")) return;
       let over = false;
@@ -43139,6 +43248,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     function begin(plugin2) {
       listen();
       watchMatch(plugin2);
+      watchQueue(plugin2);
       for (const t2 of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) window.addEventListener(t2, touch, { capture: true, passive: true });
       window.addEventListener("storage", (e) => {
         if (e.key === `${KEY10}search` && e.newValue) hold();
@@ -43175,7 +43285,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         put("seen", at2);
         put("alive", at2);
         for (const k of ["decks", "changed", "small", "waited"]) put(k, null);
-        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "8d3c2d2255c4" });
+        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "4efa2257efd4" });
         hold();
       },
       again() {
@@ -43282,8 +43392,8 @@ ${main.outerHTML.slice(0, 6e4)}`);
     return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
   };
   var players = (n) => `${n} player${n === 1 ? "" : "s"}`;
-  var ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 15" shape-rendering="crispEdges"><path fill="#ff3d3d" d="M1 0h2v1h-2zM4 0h2v1h-2zM0 1h7v1h-7zM0 2h7v1h-7zM1 3h5v1h-5zM2 4h3v1h-3zM3 5h1v1h-1z"/><path fill="#ffffff" d="M13 1h1v1h-1zM12 2h2v1h-2zM11 3h2v1h-2zM10 4h2v1h-2zM9 5h2v1h-2zM8 6h2v1h-2zM7 7h2v1h-2zM6 8h2v1h-2zM5 9h2v1h-2zM4 10h2v1h-2zM3 11h2v1h-2zM2 12h2v1h-2zM2 13h1v1h-1z"/><path fill="#41fcff" d="M9 9h2v1h-2zM12 9h2v1h-2zM8 10h7v1h-7zM8 11h7v1h-7zM9 12h5v1h-5zM10 13h3v1h-3zM11 14h1v1h-1z"/></svg>')}`;
-  var icon = (size, spin) => el7("span", { class: `wz-pvp-icon${spin ? " spin" : ""}`, style: `width:${size}px;height:${size}px`, "aria-hidden": "true" }, el7("img", { src: ICON, alt: "" }));
+  var ICON2 = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 15" shape-rendering="crispEdges"><path fill="#ff3d3d" d="M1 0h2v1h-2zM4 0h2v1h-2zM0 1h7v1h-7zM0 2h7v1h-7zM1 3h5v1h-5zM2 4h3v1h-3zM3 5h1v1h-1z"/><path fill="#ffffff" d="M13 1h1v1h-1zM12 2h2v1h-2zM11 3h2v1h-2zM10 4h2v1h-2zM9 5h2v1h-2zM8 6h2v1h-2zM7 7h2v1h-2zM6 8h2v1h-2zM5 9h2v1h-2zM4 10h2v1h-2zM3 11h2v1h-2zM2 12h2v1h-2zM2 13h1v1h-1z"/><path fill="#41fcff" d="M9 9h2v1h-2zM12 9h2v1h-2zM8 10h7v1h-7zM8 11h7v1h-7zM9 12h5v1h-5zM10 13h3v1h-3zM11 14h1v1h-1z"/></svg>')}`;
+  var icon = (size, spin) => el7("span", { class: `wz-pvp-icon${spin ? " spin" : ""}`, style: `width:${size}px;height:${size}px`, "aria-hidden": "true" }, el7("img", { src: ICON2, alt: "" }));
   var CSS8 = `
 .wz-pvp-icon { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; }
 .wz-pvp-icon img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
@@ -43555,7 +43665,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         return;
       }
       if (s.phase === "busy") {
-        words4(showToast("busy", { buttons: [["Stop", pvp.stop], ["Shrink", () => small(true)]] }), "Paused until your match is over.");
+        words4(showToast("busy", { buttons: [["Stop", pvp.stop], ["Shrink", () => small(true)]] }), s.queued ? "Paused while you're in Undercards' own queue." : "Paused until your match is over.");
         return;
       }
       if (changed5) {
@@ -43727,12 +43837,12 @@ ${main.outerHTML.slice(0, 6e4)}`);
         openWindow();
       });
       row2.append(button4.root);
-      const place2 = () => placeButtons(row2);
-      place2();
-      window.addEventListener("resize", place2);
-      window.addEventListener("load", place2);
-      setTimeout(place2, 600);
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(place2);
+      const place3 = () => placeButtons(row2);
+      place3();
+      window.addEventListener("resize", place3);
+      window.addEventListener("load", place3);
+      setTimeout(place3, 600);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(place3);
       stopCount = searchCount((n) => {
         count = n;
         draw2();
@@ -54204,7 +54314,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var cardLabel = (c) => `${rarityIcon(c)}<span class="${esc3(spellSoul(c) || c && c.rarity || "")}">${esc3(c && c.name || "")}</span>`;
   var SORTS = [["USAGE", "Most used"], ["WINRATE", "Win rate"], ["TREND", "Rising (this week)"], ["NAME", "Name"]];
   var CATALOG_RARITIES = ["COMMON", "RARE", "EPIC", "LEGENDARY", "DETERMINATION"];
-  var ICON2 = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="3" fill="#000"/>
+  var ICON3 = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="3" fill="#000"/>
 <rect x="4" y="9" width="3" height="7" fill="#43b05c"/><rect x="8.5" y="12" width="3" height="4" fill="#e04848"/><rect x="13" y="5" width="3" height="11" fill="#3b82f6"/>
 <rect x="3" y="16" width="14" height="1" fill="#888"/></svg>`;
   var CSS13 = `
@@ -54271,7 +54381,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     addFooterIcon("wz-usage-btn", () => {
       injectStyle4();
       const icon2 = document.createElement("span");
-      icon2.innerHTML = ICON2;
+      icon2.innerHTML = ICON3;
       footerItem = footerIcon("Usage Statistics", icon2.firstElementChild, () => toggleWindow());
       footerItem.querySelector("a").setAttribute("aria-pressed", String(!!win && win.style.display !== "none"));
       return footerItem;
@@ -54348,7 +54458,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     win.id = "wz-usage-win";
     win.style.display = "none";
     win.innerHTML = `
-    <div class="uw-title">${ICON2}<b>Usage Statistics</b><div class="uw-tabs"></div><span class="uw-sep"></span><span class="uw-meta uw-count"></span><button type="button" class="uw-x" title="Close">\xD7</button></div>
+    <div class="uw-title">${ICON3}<b>Usage Statistics</b><div class="uw-tabs"></div><span class="uw-sep"></span><span class="uw-meta uw-count"></span><button type="button" class="uw-x" title="Close">\xD7</button></div>
     <div class="uw-preview"></div>
     <div class="uw-bar uw-time"></div>
     <div class="uw-bar uw-div"></div>
@@ -54715,7 +54825,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       TREND: (x, y) => (y.tr ? y.tr.isNew ? y.use : y.tr.d : -1) - (x.tr ? x.tr.isNew ? x.use : x.tr.d : -1) || x.rank - y.rank,
       NAME: (x, y) => String(x.item.name).localeCompare(String(y.item.name))
     }[state3.sort] || ((x, y) => x.rank - y.rank);
-    const shown = used.filter(match).sort(cmp);
+    const shown2 = used.filter(match).sort(cmp);
     const unusedShown = unused.filter(match).sort((x, y) => String(x.item.name).localeCompare(String(y.item.name)));
     const limit = q || state3.sort !== "USAGE" ? Infinity : TOP;
     const img = (r) => isCards ? `/images/cards/${esc3(r.item.image || r.item.baseImage || "")}.png` : `/images/artifacts/${esc3(r.item.image || "")}.png`;
@@ -54725,11 +54835,11 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const cols = isCards ? `<th title="${esc3(why)}"><span class="uw-nohelp">${inDecks}</span> \u24D8</th><th>Avg copies</th><th>Win rate</th>` : `<th title="${esc3(why)}">In decks \u24D8</th><th>Win rate</th>`;
     const ncols = 2 + (isCards ? 3 : 2) + (state3.adv ? 2 : 0);
     let html2 = `<table><tr><th>#</th><th>${spells ? "Spell" : isCards ? "Monster" : "Artifact"}</th>${cols}${advHead}</tr>`;
-    html2 += shown.slice(0, limit).map((r) => `<tr><td class="uw-rank">${r.rank}</td><td>${nameCell(r)}</td><td>${meter(r.use, isCards ? "" : "art")}${trendHtml(r.tr)}</td>` + (isCards ? `<td>${r.st.n ? (r.st.copies / r.st.n).toFixed(1) : "-"}</td>` : "") + `<td>${rate2(r.st.w, r.st.n)}</td>${state3.adv ? `<td>${r.st.g}</td><td>${r.st.p}</td>` : ""}</tr>`).join("");
-    if (shown.length > limit) html2 += `<tr><td colspan="${ncols}" class="uw-hidden">${shown.length - limit} more used ${noun}s: search or pick a sort to see them all.</td></tr>`;
-    if (q && !shown.length && !unusedShown.length) html2 += `<tr><td colspan="${ncols}" class="uw-hidden">Nothing matches \u201C${esc3(state3.q)}\u201D.</td></tr>`;
+    html2 += shown2.slice(0, limit).map((r) => `<tr><td class="uw-rank">${r.rank}</td><td>${nameCell(r)}</td><td>${meter(r.use, isCards ? "" : "art")}${trendHtml(r.tr)}</td>` + (isCards ? `<td>${r.st.n ? (r.st.copies / r.st.n).toFixed(1) : "-"}</td>` : "") + `<td>${rate2(r.st.w, r.st.n)}</td>${state3.adv ? `<td>${r.st.g}</td><td>${r.st.p}</td>` : ""}</tr>`).join("");
+    if (shown2.length > limit) html2 += `<tr><td colspan="${ncols}" class="uw-hidden">${shown2.length - limit} more used ${noun}s: search or pick a sort to see them all.</td></tr>`;
+    if (q && !shown2.length && !unusedShown.length) html2 += `<tr><td colspan="${ncols}" class="uw-hidden">Nothing matches \u201C${esc3(state3.q)}\u201D.</td></tr>`;
     if (unusedShown.length) {
-      const open = state3.showUnused || q && !shown.length;
+      const open = state3.showUnused || q && !shown2.length;
       html2 += `<tr class="uw-unused-head"><td colspan="${ncols}">${open ? "\u25BE" : "\u25B8"} Not used ${TIME_NAMES[state3.time].toLowerCase()} in ${NAMES2[state3.div]}${hiddenCount ? ` (or hidden)` : ""}: ${unusedShown.length} ${noun}${unusedShown.length === 1 ? "" : "s"}</td></tr>`;
       if (open) html2 += unusedShown.map((r) => `<tr class="uw-unused"><td class="uw-rank">\u2013</td><td>${nameCell(r)}</td><td>0.0%</td>${isCards ? "<td>\u2013</td>" : ""}<td>\u2013</td>${state3.adv ? "<td>0</td><td>0</td>" : ""}</tr>`).join("");
     }
@@ -54738,7 +54848,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     body.innerHTML = html2;
     const head = body.querySelector(".uw-unused-head");
     if (head) head.addEventListener("click", () => {
-      state3.showUnused = !(state3.showUnused || q && !shown.length);
+      state3.showUnused = !(state3.showUnused || q && !shown2.length);
       renderBody();
     });
   }
@@ -54825,7 +54935,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       if (box2) box2.checked = false;
     };
     const linked = linkedAccount();
-    const shown = dialog2("Usage Statistics: opt in?", `
+    const shown2 = dialog2("Usage Statistics: opt in?", `
     <p>Sends <b>your own PvP games</b> (soul, result, division, Elo, <b>starting deck</b>) to the Wizascript server for statistics. <b>Opponents' names aren't sent.</b></p>
     <p>Only totals are published; no one can see your deck.</p>
     <p>${linked ? `Sent under your linked account, <b>${linked}</b>.` : "<b>Needs your Undercards account linked</b> (Wizascript tab \u2192 Undercards Account)."} Delete it any time with <b>Delete My Data</b>.</p>
@@ -54853,7 +54963,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       } },
       { label: "Opt in", cssClass: "btn-success", action: (d) => d.close() }
     ]);
-    if (!shown && !window.confirm("Usage Statistics sends each of your PvP games, including your starting deck, to the Wizascript server. Opt in?")) undo2();
+    if (!shown2 && !window.confirm("Usage Statistics sends each of your PvP games, including your starting deck, to the Wizascript server. Opt in?")) undo2();
   }
   function closeSettings() {
     try {
@@ -54881,14 +54991,14 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     bar.id = "wz-usage-preview-bar";
     bar.style.cssText = "background:#3a2a00;color:#ffd84a;border:1px solid #ffd84a;padding:6px 14px;margin:6px 0;font-size:14px;text-align:center;";
     bar.innerHTML = `<b>Preview with SAMPLE data</b>: not your real games. Turn on <b>Usage Statistics</b> in Wizascript's Plugins list to see your own. <a href="${location.pathname}" style="color:#fff;margin-left:8px;text-decoration:underline">Exit preview</a>`;
-    const place2 = (ok, anchorId) => {
+    const place3 = (ok, anchorId) => {
       const a = document.getElementById(anchorId);
       if (a) a.before(bar);
       else document.body.prepend(bar);
       return ok;
     };
-    if (onProfile) startOnTable("Profile (preview)", findStatsTable, () => place2(startProfile({ showGraph: () => true }), "wz-season-bar"));
-    else startOnTable("History (preview)", findHistoryTable, () => place2(startHistory({ wheelPaging: () => !wheelSetting2 || !!wheelSetting2.value(), mergePageOne: () => !pageOneSetting || !!pageOneSetting.value() }), "wz-hist-pager"));
+    if (onProfile) startOnTable("Profile (preview)", findStatsTable, () => place3(startProfile({ showGraph: () => true }), "wz-season-bar"));
+    else startOnTable("History (preview)", findHistoryTable, () => place3(startHistory({ wheelPaging: () => !wheelSetting2 || !!wheelSetting2.value(), mergePageOne: () => !pageOneSetting || !!pageOneSetting.value() }), "wz-hist-pager"));
     return true;
   }
   function offerDelete(fromButton = false) {
@@ -57718,15 +57828,15 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const plural3 = c[1] === "CARD" && c[3] === "2" && !/s$/i.test(e.name);
     return { text: plural3 ? `${e.name}s` : e.name, swap: f.codeNames.get(key3) || [] };
   }
-  function withShownText(html2, shown) {
+  function withShownText(html2, shown2) {
     const d = document.createElement("div");
     d.innerHTML = html2;
     const nodes = [];
     const walk = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) if (walk.currentNode.nodeValue.trim()) nodes.push(walk.currentNode);
-    const text = typeof shown === "string" ? shown : shown.text;
-    if (typeof shown === "object") {
-      const swap = shown.swap.slice().sort((a, b) => b.length - a.length);
+    const text = typeof shown2 === "string" ? shown2 : shown2.text;
+    if (typeof shown2 === "object") {
+      const swap = shown2.swap.slice().sort((a, b) => b.length - a.length);
       for (const n of nodes) {
         const s = swap.find((x) => n.nodeValue.includes(x));
         if (s) {
@@ -57767,7 +57877,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   function formatText2(text, f, verKey, nested = false) {
     if (!hasI18n()) return escHtml(text);
     const tokens = [];
-    const hold = (code, raw, shown) => `${tokens.push({ code, raw, shown }) - 1}`;
+    const hold = (code, raw, shown2) => `${tokens.push({ code, raw, shown: shown2 }) - 1}`;
     let work = nested ? String(text) : String(text).replace(/^[\s.,;:!?\-–—]+/, "");
     work = holdSwitches(work, (code, n, inner) => {
       const body = formatText2(inner, f, verKey, true);
@@ -58368,15 +58478,15 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       v.shownRarity = today ? from2 ? stated : r : stated || r;
       r = from2 || v.shownRarity;
     }
-    const shown = (html2) => {
+    const shown2 = (html2) => {
       const d = document.createElement("div");
       d.innerHTML = html2;
       return d.textContent.toLowerCase().replace(/[^a-z0-9/+]+/g, "");
     };
     const last = versions[versions.length - 1];
-    const plainToday = todayHtml && todayHtml !== "?" ? shown(todayHtml) : "";
+    const plainToday = todayHtml && todayHtml !== "?" ? shown2(todayHtml) : "";
     let todayVer;
-    if (last && last.textKnown && last.text && plainToday && shown(formatText2(last.text, f)) === plainToday) {
+    if (last && last.textKnown && last.text && plainToday && shown2(formatText2(last.text, f)) === plainToday) {
       versions.pop();
       todayVer = { ...last, name: todayName };
     } else {
@@ -58650,6 +58760,99 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         busy2 = false;
       }
     }, true);
+  }
+
+  // packages/misc/viewers.js
+  var WAITS4 = [3e3, 1e4, 3e4, 6e4];
+  function join2(game, as, onNumber) {
+    let ws2 = null;
+    let over = false;
+    let tries2 = 0;
+    let ping2 = null;
+    async function connect2() {
+      let base = "";
+      try {
+        base = (await server()).replace(/\/+$/, "").replace(/^http/, "ws");
+      } catch (e) {
+      }
+      if (over || !base) return;
+      const it = new WebSocket(`${base}/v1/watch/eye?game=${game}&as=${as}`);
+      ws2 = it;
+      it.onopen = () => {
+        ping2 = setInterval(() => {
+          if (it.readyState === 1) it.send("ping");
+        }, 45e3);
+      };
+      it.onmessage = (ev) => {
+        if (ev.data === "pong" || over) return;
+        try {
+          const m = JSON.parse(ev.data);
+          if (m.t === "n") {
+            tries2 = 0;
+            onNumber(m.n);
+          } else if (m.t === "stop") end();
+        } catch (e) {
+        }
+      };
+      it.onclose = (ev) => {
+        clearInterval(ping2);
+        if (over) return;
+        onNumber(0);
+        if (ev.code < 4e3 && tries2 < WAITS4.length) setTimeout(connect2, WAITS4[tries2++]);
+      };
+    }
+    function end() {
+      if (over) return;
+      over = true;
+      clearInterval(ping2);
+      try {
+        if (ws2) ws2.close(1e3);
+      } catch (e) {
+      }
+      onNumber(0);
+    }
+    connect2();
+    window.addEventListener("pagehide", end);
+    return end;
+  }
+  function initViewers(plugin2) {
+    const q = new URLSearchParams(location.search);
+    const playing2 = matchesPage("/Game");
+    const watching2 = matchesPage("/Spectate") && /^\d+$/.test(q.get("gameId") || "");
+    if (!playing2 && !watching2 || playing2 && !eyeOn() || !plugin2.events) return;
+    let end = null;
+    const stop = () => {
+      if (end) end();
+    };
+    plugin2.events.on("connect", (m) => {
+      const game = String(m && m.gameId || q.get("gameId") || "");
+      if (end || !/^\d{1,12}$/.test(game)) return;
+      if (playing2) {
+        end = join2(game, "p", showEye);
+        return;
+      }
+      const W2 = getPageWindow();
+      const mine3 = ["you", "enemy"].some((k) => {
+        try {
+          const p = typeof m[k] === "string" ? JSON.parse(m[k]) : m[k];
+          return p && String(p.id) === String(W2.selfId);
+        } catch (e) {
+          return false;
+        }
+      });
+      if (!mine3) {
+        let off = false;
+        const wait = setTimeout(() => {
+          if (!off) end = join2(game, "v", () => {
+          });
+        }, 4e3);
+        end = () => {
+          off = true;
+          clearTimeout(wait);
+        };
+      }
+    });
+    for (const e of ["getVictory", "getDefeat", "getResult"]) plugin2.events.on(e, stop);
   }
 
   // packages/misc/bog.js
@@ -59298,8 +59501,8 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       if (isFoldLabel(target)) {
         const modalInfo = queryModalRoot();
         if (modalInfo && modalInfo.tabbedRoot) categoryItems = queryCategoryItems(modalInfo.tabbedRoot);
-        const shown = categoryItems.find((l) => isTabLabelChecked(l) && !isFoldLabel(l));
-        categoryIndex = shown ? categoryItems.indexOf(shown) : categoryItems.indexOf(target);
+        const shown2 = categoryItems.find((l) => isTabLabelChecked(l) && !isFoldLabel(l));
+        categoryIndex = shown2 ? categoryItems.indexOf(shown2) : categoryItems.indexOf(target);
       } else {
         categoryIndex = categoryItems.indexOf(target);
       }
@@ -59793,10 +59996,10 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     }
     function middleClickAtCursor() {
       if (document.getElementById("handCards")) return;
-      const shown = cursor.style.display;
+      const shown2 = cursor.style.display;
       cursor.style.display = "none";
       const el9 = document.elementFromPoint(x, y);
-      cursor.style.display = shown;
+      cursor.style.display = shown2;
       if (!el9) return;
       fire(el9, "pointerdown", PointerEvent, x, y, 1, 4);
       fire(el9, "mousedown", MouseEvent, x, y, 1, 4);
@@ -61422,6 +61625,7 @@ chrome: ${chromeStates[chromeIndex] ? chromeStates[chromeIndex].type : "?"}`;
     const miscSettings = initMisc(plugin2);
     initWishlist(plugin2);
     initCardHistory(plugin2);
+    initViewers(plugin2);
     initBog();
     initKeybinds(plugin2);
     initController(plugin2, miscSettings.enableController);

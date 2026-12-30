@@ -229,6 +229,17 @@ const GUIDES = {
       '<b>History</b>: every PvP game this season, 20 a page. <b>Download My Data</b> / <b>Delete My Data</b>: everything you\'ve sent. <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">Privacy</a>'
     ]
   },
+  viewers: {
+    tab: null,
+    pages: "your matches",
+    summary: "See when Wizascript players are watching you.",
+    points: () => [
+      'An <b>eye</b> with a number shows up right above the turn timer while somebody watches. Nobody watching: no eye.',
+      'It only counts players with Wizascript, and it never says who they are.',
+      'Works in every match: the game\'s own, boss matches and Deltacards matches.',
+      'When you watch a match, you\'re counted the same way: no name, no account.'
+    ]
+  },
   cardHistory: {
     tab: null,
     pages: "the Crafting, Decks and Artifacts pages",

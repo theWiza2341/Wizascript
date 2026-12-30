@@ -7,8 +7,8 @@
 //     The deck went to the server when the search began: changing it later doesn't change the search.
 //   - One page of this browser has the connection (Web Locks); the others hear from it and can tell it things (BroadcastChannel). When
 //     that page closes, another one takes over. Between two pages the server waits half a minute.
-//   - Paused during matches against other players (the game's own and ours, not CPU, Story or a boss), and over after 30 minutes
-//     without anybody touching a page of the game, so nobody is paired with an empty chair.
+//   - Paused during matches against other players (the game's own and ours, not CPU, Story or a boss) and while you wait in the
+//     game's own queue (its match would be lost to whoever enters ours), and over after 30 minutes without anybody touching a page of the game, so nobody is paired with an empty chair.
 import { matchesPage } from '../../core/page-match.js';
 import { authed, server } from '../../core/account.js';
 import { deckMark, matchRules, myLook, rememberDeck, searchBundle, takeSeat, watchable } from './net.js';
@@ -26,8 +26,8 @@ export const lastAllow = () => { let n = 0; try { n = Number(localStorage.getIte
 const socketServer = async () => { try { return (await server()).replace(/\/+$/, '').replace(/^http/, 'ws'); } catch (e) { return ''; } };
 
 // The search, as this page knows it:
-//   state()    null, or { phase, since, n, near, old, back, found, deck, ref, allow }
-//              phase: 'search' · 'busy' (paused, you're in a match) · 'offline' · 'found' · 'wait' (you've entered, they haven't)
+//   state()    null, or { phase, queued, since, n, near, old, back, found, deck, ref, allow }
+//              phase: 'search' · 'busy' (paused, you're in a match, or in the game's queue: queued) · 'offline' · 'found' · 'wait' (you've entered, they haven't)
 //              since: when it began · n: players searching · near: somebody would fit if you allowed this many blacklisted cards
 //              old: somebody is searching with a newer Wizascript · back: who didn't enter just now
 //              found: { id, name, until, them (they've entered) }
@@ -75,9 +75,9 @@ function create(W) {
     if (Date.now() - Math.max(get('alive') || 0, rec.at) > FORGOTTEN) { put('search', null); return Promise.resolve(); }   // (the browser was closed)
     return new Promise((over) => {
       let ws = null; let ping = null; let tick = null; let lost = null; let acked = null; let tries = 0; let closed = false; let busy = inMatch(); let who = me; const unsent = [];
-      state = { phase: busy ? 'busy' : 'search', since: rec.at, n: 0, near: 0, old: false, back: null, found: null, deck: rec.deck, ref: rec.ref, allow: rec.allow };
+      state = { phase: busy ? 'busy' : 'search', queued: recent('queue'), since: rec.at, n: 0, near: 0, old: false, back: null, found: null, deck: rec.deck, ref: rec.ref, allow: rec.allow };
       const mine = () => { const s = get('search'); return !!s && s.ticket === rec.ticket; }; const keep = () => { if (mine()) put('search', rec); };
-      const searching = () => { state.phase = busy ? 'busy' : 'search'; };
+      const searching = () => { state.phase = busy ? 'busy' : 'search'; state.queued = recent('queue'); };
       function close() { closed = true; clearInterval(ping); clearInterval(tick); clearTimeout(lost); clearTimeout(acked); session = null; try { if (ws) ws.close(1000); } catch (e) { /* gone */ } }
       function finish(end) {
         if (closed) return; close(); if (mine()) put('search', null); state = null;
@@ -92,7 +92,7 @@ function create(W) {
           send(m); if (m.t === 'stop' || m.t === 'leave') setTimeout(() => finish({ why: 'stopped' }), open() ? 1500 : 0);   // (the server says so itself, when it can)
         },
         refresh() {
-          const now = inMatch(); if (now === busy) return; busy = now; send({ t: 'busy', on: busy }); if (busy) state.found = null;
+          const now = inMatch(); if (now === busy) { if (busy && state.queued !== recent('queue')) { searching(); share(); } return; } busy = now; send({ t: 'busy', on: busy }); if (busy) state.found = null;
           if (busy || state.phase === 'busy') { searching(); share(); }
         },
         look(from, seen) { if (seen && state.phase === 'wait') who = from; tell({ state }); },   // (a page the player went to after pressing Enter)
@@ -146,7 +146,13 @@ function create(W) {
 
   // ---- what every page does ----
   // Is a match against another player going on in this browser? (A page in the background only gets to say so once a minute.)
-  const inMatch = () => { const t = get('match'); return !!t && Date.now() - t < 75000; };
+  const recent = (k) => { const t = get(k); return !!t && Date.now() - t < 75000; }; const inMatch = () => recent('match') || recent('queue');
+  // The Play page's own queue. Leaving the page leaves it; a match found there goes on as "match" above.
+  function watchQueue(plugin) {
+    if (!matchesPage('/Play') || !plugin || !plugin.events) return; let timer = null; const said = () => { tell({ match: 1 }); if (session) session.refresh(); };
+    const out = () => { if (!timer) return; clearInterval(timer); timer = null; put('queue', null); said(); }; const mark = () => { put('queue', Date.now()); said(); };
+    plugin.events.on('getJoinedQueue', () => { if (!timer) { timer = setInterval(mark, 4000); mark(); } }); plugin.events.on('getLeaveQueue', out); window.addEventListener('pagehide', out);
+  }
   function watchMatch(plugin) {
     if (!matchesPage('/Game') && !new URLSearchParams(location.search).has('wzDuel')) return; let over = false; const said = () => { tell({ match: 1 }); if (session) session.refresh(); };
     const mark = () => { if (!over) { put('match', Date.now()); said(); } }; const free = () => { if (!over) { over = true; put('match', null); said(); } };
@@ -155,7 +161,7 @@ function create(W) {
   }
   let touched = 0; const touch = (e) => { if (e.isTrusted && Date.now() - touched > 20000) { touched = Date.now(); put('seen', touched); } };
   function begin(plugin) {
-    listen(); watchMatch(plugin); for (const t of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(t, touch, { capture: true, passive: true });
+    listen(); watchMatch(plugin); watchQueue(plugin); for (const t of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(t, touch, { capture: true, passive: true });
     window.addEventListener('storage', (e) => { if (e.key === `${KEY}search` && e.newValue) hold(); }); window.addEventListener('pagehide', () => { if (session) put('alive', Date.now()); });
     if (!get('search')) return; if (matchesPage('/Decks')) put('decks', 1); tell({ ask: 1, seen: !document.hidden }); hold();
   }

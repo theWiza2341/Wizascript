@@ -13,6 +13,7 @@
 // - At most one message every MIN_GAP ms (everything since the last one goes together).
 // - Player-only messages (what you can play, choice menus, the mulligan) are left out.
 
+import { showEye } from "../core/eye.js";
 import { authed, server, hasInstall } from "../core/account.js";
 
 const LS = "underscript.plugin.Wizascript.bossMode.";
@@ -38,7 +39,6 @@ export function createWatchHost(opts) {
   let ws = null, room = null, token = null, base = null;
   let stopped = false, ended = false, tries = 0, timer = null, lastSent = 0, pingTimer = null;
   const snapping = new Set();
-  let badge = null;
 
   const open = (ws) => ws && ws.readyState === 1;
   function sendRaw(obj) {
@@ -74,20 +74,6 @@ export function createWatchHost(opts) {
     schedule();
   }
 
-  function showBadge() {
-    const n = counts.p + counts.b;
-    if (!n) { if (badge) badge.style.display = "none"; return; }
-    if (!badge) {
-      badge = document.createElement("div");
-      badge.id = "wzb-watching";
-      badge.title = "Wizascript players watching this match (Boss Mode tab: Let Others Watch)";
-      badge.style.cssText = "position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid #ff4b4b;border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none";
-      document.body.append(badge);
-    }
-    badge.textContent = `\u{1F441} ${n} watching`;
-    badge.style.display = "";
-  }
-
   async function snap(side) {
     if (snapping.has(side)) return;
     snapping.add(side);
@@ -106,7 +92,7 @@ export function createWatchHost(opts) {
     if (!counts.p) buf.p.length = 0;
     if (!counts.b) buf.b.length = 0;
     if (!!was !== !!counts.b) { try { opts.bossSide(counts.b > 0); } catch (e) { note("watch: boss side failed", String(e)); } }
-    showBadge();
+    showEye(counts.p + counts.b);
   }
 
   function connect() {

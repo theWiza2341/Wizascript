@@ -1,6 +1,6 @@
 # Record of processing (GDPR art. 30)
 
-Last updated: 2026-12-29 (Wizascript 1.10.0, server 1.33.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
+Last updated: 2026-12-30 (Wizascript 1.10.0, server 1.34.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
 
 **Controller:** the Wizascript maintainer, an individual hobby project (contact in PRIVACY.md). No employees. No EU establishment.
 
@@ -47,6 +47,19 @@ Last updated: 2026-12-29 (Wizascript 1.10.0, server 1.33.0). Kept with the code 
 | Retention | Deleted when the match ends: the row at once, the room 5 minutes later (after 3 hours at most, or 1 minute after the player leaves). Per account, the times of the last hour's matches are kept for an hour (rate limit) |
 | Tables | None in D1: Durable Object storage only (`WatchRoom` `meta`, `WatchLobby` `state`) |
 
+### 1c2. How many watch a match (Worker 1.34)
+
+| | |
+|---|---|
+| Purpose | Showing a player how many Wizascript players watch their match, as a number |
+| People | Wizascript players who watch one of Undercards' own matches; players with "Dynamic Spectators in your Matches" on (off by default) |
+| Data | The match's number, watching or playing, and a truncated SHA-256 of the network address and the match's number (at most 4 connections each). No name, account or install id. Players are only sent the number |
+| Source | The browser (`GET /v1/watch/eye`, a WebSocket) |
+| Basis | Legitimate interest (6(1)(f)): an anonymous count |
+| Recipients | Cloudflare (host, Durable Objects) |
+| Retention | Only while the connection is open (it's the connection's own tag); never written to storage |
+| Tables | None |
+
 ### 1d. Deltacards matches between two players (Worker 1.23, game rooms 1.24, timer 1.25, own cards and pictures 1.26, watching 1.27)
 
 | | |
@@ -79,7 +92,7 @@ Last updated: 2026-12-29 (Wizascript 1.10.0, server 1.33.0). Kept with the code 
 |---|---|
 | Purpose | A public gallery of fan-made cards: uploads, staff review, votes, contests |
 | People | Players who post or vote; staff (owner, reviewers, judges) |
-| Data | Post content and author name; status, decision, rejection reason; votes (voter group, account, value); staff names in the review log; judge scores. Since Worker 1.18 the owner can change a post before approving it (the author gets a post note saying what changed), and the review log shows the text already kept of rejected and removed posts (no new data). Since Worker 1.22: card themes (a sound of up to 10 s, its file name, author, status, reason). Since Worker 1.31: a card's block code, when sent from the Deltacards Editor (in the post's row while it waits, then `blocks/` on the public gallery branch; deleted with the post). Since Worker 1.30: edits authors ask for on their approved posts (author, the changed fields and art, an optional note of up to 300 characters, status, reason) |
+| Data | Post content and author name; status, decision, rejection reason; votes (voter group, account, value; since Worker 1.34 a post starts with its author's own upvote); staff names in the review log; judge scores. Since Worker 1.18 the owner can change a post before approving it (the author gets a post note saying what changed), and the review log shows the text already kept of rejected and removed posts (no new data). Since Worker 1.22: card themes (a sound of up to 10 s, its file name, author, status, reason). Since Worker 1.31: a card's block code, when sent from the Deltacards Editor (in the post's row while it waits, then `blocks/` on the public gallery branch; deleted with the post). Since Worker 1.30: edits authors ask for on their approved posts (author, the changed fields and art, an optional note of up to 300 characters, status, reason) |
 | Basis | Legitimate interest: the gallery the player chooses to post to; staff accountability |
 | Recipients | Cloudflare; **GitHub (public)**: approved posts with author name, and commit messages naming the author. Git history keeps earlier versions |
 | Retention | Approved: until the author deletes it or staff remove it. Rejected: pictures 30 days (`REJECT_KEEP`), text kept for review context. Deleted: text only, staff-visible; since Worker 1.32, a post whose cards players could add to their own also stays on the public branch without its author's name (`kept`), until the owner takes it down or `/v1/admin/forget`. Review log: newest 1000 entries (`KEEP_LOG`). Votes: while the post exists. Themes: a waiting sound is only in the database; an approved one is a public file until the author or staff remove it; a refused or replaced one's sound is deleted at once, its row after 30 days (`KEEP` in `themes.js`). Edits: an accepted one's row is deleted (the post holds it); a refused one's content is deleted at once, its row after 30 days (`KEEP` in `changes.js`) or when the author clears it |

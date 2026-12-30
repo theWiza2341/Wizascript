@@ -28,7 +28,7 @@ const CATEGORY = "Wizascript";
 // Bookkeeping that describes THIS install, not the player's setup.
 // Never in a backup: the Card Gallery's install secret. Anyone given the
 // file could post and vote as this player; a restored install links again.
-const SKIP_GM = new Set(["wizascript.migration.v150", "wizascript.lastSeenVersion", "wizascript.cardMaker.galleryAuth", "wizascript.cardMaker.galleryReview","wizascript.cardMaker.galleryReviewWho",
+const SKIP_GM = new Set(["wizascript.knownIssues", "wizascript.migration.v150", "wizascript.lastSeenVersion", "wizascript.cardMaker.galleryAuth", "wizascript.cardMaker.galleryReview","wizascript.cardMaker.galleryReviewWho",
   // 1.8.0 Usage Statistics: the send queue, cached server answers (opponents' names) and the account check stay on this device.
   "wizascript.usageStats.queue", "wizascript.usageStats.self", "wizascript.usageStats.games", "wizascript.usageStats.account", "wizascript.account.server",
   // 1.8.0: opponents' names for History, kept on the device that recorded the game (the privacy notice says so).

@@ -4,100 +4,33 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 
 ## 1.10.0
 
+Most of this comes with one new switch: **Enable Deltacards** (General tab).
+
 ### New
-- **Deltacards PvP:** fight random players who have Wizascript. The button is on the **Play** page, with how many are searching. Pick a deck, press **Find an opponent** and do something else: the search goes on in the background, on every page. When somebody is found, you both have 30 seconds to enter. No rank, gold or XP.
-- **Deltacards PvP:** you only meet decks without cards from your **Blacklist** (and they without theirs). The window lets you allow a few. Decks with cards you made yourself are for the Custom page.
-- **Deltacards multiplayer:** play other Wizascript players with your Deltacards or real decks, custom cards included. On the **Custom** page, **Create game** has a new Game Type, **DELTACARDS**, and open rooms are in the same list as the game's. Both of you need a linked account. Matches are just for fun: no rank, gold or XP.
-- **Deltacards multiplayer:** before you press **Ready**, you can read the cards your opponent made. Their pictures stay hidden until you press **Show pictures**.
-- **Deltacards multiplayer:** turns last 1:30, as in the game. If you do nothing on the page for a whole turn, you're AFK: your turns last 10 seconds until you're back. If you leave or refresh, you can come back while your opponent is still there.
-- **Deltacards multiplayer:** host a game as a boss! With Legacy Boss Mode on, pick one in Create game, normal or Bad Time, and play its soul, deck and artifacts yourself. Your opponent can bring a deck or a boss of their own (Bad Time only if yours is). Omega Flowey still Saves and Loads by himself.
-- **Deltacards multiplayer:** matches can be watched. They're on the home page with the live boss matches: click the player you want to watch. Only friends of that player see their hand. **Let Others Watch My Deltacards Matches** (Deltacards tab) turns that off for yours: both players have to allow it. **Show Live Deltacards Matches on Home** hides the rows.
-- **Deltacards multiplayer:** after a match, you see the gallery cards your opponent played, each with a **Blacklist** button.
-- **Deltacards (Custom UC Content):** one new switch on the General tab, **Enable Deltacards**, turns on everything built on the Deltacards engine: **Deltacards Decks**, **Legacy Boss Mode** (Boss Mode's new name), the **Deltacards Editor**, and the Card Gallery with the Card Maker. After the refresh, a message shows where to start. Turn off what you don't want on the new **Deltacards** tab.
-- **Custom souls:** make your own soul in the Deltacards Editor (**New: Soul**): a sprite or a heart in the colour you pick, a passive made with blocks, and a counter that shows by your name. Turn on the Deltacards deck (DC) on the Decks page and it's in the soul list, with its own deck and save slots. Its decks work in boss matches, and deck codes carry it with its spells.
-- **Custom souls:** a soul can also let its decks use other souls' spells. Those still count as their own soul's spells for effects like "another soul's spell".
-- **Spells with several souls:** in the editor, a spell's soul is now a list of ticks. A spell with more than one is a spell of each of them, and its name has all their colours.
-- **Test my Card:** tick a soul to play your deck as it.
-- **Deltacards Editor:** a new Quick block, "it's [your / the enemy's] turn". The game's cards that check this show it too.
-- **Deltacards Decks:** your custom cards on the game's own pages. On **Decks** and **Crafting**, the card icon next to the filters shows only your custom cards. On **Artifacts**, the **Deltacards** button adds custom artifacts and quests to the list, also the ones that only come with a card.
-- **Deltacards Decks:** **DC**, next to your passive on the Decks page, switches to a **Deltacards deck** with its own save slots. Add custom cards and artifacts next to your own cards, with the usual limits. Your real decks are never changed.
-- **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
-- **Deltacards Decks:** the save slots, buttons and windows look and work like UnderScript's and the game's own.
-- **Gallery cards in your decks:** every card in the Card Gallery that can be played is on your Decks page, with nothing to add, also those approved later. When a post is changed, the card in your deck changes too. Hover one to see who made it. In the gallery's Browse, **Playable** shows only these.
-- **Blacklist:** don't want to play with a gallery card? Put it on your Blacklist and it's gone from your Decks page, and random effects don't make it. The button is in the gallery's Browse (for one card, a whole set, or everything a search finds), on Crafting (click the card) and Artifacts (click **CUSTOM**), and on the screen after a match. On Crafting, blacklisted cards stay, with the game's Silence icon.
-- **Random card effects** in Deltacards matches can make gallery cards, except the ones on your Blacklist or your opponent's. The host can turn that off in Create game.
-- **128 more Card Gallery cards** can go in decks (and Wiza can draw them), with the tokens, artifacts and enchantments they use. That makes 182.
-- **The Switch soul** (from the Card Gallery) is in the Decks page's soul list, with its 11 spells. Its passive: every 2 turns, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
-- **Spells of two souls** from the gallery (Squeme, Grand Meal, Harsh Rain…) fit decks of either soul.
-- **Deltacards Decks:** hover a custom card in your deck, or its name in a card's text, to see the full card, as with the game's own cards.
-- **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, `{Card name}` for a card, `_text_` to underline, `[[text]]` for Switch, and `\word` to leave a word alone. It works in decks, in matches and in the editor's preview. Gallery cards look the same in the gallery and in the game, also after an edit.
-- **Legacy Boss Mode:** the deck list shows each deck in its soul's colour.
-- **Legacy Boss Mode:** fight bosses with your Deltacards decks. They come first in the deck list. If a custom card can't be loaded, the match says which one instead of starting.
-- **Deltacards Editor:** make your own cards, artifacts, quests and enchantments with blocks, one power per tab, checked by the engine. Open it with **DCE** in the footer, or F8 (right-click **DCE** to turn the editor off). **Find a card** shows any game card as blocks to copy, and **Test my Card** plays your cards against a CPU.
-- **Deltacards Editor:** artifacts and quests use a small sprite, like the game's (64×64). Quests use Deltacards' default meter with the quest's sprite.
-- **Deltacards Editor:** **Show Advanced Mode** (Deltacards tab) adds Advanced mode, for writing cards in Deltacards Python. **Enable AI Compatibility** adds **Copy AI brief**: paste it to an AI with your idea, paste its code back and turn it into blocks. If something's wrong, **Copy this for the AI** tells it what to fix. Both are off until you turn them on.
-- **Deltacards Editor: Help me.** Four short lessons in the editor that light up where to click: what's where, make your first card, test it in a match, and build one card from parts of three others. Each step can also do itself for you.
-- **Deltacards Editor: Help me** also has two advanced lessons: make your own keyword (a rule you give to many cards), and make your own soul with a spell that belongs to it.
-- **Deltacards Editor:** **Variables** has its own category in the block menu, with buttons to make one and ready blocks for the ones on your card.
-- **Deltacards Editor:** five colour themes (🎨 at the top): Midnight, Undercards, Light, High contrast and Gray. The block menu is easier to read in all of them.
-- **Deltacards Editor:** double-click the red **Delete** button to delete the card you have open (with an Undo). One click lets you pick several.
-- **Deltacards Editor:** new blocks: when a turn ends, when a Program effect is paid, when Candy heals, take N less DMG, a random Magic, and four rules (keywords for your other monsters, paying Programs with HP, no card plays while…, working from the hand).
-- **Test my Card:** the Deltacards Editor's **Test my Card** button opens the card test with the cards you ticked. The Card Spawner opens by itself and lists them, with **Add all to my hand**.
-- **Test my Card:** while you play, the Deltacards Editor (in its own tab) lights up each of your blocks as it runs and lists them in a log.
-- **Enchantments without a picture** now show on their slot. Pick the look on the Deltacards tab: a glow, a tint, a grey tile, an outline, stripes or nothing.
-- **Card themes:** a Legendary or DETERMINATION monster you make in the Deltacards Editor can have its own theme, played when the card is, like the game's. Pick a sound or video under the card and drag a window over the part you want (up to 10 seconds). It plays in your own matches and follows the game's jingle setting. Share codes and deck codes don't carry it.
-- **Card Gallery: themes.** Legendary and DETERMINATION monsters can have a theme there too. Add one under the card in Submit, or later with **♪** under your post in Browse. Every theme is listened to before it goes public. A card with a **♪** has one: click its art to hear it. It also plays in matches when that card is played. The gallery website has all of this too.
-- **The Switch soul:** Alphys now gives its Royal Invention, Royal Switch.
+- **Deltacards Decks:** build decks with custom cards. Press **DC** on the Decks page. Your real decks are never changed.
+- **182 Card Gallery cards** can be played, with their own spells, artifacts and a new soul, **Switch**. More arrive by themselves.
+- **Blacklist:** don't like a gallery card? Blacklist it in the gallery, on Crafting, or after a match.
+- **Deltacards PvP:** a button on the Play page finds you a random opponent. The search goes on in the background while you browse the site.
+- **Deltacards rooms:** on the Custom page, create a game with the type **DELTACARDS**. You can also play as a boss. Other players can watch.
+- **Deltacards Editor:** make cards, artifacts, quests, enchantments and souls with blocks, no code needed. Open it with **DCE** in the footer (or F8), start with **Help me**, and try your cards with **Test my Card**.
+- **Card Gallery:** submit cards from the editor, edit your own posts with **✎**, search, and add a theme to your Legendary and DETERMINATION monsters.
+- **Dynamic Spectators in your Matches** (Miscellaneous tab, off by default): an eye above the timer shows how many Wizascript players are watching you, in all your matches.
+- **Known Issues** (General tab): bugs that are already known.
 
 ### Changes
-- **Boss matches flow better:** the page no longer freezes while a boss plans its turn, and the end of your turn shows right away. Damage, deaths, summons, draws and buffs each get a short moment instead of landing all at once. Buffs, debuffs, cost changes and poison now show Undercards' own arrows and numbers, Dusts show their card first, and spells glow as long as in the game. Long chains gradually speed up, like in Undercards. **Original Match Pacing** (Deltacards tab) turns the extra moments off. The same goes for matches you watch.
-- **Matches start faster:** after your first boss or Deltacards match, the next ones are ready in about a second. Wizascript also gets a match ready while the boss list or a Deltacards game room is open.
-- **Settings:** the **Miscellaneous** list moved to its own tab, right after General.
-- **Card Gallery:** cards that were uploaded as pictures now have real text and stats, like every other card, so they can be searched and read.
-- **Card Gallery (owner):** **Review → Edit cards** changes cards that are already in the gallery, one by one or many at once from a file.
-- **Deltacards updates:** boss matches, Deltacards matches and the Deltacards Editor now run the same, newest version of the game's cards (Mid Season 125). New card updates arrive by themselves, without a Wizascript update.
-- **Submit to Gallery** in the Deltacards Editor: shares a card with its blocks. The engine checks it, then the Card Gallery's Submit opens with the card and any of your cards it uses, as a set. Look it over there and press Upload.
-- **Card Gallery: edit your posts.** Press **✎** under your own post in Browse, then click any part of the card and type right on it: name, cost, text, ATK, HP, rarity, soul or art. It works like sernon158's UC Editor. The edit is checked first. Until it's accepted the post stays as it is, and it keeps its votes.
-- **Card Gallery: card text.** While you type, a bubble next to the card shows the marks for card names, underline, Switch text and colours, and names you could mark with one click. In Submit, **Edit card** changes a card the same way.
-- **Card Gallery: search.** Find posts in Browse by card name, set name, card text, tribe or author.
-- **Card Gallery (owner):** **Review → Post edits** shows each edit next to the card as it is now, to accept, adjust or refuse. It says when the card has block code to check.
-- **Card Gallery (owner):** uploads with blocks have **▶ Try it**, a match with that post's cards. Once the engine takes them, tick what each card may be used for. It can be changed later in Edit cards.
-- **Card Gallery (owner):** built cards in **Review → Boss pool** have the same three ticks. None ticked: only for the Wiza fight. Cards of posts their author deleted stay playable; take one down for good in **Edit cards**.
-- **Boss Mode** is now **Legacy Boss Mode**, on the Deltacards tab. If you had it on, Enable Deltacards is turned on for you.
-- **Boss Mode (card test):** the **Card Spawner** also has the cards you made in the Deltacards Editor (marked "yours", with your pictures). Click the empty search box to list them.
-- **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when … becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
+- **Boss Mode** is now **Legacy Boss Mode**, on the Deltacards tab. If you had it on, it stays on. Bosses can be fought with Deltacards decks.
+- **Matches** start much faster after your first one, and play at Undercards' own pace, with its own effects.
+- **New game cards** reach boss and Deltacards matches without a Wizascript update.
+- **Card Gallery:** a new post starts with your own upvote. All cards now have real text and stats, so they can be searched.
+- **Settings:** the **Miscellaneous** list has its own tab.
+- **Deltacards** matches are just for fun: no rank, gold or XP. Playing others needs a linked account.
 
 ### Fixes
-- **Matches:** opening a boss or Deltacards match could end in "Disconnected" until you refreshed. That happened when the page loaded before Wizascript did. The match now starts anyway.
-- **Matches:** the music no longer changes at your first click (often the mulligan).
-- **Matches:** the **Spectate link** in the settings window now works for Deltacards and boss matches.
-- **Watching a match:** **Return Home** next to the settings button, and no more Surrender.
-- **Live boss matches:** their rows look like the game's: the same gaps, and the coloured line by the time.
-- **Live boss matches:** their rows on the home page no longer blink when the list refreshes.
-- **Live boss matches:** everything a watched match sends is checked before your page shows it.
-- **Deltacards Editor:** the conditions of "After…" powers read as one line, like "it is yours, has Tribe SNAIL and cost = 1".
-- **Card Gallery:** the **⚿** and **📱** buttons moved to the gallery's top row, so they no longer cover cards or buttons in a small window.
-- **Card Gallery (owner):** "Undo my changes" and "Close" work again while you change a card.
-- **Home page matches:** the name of a player with a two-colour soul (like Switch) is half and half again, whatever their level.
-- **Deltacards decks:** your cards that another card adds or summons now come along in matches and deck codes.
-- **Deck codes:** gallery cards in a code are only named, not copied, so loading one adds them to your cards.
-- **Quests:** "Goal", "Reward" and "Quest" are underlined in custom cards' text and in Patch Maker, like in the game.
-- **Custom enchantments:** the picture you upload now shows in matches.
-- **Deltacards Editor:** spells keep their tribe (Chaos Weapon, Royal Invention…) when you copy one from **Find a card**.
-- **Deltacards Editor:** you can delete all your cards. A new card is only saved once you change something, so a blank "My Monster" no longer turns up in your decks, crafting or matches.
-- **Custom cards without text** no longer show their own code (like "card-1234") as their text.
-- **Pictures of custom cards:** your browser now keeps the gallery cards' pictures, instead of downloading them again on every page and in every match. A picture stays even if its gallery post is deleted.
-- **Deltacards Editor:** share codes no longer leave out big pictures, and a card you load from **Find a card** asks again for a picture that didn't arrive.
-- **Boss Mode:** a download that doesn't arrive is asked for again for about 15 seconds before the match gives up.
-- **Boss Mode:** pictures of custom cards show right away, and the console stays quiet about files that don't exist.
-- **Gallery cards:** The SOUL works in decks against Wiza, and its upgraded SOULs are in: with only odd or only even costs in your deck, your SOUL is swapped for the artifact Frisk would give.
-- **Boss Mode:** a card you made can have the same name as another card (the game's, a gallery card or another of yours). It used to be left out of the match.
-- **Deltacards Editor:** share codes from other players are cleaned before they're added, so a card's name or text can't slip anything into the page.
-- **Card Gallery:** "Program (2): …" and "Shock, Support and Magic: …" show their power icons, "Turn Start" / "Turn End" are underlined like "Turn start", and Switch SOUL spells have their two colours.
-- **Card Gallery:** a picture that doesn't arrive is asked for again. After **Edit cards**, the page shows the new cards right away.
-- **Gallery cards:** both halves of a Switch have their colours in decks and matches.
-- **Watching boss matches:** a gap between the soul and the name on the home page.
-- **Text boxes everywhere:** text you type in Wizascript's windows no longer turns invisible (light text on a white box). Every box is dark with light text unless a feature styles it itself.
+- **Boss matches** no longer end in "Disconnected" when the page loads before Wizascript does.
+- **Boss matches:** a download that doesn't arrive is tried again, and if something blocks it, the message says what.
+- **Watching a match:** a **Return Home** button, a working **Spectate link**, and rows on the home page that no longer blink.
+- **Text boxes:** what you type in Wizascript's windows is no longer invisible.
+- **Card Gallery:** missing power icons, colours and underlines in card texts, and pictures that didn't arrive.
 
 ## 1.9.2
 

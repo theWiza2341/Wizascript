@@ -724,17 +724,23 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     return fn();
   }
   let retrying = false;
+  // Hosts that couldn't be reached at all (not even with an error): usually something on the player's side blocks them.
+  const noAnswer = new Set(); const hostOf = (url) => new URL(url, location.href).hostname;
   // A request that never answers counts as failed too.
   async function ask(url, opts = {}, ms = 25000) {
     const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), ms);
     try {
-      const r = await fetch(url, { ...opts, signal: stop.signal });
+      const r = await fetch(url, { ...opts, signal: stop.signal }); noAnswer.delete(hostOf(url));
       if (!r.ok) throw new Error(`${r.status} for ${url}`);
       return new Uint8Array(await r.arrayBuffer());
-    } finally { clearTimeout(timer); }
+    } catch (e) { if (e instanceof TypeError) noAnswer.add(hostOf(url)); throw e; } finally { clearTimeout(timer); }
   }
   const askText = async (url, opts) => new TextDecoder().decode(await ask(url, opts));
-  const DOWNLOAD_ERROR = 'A file the match needs could not be downloaded, after several tries. GitHub or the download server may be down for a moment: refresh to try again.';
+  function downloadError() {
+    if (navigator.onLine === false) return new Error('You\'re offline. Refresh once you\'re connected again.');
+    if (noAnswer.size) return new Error(`Your browser can't reach ${[...noAnswer].join(' and ')}, where part of the match comes from. An ad blocker, or a school or work network, may be blocking it. Allow it, then refresh.`);
+    return new Error('A file the match needs could not be downloaded, after several tries. GitHub or the download server may be down for a moment: refresh to try again.');
+  }
 
   async function loadScript(src) {
     // At document-start the page may not have an element to attach to yet.
@@ -742,7 +748,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     return new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = src; s.async = true;
-      s.onload = resolve; s.onerror = () => reject(new Error('Could not load ' + src));
+      s.onload = resolve; s.onerror = () => { noAnswer.add(hostOf(src)); reject(new Error('Could not load ' + src)); };
       (document.head || document.documentElement).append(s);
     });
   }
@@ -752,7 +758,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     let last;
     for (const u of urls) { try { return await askText(u, { cache: 'force-cache' }); } catch (e) { last = e; } }
     throw last;
-  }).catch((e) => { note('engine file failed', String(e)); throw new Error(DOWNLOAD_ERROR); });
+  }).catch((e) => { note('engine file failed', String(e)); throw downloadError(); });
   let sameAsNew = true;   // (false: an older engine, for a match that began with it)
   async function whichEngine() {
     const match = duelRoom && runningMatch(); const want = match && match.room === duelRoom ? match.engine : null; const engine = await findEngine(W, { note, want }); sameAsNew = !want;
@@ -774,7 +780,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   async function loadPython() {
     if (typeof W.loadPyodide === 'function') { python = PYTHON[0]; return python; }
     try { await loadScript(PYTHON[0].script); python = PYTHON[0]; }
-    catch (e) { note('pyodide: cdnjs didn\'t answer, trying jsDelivr', String(e)); await retry(() => loadScript(PYTHON[1].script)).catch(() => { throw new Error(DOWNLOAD_ERROR); }); python = PYTHON[1]; }
+    catch (e) { note('pyodide: cdnjs didn\'t answer, trying jsDelivr', String(e)); await retry(() => loadScript(PYTHON[1].script)).catch(() => { throw downloadError(); }); python = PYTHON[1]; noAnswer.delete(hostOf(PYTHON[0].script)); }
     return python;
   }
   const writeFiles = (list) => { const made = new Set(); for (const [p, x] of list) { const dir = p.slice(0, p.lastIndexOf('/')); if (!made.has(dir)) { py.FS.mkdirTree(dir); made.add(dir); } py.FS.writeFile(p, x); } };
@@ -800,7 +806,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     const pyP = W.loadPyodide({ ...from.opts }).catch((e) => {   // (it writes into what it's given)
       note('pyodide files: trying jsDelivr', String(e)); python = PYTHON[1];
       return retry(() => W.loadPyodide({ ...PYTHON[1].opts }));
-    }).catch((e) => { note('pyodide failed', String(e)); throw new Error(/fetch|network|load/i.test(String(e)) ? DOWNLOAD_ERROR : String(e && e.message || e)); });
+    }).catch((e) => { note('pyodide failed', String(e)); if (!/fetch|network|load/i.test(String(e))) throw new Error(String(e && e.message || e)); noAnswer.add(hostOf(PYTHON[1].script)); throw downloadError(); });
 
     setStage('Loading the engine…', 0.15);
     const filesP = engineP.then((engine) => engineFiles(engine, fileFrom, (f) => { if (stage.startsWith('Loading the engine')) setStage(`Loading the engine… ${Math.round(f * 100)}%`, 0.15 + f * 0.45); }));
@@ -1129,7 +1135,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   }
   async function prepareGallery() {
     let got;
-    try { got = await galleryFiles(); } catch (e) { note('gallery cards failed', String(e)); throw new Error('GitHub isn\'t responding right now, so the gallery cards couldn\'t be loaded (tried several times). Refresh to try again.'); }
+    try { got = await galleryFiles(); } catch (e) { note('gallery cards failed', String(e)); throw downloadError(); }
     // (a saved engine with older gallery cards is only used when the match doesn't need them)
     if (poolIn && poolIn !== await poolOf(got)) { await forgetSaved(); throw new Error('The gallery cards were just updated. Refresh to play with them.'); }
     const [view, index] = await Promise.all([readPool(), galleryIndex()]);

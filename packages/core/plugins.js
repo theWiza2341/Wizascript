@@ -141,6 +141,14 @@ export const PLUGINS = [
     note: "Middle-click a card or artifact to see its earlier versions."
   },
   {
+    // 1.10.0: misc/viewers.js and core/eye.js; also for boss and Deltacards matches.
+    id: "viewers",
+    tab: "Miscellaneous",
+    name: "Dynamic Spectators in your Matches",
+    key: "misc.viewers.enabled",
+    note: "An eye above the timer when Wizascript players are watching you."
+  },
+  {
     // A joke setting (community suggestion, 1.9.0): no tab, no guide page, works without a refresh.
     id: "bog",
     tab: "Miscellaneous",

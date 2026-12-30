@@ -178,7 +178,7 @@ function create(W, plugin, openBlacklist) {
       const t = showToast(`near${near}`, { spin: true, buttons: [[`Allow ${near}`, () => pvp.allow(near)], ['Keep waiting', () => { pvp.put('waited', near); draw(); }]] });
       words(t, `Someone is searching, but their deck has ${near} card${near === 1 ? '' : 's'} from your Blacklist.`); return;
     }
-    if (s.phase === 'busy') { words(showToast('busy', { buttons: [['Stop', pvp.stop], ['Shrink', () => small(true)]] }), 'Paused until your match is over.'); return; }
+    if (s.phase === 'busy') { words(showToast('busy', { buttons: [['Stop', pvp.stop], ['Shrink', () => small(true)]] }), s.queued ? 'Paused while you\'re in Undercards\' own queue.' : 'Paused until your match is over.'); return; }
     if (changed) { words(showToast('changed', { spin: true, buttons: [['Use the new one', () => again()], ['Stop', pvp.stop]] }), 'Searching for opponent…', 'With your deck as it was before.'); return; }
     const t = showToast('search', { spin: true, buttons: [['Stop', pvp.stop], ['Shrink', () => small(true)]] });
     if (s.phase === 'offline') words(t, 'Connection lost. Reconnecting…'); else if (back.name && Date.now() - back.at < 25000) words(t, `${back.name} didn't enter.`, `You're first in line again: ${waited()}`);

@@ -9,6 +9,20 @@ Most of these come from the Deltacards engine. Fixes arrive by themselves, witho
 - **Sans (Legacy Boss Mode):** damage at the end of a turn can use up several Quick Steps at once.
 - **Brand-new cards:** right after a game patch, new cards may not work in Deltacards matches for a short while.
 
+**Vanilla Cards**
+- Food Stack - Loops work normal, but the 0-Loop card doesn't deal DMG
+- Kris - Doesn't give cost reduction to cards (if it has cost buffs)
+- Snowy - Can't go face
+- Control Wire - Not doing exact copies? Needs confirmation.
+- Snoelle - Does not gain its +1 base ATK when returning to deck.
+- Martlet - Does not reduce its base cost by 1 when returning to hand via Bullseye.
+- Doki-Meter - Does not gain its +1 counter at the start of each turn.
+- Sad Customer - Not working at all?
+- Snowman - Does not remove itself at base 1 hp.
+
+**Custom Cards**
+- Chef Ralsei - Triggering whenever a spell you own is played, not just on Shock.
+
 ## Loading
 
 - **The first match takes longer.** It downloads the game engine once. After that, matches start in about a second.

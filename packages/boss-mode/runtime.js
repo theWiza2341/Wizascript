@@ -847,7 +847,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       let chance = null;   // which gallery cards random effects may make
       setStage('Loading the boss…', 0.9);
       await prepareBoss();
-      if (bossId === 'gallerytest') await prepareEditorCards();
+      if (bossId === 'gallerytest') { if (dcDeck && savedDeck) gallery = await readMine(W); await prepareEditorCards(); }
       else if (dcDeck && savedDeck) {
         gallery = await readMine(W); let random = isGallery ? null : await readRandom(await randomList());
         // the gallery cards made for the Wiza fight. Only for random effects, and GitHub doesn't answer: then those just don't make any
@@ -1061,7 +1061,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       for (const r of records) if (r && r.contentId && r.definition) editorNames[r.contentId] = String(r.definition.name || 'Unnamed');
       showDeckLine();
       const myRecord = new Map(records.map((r) => [r.contentId, r]));
-      const picked = given ? given.entities.map((e) => duel.withMine(e, myRecord.get(given.mine.get(e.contentId)))) : (only ? neededRecords(records, only) : records.filter((r) => !r.wzPost)).filter(isReady)
+      const picked = given ? given.entities.map((e) => duel.withMine(e, myRecord.get(given.mine.get(e.contentId)))) : (only ? neededRecords(records, only) : [...new Set([...records.filter((r) => !r.wzPost), ...(savedDeck ? neededRecords((gallery || got).records, savedDeck.custom) : [])])]).filter(isReady)
         .map((r) => (only ? { ...r, definition: cleanDef(r.definition) } : r));
       const entities = tried ? picked : settleNames([...picked, ...extra.filter((r) => !picked.some((x) => x.contentId === r.contentId))]);
       for (const r of entities) if (r.wzPost || r.definition.wzGallery) galleryIn.set(r.contentId, r.definition.wzGallery || '');

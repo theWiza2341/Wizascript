@@ -151,7 +151,7 @@ def _wz_capture_call(self, update):
     try:
         game = self.adapter.game
         req = next((r for r in game.pending_requests.values()
-                    if isinstance(r, _WzActReq) and r.player_id is not self.viewer_id), None)
+                    if isinstance(r, _WzActReq) and (r.player_id is not self.viewer_id or getattr(self, '_wz_watched', False))), None)
         if req is not None and getattr(self, '_wz_last_req', None) != req.request_id:
             self._wz_last_req = req.request_id
             ready = []
@@ -915,6 +915,7 @@ def _wz_advance_with_capture(self):
     capture = self.hosted.adapter.begin_update_capture(self.player_id)
     if WZ_WATCH['boss'] and self.player_id is PlayerId.P1:
         capture._wz_p2 = self.hosted.adapter.begin_update_capture(PlayerId.P2)
+        capture._wz_p2._wz_watched = True     # (the boss's own ready monsters too)
     import wz_ai
     self.hosted.game.wz_ai_pieces = WZ_THINK['pieces']
     seen = []
@@ -1019,6 +1020,21 @@ async def _wz_emit_part(self, update, *, synchronize, capture=None, present_requ
 WebSocketSession._emit_update = _wz_emit_update
 
 _WZ_NOT_PLAYABLE = {'playableCards': '[]', 'playableNoTargets': '[]', 'playableTriggers': '[]', 'availableAttackTargets': '{}'}
+def _wz_glow(h, viewer_id):
+    # What glows right now, for someone who starts watching: what this player can play and attack with, or the other one's
+    # monsters that can attack. A list of one event, or nothing.
+    try:
+        req = next((r for r in h.game.pending_requests.values() if isinstance(r, _WzActReq)), None)
+        if req is None or h.game.game_over:
+            return []
+        if req.player_id is viewer_id and viewer_id is PlayerId.P1 or (req.player_id is viewer_id and globals().get('WZ_DUEL', {}).get('on')):
+            return [h.adapter.playable_payload(viewer_id)]
+        ready = list(dict.fromkeys(a.attacker_id for a in h.adapter.runner._iter_attack_candidates(h.game.player(req.player_id))))
+        return [dict(_WZ_NOT_PLAYABLE, action='getPlayableCards', playableCards=json.dumps(ready))]
+    except Exception as e:      # only looks
+        js.console.warn('[wzBoss] glow: ' + repr(e))
+        return []
+
 async def wz_snapshot(side):
     # A full view of one side right now (connect + hand/board/stats), for someone who starts watching.
     h = WZ_HOSTED
@@ -1033,7 +1049,7 @@ async def wz_snapshot(side):
         events = [ev] + list(h.adapter.synchronization_events(vid, include_playability=False))
         if h.game.game_over and not str(h.game.termination_reason or '').startswith('resource_limit:'):
             events.append(h.adapter.game_result_event(vid))
-        return json.dumps(events, default=str)
+        return json.dumps(events + _wz_glow(h, vid), default=str)
 
 def wz_snapshot_start(side):
     # For the page (a plain call): takes the snapshot once the engine is between commands, then hands it

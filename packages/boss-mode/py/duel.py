@@ -138,6 +138,14 @@ def _wz_omega():
     import sys
     return s, next(m for m in list(sys.modules.values()) if hasattr(m, 'human_save') and hasattr(m, 'human_load'))
 
+def _wz_public_glow(events):
+    # What glows, for spectators who don't see the hand: only monsters on the board. What can be played from the hand would say
+    # how many cards there are to play.
+    g = WZ_DUEL['hosted'].game
+    board = {c.id for p in g.players.values() for c in p.board.cards}
+    return [dict(ev, playableCards=json.dumps([i for i in json.loads(ev['playableCards']) if i in board]), playableNoTargets='[]',
+                 playableTriggers='[]', availableAttackTargets='{}') if ev.get('action') == 'getPlayableCards' else ev for ev in events]
+
 def _wz_pub(events):
     try:
         js.wzSpectate_('pub', json.dumps(events, default=str))
@@ -154,11 +162,11 @@ def wz_duel_snapshot(kind, elapsed=0):
         out = [ev] + list(h.adapter.synchronization_events(me, include_playability=False))
         if h.game.game_over and not str(h.game.termination_reason or '').startswith('resource_limit:'):
             out.append(h.adapter.game_result_event(me))
-        return out
+        return out + _wz_glow(h, me)
     if kind == 'h':
         return json.dumps(make(h.battle_logs[me]), default=str)
     with _WzNoHand():
-        return json.dumps(make(WZ_DUEL['publogs']), default=str)
+        return json.dumps(_wz_public_glow(make(WZ_DUEL['publogs'])), default=str)
 
 def _wz_run(coro):
     # The session's functions are coroutines, but nothing in them waits here (the page's socket takes everything at once).
@@ -270,12 +278,12 @@ class _WzDuelSession(WebSocketSession):
                     elif capture is None and not page.quiet:
                         pub, plogs = h.adapter.translate_update(update, viewer_id=me)
                         if synchronize:
-                            pub = list(pub) + list(h.adapter.synchronization_events(me, include_playability=False))
+                            pub = list(pub) + list(h.adapter.synchronization_events(me))
                 for line in plogs:
                     WZ_DUEL['publogs'].insert(0, line)
                 del WZ_DUEL['publogs'][h.config.battle_log_limit:]
                 if pub and not page.quiet:
-                    _wz_pub(_wz_afk_clock(pub))
+                    _wz_pub(_wz_public_glow(_wz_afk_clock(pub)))
             except Exception as e:
                 js.console.warn('[wzDuel] spectators: ' + repr(e))
         for ev in _wz_afk_clock(events):

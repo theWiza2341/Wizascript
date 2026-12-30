@@ -178,7 +178,7 @@ Custom, user-defined tags for cards in Crafting and Deck-building. That means no
 
 
 ### Dynamic Spectators in your Matches
-Off by default (Miscellaneous). An eye and a number above the turn timer while Wizascript players watch you, never who. `core/eye.js` draws it; the number comes from `misc/viewers.js` for the game's own matches (Worker 1.34, `/v1/watch/eye`: sockets only, nothing stored), and from the match's own room for boss and Deltacards matches. Pages that watch a match are always counted, without a name or account.
+Off by default (Miscellaneous). A red eye and a number above the turn timer (or above your avatar, in a match without one) while Wizascript players watch you, never who. `core/eye.js` draws it; the number comes from `misc/viewers.js` for the game's own matches (Worker 1.34, `/v1/watch/eye`: sockets only, nothing stored), and from the match's own room for boss and Deltacards matches. Pages that watch a match are always counted, without a name or account.
 
 ### Click here to Bog
 A joke setting on the Miscellaneous tab: turning it on tints the whole screen green. No other UI; no refresh needed.

@@ -74,7 +74,7 @@ function create(W) {
   function connection(rec) {
     if (Date.now() - Math.max(get('alive') || 0, rec.at) > FORGOTTEN) { put('search', null); return Promise.resolve(); }   // (the browser was closed)
     return new Promise((over) => {
-      let ws = null; let ping = null; let tick = null; let lost = null; let acked = null; let tries = 0; let closed = false; let busy = inMatch(); let who = me; const unsent = [];
+      let ws = null; let ping = null; let tick = null; let lost = null; let acked = null; let tries = 0; let closed = false; let stopping = false; let busy = inMatch(); let who = me; const unsent = [];
       state = { phase: busy ? 'busy' : 'search', queued: recent('queue'), since: rec.at, n: 0, near: 0, old: false, back: null, found: null, deck: rec.deck, ref: rec.ref, allow: rec.allow };
       const mine = () => { const s = get('search'); return !!s && s.ticket === rec.ticket; }; const keep = () => { if (mine()) put('search', rec); };
       const searching = () => { state.phase = busy ? 'busy' : 'search'; state.queued = recent('queue'); };
@@ -89,7 +89,7 @@ function create(W) {
         send(m, from) {
           if (m.t === 'enter') { if (!state.found || state.found.until < Date.now()) return; who = from; state.phase = 'wait'; share(); }
           if (m.t === 'allow') { rec.allow = Math.max(rec.allow, m.n); keep(); state.near = 0; state.allow = rec.allow; share(); }
-          send(m); if (m.t === 'stop' || m.t === 'leave') setTimeout(() => finish({ why: 'stopped' }), open() ? 1500 : 0);   // (the server says so itself, when it can)
+          send(m); if (m.t === 'stop') stopping = true; if (m.t === 'stop' || m.t === 'leave') setTimeout(() => finish({ why: 'stopped' }), open() ? 1500 : 0);   // (the server says so itself, when it can)
         },
         refresh() {
           const now = inMatch(); if (now === busy) { if (busy && state.queued !== recent('queue')) { searching(); share(); } return; } busy = now; send({ t: 'busy', on: busy }); if (busy) state.found = null;
@@ -123,7 +123,7 @@ function create(W) {
           const wait = unsent.splice(0).filter((m) => m.t !== 'busy'); if (busy !== was) send({ t: 'busy', on: busy }); wait.forEach(send);
         };
         it.onmessage = (ev) => { if (ev.data === 'pong' || ws !== it || closed) return; let m; try { m = JSON.parse(ev.data); } catch (e) { return; } hear(m); };
-        it.onclose = (ev) => { if (closed || ws !== it) return; clearInterval(ping); if (ev.code === 4404) finish({ why: 'gone' }); else if (ev.code === 4503) finish({ why: 'paused' }); else again(); };
+        it.onclose = (ev) => { if (closed || ws !== it) return; clearInterval(ping); if (ev.code === 4404) finish({ why: stopping ? 'stopped' : 'gone' }); else if (ev.code === 4503) finish({ why: 'paused' }); else again(); };
       }
       function again() {
         if (!lost) lost = setTimeout(() => { if (!closed && !open()) { state.phase = 'offline'; state.found = null; share(); } }, 3000);

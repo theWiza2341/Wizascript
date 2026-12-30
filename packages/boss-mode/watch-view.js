@@ -142,7 +142,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     for (const t of paced.slice(0, -1)) fake._message(t);
     text = paced[paced.length - 1];
     if (action === "getVictory" || action === "getDefeat" || action === "getResult") { ended = true; lookBg = null; }
-    if (action === "connect") pickTheme();
+    if (action === "connect") { pickTheme(); onlyWatching(); }
     fake._message(text);
     if (action === "connect") applyMatchLook();
     if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
@@ -275,6 +275,13 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
         (document.head || document.documentElement).append(st);
       }
     } catch (e) { note("match look failed", String(e)); }
+  }
+  // The glow of what can be played (getPlayableCards) also makes those cards something to drag and click, for whoever game.js
+  // takes for the player. Here it's only a glow. (game.js's own `spectate` can't be used for that: with it on, it leaves out the
+  // end of the match, because Undercards tells its spectators in another way.)
+  function onlyWatching() {
+    for (const f of ["makeDraggable", "enableDraggable", "makeClickable"]) if (typeof W[f] === "function") W[f] = () => {};
+    if (!document.getElementById("wzw-glow")) (document.head || document.documentElement).append(el("style", { id: "wzw-glow" }, ".card.canPlay{cursor:default !important}"));
   }
   // What game.js does on its own spectate links (it knows them by ?gameId=): the Return Home button next to the settings
   // button, no End Turn, and no Surrender in the settings window or on Esc.

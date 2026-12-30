@@ -234,7 +234,7 @@ const GUIDES = {
     pages: "your matches",
     summary: "See when Wizascript players are watching you.",
     points: () => [
-      'An <b>eye</b> with a number shows up right above the turn timer while somebody watches. Nobody watching: no eye.',
+      'An <b>eye</b> with a number shows up above the turn timer while somebody watches (or above your avatar, if there\'s no timer). Nobody watching: no eye.',
       'It only counts players with Wizascript, and it never says who they are.',
       'Works in every match: the game\'s own, boss matches and Deltacards matches.',
       'When you watch a match, you\'re counted the same way: no name, no account.'

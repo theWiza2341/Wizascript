@@ -21,7 +21,8 @@ const MIN_GAP = 250;            // ms between two messages to the room
 const MAX_FRAME = 200_000;      // characters; a bigger batch is split
 const RETRIES = [2000, 5000, 10000];
 // Never shown to someone watching: they belong to the player's own controls.
-export const VIEWER_DROP = new Set(["getPlayableCards", "getShowMulligan", "getHideMulligan", "getSpellTemp", "getMonsterTemp",
+// (getPlayableCards does go along since 1.10.0: it's the glow of what can be played or attack)
+export const VIEWER_DROP = new Set(["getShowMulligan", "getHideMulligan", "getSpellTemp", "getMonsterTemp",
   "getTempCancel", "getPlayCardRejected", "getAttackDelock", "wzPoints", "ping", "pong"]);
 const actionOf = (text) => { const m = /"action"\s*:\s*"([^"]+)"/.exec(String(text).slice(0, 80)); return m ? m[1] : "?"; };
 

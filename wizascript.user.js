@@ -2327,7 +2327,7 @@ def _wz_capture_call(self, update):
     try:
         game = self.adapter.game
         req = next((r for r in game.pending_requests.values()
-                    if isinstance(r, _WzActReq) and r.player_id is not self.viewer_id), None)
+                    if isinstance(r, _WzActReq) and (r.player_id is not self.viewer_id or getattr(self, '_wz_watched', False))), None)
         if req is not None and getattr(self, '_wz_last_req', None) != req.request_id:
             self._wz_last_req = req.request_id
             ready = []
@@ -3091,6 +3091,7 @@ def _wz_advance_with_capture(self):
     capture = self.hosted.adapter.begin_update_capture(self.player_id)
     if WZ_WATCH['boss'] and self.player_id is PlayerId.P1:
         capture._wz_p2 = self.hosted.adapter.begin_update_capture(PlayerId.P2)
+        capture._wz_p2._wz_watched = True     # (the boss's own ready monsters too)
     import wz_ai
     self.hosted.game.wz_ai_pieces = WZ_THINK['pieces']
     seen = []
@@ -3195,6 +3196,21 @@ async def _wz_emit_part(self, update, *, synchronize, capture=None, present_requ
 WebSocketSession._emit_update = _wz_emit_update
 
 _WZ_NOT_PLAYABLE = {'playableCards': '[]', 'playableNoTargets': '[]', 'playableTriggers': '[]', 'availableAttackTargets': '{}'}
+def _wz_glow(h, viewer_id):
+    # What glows right now, for someone who starts watching: what this player can play and attack with, or the other one's
+    # monsters that can attack. A list of one event, or nothing.
+    try:
+        req = next((r for r in h.game.pending_requests.values() if isinstance(r, _WzActReq)), None)
+        if req is None or h.game.game_over:
+            return []
+        if req.player_id is viewer_id and viewer_id is PlayerId.P1 or (req.player_id is viewer_id and globals().get('WZ_DUEL', {}).get('on')):
+            return [h.adapter.playable_payload(viewer_id)]
+        ready = list(dict.fromkeys(a.attacker_id for a in h.adapter.runner._iter_attack_candidates(h.game.player(req.player_id))))
+        return [dict(_WZ_NOT_PLAYABLE, action='getPlayableCards', playableCards=json.dumps(ready))]
+    except Exception as e:      # only looks
+        js.console.warn('[wzBoss] glow: ' + repr(e))
+        return []
+
 async def wz_snapshot(side):
     # A full view of one side right now (connect + hand/board/stats), for someone who starts watching.
     h = WZ_HOSTED
@@ -3209,7 +3225,7 @@ async def wz_snapshot(side):
         events = [ev] + list(h.adapter.synchronization_events(vid, include_playability=False))
         if h.game.game_over and not str(h.game.termination_reason or '').startswith('resource_limit:'):
             events.append(h.adapter.game_result_event(vid))
-        return json.dumps(events, default=str)
+        return json.dumps(events + _wz_glow(h, vid), default=str)
 
 def wz_snapshot_start(side):
     # For the page (a plain call): takes the snapshot once the engine is between commands, then hands it
@@ -3366,6 +3382,14 @@ def _wz_omega():
     import sys
     return s, next(m for m in list(sys.modules.values()) if hasattr(m, 'human_save') and hasattr(m, 'human_load'))
 
+def _wz_public_glow(events):
+    # What glows, for spectators who don't see the hand: only monsters on the board. What can be played from the hand would say
+    # how many cards there are to play.
+    g = WZ_DUEL['hosted'].game
+    board = {c.id for p in g.players.values() for c in p.board.cards}
+    return [dict(ev, playableCards=json.dumps([i for i in json.loads(ev['playableCards']) if i in board]), playableNoTargets='[]',
+                 playableTriggers='[]', availableAttackTargets='{}') if ev.get('action') == 'getPlayableCards' else ev for ev in events]
+
 def _wz_pub(events):
     try:
         js.wzSpectate_('pub', json.dumps(events, default=str))
@@ -3382,11 +3406,11 @@ def wz_duel_snapshot(kind, elapsed=0):
         out = [ev] + list(h.adapter.synchronization_events(me, include_playability=False))
         if h.game.game_over and not str(h.game.termination_reason or '').startswith('resource_limit:'):
             out.append(h.adapter.game_result_event(me))
-        return out
+        return out + _wz_glow(h, me)
     if kind == 'h':
         return json.dumps(make(h.battle_logs[me]), default=str)
     with _WzNoHand():
-        return json.dumps(make(WZ_DUEL['publogs']), default=str)
+        return json.dumps(_wz_public_glow(make(WZ_DUEL['publogs'])), default=str)
 
 def _wz_run(coro):
     # The session's functions are coroutines, but nothing in them waits here (the page's socket takes everything at once).
@@ -3498,12 +3522,12 @@ class _WzDuelSession(WebSocketSession):
                     elif capture is None and not page.quiet:
                         pub, plogs = h.adapter.translate_update(update, viewer_id=me)
                         if synchronize:
-                            pub = list(pub) + list(h.adapter.synchronization_events(me, include_playability=False))
+                            pub = list(pub) + list(h.adapter.synchronization_events(me))
                 for line in plogs:
                     WZ_DUEL['publogs'].insert(0, line)
                 del WZ_DUEL['publogs'][h.config.battle_log_limit:]
                 if pub and not page.quiet:
-                    _wz_pub(_wz_afk_clock(pub))
+                    _wz_pub(_wz_public_glow(_wz_afk_clock(pub)))
             except Exception as e:
                 js.console.warn('[wzDuel] spectators: ' + repr(e))
         for ev in _wz_afk_clock(events):
@@ -11075,18 +11099,24 @@ def _blueprint_choice(ctx):
   // packages/core/eye.js
   var GAP = 2;
   var HEIGHT = 28;
-  var ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2" fill="#fff" stroke="none"/></svg>';
+  var RED = "#ff4b4b";
+  var ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>';
   var eyeOn = () => storedOn("misc.viewers.enabled");
   var eye = null;
   var shown = 0;
   function place() {
-    const timer = document.querySelector("div.timer, .timer");
-    if (!timer || !timer.parentElement) return false;
-    const st = getComputedStyle(timer);
     const px = (v, or) => Number.isFinite(parseFloat(v)) ? parseFloat(v) : or;
-    const top = px(st.top, 280) - HEIGHT - GAP;
-    Object.assign(eye.style, { position: "absolute", left: `${px(st.left, -64)}px`, top: `${top}px`, width: `${px(st.width, 64)}px` });
-    timer.parentElement.append(eye);
+    const timer = document.querySelector(".timer");
+    const by = timer || document.getElementById("yourAvatar");
+    if (!by || !by.parentElement) return false;
+    const st = getComputedStyle(by);
+    let top = px(st.top, timer ? 280 : by.offsetTop);
+    if (!timer) top -= Math.max(0, 64 - by.offsetHeight);
+    top -= HEIGHT + GAP;
+    const left = px(st.left, -64);
+    const width = px(st.width, 64);
+    Object.assign(eye.style, { position: "absolute", left: `${timer || width >= 40 ? left : -64}px`, top: `${top}px`, width: `${width >= 40 ? width : 64}px` });
+    by.parentElement.append(eye);
     const log = document.querySelector("#game-history.left");
     if (log) {
       const at2 = getComputedStyle(log);
@@ -11102,7 +11132,7 @@ def _blueprint_choice(ctx):
       eye = document.createElement("div");
       eye.id = "wz-eye";
       eye.innerHTML = `${ICON}<span></span>`;
-      eye.style.cssText = `box-sizing:border-box;height:${HEIGHT}px;z-index:2;display:none;align-items:center;justify-content:center;gap:5px;background:rgba(0,0,0,.5);color:#fff;font-size:16px;line-height:1;cursor:default`;
+      eye.style.cssText = `box-sizing:border-box;height:${HEIGHT}px;z-index:2;display:none;align-items:center;justify-content:center;gap:5px;background:rgba(0,0,0,.65);color:${RED};font-size:16px;font-weight:bold;line-height:1;cursor:default`;
       if (!place()) {
         Object.assign(eye.style, { position: "fixed", left: "8px", top: "8px", padding: "0 8px" });
         document.body.append(eye);
@@ -11121,7 +11151,6 @@ def _blueprint_choice(ctx):
   var MAX_FRAME = 2e5;
   var RETRIES = [2e3, 5e3, 1e4];
   var VIEWER_DROP = /* @__PURE__ */ new Set([
-    "getPlayableCards",
     "getShowMulligan",
     "getHideMulligan",
     "getSpellTemp",
@@ -13415,8 +13444,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         let chance = null;
         setStage("Loading the boss\u2026", 0.9);
         await prepareBoss();
-        if (bossId === "gallerytest") await prepareEditorCards();
-        else if (dcDeck && savedDeck) {
+        if (bossId === "gallerytest") {
+          if (dcDeck && savedDeck) gallery = await readMine(W);
+          await prepareEditorCards();
+        } else if (dcDeck && savedDeck) {
           gallery = await readMine(W);
           let random = isGallery ? null : await readRandom(await randomList());
           const inDeck = savedDeck.pool.length > 0 || savedDeck.poolSoul;
@@ -13663,7 +13694,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         for (const r of records) if (r && r.contentId && r.definition) editorNames[r.contentId] = String(r.definition.name || "Unnamed");
         showDeckLine();
         const myRecord = new Map(records.map((r) => [r.contentId, r]));
-        const picked2 = given ? given.entities.map((e) => duel.withMine(e, myRecord.get(given.mine.get(e.contentId)))) : (only ? neededRecords(records, only) : records.filter((r) => !r.wzPost)).filter(isReady).map((r) => only ? { ...r, definition: cleanDef(r.definition) } : r);
+        const picked2 = given ? given.entities.map((e) => duel.withMine(e, myRecord.get(given.mine.get(e.contentId)))) : (only ? neededRecords(records, only) : [.../* @__PURE__ */ new Set([...records.filter((r) => !r.wzPost), ...savedDeck ? neededRecords((gallery || got2).records, savedDeck.custom) : []])]).filter(isReady).map((r) => only ? { ...r, definition: cleanDef(r.definition) } : r);
         const entities = tried ? picked2 : settleNames([...picked2, ...extra.filter((r) => !picked2.some((x) => x.contentId === r.contentId))]);
         for (const r of entities) if (r.wzPost || r.definition.wzGallery) galleryIn.set(r.contentId, r.definition.wzGallery || "");
         const shots = given ? await galleryPictures(entities) : /* @__PURE__ */ new Map();
@@ -14652,7 +14683,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, " "), image: l.banner };
           looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o;
         });
-        const files = ["4efa2257efd4", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
+        const files = ["934f3dd6d53a", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
         const r = JSON.parse(call2("wz_duel_start", JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, random: random ? { pool: random.pool, ids: random.records.filter((r2) => r2.wzRandom).map((r2) => r2.contentId) } : null, watch: s.watch, waits: matchWaits("uc"), files })));
         call2("wz_set_looks", JSON.stringify(looks));
         mineAt.set(0, r.hash);
@@ -14880,7 +14911,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     const m = /"action"\s*:\s*"([^"]+)"/.exec(String(text2).slice(0, 80));
     return m ? m[1] : "?";
   };
-  var RED = "#ff4b4b";
+  var RED2 = "#ff4b4b";
   function startWatchView(W, { room, side, duelSeat = null }) {
     const duel = duelSeat !== null;
     const boss = !duel && side === "boss";
@@ -15019,7 +15050,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         ended = true;
         lookBg = null;
       }
-      if (action === "connect") pickTheme();
+      if (action === "connect") {
+        pickTheme();
+        onlyWatching();
+      }
       fake._message(text2);
       if (action === "connect") applyMatchLook();
       if (action === "getVictory" || action === "getDefeat" || action === "getResult") setTimeout(setEndLinks, 0);
@@ -15206,6 +15240,11 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         note("match look failed", String(e));
       }
     }
+    function onlyWatching() {
+      for (const f of ["makeDraggable", "enableDraggable", "makeClickable"]) if (typeof W[f] === "function") W[f] = () => {
+      };
+      if (!document.getElementById("wzw-glow")) (document.head || document.documentElement).append(el("style", { id: "wzw-glow" }, ".card.canPlay{cursor:default !important}"));
+    }
     function spectatorPage() {
       const out = document.getElementById("btn-exit");
       if (out) out.style.display = getComputedStyle(out).display === "none" ? "inline-block" : out.style.display;
@@ -15257,7 +15296,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         const inner2 = el(
           "div",
           { style: `min-width:280px;max-width:92vw;background:#111;border:2px solid #fff;padding:16px 20px;text-align:center` },
-          el("div", { style: `color:${RED};font-weight:bold;margin-bottom:6px` }, duel ? "Deltacards match" : "WZ Boss Match"),
+          el("div", { style: `color:${RED2};font-weight:bold;margin-bottom:6px` }, duel ? "Deltacards match" : "WZ Boss Match"),
           el("div", {}, text2)
         );
         if (reload) {
@@ -15278,7 +15317,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       if (duel) return showDuelBanner();
       if (!meta || !document.body || document.getElementById("wzw-who")) return;
       const b = bossById(meta.boss);
-      const who = el("div", { id: "wzw-who", style: `position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid ${RED};border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none` });
+      const who = el("div", { id: "wzw-who", style: `position:fixed;left:8px;top:8px;z-index:1000;padding:2px 8px;background:rgba(0,0,0,.65);color:#fff;border:1px solid ${RED2};border-radius:10px;font:12px/1.5 sans-serif;pointer-events:none` });
       who.textContent = `\u{1F441} Watching ${meta.name || "?"} vs ${b ? b.name : "a boss"}${meta.mode === "badtime" ? " (Bad Time)" : ""}${boss ? `, from ${b ? b.name : "the boss"}'s side` : ""}`;
       document.body.append(who);
     }
@@ -16484,7 +16523,7 @@ Most of this comes with one new switch: **Enable Deltacards** (General tab).
 ### Fixes
 - **Boss matches** no longer end in "Disconnected" when the page loads before Wizascript does.
 - **Boss matches:** a download that doesn't arrive is tried again, and if something blocks it, the message says what.
-- **Watching a match:** a **Return Home** button, a working **Spectate link**, and rows on the home page that no longer blink.
+- **Watching a match:** cards that can attack or be played glow, as they do for the player. Also a **Return Home** button, a working **Spectate link**, and rows on the home page that no longer blink.
 - **Text boxes:** what you type in Wizascript's windows is no longer invisible.
 - **Card Gallery:** missing power icons, colours and underlines in card texts, and pictures that didn't arrive.
 
@@ -19437,7 +19476,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       pages: "your matches",
       summary: "See when Wizascript players are watching you.",
       points: () => [
-        "An <b>eye</b> with a number shows up right above the turn timer while somebody watches. Nobody watching: no eye.",
+        "An <b>eye</b> with a number shows up above the turn timer while somebody watches (or above your avatar, if there's no timer). Nobody watching: no eye.",
         "It only counts players with Wizascript, and it never says who they are.",
         "Works in every match: the game's own, boss matches and Deltacards matches.",
         "When you watch a match, you're counted the same way: no name, no account."
@@ -42019,18 +42058,24 @@ ${main.outerHTML.slice(0, 6e4)}`);
   // packages/core/eye.js
   var GAP2 = 2;
   var HEIGHT = 28;
-  var ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2" fill="#fff" stroke="none"/></svg>';
+  var RED3 = "#ff4b4b";
+  var ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>';
   var eyeOn = () => storedOn("misc.viewers.enabled");
   var eye = null;
   var shown = 0;
   function place2() {
-    const timer2 = document.querySelector("div.timer, .timer");
-    if (!timer2 || !timer2.parentElement) return false;
-    const st = getComputedStyle(timer2);
     const px = (v, or) => Number.isFinite(parseFloat(v)) ? parseFloat(v) : or;
-    const top = px(st.top, 280) - HEIGHT - GAP2;
-    Object.assign(eye.style, { position: "absolute", left: `${px(st.left, -64)}px`, top: `${top}px`, width: `${px(st.width, 64)}px` });
-    timer2.parentElement.append(eye);
+    const timer2 = document.querySelector(".timer");
+    const by = timer2 || document.getElementById("yourAvatar");
+    if (!by || !by.parentElement) return false;
+    const st = getComputedStyle(by);
+    let top = px(st.top, timer2 ? 280 : by.offsetTop);
+    if (!timer2) top -= Math.max(0, 64 - by.offsetHeight);
+    top -= HEIGHT + GAP2;
+    const left = px(st.left, -64);
+    const width = px(st.width, 64);
+    Object.assign(eye.style, { position: "absolute", left: `${timer2 || width >= 40 ? left : -64}px`, top: `${top}px`, width: `${width >= 40 ? width : 64}px` });
+    by.parentElement.append(eye);
     const log4 = document.querySelector("#game-history.left");
     if (log4) {
       const at2 = getComputedStyle(log4);
@@ -42046,7 +42091,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       eye = document.createElement("div");
       eye.id = "wz-eye";
       eye.innerHTML = `${ICON}<span></span>`;
-      eye.style.cssText = `box-sizing:border-box;height:${HEIGHT}px;z-index:2;display:none;align-items:center;justify-content:center;gap:5px;background:rgba(0,0,0,.5);color:#fff;font-size:16px;line-height:1;cursor:default`;
+      eye.style.cssText = `box-sizing:border-box;height:${HEIGHT}px;z-index:2;display:none;align-items:center;justify-content:center;gap:5px;background:rgba(0,0,0,.65);color:${RED3};font-size:16px;font-weight:bold;line-height:1;cursor:default`;
       if (!place2()) {
         Object.assign(eye.style, { position: "fixed", left: "8px", top: "8px", padding: "0 8px" });
         document.body.append(eye);
@@ -42297,7 +42342,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     const edits = JSON.stringify(poolEdits(view2, asPosted(view2, index)));
     let h2 = 0;
     for (const c of edits === "{}" ? "" : edits) h2 = Math.imul(h2, 31) + c.charCodeAt(0) >>> 0;
-    return ["4efa2257efd4", engine.id, view2.built || 0, h2].join(".");
+    return ["934f3dd6d53a", engine.id, view2.built || 0, h2].join(".");
   }
   async function deckMark(W2, refText) {
     const ref = parseRef(refText);
@@ -42951,6 +42996,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         let acked = null;
         let tries2 = 0;
         let closed = false;
+        let stopping = false;
         let busy3 = inMatch();
         let who = me;
         const unsent = [];
@@ -43011,6 +43057,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
               share();
             }
             send(m);
+            if (m.t === "stop") stopping = true;
             if (m.t === "stop" || m.t === "leave") setTimeout(() => finish({ why: "stopped" }), open() ? 1500 : 0);
           },
           refresh() {
@@ -43123,7 +43170,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
           it.onclose = (ev) => {
             if (closed || ws2 !== it) return;
             clearInterval(ping2);
-            if (ev.code === 4404) finish({ why: "gone" });
+            if (ev.code === 4404) finish({ why: stopping ? "stopped" : "gone" });
             else if (ev.code === 4503) finish({ why: "paused" });
             else again();
           };
@@ -43140,9 +43187,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
           else setTimeout(connect2, WAITS3[Math.min(tries2++, WAITS3.length - 1)]);
         }
         async function lookAgain() {
-          if (Date.now() - rec.looked < LOOK && rec.code === "4efa2257efd4") return;
+          if (Date.now() - rec.looked < LOOK && rec.code === "934f3dd6d53a") return;
           rec.looked = Date.now();
-          rec.code = "4efa2257efd4";
+          rec.code = "934f3dd6d53a";
           keep();
           try {
             const rules = await matchRules(W2, true);
@@ -43285,7 +43332,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         put("seen", at2);
         put("alive", at2);
         for (const k of ["decks", "changed", "small", "waited"]) put(k, null);
-        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "4efa2257efd4" });
+        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "934f3dd6d53a" });
         hold();
       },
       again() {

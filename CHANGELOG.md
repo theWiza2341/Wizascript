@@ -28,7 +28,7 @@ Most of this comes with one new switch: **Enable Deltacards** (General tab).
 ### Fixes
 - **Boss matches** no longer end in "Disconnected" when the page loads before Wizascript does.
 - **Boss matches:** a download that doesn't arrive is tried again, and if something blocks it, the message says what.
-- **Watching a match:** a **Return Home** button, a working **Spectate link**, and rows on the home page that no longer blink.
+- **Watching a match:** cards that can attack or be played glow, as they do for the player. Also a **Return Home** button, a working **Spectate link**, and rows on the home page that no longer blink.
 - **Text boxes:** what you type in Wizascript's windows is no longer invisible.
 - **Card Gallery:** missing power icons, colours and underlines in card texts, and pictures that didn't arrive.
 

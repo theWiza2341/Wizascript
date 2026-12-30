@@ -9,7 +9,7 @@
     {
       "type": "Artifact",
       "name": "DEFENS1VE PR0TOCOL_",
-      "desc": "You take 1 less damage and your cards cost 1 less. Turn Start: Set counters to 2. Whenever you play a card with a base cost higher then 1, spend a counter. At zero counters, you can't play any more cards.",
+      "desc": "You take 1 less damage and your cards cost 1 less. Turn Start: Set counters to 2. Whenever you play a card with 2+ base cost, spend a counter. At 0 counters, you can no longer play cards.",
       "rarity": "TOKEN",
       "art": "art/16v-0.png"
     },

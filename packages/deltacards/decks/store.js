@@ -11,7 +11,7 @@
 // A deck is named by a ref, which is what the match page's address carries, so a match never guesses:
 //   "PATIENCE" = the real UC deck · "dc:PATIENCE" = the current Deltacards deck · "dc:PATIENCE:3" = its save slot 3
 import { SOUL_KEY, STANDARD_SOULS, UUID, isPoolId, isPoolSoul, isReady, poolSouls, readDb, readPool, readSouls, soulId } from '../content.js';
-import { deckCheck, hasAdded, postsIn, readAll, setAdded } from '../collection.js';
+import { deckCheck, readAll } from '../collection.js';
 
 const PREFIX = 'underscript.plugin.Wizascript.deltacards.decks.';
 const KEY = PREFIX + 'saved';
@@ -46,8 +46,10 @@ export const makeRef = (soul, slot) => `dc:${soul}${slot ? `:${slot}` : ''}`;
 
 // Why a saved deck can't be played (null = it can).
 function problem(d, ready, may) {
-  const gone = [...d.cards.map((c) => c.id), ...d.artifacts].filter((id) => (UUID.test(id) && !ready.has(id)) || !may(id)).length;
+  const ids = [...d.cards.map((c) => c.id), ...d.artifacts]; const black = new Set(ids.filter(may.black)).size;
+  const gone = ids.filter((id) => !may.black(id) && ((UUID.test(id) && !ready.has(id)) || !may(id))).length;
   if (gone) return `${gone} missing`;
+  if (black) return `${black} blacklisted`;
   if (d.cards.length !== DECK_SIZE) return `${d.cards.length}/${DECK_SIZE}`;
   if (!d.artifacts.length || d.full === false) return 'needs artifacts';
   return null;
@@ -60,13 +62,8 @@ export function savedDecks(W) {
 }
 // Does one of these decks have gallery cards, or ones that aren't there any more? own: the ids of your own cards
 const hasOthers = (decks, own) => decks.some((d) => [...d.cards.map((c) => c.id), ...d.artifacts, d.soul, soulId(d.soul)].some((id) => isPoolId(id) || isPoolSoul(id) || (UUID.test(id) && !own.has(id))));
-// Everything this player can use (collection.js readAll). Gallery cards that are in one of their decks count as added.
-// The gallery itself is only read when they have any of its cards.
-export async function readMine(W) {
-  if (!hasAdded()) { const own = await readAll(W, false); if (!hasOthers(savedDecks(W), new Set(own.records.map((r) => r.contentId)))) return own; }
-  const all = await readAll(W); const used = [...postsIn(savedDecks(W), all.pool, all.index)].filter((id) => !all.added(id)); if (!used.length) return all;
-  setAdded(used, true); return readAll(W);
-}
+// Everything this player can use: their own cards and the gallery's (collection.js readAll).
+export const readMine = (W) => readAll(W);
 const isDeck = (d) => !!(d && Array.isArray(d.cards) && Array.isArray(d.artifacts) && (d.cards.length || d.artifacts.length));
 
 // Every Deltacards deck: [{ ref, soul, slot, name, problem, custom? }], per soul: the current one, then the save slots.
@@ -75,14 +72,14 @@ export async function listDecks(W) {
   const u = mine(W, readStore()); const out = []; const saved = savedDecks(W);
   if (!saved.length) return out;
   // (the gallery is only asked when a deck might need it: a card that isn't one of yours)
-  let records = ((await readDb(W)) || {}).entities || []; let may = () => true; const own = new Set(records.map((r) => r.contentId));
+  let records = ((await readDb(W)) || {}).entities || []; let may = Object.assign(() => true, { black: () => false }); const own = new Set(records.map((r) => r.contentId));
   if (hasOthers(saved, own)) { const all = await readMine(W); records = all.records; may = deckCheck(all); }
   const ready = new Set(records.filter(isReady).map((r) => r.contentId));
   const all = [...Object.keys(u.working), ...Object.keys(u.slots)];
   const shared = all.some(isPoolSoul) ? poolSouls(await readPool(), null) : [];
   const souls = [...shared, ...readSouls(records, () => null)];
   for (const soul of [...SOULS, ...souls.map((s) => s.key)]) {
-    const s = souls.find((x) => x.key === soul); const more = s ? { custom: { name: s.name, color: s.color, color2: s.color2 || null } } : {}; const bad = s && !s.ready ? 'soul not finished' : s && !may(s.id || s.key) ? 'soul not available' : null;
+    const s = souls.find((x) => x.key === soul); const more = s ? { custom: { name: s.name, color: s.color, color2: s.color2 || null } } : {}; const bad = s && !s.ready ? 'soul not finished' : s && !may(s.id || s.key) ? (may.black(s.id || s.key) ? 'soul blacklisted' : 'soul not available') : null;
     if (isDeck(u.working[soul])) out.push({ ref: makeRef(soul), soul, slot: null, name: '', problem: bad || problem(u.working[soul], ready, may), ...more });
     for (const i of Object.keys(u.slots[soul] || {}).map(Number).sort((a, b) => a - b)) {
       const d = u.slots[soul][i]; if (isDeck(d)) out.push({ ref: makeRef(soul, i + 1), soul, slot: i + 1, name: d.name || '', problem: bad || problem(d, ready, may), ...more });

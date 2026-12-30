@@ -15,15 +15,15 @@
 
 const ID_PREFIX = "underscript.plugin.Wizascript.";
 const ENHANCED_ATTR = "data-wizascript-widget";
-const enhancers = new Map(); // full key (without ID_PREFIX) -> (inputEl) => void
+const enhancers = new Map(); // full key (without ID_PREFIX) -> [(inputEl) => void], run in the order they came
 let observer = null;
 
 function scan() {
-  enhancers.forEach((enhance, key) => {
+  enhancers.forEach((list, key) => {
     const el = document.getElementById(ID_PREFIX + key);
     if (!el || el.hasAttribute(ENHANCED_ATTR)) return;
     el.setAttribute(ENHANCED_ATTR, "true");
-    enhance(el);
+    list.forEach((enhance) => enhance(el));
   });
 }
 
@@ -34,7 +34,7 @@ function ensureObserver() {
 }
 
 export function registerSettingWidget(fullKey, enhance) {
-  enhancers.set(fullKey, enhance);
+  enhancers.set(fullKey, [...(enhancers.get(fullKey) || []), enhance]);
   if (document.body) ensureObserver();
   else document.addEventListener("DOMContentLoaded", ensureObserver, { once: true });
 }

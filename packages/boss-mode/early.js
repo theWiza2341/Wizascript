@@ -6,14 +6,13 @@
 // starts the page for watching someone's boss match (/Spectate?wzWatch=…, watch-view.js).
 import { getPageWindow } from "../core/page-window.js";
 import { duelPage, isBossPage, isWatchPage } from "../core/boss-page.js";
+import { storedOn } from "../core/stored.js";
 import { parseRef } from "../deltacards/decks/store.js";
 import { startBossRuntime } from "./runtime.js";
 import { prepareAhead } from "./saved-engine.js";
 import { startWatchView } from "./watch-view.js";
 
-// (core/plugins.js isn't loaded this early, so the stored toggles are read directly)
-const LS = "underscript.plugin.Wizascript.";
-const stored = (key) => { const v = localStorage.getItem(LS + key); return v === "1" || v === "true"; };
+// (core/plugins.js isn't loaded this early, so the stored toggles are read directly: core/stored.js)
 
 export function earlyBossMode() {
   if (typeof WZ_SHARED === "object") WZ_SHARED.prepareAhead = prepareAhead;   // (build.js; the engine's Python files are only in this bundle)
@@ -22,13 +21,13 @@ export function earlyBossMode() {
   const params = new URLSearchParams(location.search);
   // 1.10.0: Boss Mode is "Legacy Boss Mode" under Enable Deltacards. The Deltacards Editor's "Test my Card"
   // uses the card test page too, so that one also runs with just the editor on.
-  const editorTest = boss && params.get("wzBoss") === "gallerytest" && params.get("wzEditor") === "1" && stored("deltacards.editor.enabled");
+  const editorTest = boss && params.get("wzBoss") === "gallerytest" && params.get("wzEditor") === "1" && storedOn("deltacards.editor.enabled", true);
   // (Enable Deltacards never set yet but Boss Mode on = a player who updated and opened a boss page first:
   // core/plugins.js turns Deltacards on for them anyway, on the next ordinary page.)
-  const deltacards = stored("deltacards.enabled") || (localStorage.getItem(LS + "deltacards.enabled") === null && stored("bossMode.enabled"));
+  const deltacards = storedOn("deltacards.enabled", storedOn("bossMode.enabled"));
   const duel = duelPage();
   const duelSeat = watching && /^[01]$/.test(params.get("seat") || "") ? Number(params.get("seat")) : null;   // a match between two players
-  if (!deltacards || !(stored("bossMode.enabled") || editorTest || duel || duelSeat !== null)) return; // off: leave the page alone
+  if (!deltacards || !(storedOn("bossMode.enabled", true) || editorTest || duel || duelSeat !== null)) return; // off: leave the page alone
   if (watching) {
     startWatchView(getPageWindow(), { room: params.get("wzWatch"), side: params.get("side") === "boss" ? "boss" : "player", duelSeat });
     return;

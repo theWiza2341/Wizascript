@@ -87,7 +87,8 @@ async function build() {
     }
   });
   const WHEN_READY = '(function (f) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", f, { once: true }); else f(); })';
-  // WZ_SHARED: what the later part may use of the early one, so it isn't in the file twice (1.10.0: boss-mode/ahead.js).
+  // WZ_SHARED: what one part may use of the other, so it isn't in the file twice (1.10.0: boss-mode/ahead.js uses the
+  // early one's, deltacards/duel/faced.js the later one's).
   const bundled = `if (${ON_EDITOR}) {\n${WHEN_READY}(function () {\n${frame}});\n} else {\nvar WZ_SHARED = {};\n${early}${WHEN_READY}(function () {\n${main}});\n}\n`;
   const outPath = path.join(__dirname, "wizascript.user.js");
   const header = HEADER;

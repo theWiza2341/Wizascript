@@ -2,7 +2,7 @@
 //
 // Review: cards that came with their blocks (1.10.0, Worker 1.31). The owner tries them in a match (Boss Mode's card test,
 // in a new tab), which also tells whether the engine takes them, and then says what they may be used for:
-//   Players can add it / Random effects can make it / Allowed against random opponents.
+//   Players can put it in decks / Random effects can make it / Allowed against random opponents.
 // Players never see these. None ticked: it's a post like any other (or a card for the Wiza fight only).
 
 import { h, button } from "./dom.js";
@@ -17,7 +17,7 @@ export const PLAY_CSS = `
 .wz-gl-play select { background: #000; color: #fff; border: 1px solid #777; }
 .wz-gl-play .ok { color: #9cff9c; } .wz-gl-play .no { color: #ff9c9c; }
 `;
-export const MARKS = [["add", "Players can add it"], ["random", "Random effects can make it"], ["queue", "Allowed in the queue"]];
+export const MARKS = [["add", "Players can put it in decks"], ["random", "Random effects can make it"], ["queue", "Allowed in the queue"]];
 const SOULS = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"], DECK = "wizascript.tryDeck";
 const HERE = /(^|\.)undercards\.net$/.test(location.hostname);
 export const startMarks = (p) => ({ add: !/(^|_)(TOKEN|SOUL)$/.test(p.rarity || ""), random: !/(^|_)(TOKEN|SOUL|LEGENDARY|DETERMINATION)$/.test(p.rarity || "") && p.type !== "Artifact" && p.type !== "Enchantment", queue: false });

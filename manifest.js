@@ -21,6 +21,7 @@ import { initCardMaker } from "./packages/card-maker/index.js";
 import { initFloweryMode } from "./packages/flowery-mode/index.js";
 import { initBossMode } from "./packages/boss-mode/index.js";
 import { initDeltacards, initDeltacardsDecks, initDeltacardsLobby } from "./packages/deltacards/index.js";
+import { shareFaced } from "./packages/deltacards/duel/faced-view.js";
 import { initUsageStats } from "./packages/usage-stats/index.js";
 import { initMisc } from "./packages/misc/index.js";
 import { initWishlist } from "./packages/misc/wishlist/index.js";
@@ -44,7 +45,7 @@ import { initController } from "./packages/controller/index.js";
 // Settings layout (see packages/core/plugins.js; 1.10.0 moved Miscellaneous to its own tab and added Deltacards):
 //   General tab     - "Plugins" list + "Deltacards (Custom UC Content)" (Enable Deltacards) + "Wizascript" (version, changelog)
 //   Miscellaneous   - the small extras (Notepad, Card Tags, Cosmetic Wishlist, Card History, Bog)
-//   Deltacards      - only while Enable Deltacards is on: Legacy Boss Mode, Deltacards Editor, Deltacards Decks (+ their options)
+//   Deltacards      - only while Enable Deltacards is on: Deltacards Decks, Legacy Boss Mode, Deltacards Editor (+ their options)
 //                     (UnderScript names it "Wizascript"; core/tab-bar.js renames it; on UnderScript 0.64 it also adds paging arrows, 0.65+ has its own)
 //   one tab per ENABLED plugin, in the order registered below
 //   Keybinds tab    - only while a keybind-using plugin is enabled
@@ -53,6 +54,7 @@ import { initController } from "./packages/controller/index.js";
 // order of calls here is the order players see.
 // 1.10.0: dark text boxes in every Wizascript window (light text on a white box looked empty)
 initDarkInputs();
+shareFaced(); // what a match page needs of this part of the script (1.10.0)
 
 bootstrap(plugin => {
   // Must run before anything reads a plugin toggle.
@@ -73,7 +75,7 @@ bootstrap(plugin => {
   initCardMaker(plugin);
   initFloweryMode(plugin);
   initBossMode(plugin); // "Legacy Boss Mode" on the Deltacards tab (1.10.0)
-  initDeltacards(); // the Deltacards Editor, when it's on (1.10.0)
+  initDeltacards(plugin); // the Deltacards Editor, and the first steps after turning Deltacards on (1.10.0)
   initDeltacardsLobby(plugin); // Deltacards rooms on the Custom page (1.10.0)
   initDeltacardsDecks(plugin); // your cards on the Decks, Crafting and Artifacts pages (1.10.0)
   initUsageStats(plugin);

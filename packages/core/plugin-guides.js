@@ -164,14 +164,14 @@ const GUIDES = {
   deltacards: {
     tab: null,
     pages: "the Deltacards tab, once it's on",
-    summary: "Custom UC content, run in your browser by rashidsh's Deltacards engine. Turning it on adds the Deltacards tab.",
+    summary: "Custom UC content, run in your browser by rashidsh's Deltacards engine. One switch turns all of it on.",
     points: () => [
+      '<b>Deltacards Decks</b>: press <b>DC</b> on the Decks page and build a deck with every card in the Card Gallery, and with cards you made.',
       '<b>Legacy Boss Mode</b>: fight UC\'s old monthly bosses again, with your own decks.',
-      '<b>Deltacards Editor</b>: make your own cards with blocks, then try them in a test match.',
-      '<b>Deltacards Decks</b>: see those cards, and ones from the Card Gallery, on the Decks, Crafting and Artifacts pages, and build decks with them.',
-      '<b>Multiplayer</b>: on the Custom page, <b>Create game</b> with Game Type <b>DELTACARDS</b>. You need a linked account.',
-      '<b>Bosses</b>: with Legacy Boss Mode on, you can host a game as a boss.',
-      '<b>Watching</b>: live matches are on the home page. Click a player to watch their side. Only their friends see their hand.',
+      '<b>Deltacards Editor</b>: make your own cards with blocks, then try them in a test match. Not for you? Right-click <b>DCE</b> in the footer to turn it off.',
+      '<b>Multiplayer</b>: on the Custom page, <b>Create game</b> with Game Type <b>DELTACARDS</b>. You need a linked account. With Legacy Boss Mode on, you can host a game as a boss.',
+      '<b>Blacklist</b>: for gallery cards you don\'t want to play with. They\'re gone from your Decks page, and random effects don\'t make them. The button is in the gallery\'s <b>Browse</b>, on <b>Crafting</b> (click the card) and <b>Artifacts</b> (click CUSTOM), and on the screen after a match.',
+      '<b>Watching</b>: live matches are on the home page. Click a player to watch their side. Only their friends see their hand. <b>Let Others Watch</b> on the Deltacards tab turns it off for your own matches.',
       'Nothing here is sent to Undercards, and nothing counts for quests, Elo or rewards.',
       'It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time downloads about 6 MB, then it\'s kept.'
     ]
@@ -196,13 +196,13 @@ const GUIDES = {
     pages: "Decks, Crafting and Artifacts",
     summary: "Your custom cards on the game's own pages, and decks to play them in. Your real decks are never changed.",
     points: () => [
-      'The <b>card icon</b> left of the filters (Decks, Crafting) shows only your custom cards. Search and the other filters work with it.',
+      'The <b>card icon</b> left of the filters (Decks, Crafting) shows only custom cards: your own and the <b>Card Gallery</b>\'s. Search and the other filters work with it.',
       '<b>DC</b>, next to your passive on Decks, switches to a <b>Deltacards deck</b>. Add custom and real cards (the usual limits), pick artifacts, and use the numbered slots: click saves or loads, Shift saves over, Ctrl deletes, right-click renames.',
       'With DC on, <b>share</b> gives a code that carries your custom cards, so other players can load the deck. <b>Load</b> asks before adding cards to yours.',
-      'Cards from the <b>Card Gallery</b> can join yours: press <b>+ Add</b> under a post in Browse (Card Maker), or <b>Add ALL</b>.',
+      'Don\'t want a gallery card? On Crafting, click it, then <b>Blacklist</b>: it\'s gone from Decks, and shows the Silence icon on Crafting. The gallery\'s <b>Browse</b> has the same button.',
       'Souls you made in the editor are in the soul list while DC is on, each with its own deck and slots. Click the passive to read it.',
       'Play them in <b>Legacy Boss Mode</b>: Deltacards decks come first in its deck list. If a card can\'t be loaded, the match tells you which one.',
-      'On Artifacts, the <b>Deltacards</b> button adds your custom artifacts and quests to the list.'
+      'On Artifacts, the <b>Deltacards</b> button adds custom artifacts and quests to the list.'
     ]
   },
   usageStats: {
@@ -257,6 +257,7 @@ const GUIDES = {
       'Changed your mind? In Browse, <b>Cancel</b> a waiting upload of yours or <b>Delete</b> one from the gallery.',
       'A card with <b>♪</b> has a theme: click its art to hear it. Your own Legendary and DT monsters can have one: add it in Submit, or with <b>♪</b> under your post.',
       'Right-click a card in Browse to <b>Share</b> it: the link shows the card as a picture in Discord and opens it in the gallery.',
+      ...(isPluginEnabled("deltacards") ? ['<b>Blacklist</b> under a card: you won\'t play with it. It\'s gone from your Decks page, and random effects don\'t make it. Search or filter first to do many at once.'] : []),
       '<b>Contest</b> shows the running contest (theme, rules, deadline) and past results. <b>Enter cards</b> takes you to Submit, to enter up to 3 designs.',
       'Given a gallery key? Press the <b>⚿</b> button at the top right of the gallery and enter it. The <b>📱</b> next to it links your phone or another browser to the same account.'
     ] : [])

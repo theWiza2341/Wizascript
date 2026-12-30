@@ -486,7 +486,7 @@ def wz_editor_state():
 
 # "A random card of the whole game" has one source in the engine. game.wz_library says which cards it gives (None: all that are
 # loaded): ('only', ids) = the game's own and these; ('not', ids) = everything but these. The gallery cards in question are the
-# ones a player added whose owner's mark allows it (deltacards/collection.js).
+# ones the gallery's owner allows, without the players' Blacklists (deltacards/collection.js).
 from deltacards.dsl import selectors as _wz_selectors
 _wz_orig_library = _wz_selectors.CardLibrarySelector.eval
 def _wz_card_library(self, ctx, **kw):

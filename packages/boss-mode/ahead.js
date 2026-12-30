@@ -5,16 +5,18 @@
 // nothing but a short question to GitHub when everything is already here. That file is in the early bundle with the engine's
 // Python files, so it's reached through WZ_SHARED (build.js).
 import { getPageWindow } from "../core/page-window.js";
-import { hasAdded } from "../deltacards/collection.js";
+import { savedDecks } from "../deltacards/decks/store.js";
 import { POOL_SRC } from "../deltacards/content.js";
 import { isUnlocked } from "./secret.js";
 
 const file = async (name) => { const r = await fetch(POOL_SRC + name, { cache: "no-cache" }); if (!r.ok) throw new Error(`${r.status} for ${name}`); return r.text(); };
 
-export function getReady() {
+// room: for a match against another player.
+export function getReady(room = false) {
   if (typeof WZ_SHARED !== "object" || !WZ_SHARED.prepareAhead) return;
-  // the gallery's cards too, for players who have any or have met Wiza
-  setTimeout(() => WZ_SHARED.prepareAhead(getPageWindow(), async () => (hasAdded() || isUnlocked() ? Promise.all(["cards.py", "pool.json"].map(file)) : null)), 300);
+  // The gallery's cards too, for matches that load them: against another player, with a Deltacards deck, or against Wiza.
+  const W = getPageWindow(); const needed = () => { try { return room || isUnlocked() || savedDecks(W).length > 0; } catch (e) { return false; } };
+  setTimeout(() => WZ_SHARED.prepareAhead(W, async () => (needed() ? Promise.all(["cards.py", "pool.json"].map(file)) : null)), 300);
 }
 
 // ...once this is on the screen: the settings window builds all of its tabs at once.

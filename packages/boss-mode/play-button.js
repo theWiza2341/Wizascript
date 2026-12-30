@@ -12,6 +12,7 @@ import { matchesPage } from "../core/page-match.js";
 import { getPageWindow } from "../core/page-window.js";
 import { buildPicker } from "./index.js";
 import { isBusy, unlockAndFight } from "./secret.js";
+import { askedFor } from "../deltacards/welcome.js";
 import LOGO from "../../assets/logo.png";
 
 // Clicks closer together than this count as one streak; once Wiza has said something, the player
@@ -175,7 +176,7 @@ export function initPlayButton() {
   let tries = 0;
   const tryAttach = () => {
     const row = findRow();
-    if (row) { attachPlayButton(row); return; }
+    if (row) { attachPlayButton(row); if (askedFor("bosses")) openList(); return; }   // (from Deltacards' first message)
     if (++tries < 100) setTimeout(tryAttach, 100);
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tryAttach, { once: true });

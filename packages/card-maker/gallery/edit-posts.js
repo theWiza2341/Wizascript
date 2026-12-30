@@ -160,12 +160,12 @@ export function createEditPosts(ctx) {
       })) : null,
       h("div", { class: "wz-gl-bar" }, go, button("Cancel", () => { st.file = null; ctx.render(); })));
   }
-  // Posts their author deleted, whose cards players may have added (Worker 1.32): only the owner can end that.
+  // Posts their author deleted, whose cards stay playable (Worker 1.32): only the owner can end that.
   function keptView() {
     if (!st.kept) { st.kept = []; getKept().then((x) => { st.kept = x; if (x.length) ctx.render(); }, () => {}); }
     if (!st.kept.length) return null;
     const gone = async (post) => { try { await reviewRemove(ctx.adminKey(), post.id); st.kept = st.kept.filter((p) => p !== post); ctx.say(`Nobody can use "${post.title}" any more.`); } catch (e) { ctx.say(`Couldn't remove it: ${why(e)}.`); } ctx.render(); };
-    return h("div", {}, h("p", { class: "wz-gl-note", text: "Deleted by their author. Players who added them can still use them:" }), st.kept.map((p) => h("div", { class: "wz-gl-bar" }, h("b", { text: p.title }), h("span", { class: "dim", text: `#${p.id} · ${p.parts.map((c) => c.name).join(", ")}` }),
+    return h("div", {}, h("p", { class: "wz-gl-note", text: "Deleted by their author. Players can still use them:" }), st.kept.map((p) => h("div", { class: "wz-gl-bar" }, h("b", { text: p.title }), h("span", { class: "dim", text: `#${p.id} · ${p.parts.map((c) => c.name).join(", ")}` }),
       removeButton({}, p, { label: "Take down", confirm: "For everyone?", title: "Nobody can use these cards any more", run: gone }))));
   }
   const blankEdit = (post) => { st.edit[post.id] = { parts: post.parts.map(() => ({})), title: "" }; ctx.render(); };

@@ -1,12 +1,12 @@
 // packages/deltacards/collection.js
 //
-// The Card Gallery posts a player added to their own custom cards (1.10.0). Added posts stay linked: this browser only keeps
-// which ones; the cards themselves are read from the gallery each time, so an accepted edit reaches everyone, and a post the
+// The Card Gallery's cards for Deltacards decks and random effects (1.10.0). Everyone has all of them, except the ones on their
+// own Blacklist. The cards themselves are read from the gallery each time, so an accepted edit reaches everyone, and a post the
 // gallery team takes down, or a card it no longer allows, stops working. A post its author deletes stays (index.json "kept").
 //
-// localStorage, under Wizascript's settings prefix so Back up carries it:
-//   { all: true (Add ALL: every post there is, also later ones), posts: { <post id>: when } }
-// Posts with cards in a Deltacards deck are added by themselves (addUsed).
+// The Blacklist is per card, artifact or soul ("post-n": part n of a post). One that's on it isn't on this player's Decks page,
+// and random effects don't make it in their matches (two players: neither player's). localStorage, under Wizascript's settings
+// prefix so Back up carries it: { "<post>-<n>": when }
 //
 // Two kinds of gallery cards can be played:
 //   - "pool": made by hand for the Wiza fight (content.js readPool; ids 7,100,001…; engine code on the boss branch);
@@ -17,17 +17,17 @@ import { GALLERY_RAW as RAW, UUID, cleanDef, eachNamed, isPoolId, isPoolSoul, nu
 import { pictureBlob } from './pictures.js';
 import { postPack } from './submit.js';
 
-const KEY = 'underscript.plugin.Wizascript.deltacards.collection';
-const POST = /^[0-9a-z]{3,8}$/;
+const KEY = 'underscript.plugin.Wizascript.deltacards.blacklist';
+const OLD_KEY = 'underscript.plugin.Wizascript.deltacards.collection';   // the first 1.10.0 test builds: the posts a player had added
+const POST = /^[0-9a-z]{3,8}$/; const REF = /^[0-9a-z]{3,8}-\d{1,2}$/;
 
-// ---- what was added ----
-export function readCollection() {
-  try { const c = JSON.parse(localStorage.getItem(KEY)) || {}; return { all: c.all === true, posts: Object.fromEntries(Object.entries(c.posts || {}).filter(([id]) => POST.test(id))) }; } catch (e) { return { all: false, posts: {} }; }
+// ---- the Blacklist ----
+function stored() { try { return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(KEY)) || {}).filter(([ref]) => REF.test(ref))); } catch (e) { return {}; } }
+export const readBlacklist = () => new Set(Object.keys(stored()));   // Set("post-n")
+export function setBlacklisted(refs, on) {
+  const b = stored(); for (const ref of [].concat(refs)) if (!on) delete b[ref]; else if (REF.test(ref)) b[ref] = b[ref] || Date.now();
+  localStorage.setItem(KEY, JSON.stringify(b)); localStorage.removeItem(OLD_KEY);
 }
-export function writeCollection(c) { localStorage.setItem(KEY, JSON.stringify(c)); }
-export function setAdded(ids, on) { const c = readCollection(); for (const id of [].concat(ids)) if (on) c.posts[id] = c.posts[id] || Date.now(); else delete c.posts[id]; writeCollection(c); }
-export function setAll(on) { writeCollection({ ...readCollection(), all: !!on }); }
-export const hasAdded = () => { const c = readCollection(); return c.all || Object.keys(c.posts).length > 0; };
 
 // ---- the gallery as it is now ----
 const store = async () => { try { return await caches.open('wizascript-gallery'); } catch (e) { return null; } };
@@ -63,10 +63,10 @@ export function marksOf(part, { rarity, kind }) {
   const dc = part && part.dc; if (dc && (dc.pool || dc.id)) return { add: !!dc.add, random: !!dc.random, queue: !!dc.queue };
   const deck = kind === 'soul' || rarity !== 'TOKEN'; return { add: deck && kind !== 'quest', random: kind === 'card' && !['TOKEN', 'LEGENDARY', 'DETERMINATION'].includes(rarity), queue: false };
 }
-// [{ id (a soul: its key), post, n, kind: 'card' | 'artifact' | 'quest' | 'soul', add, random }] ("add" also says it isn't taken down)
+// [{ id (a soul: its key), ref: "post-n", post, n, kind: 'card' | 'artifact' | 'quest' | 'soul', add, random }] ("add" also says it isn't taken down)
 export function poolItems(view, index) {
   const out = []; if (!view) return out;
-  const put = (id, art, kind, rarity) => { const k = splitKey(art); if (!k) return; const [post, n] = k; const p = index && index.posts.get(post); const gone = !!(index && index.gone.has(post)); const m = marksOf(p && p.parts[n], { rarity: level(rarity), kind }); out.push({ id, post, n, kind, add: m.add && !gone, random: m.random && !gone }); };
+  const put = (id, art, kind, rarity) => { const k = splitKey(art); if (!k) return; const [post, n] = k; const p = index && index.posts.get(post); const gone = !!(index && index.gone.has(post)); const m = marksOf(p && p.parts[n], { rarity: level(rarity), kind }); out.push({ id, ref: `${post}-${n}`, post, n, kind, add: m.add && !gone, random: m.random && !gone && kind === 'card' }); };
   for (const c of view.cards) put(c.id, c.art, 'card', c.rarity); for (const a of view.artifacts) put(a.id, a.art, a.quest ? 'quest' : 'artifact', a.rarity);
   for (const s of view.souls || []) if (s && isPoolSoul(s.key)) put(s.key, s.art, 'soul', 'SOUL');
   return out;
@@ -93,6 +93,8 @@ async function blocksOf(post) {
 }
 const artUrl = (p) => (typeof p === 'string' && /^art\/[a-z0-9-]{1,40}\.png$/.test(p) ? RAW + p : null);
 const withArt = (post) => ({ ...post, parts: post.parts.map((p) => ({ ...p, art: artUrl(p.art), picture: artUrl(p.picture) })) });
+// "post-n" -> { part, parts }: the card as its post shows it, with whole addresses (for the gallery's tiles). Without part when it isn't there.
+export function partsOf(index, ref) { const [id, n] = ref.split('-'); const post = index && index.posts.get(id); if (!post) return {}; const { parts } = withArt(post); return { part: parts[Number(n)], parts }; }
 // A post's cards as records like your own. wzPost, wzGallery ("post-n", for a card the post shows), wzAdd / wzRandom (its marks).
 export async function postRecords(post) {
   const blocks = await blocksOf(post); if (!blocks || !Array.isArray(blocks.cards) || !Array.isArray(blocks.entities)) return null;
@@ -105,42 +107,47 @@ export async function postRecords(post) {
 }
 export const hasBlocks = (post) => !!post && typeof post.blocks === 'string' && post.parts.some((p) => p.dc && p.dc.id && p.dc.add);
 
-// Can this post be added, and by which kind of card?
-export const canAdd = (post, items) => hasBlocks(post) || items.some((i) => i.post === post.id && i.add && i.kind !== 'quest');
+// Every gallery card a player can use or meet, of both kinds, like poolItems. (Tokens and quests come with their cards.)
+export function galleryCards(view, index) {
+  const out = poolItems(view, index).filter((i) => (i.add || i.random) && i.kind !== 'quest');
+  for (const p of index ? index.posts.values() : []) if (hasBlocks(p)) p.parts.forEach((x, n) => { const dc = x.dc; const kind = /(^|_)SOUL$/.test(x.rarity || '') ? 'soul' : x.type === 'Artifact' ? 'artifact' : 'card'; if (dc && dc.id && (dc.add || dc.random || kind === 'soul')) out.push({ id: galleryId(p.id, dc.id), ref: `${p.id}-${n}`, post: p.id, n, kind, add: !!dc.add, random: !!dc.random && (x.type === 'Monster' || x.type === 'Spell') }); });
+  return out;
+}
 
 // ---- everything together ----
 // pictures are addresses, so they're only loaded where they're shown.
-// -> { records: your own cards + the added ones with blocks, assets: your own pictures, pics: Map(picture id -> address) of the added ones,
-//      pool: poolItems, added(post id), index, view }
-// gallery false: only your own (index and view are null). That's for a player who has nothing of the gallery's, so nothing is downloaded.
+// -> { records: your own cards + the gallery's with blocks, assets: your own pictures, pics: Map(picture id -> address) of the gallery's,
+//      pool: poolItems, black: your Blacklist, index, view }
+// gallery false: only your own (index and view are null), so nothing is downloaded.
 export async function readAll(W, gallery = true) {
-  const [db, view, index] = await Promise.all([readDb(W), gallery ? readPool() : null, gallery ? galleryIndex() : null]); const c = readCollection(); const added = (id) => c.all || Object.prototype.hasOwnProperty.call(c.posts, id);
+  const [db, view, index] = await Promise.all([readDb(W), gallery ? readPool() : null, gallery ? galleryIndex() : null]);
   const mine = (db && db.entities) || []; const pics = new Map(); const records = [];
-  const posts = index ? [...index.posts.values()].filter((p) => added(p.id) && hasBlocks(p)).sort((a, b) => (a.id < b.id ? -1 : 1)) : [];
+  const posts = index ? [...index.posts.values()].filter(hasBlocks).sort((a, b) => (a.id < b.id ? -1 : 1)) : [];
   let i = 0; const read = new Map(); await Promise.all(Array.from({ length: 6 }, async () => { while (i < posts.length) { const p = posts[i++]; try { read.set(p.id, await postRecords(p)); } catch (e) { console.warn('[Wizascript] A gallery post could not be used.', p.id, e); } } }));
   for (const p of posts) { const x = read.get(p.id); if (x) { records.push(...x.records); for (const [id, u] of x.pictures) pics.set(id, u); } }
-  return { records: [...mine, ...records], assets: (db && db.assets) || [], pics, pool: poolItems(view, index), added, index, view };
+  return { records: [...mine, ...records], assets: (db && db.assets) || [], pics, pool: poolItems(view, index), black: readBlacklist(), index, view };
 }
-// Can this card go in a deck? (your own: yes; a gallery card: when it was added and may be)
+// Can this card go in a deck? (your own: yes; a gallery card: when it may be, and isn't on your Blacklist)
+// -> a function; its .black(id) says whether the Blacklist is why
 export function deckCheck(all) {
   const pool = new Map(all.pool.map((i) => [i.id, i])); const gallery = new Map(all.records.filter((r) => r.wzPost).map((r) => [r.contentId, r]));
-  return (id) => (isPoolId(id) || isPoolSoul(id) ? (!all.view ? true : !!(pool.get(id) && pool.get(id).add && all.added(pool.get(id).post))) : gallery.has(id) ? gallery.get(id).wzAdd || !!(gallery.get(id).definition || {}).wzSoul : true);
+  const black = (id) => { const ref = pool.has(id) ? pool.get(id).ref : gallery.has(id) ? (gallery.get(id).definition || {}).wzGallery : null; return !!ref && all.black.has(ref); };
+  const may = (id) => !black(id) && (isPoolId(id) || isPoolSoul(id) ? (!all.view ? true : !!(pool.get(id) && pool.get(id).add)) : gallery.has(id) ? gallery.get(id).wzAdd || !!(gallery.get(id).definition || {}).wzSoul : true);
+  may.black = black; return may;
 }
-// The posts that Deltacards decks use. decks: [{ cards: [{ id }], artifacts: [id], soul }]
-export function postsIn(decks, items, index) {
-  const used = new Set(decks.flatMap((d) => [...(d.cards || []).map((c) => (c && typeof c === 'object' ? c.id : c)), ...(d.artifacts || []), d.soul, soulId(d.soul)])); const out = new Set(items.filter((i) => used.has(i.id)).map((i) => i.post));
-  for (const p of index ? index.posts.values() : []) if (typeof p.blocks === 'string' && p.parts.some((x) => x.dc && x.dc.id && used.has(galleryId(p.id, x.dc.id)))) out.add(p.id);
+// How many of these decks have each gallery card: Map("post-n" -> decks). decks: [{ cards: [{ id }], artifacts: [id], soul }]; cards: galleryCards
+export function usedIn(decks, cards) {
+  const out = new Map(); const ref = new Map(cards.map((c) => [c.id, c.ref]));
+  for (const d of decks) for (const r of new Set([...(d.cards || []).map((c) => (c && typeof c === 'object' ? c.id : c)), ...(d.artifacts || []), d.soul, soulId(d.soul)].map((id) => ref.get(id)).filter(Boolean))) out.set(r, (out.get(r) || 0) + 1);
   return out;
 }
 
 // ---- random effects ----
-// The gallery cards random effects may make for this player, as "post-n" (both players' lists count in a match).
+// The gallery cards random effects may make for this player, as "post-n": all of those the owner allows, except the Blacklist.
+// (Two players: only what's in both lists, duel/net.js.)
 export async function randomList() {
-  if (!hasAdded()) return [];
-  const [view, index] = await Promise.all([readPool(), galleryIndex()]); if (!index) return []; const c = readCollection(); const added = (id) => c.all || Object.prototype.hasOwnProperty.call(c.posts, id);
-  const out = poolItems(view, index).filter((i) => i.random && i.kind === 'card' && added(i.post)).map((i) => `${i.post}-${i.n}`);
-  for (const p of index.posts.values()) if (typeof p.blocks === 'string' && added(p.id)) p.parts.forEach((x, n) => { if (x.dc && x.dc.id && x.dc.random && (x.type === 'Monster' || x.type === 'Spell')) out.push(`${p.id}-${n}`); });
-  return [...new Set(out)].sort();
+  const [view, index] = await Promise.all([readPool(), galleryIndex()]); if (!index) return []; const black = readBlacklist();
+  return [...new Set(galleryCards(view, index).filter((i) => i.random && !black.has(i.ref)).map((i) => i.ref))].sort();
 }
 // Such a list -> { pool: [ids], records, pics }. A card that isn't allowed any more is left out.
 export async function readRandom(list) {

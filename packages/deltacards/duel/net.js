@@ -4,6 +4,7 @@
 // The match itself runs in both browsers (boss-mode/runtime.js, py/duel.py). The room puts the moves in one order and
 // adds the dice; nothing here goes to Undercards.
 import { authed, server } from '../../core/account.js';
+import { storedOn } from '../../core/stored.js';
 import { cleanDef, eachNamed, half, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, soulId, soulKey } from '../content.js';
 import { deckCheck, randomList, settleNames } from '../collection.js';
 import { listDecks, openDeck, parseRef, readMine, realDecks } from '../decks/store.js';
@@ -19,24 +20,25 @@ export const isRoom = (x) => /^[0-9a-f]{64}$/.test(String(x || ''));
 // ---- decks ---------------------------------------------------------------------------------------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const LAST = 'underscript.plugin.Wizascript.deltacards.duel.deck';
 // Fills a <select> with the decks you can play, Deltacards decks first, in their soul's colours, your last one picked. -> how many
+// (Unfinished ones aren't listed; one with a card on your Blacklist is, greyed out, so it doesn't just seem to be gone.)
 // bosses: the ones you can play as instead ([value, name, colour], duel/bosses.js)
 export async function fillDecks(W, sel, bosses = []) {
   for (let i = 0; i < 100 && !(W.underscript && W.underscript.user && W.underscript.user.getDecks); i++) await sleep(100);
-  let dc = []; let uc = {}; try { dc = (await listDecks(W)).filter((d) => !d.problem); } catch (e) { console.warn('[Wizascript] Deltacards decks not read', e); }
+  let dc = []; let uc = {}; try { dc = (await listDecks(W)).filter((d) => !d.problem || /blacklisted/.test(d.problem)); } catch (e) { console.warn('[Wizascript] Deltacards decks not read', e); }
   try { uc = await realDecks(W); } catch (e) { console.warn('[Wizascript] decks not read', e); }
   // (the page's own styles colour every <option> and <select>, so each soul's colour is set on the element itself)
   const color = (node, c) => { if (c) node.style.setProperty('color', c, 'important'); }; const colors = new Map();
-  const group = (label, items) => { if (!items.length) return; const g = document.createElement('optgroup'); g.label = label; color(g, '#fff'); for (const [v, t, soul, own] of items) { const o = document.createElement('option'); o.value = v; o.className = soul; o.textContent = t; const c = [(own || {}).color || BASE_WORD_COLORS[soul] || '#fff', (own || {}).color2]; colors.set(v, c); color(o, c[0]); g.append(o); } sel.append(g); };
+  const group = (label, items) => { if (!items.length) return; const g = document.createElement('optgroup'); g.label = label; color(g, '#fff'); for (const [v, t, soul, own, off] of items) { const o = document.createElement('option'); o.value = v; o.className = soul; o.textContent = off ? `${t} (${off})` : t; o.disabled = !!off; const c = off ? ['#777'] : [(own || {}).color || BASE_WORD_COLORS[soul] || '#fff', (own || {}).color2]; colors.set(v, c); color(o, c[0]); g.append(o); } sel.append(g); };
   const soulName = (s) => { try { const t = W.jQuery.i18n(`soul-${s.toLowerCase()}`); return t && !/^soul-/.test(t) ? t : s; } catch (e) { return s; } };
   sel.replaceChildren(); const name = (d) => `${d.custom ? d.custom.name : soulName(d.soul)}${d.slot ? ` ${d.slot}` : ''}${d.name ? `: ${d.name}` : ''}`;
-  group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul, d.custom])); group('Undercards decks', Object.keys(uc).map((s) => [s, soulName(s), s]));
+  group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul, d.custom, d.problem])); group('Undercards decks', Object.keys(uc).map((s) => [s, soulName(s), s]));
   if (bosses.length) group('Play as a boss', bosses.map(([v, name, color]) => [v, name, '', { color }]));
   let last = null; try { last = localStorage.getItem(LAST); } catch (e) { /* no storage */ }
-  if ([...sel.options].some((o) => o.value === last)) sel.value = last;
+  const can = [...sel.options].filter((o) => !o.disabled); if (can.some((o) => o.value === last)) sel.value = last;
   const paint = () => color(sel, (colors.get(sel.value) || [])[0]); sel.addEventListener('change', paint); paint();
   dressSoulSelect(sel, (o) => { const c = colors.get(o.value); return c && c[1] ? c : null; });   // (a soul of two colours, Switch, needs its own list)
   sel.wzColors = colors;
-  return sel.options.length;
+  return can.length;
 }
 // The picked deck's name in its soul's colour(s), for the waiting room.
 export function deckLabel(sel) {
@@ -51,7 +53,7 @@ export const errorText = (e) => ((e && e.code === 'not_linked') || /link your un
 // Card pictures go to the room by themselves (pictures.js: nobody has reviewed them); the small ones and themes aren't sent.
 const noPictures = (d) => ({ ...d, ...(d.wzCustomTribes ? { wzCustomTribes: d.wzCustomTribes.map((t) => ({ ...t, icon: null })) } : {}), ...(d.wzKeywords ? { wzKeywords: d.wzKeywords.map((k) => ({ ...k, icon: null })) } : {}) });
 // What the room gets for a deck: { deck: { soul, cards, artifacts }, entities: [the player's own cards in it, and those they mention] }.
-// random: the gallery cards you added that random effects may make.
+// random: the gallery cards random effects may make, all but your Blacklist (collection.js).
 export async function bundleFor(W, refText) { const [b, random] = await Promise.all([bundleOf(W, refText), randomList().catch(() => [])]); return random.length ? { ...b, random } : b; }
 async function bundleOf(W, refText) {
   const boss = bossOf(refText); if (boss) return { boss, entities: [] };   // (the room and both browsers know what a boss brings)
@@ -62,6 +64,7 @@ async function bundleOf(W, refText) {
   }
   const saved = openDeck(W, ref); let entities = [];
   const all = saved.custom.length || saved.pool.length || saved.poolSoul ? await readMine(W) : null; const may = all && deckCheck(all); const off = all ? [...new Set([...saved.cards, ...saved.artifacts, saved.poolSoul ? saved.soul : null])].filter((id) => id && !may(id)) : [];
+  const black = off.filter((id) => may.black(id)).length; if (black) throw new Error(`${black === 1 ? 'A card in this deck is' : `${black} cards in this deck are`} on your Blacklist. Swap ${black === 1 ? 'it' : 'them'} on the Decks page, or change your Blacklist in the Card Gallery.`);
   if (off.length) throw new Error(`${off.length === 1 ? 'A gallery card' : `${off.length} gallery cards`} in this deck can't be used any more. Open it on the Decks page to see what's left out.`);
   if (saved.custom.length) {
     const { records } = all; const name = (id) => { const r = records.find((x) => x.contentId === id); return r ? r.definition.name : 'A card that isn\'t there any more'; };
@@ -91,7 +94,7 @@ export function mergeBundles(bundles, seat) {
   for (const e of second.entities) { const n = String(e.definition.name || ''); if (taken.has(key(n)) && taken.get(key(n)) !== e.contentId) marked.set(key(n), `${n.trim()}\u200b`); }
   if (marked.size) { second = JSON.parse(JSON.stringify(second)); for (const e of second.entities) { const to = marked.get(key(e.definition.name)); if (to && taken.get(key(e.definition.name)) !== e.contentId) e.definition.name = to; eachNamed(e.implementation, (node, n) => marked.get(key(n))); } }
   const all = new Map([...a.entities, ...second.entities].map((e) => [e.contentId, { ...e, definition: noPictures(cleanDef(e.definition)) }]));
-  return { decks: [a.deck, second.deck], random: [...new Set(bundles.flatMap((x) => x.random || []))].sort(), bosses: bundles.map((x) => (x.boss && bossOf(`boss:${x.boss.id}:${x.boss.bad ? 'badtime' : 'normal'}`)) || null), entities: [...all.values()].sort((x, y) => (x.contentId < y.contentId ? -1 : 1)), mine: seat === 0 ? new Map(a.entities.map((e) => [e.contentId, e.contentId])) : was };
+  return { decks: [a.deck, second.deck], random: (a.random || []).filter((x) => (b.random || []).includes(x)).sort(), bosses: bundles.map((x) => (x.boss && bossOf(`boss:${x.boss.id}:${x.boss.bad ? 'badtime' : 'normal'}`)) || null), entities: [...all.values()].sort((x, y) => (x.contentId < y.contentId ? -1 : 1)), mine: seat === 0 ? new Map(a.entities.map((e) => [e.contentId, e.contentId])) : was };
 }
 export const usesPool = (decks) => decks.some((d) => [...d.cards, ...d.artifacts].some(isPoolId) || isPoolSoul(d.soul));
 // A deck with the engine's own numbers (ids: contentId -> number, from match.py). Throws the names of cards that didn't load.
@@ -124,9 +127,11 @@ async function take(W, path, body) {
   try { sessionStorage.setItem(KEY(r.room), r.token); } catch (e) { /* a refresh won't come back to the match */ }
   return r;
 }
+// "Let Others Watch My Deltacards Matches" (Deltacards tab). A match can be watched when both players have it on (Worker 1.32.2).
+const watch = () => storedOn('deltacards.duel.watch', true);
 // title (and password): a game room in everyone's list. Without: a match for whoever has the link.
-export const openMatch = (W, bundle, look, altgen, title, password, watch) => take(W, '/v1/duel/open', { bundle, look, altgen, watch, title, password: password || undefined });
-export const joinMatch = (W, room, bundle, look, password) => take(W, '/v1/duel/join', { room, bundle, look, password: password || undefined });
+export const openMatch = (W, bundle, look, altgen, title, password) => take(W, '/v1/duel/open', { bundle, look, altgen, watch: watch(), title, password: password || undefined });
+export const joinMatch = (W, room, bundle, look, password) => take(W, '/v1/duel/join', { room, bundle, look, watch: watch(), password: password || undefined });
 export const takeSeat = (room, token) => { try { sessionStorage.setItem(KEY(room), token); } catch (e) { /* asked for a deck instead */ } };
 export const forgetSeat = (room) => { try { sessionStorage.removeItem(KEY(room)); } catch (e) { /* nothing kept */ } };
 

@@ -2,7 +2,8 @@
 //
 // Deltacards (1.10.0): custom UC content on rashidsh's Deltacards engine, behind one switch on the General tab
 // ("Enable Deltacards"). Its own tab (registered with the other toggles in core/plugins.js) holds Legacy Boss
-// Mode (packages/boss-mode/), the Deltacards Editor and Deltacards Decks; this file starts the last two.
+// Mode (packages/boss-mode/), the Deltacards Editor and Deltacards Decks, all on until someone turns them off
+// (welcome.js); this file starts the last two.
 //
 // The editor is the DC Editor that was tested as its own userscript (dev builds 0.3.0-0.31.0). It is built
 // elsewhere (a chain of patches, see claude/editor/README.md in the project) and kept here as one file,
@@ -13,7 +14,7 @@
 // The editor reads two settings itself each time it opens (Show Advanced Mode, Enable AI Compatibility),
 // straight from UnderScript's storage, so turning them on or off needs no refresh.
 
-import { isPluginEnabled, onPluginToggled } from "../core/plugins.js";
+import { getPluginToggle, isPluginEnabled, onPluginToggled } from "../core/plugins.js";
 import { isBossPage, isWatchPage } from "../core/boss-page.js";
 import { matchesPage } from "../core/page-match.js";
 import { addFooterIcon, footerIcon } from "../core/footer.js";
@@ -23,7 +24,8 @@ import { startDeckPages } from "./decks/page.js";
 import { canHaveTheme, isTheme, pickTheme, playTheme, stopTheme } from "./theme.js";
 import { startLobby } from "./duel/lobby.js";
 import { gather, needs } from "./submit.js";
-import { openSubmit } from "../card-maker/index.js";
+import { canOpenGallery, openGallery, openSubmit } from "../card-maker/index.js";
+import { initDeltacardsSwitch, initDeltacardsWelcome } from "./welcome.js";
 import { offerReturn } from "./duel/back.js";
 import { findEngine } from "./engine.js";
 import EDITOR_SOURCE from "./editor/dc-editor.txt";
@@ -41,24 +43,46 @@ export function initDeltacardsLobby(plugin) {
   startLobby(getPageWindow());
 }
 
-export function initDeltacards() {
+export function initDeltacards(plugin) {
+  initDeltacardsSwitch();
+  const editor = startEditorButton();
+  initDeltacardsWelcome(plugin, { gallery: canOpenGallery() ? openGallery : null, editor });
   // Turned off: the engine that matches keep in the browser goes too (about 13 MB; boss-mode/saved-engine.js, engine.js).
   onPluginToggled("deltacards", (on) => { if (!on) try { for (const kept of ["wizascript-started", "wizascript-engine"]) caches.delete(kept).catch(() => {}); } catch (e) { /* nothing kept */ } });
-  if (!isPluginEnabled("dcEditor")) return;
+}
+
+// DCE in the footer, and F8. -> a function that opens the editor, or null where there's none
+function startEditorButton() {
+  if (!isPluginEnabled("dcEditor")) return null;
   // Not on Boss Mode's match pages (they're a game page), nor inside frames (the editor is full-screen).
-  if (isBossPage() || isWatchPage()) return;
+  if (isBossPage() || isWatchPage()) return null;
   // Nor in any match, played or spectated: F8 would cover it.
-  if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }])) return;
-  if (window.top !== window.self) return;
+  if (matchesPage(["/Game", { prefix: "/Spectate" }, "/Story", { prefix: "/Tutorial" }])) return null;
+  if (window.top !== window.self) return null;
   const W = getPageWindow();
-  if (W.wzDcEditor) return; // the dev test script is installed and already running: leave it be
+  if (W.wzDcEditor) return null; // the dev test script is installed and already running: leave it be
+  let off = false;   // turned off from the footer: gone at once
   const open = () => {
+    if (off) return;
     if (!W.wzDcEditor) startEditor(W);
     if (W.wzDcEditor) W.wzDcEditor.open().catch((e) => console.warn("[Wizascript] The Deltacards Editor didn't open.", e));
   };
-  addFooterIcon("wz-dceditor-btn", () => footerIcon("Deltacards Editor (F8)", "DCE", open));
+  // It's on for everyone who has Deltacards on, so it's easy to turn off right here: right-click.
+  const turnOff = (icon) => W.BootstrapDialog.show({
+    title: "Deltacards Editor", message: "Turn the editor off? Your cards stay. You can turn it on again on Wizascript's Deltacards tab.",
+    buttons: [
+      { label: "Turn it off", cssClass: "btn-primary", action: (d) => { d.close(); off = true; getPluginToggle("dcEditor").set(false); icon.remove(); } },
+      { label: "Cancel", cssClass: "btn-primary", action: (d) => d.close() }
+    ]
+  });
+  addFooterIcon("wz-dceditor-btn", () => {
+    const icon = footerIcon("Deltacards Editor (F8). Right-click to turn it off", "DCE", open);
+    icon.addEventListener("contextmenu", (e) => { if (!W.BootstrapDialog) return; e.preventDefault(); turnOff(icon); });
+    return icon;
+  });
   // (once it's in the page, the editor listens for F8 itself)
-  W.addEventListener("keydown", (e) => { if (e.key === "F8" && !e.repeat && !W.wzDcEditor) { e.preventDefault(); open(); } });
+  W.addEventListener("keydown", (e) => { if (e.key === "F8" && !e.repeat && !off && !W.wzDcEditor) { e.preventDefault(); open(); } });
+  return open;
 }
 
 function startEditor(W) {

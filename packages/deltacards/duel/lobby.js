@@ -13,9 +13,9 @@ import { noteFriends } from './watch.js';
 import { bossChoices, bossLabel, isBoss } from './bosses.js';
 import { NOT_LINKED, bundleFor, connectRoom, deckLabel, duelUrl, errorText, fillDecks, forgetSeat, joinMatch, myLook, openMatch, rememberDeck } from './net.js';
 
-const TYPE = 'DELTACARDS'; const TYPE_KEY = 'underscript.plugin.Wizascript.deltacards.duel.type'; const WATCH_KEY = 'underscript.plugin.Wizascript.deltacards.duel.watch'; const RETRY = [2000, 5000, 15000, 30000, 60000];
-const ALT = 'Random effects can make gallery cards'; const ALT_NOTE = 'Off: effects that make a random card only make the game\'s own';
-const WATCH = 'Others can watch'; const WATCH_NOTE = 'Lists the match on the home page. Only your friends see your hand.';
+const TYPE = 'DELTACARDS'; const TYPE_KEY = 'underscript.plugin.Wizascript.deltacards.duel.type'; const RETRY = [2000, 5000, 15000, 30000, 60000];
+const ALT = 'Random effects can make gallery cards'; const ALT_NOTE = 'Except cards on either player\'s Blacklist. Off: only the game\'s own cards';
+const WATCH = 'Others can watch'; const WATCH_NOTE = 'A setting on Wizascript\'s Deltacards tab. Both players have to allow it.';
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v); for (const c of kids) if (c != null) n.append(c); return n; };
 
 export function startLobby(W) {
@@ -77,9 +77,9 @@ export function startLobby(W) {
     if (!name || !pass || !foot || modal.querySelector('#wz-duel-type')) return !!name;
     const type = el('select', { id: 'wz-duel-type', class: 'form-control', style: FIELD }, el('option', { value: 'CUSTOM' }, 'CUSTOM'), el('option', { value: TYPE }, TYPE));
     try { if (localStorage.getItem(TYPE_KEY) === TYPE) type.value = TYPE; } catch (e) { /* no storage */ }
-    let deck = null; const alt = checkbox('wz-duel-alt', true); const watch = checkbox('wz-duel-watch', true); try { watch.checked = localStorage.getItem(WATCH_KEY) !== '0'; } catch (e) { /* no storage */ } const more = el('div', { id: 'wz-duel-more' });
+    let deck = null; const alt = checkbox('wz-duel-alt', true); const more = el('div', { id: 'wz-duel-more' });
     const show = () => {
-      if (type.value === TYPE && !deck) { deck = deckPicker('wz-duel-deck'); more.append(el('br'), el('p', {}, 'Deck : '), deck.sel, el('label', { style: 'font-weight:normal;margin:14px 0 0', title: ALT_NOTE }, alt, ALT), el('br'), el('label', { style: 'font-weight:normal;margin:8px 0 0', title: WATCH_NOTE }, watch, WATCH), deck.err); }
+      if (type.value === TYPE && !deck) { deck = deckPicker('wz-duel-deck'); more.append(el('br'), el('p', {}, 'Deck : '), deck.sel, el('label', { style: 'font-weight:normal;margin:14px 0 0', title: ALT_NOTE }, alt, ALT), deck.err); }
       more.style.display = type.value === TYPE ? '' : 'none';
     };
     type.addEventListener('change', () => { try { localStorage.setItem(TYPE_KEY, type.value); } catch (e) { /* no storage */ } show(); });
@@ -89,7 +89,7 @@ export function startLobby(W) {
       const buttons = [...foot.querySelectorAll('button')]; if (type.value !== TYPE || !buttons[0] || !buttons[0].contains(ev.target)) return;
       ev.preventDefault(); ev.stopImmediatePropagation(); const title = name.value.trim(); if (!title) { name.focus(); return; }
       if (deck.sel.disabled) return;
-      const ok = await run(deck.err, async () => { const ref = deck.sel.value; const r = await openMatch(W, await bundleFor(W, ref), myLook(W), alt.checked, title, pass.value, watch.checked); rememberDeck(ref); try { localStorage.setItem(WATCH_KEY, watch.checked ? '1' : '0'); } catch (e) { /* no storage */ } enter(r.room, r.token, 0, deckLabel(deck.sel)); });
+      const ok = await run(deck.err, async () => { const ref = deck.sel.value; const r = await openMatch(W, await bundleFor(W, ref), myLook(W), alt.checked, title, pass.value); rememberDeck(ref); enter(r.room, r.token, 0, deckLabel(deck.sel)); });
       if (ok && buttons[1]) buttons[1].click();
     }, true);
     return true;
@@ -99,7 +99,7 @@ export function startLobby(W) {
   }).observe(document.body, { childList: true });
 
   function askJoin(g) {
-    if (mine) return; getReady(); const boss = isBoss(g.boss) ? g.boss : null; const deck = deckPicker('wz-duel-join-deck', boss); const pass = g.locked ? el('input', { type: 'password', id: 'wz-duel-pass', class: 'form-control', autocomplete: 'off', style: FIELD }) : null;
+    if (mine) return; getReady(true); const boss = isBoss(g.boss) ? g.boss : null; const deck = deckPicker('wz-duel-join-deck', boss); const pass = g.locked ? el('input', { type: 'password', id: 'wz-duel-pass', class: 'form-control', autocomplete: 'off', style: FIELD }) : null;
     const box = el('div', {}, boss && el('p', { class: 'wz-duel-vs' }, 'You\'ll fight : ', bossLabel(boss)), el('p', {}, 'Deck : '), deck.sel, pass && el('br'), pass && el('p', {}, `${t('lobby-game-password', 'Password')} : `), pass, deck.err);
     W.BootstrapDialog.show({ title: t('lobby-join-game', 'Join Game'), message: () => W.jQuery(box), buttons: [
       primary(t('lobby-join-game', 'Join Game'), async (d) => {
@@ -112,7 +112,7 @@ export function startLobby(W) {
   const isFriend = (name) => { const low = String(name).toLowerCase(); return (Array.isArray(W.selfFriends) ? W.selfFriends : []).some((f) => f && [f.username, f.name].some((x) => String(x || '').toLowerCase() === low)); };
   function enter(room, token, seat, deck) {
     noteFriends(W);   // (who may see your hand, if the match can be watched)
-    getReady();
+    getReady(true);
     const line = (label, ...x) => el('p', {}, `${label} : `, ...x); const btn = (id, label) => el('button', { type: 'button', id, class: 'btn btn-primary', style: 'margin-right:8px' }, label);
     const ui = { name: el('span', { class: 'gameName' }), alt: el('span'), watch: el('span'), boss: el('p', { style: 'display:none' }), opp: el('span', { class: 'opponent' }), cards: el('p', { style: 'display:none' }), note: el('p', { id: 'wz-duel-note', style: 'color:#aaa;min-height:1.4em' }) };
     const start = btn('wz-duel-start', t('lobby-start-game', 'Start game')); const ready = btn('wz-duel-ready', 'Ready'); const cancel = btn('wz-duel-cancel', t('lobby-cancel', 'Cancel'));

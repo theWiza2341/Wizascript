@@ -175,7 +175,7 @@ const CSS = `
 .wz-gl-item.set { padding: 3px 4px 2px; border: 1px solid #444; border-radius: 4px; background: #141414; }
 .wz-gl-setname { font-size: 11px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .wz-gl-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; align-items: flex-end; }
-.wz-gl-row > .wz-gl-zoom { margin: 0; cursor: default; }
+.wz-gl-row .wz-gl-zoom { margin: 0; cursor: default; }
 .wz-gl-votes { display: flex; gap: 4px; align-items: center; }
 .wz-gl-votes .wz-cm-btn { height: 18px; min-width: 20px; padding: 0 4px; font-size: 10px; line-height: 16px; }
 .wz-gl-score { display: inline-block; min-width: 24px; text-align: center; font-weight: bold; }
@@ -222,7 +222,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
   let tab = draft.parts.length ? "browse" : "submit";
   let open = false;
   if (draft.browseProto) { delete draft.browseProto; saveDraft(); } // the old sample-entries switch
-  const browse = { list: "new", page: 0, dir: null, mineOnly: false, likedOnly: false, playOnly: false, find: "" };
+  const browse = { list: "new", page: 0, dir: null, mineOnly: false, likedOnly: false, playOnly: false, blackOnly: false, find: "" };
   if (draft.proto) { delete draft.proto; saveDraft(); } // dev16/17's layout prototypes
   // Posts deleted here (by their author or a reviewer), hidden until GitHub's copy catches up.
   draft.gone = Object.fromEntries(Object.entries(draft.gone || {}).filter(([, at]) => Date.now() - at < 30 * 60e3));
@@ -1254,7 +1254,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       lastUpload.error ? h("div", { class: "wz-gl-issues", text: `The rest weren't sent: ${lastUpload.error} They're still in your draft below.` }) : null,
       h("div", { class: "wz-gl-note", style: { margin: "0 0 6px" }, text: lastUpload.contest ? "They're checked against the contest's rules first. See them under Your entries in the Contest tab." : "They show under My posts as awaiting approval, and in Browse for everyone once approved." }),
       lastUpload.contest ? button("See the contest", () => { lastUpload = null; setView("contest"); }, { primary: true })
-        : button("See my posts", () => { browse.mineOnly = true; browse.likedOnly = false; browse.find = ""; browse.list = "new"; browse.page = 0; lastUpload = null; setView("browse"); }, { primary: true }),
+        : button("See my posts", () => { browse.mineOnly = true; browse.likedOnly = browse.playOnly = browse.blackOnly = false; browse.find = ""; browse.list = "new"; browse.page = 0; lastUpload = null; setView("browse"); }, { primary: true }),
       " ", button("Dismiss", () => { lastUpload = null; render(); }));
   }
 

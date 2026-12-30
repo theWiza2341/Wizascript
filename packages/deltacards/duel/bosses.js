@@ -5,6 +5,7 @@
 // own: on Bad Time only if the host's is, and never two Omega Floweys (a match has one saved board).
 import { BOSSES, bossById } from '../../boss-mode/bosses.js';
 import { BOSS_LOOK, bossLevel } from '../../boss-mode/look.js';
+import { storedOn } from '../../core/stored.js';
 import WIZA_AVATAR from '../../boss-mode/assets/wiza-avatar.png';
 
 const RED = '#ff4b4b'; const LS = 'underscript.plugin.Wizascript.';
@@ -20,7 +21,7 @@ export function bossLabel(b) {
 }
 // The bosses this player can be: with Legacy Boss Mode on, and Wiza once met. host: the host's boss, when joining (null: it isn't one).
 export function bossChoices(host) {
-  const on = /^(1|true)$/.test(localStorage.getItem(LS + 'bossMode.enabled') || ''); if (!on || host === null) return [];
+  if (!storedOn('bossMode.enabled', true) || host === null) return [];
   const list = [...BOSSES.map((b) => b.id), ...(localStorage.getItem(LS + 'bossMode.g1') ? ['gallery'] : [])].filter((id) => !(host && host.id === 'omega' && id === 'omega'));
   return list.flatMap((id) => [false, ...(host && !host.bad ? [] : [true])].map((bad) => [`boss:${id}:${bad ? 'badtime' : 'normal'}`, bossName({ id, bad }), bad ? RED : '#fff']));
 }

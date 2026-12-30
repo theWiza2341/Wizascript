@@ -34,13 +34,14 @@ import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor
 import { bossById } from './bosses.js';
 import { createPacer } from './pace.js';
 import { POOL_SRC, SOUL_KEY, blendNames, cleanDef, dropSoulNames, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolSouls, poolThemes, galleryThemes, readPool, readSouls, reading, soulColor, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
-import { deckCheck, galleryIndex, galleryPictures, hasAdded, poolPicture, poolSoulPictures, randomList, readAll, readRandom, settleNames } from '../deltacards/collection.js';
+import { deckCheck, galleryIndex, galleryPictures, poolPicture, poolSoulPictures, randomList, readAll, readRandom, settleNames } from '../deltacards/collection.js';
 import { isGalleryPicture } from '../deltacards/pictures.js';
 import { canHaveTheme, isTheme, playHosted, playInMatch, themeBlob } from '../deltacards/theme.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
 import { openDeck, readMine } from '../deltacards/decks/store.js';
 import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from '../deltacards/duel/pictures.js';
 import { createDuelWatch } from '../deltacards/duel/watch.js';
+import { createFaced } from '../deltacards/duel/faced.js';
 import { NOT_LINKED, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, runningMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
 import { bossDress } from '../deltacards/duel/bosses.js';
 import { hasInstall } from '../core/account.js';
@@ -101,7 +102,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   let myDeck = null;      // { soul, cardIds, artifactIds }
   let savedDeck = null;   // a Deltacards deck as saved (deltacards/decks/store.js openDeck), before the engine numbers its custom cards
   let gallery = null;     // everything the deck can use (collection.js readAll)
-  const galleryIn = new Map(); // content id -> post-n (or ''), for the added gallery cards that were loaded
+  const galleryIn = new Map(); // content id -> post-n (or ''), for the gallery cards with blocks that were loaded
   const galleryPics = new Map(); // picture id -> its address on the gallery
   let customIds = new Set();   // engine ids of that deck's custom cards
   const editorNames = {};   // content id → name, of all the player's own cards
@@ -310,7 +311,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       if (action === 'connect' && (!duelRoom || duelBoss())) pickLook();
       this._emit('message', new MessageEvent('message', { data: text }));
       if (action === 'connect') { applyMatchLook(); }
-      if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') { stats.result = action; stats.endedAt = Math.round(performance.now() - t0); }
+      if (action === 'getVictory' || action === 'getDefeat' || action === 'getResult') { stats.result = action; stats.endedAt = Math.round(performance.now() - t0); if (duelRoom) duel.faced.show(action); }
     }
     send(data) {
       if (this.readyState !== 1) return;
@@ -485,7 +486,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   }
 
   W.wzBossDeliver_ = (text) => {
-    if (duelRoom) { duel.saw(actionOf(text)); duel.own(text); }
+    if (duelRoom) { duel.saw(actionOf(text), text); duel.own(text); }
     if (watch) watch.player(text); // spectating (1.9.2): the engine's own output, before the pacing below
     deliveryQueue.push(text);
     if (deliveryTimer === null) deliveryTimer = setTimeout(pumpDelivery, 0);
@@ -666,6 +667,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       throw Object.assign(new Error(`Your deck can't be played, because these custom cards didn't load:\n${lines.join('\n')}\nFix them in the Deltacards Editor, or take them out of the deck.`), { deckProblem: true });
     }
     const may = deckCheck(gallery); const off = [...new Set([...savedDeck.custom, savedDeck.poolSoul ? savedDeck.soul : null, ...savedDeck.pool])].filter((id) => id && !may(id));
+    const black = off.filter((id) => may.black(id)).length; if (black) throw Object.assign(new Error(`Your deck can't be played: ${black === 1 ? 'one of its cards is' : `${black} of its cards are`} on your Blacklist. Swap ${black === 1 ? 'it' : 'them'} on the Decks page, or change your Blacklist in the Card Gallery.`), { deckProblem: true });
     if (off.length) throw Object.assign(new Error(`Your deck can't be played: ${off.length === 1 ? 'one of its gallery cards' : `${off.length} of its gallery cards`} can't be used any more. Open the deck on the Decks page to see what's left out.`), { deckProblem: true });
     const have = new Set([...(customView.cards || []).map((c) => c.fixedId), ...(customView.artifacts || []).map((a) => a.id)]);
     const gone = savedDeck.pool.filter((id) => !have.has(id));
@@ -836,8 +838,10 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       await prepareBoss();
       if (bossId === 'gallerytest') await prepareEditorCards();
       else if (dcDeck && savedDeck) {
-        gallery = await readMine(W); const random = isGallery ? null : await readRandom(await randomList());
-        if ((savedDeck.pool.length || savedDeck.poolSoul || (random && random.pool.length)) && !isGallery) await prepareGallery();   // the gallery cards made for the Wiza fight
+        gallery = await readMine(W); let random = isGallery ? null : await readRandom(await randomList());
+        // the gallery cards made for the Wiza fight. Only for random effects, and GitHub doesn't answer: then those just don't make any
+        const inDeck = savedDeck.pool.length > 0 || savedDeck.poolSoul;
+        if ((inDeck || (random && random.pool.length)) && !isGallery) try { await prepareGallery(); } catch (e) { if (inDeck) throw e; note('no gallery cards for random effects', String(e)); random = await readRandom([]); }
         if (savedDeck.custom.length || (random && random.records.length)) await prepareEditorCards(savedDeck.custom, null, random);
         chance = random && { pool: random.pool, hold: [...galleryIn.keys()].filter((id) => !random.records.some((r) => r.contentId === id && r.wzRandom)) };
       }
@@ -1115,9 +1119,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   let usesGallery = false;   // (what this player's own side needs; the other player's cards can need more)
   function expectGallery() {
     reading.wait = 8000;   // (rather a moment longer than yesterday's cards)
-    usesGallery = isGallery || ((dcDeck || !!duelRoom) && hasAdded()); if (dcDeck && !usesGallery) try { const d = openDeck(W, deckRef); usesGallery = d.pool.length > 0 || d.poolSoul; } catch { /* loadMyDeck says what's wrong */ }
-    if (!usesGallery && !duelRoom) return;
-    readPool(); galleryIndex(); if (usesGallery) galleryFiles().catch(() => { /* prepareGallery asks and says so */ });
+    usesGallery = isGallery || dcDeck || !!duelRoom; if (!usesGallery) return;   // (a deck of ours, or random effects)
+    readPool(); galleryIndex(); galleryFiles().catch(() => { /* prepareGallery asks and says so */ });
   }
   async function prepareGallery() {
     let got;
@@ -1584,7 +1587,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const alt = el('input', { id: 'wzd-alt', type: 'checkbox', style: 'margin:0 6px 0 0;vertical-align:-2px' }); alt.checked = true;
       const start = el('input', { id: 'wzd-go', type: 'button', class: 'btn btn-sm btn-success', value: room ? 'Join match' : 'Create match', disabled: '' });
       const form = el('div', { id: 'wzd-form', style: 'display:none;margin-bottom:14px' }, el('div', {}, 'Your deck: ', sel),
-        room ? '' : el('div', { style: 'margin-top:8px', title: 'The gallery cards either of you added. Off: only the game\'s own cards' }, el('label', { style: 'font-weight:normal;margin:0' }, alt, 'Random card effects can make gallery cards')), el('div', { style: 'margin-top:10px' }, start));
+        room ? '' : el('div', { style: 'margin-top:8px', title: 'Except cards on either player\'s Blacklist. Off: only the game\'s own cards' }, el('label', { style: 'font-weight:normal;margin:0' }, alt, 'Random card effects can make gallery cards')), el('div', { style: 'margin-top:10px' }, start));
       const url = el('input', { id: 'wzd-link', type: 'text', readonly: '', style: 'flex:1;min-width:0;background:#000;color:#fff;border:1px solid #888;padding:4px' });
       const copy = el('input', { type: 'button', class: 'btn btn-sm btn-primary', value: 'Copy' });
       const link = el('div', { id: 'wzd-share', style: 'display:none;margin-bottom:14px' }, el('div', { style: 'margin-bottom:4px' }, 'Send this link to your opponent:'), el('div', { style: 'display:flex;gap:6px' }, url, copy));
@@ -1678,7 +1681,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const st = JSON.parse(String(call('wz_editor_state'))); const decks = got.decks.map((d) => engineDeck(d, st.ids || {}, got.entities, st.skipped)); deckArt(decks[seat]);
       for (const d of [...got.entities, ...(random ? random.records : [])]) { const id = (st.ids || {})[d.contentId]; if (id != null) customIds.add(id); }
       const looks = {}; s.looks.forEach((l, i) => { const o = {}; if (l.level) o.level = l.level; if (l.avatar) o.avatar = { image: l.avatar, rarity: l.rarity }; if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, ' '), image: l.banner }; looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o; });
-      const files = [VERSION, engineId, SETUP_PY, MATCH_PY, DUEL_PY, WZ_IR_EXT_PY, shared, ...files_].join('\n');
+      const files = [VERSION, 'random effects: both lists', engineId, SETUP_PY, MATCH_PY, DUEL_PY, WZ_IR_EXT_PY, shared, ...files_].join('\n');
       const r = JSON.parse(call('wz_duel_start', JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, random: random ? { pool: random.pool, ids: random.records.filter((r) => r.wzRandom).map((r) => r.contentId) } : null, watch: s.watch, waits: matchWaits('uc'), files })));
       call('wz_set_looks', JSON.stringify(looks)); mineAt.set(0, r.hash);
       engineReady = true; ready = true; stats.times.engineReady = Math.round(performance.now() - t0);
@@ -1707,7 +1710,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       command(JSON.stringify(eng.setup && eng.asked ? { action: 'mulligan', ids: [] } : { action: 'timeout', from, ...(eng.mine && touched < since ? { idle: true } : {}) }));
     }
     function turnIs(r) { if (r.from === undefined) return; if (!eng || r.from !== from) since = performance.now(); from = r.from; eng = { mine: r.mine, setup: r.setup, asked: r.asked, afk: !!r.afk, short: !!r.short }; if (eng.afk && touched > since) imBack(); }
-    const saw = (action) => { if (action === 'getShowMulligan') mullAt = performance.now(); };
+    const faced = createFaced({ note, room: () => room, names: () => { const ids = JSON.parse(String(call('wz_editor_state'))).ids || {}; return new Map([...galleryIn].filter(([, ref]) => ref).flatMap(([id, ref]) => [[String(ids[id]), ref], [soulKey(id), ref]])); } });
+    const saw = (action, text) => { if (action === 'getShowMulligan') mullAt = performance.now(); faced.saw(action, text); };
     let playing = false;
     function begun() {
       if (playing || !ready || !goNow || over) return; playing = true;
@@ -1745,7 +1749,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     }
     const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call('wz_duel_snapshot', k, spent())) });
     api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), afk: !!(eng && eng.afk), short: !!(eng && eng.short), watching: watching.counts() });
-    return { page, enter, prepare, command, withMine, saw, isBoss: () => !!duelBosses[seat], link: () => (setup && setup.watch ? `${location.origin}/Spectate?wzWatch=${room}&seat=${seat}` : null), own: watching.own, pub: watching.pub };
+    return { page, enter, prepare, command, withMine, saw, faced, isBoss: () => !!duelBosses[seat], link: () => (setup && setup.watch ? `${location.origin}/Spectate?wzWatch=${room}&seat=${seat}` : null), own: watching.own, pub: watching.pub };
   })() : null;
 
   // ---------- go ----------

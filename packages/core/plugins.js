@@ -20,7 +20,8 @@
 // (the small extras) and "Deltacards" (custom UC content: Legacy Boss
 // Mode and the Deltacards Editor). A toggle with a `parent` only counts
 // as on while its parent is on too ("Enable Deltacards" on General),
-// and is hidden until then.
+// and is hidden until then. Those start turned on (`startsOn`): ticking
+// Enable Deltacards is all a player has to do (deltacards/welcome.js).
 //
 // `note` is the hover tooltip in the settings list - keep it at or under
 // 75 characters so it stays a one-liner.
@@ -107,7 +108,7 @@ export const PLUGINS = [
     category: "Deltacards (Custom UC Content)",
     name: "Enable Deltacards",
     key: "deltacards.enabled",
-    note: "Custom UC content on Deltacards: adds a Deltacards tab with its options."
+    note: "Custom cards, decks and bosses. Its tab has a switch for each of them."
   },
   {
     id: "notepad",
@@ -149,10 +150,20 @@ export const PLUGINS = [
     live: true
   },
   {
+    id: "dcDecks",
+    tab: "Deltacards",
+    parent: "deltacards",
+    startsOn: true,
+    name: "Deltacards Decks",
+    key: "deltacards.decks.enabled",
+    note: "Custom cards on Decks, Crafting and Artifacts, and decks to play them in."
+  },
+  {
     // Shown as "Legacy Boss Mode" since 1.10.0 (UC's old monthly bosses); same key, so nobody's toggle resets.
     id: "bossMode",
     tab: "Deltacards",
     parent: "deltacards",
+    startsOn: true,
     name: "Legacy Boss Mode",
     key: "bossMode.enabled",
     note: "Fight UC's old monthly bosses again, with your own decks."
@@ -161,26 +172,21 @@ export const PLUGINS = [
     id: "dcEditor",
     tab: "Deltacards",
     parent: "deltacards",
+    startsOn: true,
     name: "Deltacards Editor",
     key: "deltacards.editor.enabled",
     note: "Make your own cards with blocks. Open it with DCE in the footer, or F8."
-  },
-  {
-    id: "dcDecks",
-    tab: "Deltacards",
-    parent: "deltacards",
-    name: "Deltacards Decks",
-    key: "deltacards.decks.enabled",
-    note: "See your custom cards in Decks and Crafting, and build decks with them."
   }
 ];
 
 import { registerSettingWidget } from "./setting-widgets.js";
+import { storedOn } from "./stored.js";
 import { ENCHANT_LOOKS, ENCHANT_LOOK_KEY, enchantPicture } from "../deltacards/enchant-look.js";
 
 const LS_PREFIX = "underscript.plugin.Wizascript.";
 const MIGRATION_FLAG = "wizascript.migration.v150";
 const MIGRATION_FLAG_1100 = "wizascript.migration.v1100";
+const MIGRATION_FLAG_GALLERY = "wizascript.migration.v1100.gallery";
 
 const toggles = {}; // plugin id -> UnderScript setting object
 const subs = {};    // sub-setting key -> UnderScript setting object
@@ -210,9 +216,7 @@ const SUB_SETTINGS = {
 
 function subOn(key) {
   const s = subs[key];
-  if (s) return !!s.value();
-  const raw = localStorage.getItem(LS_PREFIX + key);
-  return raw === "1" || raw === "true";
+  return s ? !!s.value() : storedOn(key);
 }
 
 function applySubSettingVisibility(pluginId, forceEnabled) {
@@ -251,7 +255,7 @@ export function registerPluginToggles(plugin) {
       name: p.name,
       note: p.note,
       type: "boolean",
-      default: false,
+      default: !!p.startsOn,
       // Appends UnderScript's own "requires a page refresh" note (not for live toggles).
       refresh: !p.live,
       // On its own tab a toggle needs no box; a child of a switch that's off isn't shown at all.
@@ -284,6 +288,14 @@ export function registerPluginToggles(plugin) {
     const at = "underscript.plugin.Wizascript." + ENCHANT_LOOK_KEY; const had = localStorage.getItem(at);
     if (had && !ENCHANT_LOOKS.includes(had)) localStorage.removeItem(at);
   } catch (e) { /* no storage */ }
+  settingsApi.page("Deltacards").add({
+    key: "deltacards.duel.watch",
+    name: "Let Others Watch My Deltacards Matches",
+    note: "Both players have to allow it. Only your friends see your hand.",
+    type: "boolean",
+    default: true,
+    hidden: () => !isPluginEnabled("deltacards")
+  });
   settingsApi.page("Deltacards").add({
     key: "deltacards.duel.showLive",
     name: "Show Live Deltacards Matches on Home",
@@ -351,9 +363,7 @@ export function isPluginEnabled(id) {
   if (p && p.parent && !isPluginEnabled(p.parent)) return false;
   const toggle = toggles[id];
   if (toggle) return !!toggle.value();
-  if (!p) return false;
-  const raw = localStorage.getItem(LS_PREFIX + p.key);
-  return raw === "1" || raw === "true";
+  return p ? storedOn(p.key, !!p.startsOn) : false;
 }
 
 export function anyKeybindPluginEnabled() {
@@ -388,6 +398,7 @@ export function pluginIdForLabel(label) {
 // that has no stored value. Returns "fresh" | "upgrade" | "done".
 export function runMigrations() {
   migrateDeltacards();
+  migrateGallery();
   if (GM_getValue(MIGRATION_FLAG, false)) return "done";
 
   let existing = false;
@@ -424,4 +435,15 @@ function migrateDeltacards() {
     }
   } catch (e) { /* storage blocked */ }
   GM_setValue(MIGRATION_FLAG_1100, true);
+}
+
+// The Card Gallery (where the Blacklist is) lives in the Card Maker. Enable Deltacards ticks it along (deltacards/welcome.js);
+// this does the same, once, for players who had Deltacards on already and never touched the Card Maker's toggle.
+function migrateGallery() {
+  if (GM_getValue(MIGRATION_FLAG_GALLERY, false)) return;
+  try {
+    const at = LS_PREFIX + "cardMaker.enabled";
+    if (storedOn("deltacards.enabled") && localStorage.getItem(at) === null) localStorage.setItem(at, "1");
+  } catch (e) { /* storage blocked */ }
+  GM_setValue(MIGRATION_FLAG_GALLERY, true);
 }

@@ -187,7 +187,7 @@ function mount() {
         return null;
       },
       editorLabel: (key) => EDITORS[key || currentEditor()].label,
-      canCollect: isPluginEnabled("dcDecks"), // + Add in Browse: gallery cards for Deltacards decks
+      canCollect: isPluginEnabled("deltacards"), // the Blacklist in Browse
       wheelPages: () => !wheelSetting || !!wheelSetting.value(),
       // ⚿ and 📱, in the gallery's top row
       tools: [
@@ -385,9 +385,17 @@ export function openNote(id) {
   if (mounted && mounted.gallery) mounted.gallery.openNote(id);
 }
 
+// The Card Gallery's Browse tab, from elsewhere in Wizascript.
+export const canOpenGallery = () => isPluginEnabled("cardMaker") && !!gallerySetting && !!gallerySetting.value();
+export function openGallery() {
+  if (!canOpenGallery()) return;
+  if (!mounted) showCardMaker();
+  if (mounted && mounted.gallery) mounted.gallery.setView("browse");
+}
+
 // Opens Submit with cards from the Deltacards Editor. -> null, or why it can't.
 export function openSubmit(cards) {
-  if (!isPluginEnabled("cardMaker") || !gallerySetting || !gallerySetting.value()) return "Turn on Card Maker and its Card Gallery in Wizascript's settings first.";
+  if (!canOpenGallery()) return "Turn on Card Maker and its Card Gallery in Wizascript's settings first.";
   if (!mounted) showCardMaker();
   if (!mounted || !mounted.gallery) return "The Card Gallery couldn't be opened.";
   mounted.gallery.addOwn(cards); return null;

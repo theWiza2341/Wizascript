@@ -1,9 +1,9 @@
 // packages/deltacards/index.js
 //
 // Deltacards (1.10.0): custom UC content on rashidsh's Deltacards engine, behind one switch on the General tab
-// ("Enable Deltacards"). Its own tab (registered with the other toggles in core/plugins.js) holds Legacy Boss
-// Mode (packages/boss-mode/), the Deltacards Editor and Deltacards Decks, all on until someone turns them off
-// (welcome.js); this file starts the last two.
+// ("Enable Deltacards"). Its own tab (registered with the other toggles in core/plugins.js) holds Deltacards Decks,
+// Deltacards PvP, Legacy Boss Mode (packages/boss-mode/) and the Deltacards Editor, all on until someone turns them
+// off (welcome.js); this file starts all but Boss Mode.
 //
 // The editor is the DC Editor that was tested as its own userscript (dev builds 0.3.0-0.31.0). It is built
 // elsewhere (a chain of patches, see claude/editor/README.md in the project) and kept here as one file,
@@ -23,6 +23,7 @@ import { cardTextFormatter } from "./card-text.js";
 import { startDeckPages } from "./decks/page.js";
 import { canHaveTheme, isTheme, pickTheme, playTheme, stopTheme } from "./theme.js";
 import { startLobby } from "./duel/lobby.js";
+import { startPvp } from "./duel/pvp-view.js";
 import { gather, needs } from "./submit.js";
 import { canOpenGallery, openGallery, openSubmit } from "../card-maker/index.js";
 import { initDeltacardsSwitch, initDeltacardsWelcome } from "./welcome.js";
@@ -41,6 +42,16 @@ export function initDeltacardsLobby(plugin) {
   if (isPluginEnabled("deltacards") && window.top === window.self) offerReturn(plugin); // a match of yours that's still running
   if (!isPluginEnabled("deltacards") || !matchesPage("/GamesList") || window.top !== window.self) return;
   startLobby(getPageWindow());
+}
+
+// Deltacards PvP: random opponents, from the Play page (duel/pvp-view.js). On every page, because the search goes on in the background.
+export function initDeltacardsPvp(plugin) {
+  if (!isPluginEnabled("dcPvp") || window.top !== window.self) return;
+  const start = () => {
+    const pvp = startPvp(getPageWindow(), plugin, { openBlacklist: canOpenGallery() ? () => openGallery("blacklist") : null });
+    for (const id of ["deltacards", "dcPvp"]) onPluginToggled(id, (on) => { if (!on) pvp.stop(); });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
 }
 
 export function initDeltacards(plugin) {

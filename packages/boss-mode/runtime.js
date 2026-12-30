@@ -33,8 +33,8 @@ import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
 import { createPacer } from './pace.js';
-import { POOL_SRC, SOUL_KEY, blendNames, cleanDef, dropSoulNames, isPoolId, isReady, isSoul, nearestSoul, neededRecords, poolSouls, poolThemes, galleryThemes, readPool, readSouls, reading, soulColor, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
-import { deckCheck, galleryIndex, galleryPictures, poolPicture, poolSoulPictures, randomList, readAll, readRandom, settleNames } from '../deltacards/collection.js';
+import { POOL_SRC, SOUL_KEY, blendNames, cleanDef, dropSoulNames, isPoolId, isReady, isSoul, nearestSoul, neededRecords, numericId, poolSouls, poolThemes, galleryThemes, readPool, readSouls, reading, soulColor, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
+import { asPosted, deckCheck, galleryIndex, galleryPictures, poolEdits, poolPicture, poolSoulPictures, randomList, readAll, readRandom, settleNames } from '../deltacards/collection.js';
 import { isGalleryPicture } from '../deltacards/pictures.js';
 import { canHaveTheme, isTheme, playHosted, playInMatch, themeBlob } from '../deltacards/theme.js';
 import { cardTextFormatter } from '../deltacards/card-text.js';
@@ -42,7 +42,8 @@ import { openDeck, readMine } from '../deltacards/decks/store.js';
 import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from '../deltacards/duel/pictures.js';
 import { createDuelWatch } from '../deltacards/duel/watch.js';
 import { createFaced } from '../deltacards/duel/faced.js';
-import { NOT_LINKED, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, runningMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool } from '../deltacards/duel/net.js';
+import { askFor } from '../deltacards/ask.js';
+import { NOT_LINKED, brokePromise, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, runningMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool, withGalleryCards } from '../deltacards/duel/net.js';
 import { bossDress } from '../deltacards/duel/bosses.js';
 import { hasInstall } from '../core/account.js';
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, spectateLink, stripBossArtifacts } from './look.js';
@@ -151,8 +152,9 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   function setEndLinks() {
     try {
       for (const again of document.querySelectorAll('.returnLink:not(.wzReturnHome)')) {
-        again.textContent = duelRoom ? 'Return to Lobby' : 'Play again';
-        again.setAttribute('href', duelRoom ? '/GamesList' : location.pathname + location.search);
+        const pvp = duelRoom && duel && duel.pvp();   // (Deltacards PvP: the same search again)
+        again.textContent = pvp ? 'Search again' : duelRoom ? 'Return to Lobby' : 'Play again'; again.onclick = pvp ? (ev) => { ev.preventDefault(); askFor('pvp-again', '/Play'); } : null;
+        again.setAttribute('href', pvp ? '/Play' : duelRoom ? '/GamesList' : location.pathname + location.search);
         let home = again.nextElementSibling;
         if (home && (home.tagName === 'BR' || home.classList.contains('wzReturnGap'))) home = home.nextElementSibling;
         if (!home || !home.classList.contains('wzReturnHome')) {
@@ -1113,7 +1115,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   }
 
   // gallery-boss/cards.py + pool.json from the boss branch, and for each card a stand-in for its picture (saved-engine.js, galleryFolder).
-  let galleryAsked = null;
+  let galleryAsked = null; let posted = null; let edits = '{}';   // posted: those cards as their posts are now; edits: what of that the engine has to know
   const galleryFiles = () => (galleryAsked = galleryAsked || Promise.all(['cards.py', 'pool.json'].map((f) => retry(() => askText(POOL_SRC + f, { cache: 'no-cache' })))));
   // What the match will probably need from the gallery is asked for while Python still loads.
   let usesGallery = false;   // (what this player's own side needs; the other player's cards can need more)
@@ -1132,8 +1134,9 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     for (const [key, file] of cards) { const at = poolPicture(index, key); if (at) standIns.set(hashBytes(file), at); else none++; }
     writeFiles([...files, ['/dc/custom_content/gallery_pool.json', got[1]]]);
     py.globals.get('wz_use_pool')(true);
+    posted = view && asPosted(view, index); edits = JSON.stringify(view && index ? poolEdits(view, posted) : {}); py.globals.get('wz_pool_edits')(edits);
     // (their souls: a heart in the soul's colour until its small picture is here)
-    gallerySouls = poolSouls(view, null); showDeckLine();
+    gallerySouls = poolSouls(posted, null); showDeckLine();
     poolSoulPictures(view, index).then((x) => { for (const s of gallerySouls) if (x.get(s.art)) { s.picture = x.get(s.art); registerArt(`/images/souls/${s.key}.png`, s.picture); } });
     note('gallery loaded', { cards: cards.size, withoutPicture: none });
   }
@@ -1473,22 +1476,24 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     if (artSwap.size()) hookArt();
   }
 
-  // Your cards' and the gallery cards' texts, with the words the game colours or underlines as its own codes
-  // (deltacards/card-text.js). The bosses' own texts are written with codes already.
+  // Your cards' and the gallery cards' texts, with the words the game colours or underlines as its own codes (deltacards/card-text.js).
+  // A gallery card has the name and text its post has now. The bosses' own texts are written with codes already.
   function formatTexts(built) {
     try {
       const v = built.view || {}; const tr = built.translations || {}; for (const id of Object.keys(built.multi || {})) if (typeof tr[`card-${id}`] === 'string') tr[`card-${id}`] = dropSoulNames(tr[`card-${id}`]);
-      const own = (id) => isPoolId(id) || id >= 1e9;
-      const names = { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes };
-      const enchants = Object.fromEntries(Object.entries(tr).filter(([k]) => /^enchant-gallery-/.test(k) && !k.endsWith('-desc')).map(([k, n]) => [n, k.slice(8).toUpperCase().replace(/-/g, '_')]));
-      const mineText = cardTextFormatter(W, names); const poolText = cardTextFormatter(W, { ...names, enchants });
+      const now = new Map(posted ? [...posted.cards, ...posted.artifacts].map((c) => [c.id, c]) : []);
+      for (const c of [...(v.cards || []), ...(v.artifacts || [])]) { const id = c.fixedId ?? c.id; const p = now.get(id); if (p) { const k = `${'typeCard' in c ? 'card' : 'artifact'}-name-${id}`; if (k in tr) tr[k] = p.name.replace(/[<>]/g, ''); c.name = p.name; } }
+      const post = new Set([...galleryIn].filter(([, ref]) => ref).map(([id]) => numericId(id)));   // the gallery's cards with blocks: a name in them means the game's card first
+      const format = cardTextFormatter(W, { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes, switchSoul: (gallerySouls.find((s) => s.name === 'SWITCH') || {}).key });
+      if (posted && W.jQuery && W.jQuery.i18n) W.jQuery.i18n().load({ en: Object.fromEntries(Object.entries(tr).filter(([k]) => /^enchant-/.test(k) && !/-desc$/.test(k)).map(([k, n]) => [k, String(n).replace(/\$/g, '＄')])) });   // (texts mention these by name)
       for (const k of Object.keys(tr)) {
-        const id = Number((/^(?:card|artifact)-(\d+)$/.exec(k) || [])[1]);
-        if (id && own(id)) tr[k] = (isPoolId(id) ? poolText : mineText)(tr[k]); else if (/^enchant-gallery-.*-desc$/.test(k)) tr[k] = poolText(tr[k]);
+        const id = Number((/^(?:card|artifact)-(\d+)$/.exec(k) || [])[1]); const p = now.get(id);
+        if (id && isPoolId(id)) tr[k] = p && p.typed ? format(p.typed.text, p.typed) : format(tr[k], {}); else if (id >= 1e9) tr[k] = format(tr[k], post.has(id) ? {} : null);
+        else if (/^enchant-gallery-.*-desc$/.test(k)) { const x = posted && (posted.notes || {})[k.slice(8, -5).toUpperCase().replace(/-/g, '_')]; tr[k] = x ? format(x.text, x) : format(tr[k], {}); }
       }
-      for (const k of Object.keys(editorKeywords)) if (k.endsWith('-desc')) editorKeywords[k] = mineText(editorKeywords[k]);
+      for (const k of Object.keys(editorKeywords)) if (k.endsWith('-desc')) editorKeywords[k] = format(editorKeywords[k]);
       // (UC asks for a soul's texts by its name in small letters)
-      for (const s of [...gallerySouls, ...editorSouls]) { tr[`soul-${s.key.toLowerCase()}`] = s.name; tr[`soul-${s.key.toLowerCase()}-desc`] = mineText(s.text); }
+      for (const s of [...gallerySouls, ...editorSouls]) { tr[`soul-${s.key.toLowerCase()}`] = s.name; tr[`soul-${s.key.toLowerCase()}-desc`] = s.typed ? format(s.typed.text, s.typed) : format(s.text, s.pool ? {} : null); }
     } catch (e) { note('card texts not formatted', String(e)); }
   }
   // spells of several souls: [{ name, colors }]
@@ -1573,6 +1578,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     desync: 'The two games stopped matching, so the match was closed. It has no result.', crash: 'An effect stopped the match. It has no result.',
     left: 'This match was cancelled: both players were gone.', long: 'This match was open for too long and was closed.', gone: 'This match doesn\'t exist any more.',
     paused: 'Deltacards multiplayer is paused for now.', offline: 'The connection to the match was lost.', replaced: 'This match is open on another page.', over: 'The match has ended.', owner: 'This match was closed by the Wizascript team.',
+    cards: 'This match was closed: a deck had more blacklisted cards than it was searched with. It has no result.', noshow: 'Your opponent didn\'t show up, so this match was closed.',
   };
   const duel = duelRoom ? (() => {
     let room = isRoom(duelRoom) ? duelRoom : null; let net = null; let seat = 0; let setup = null; let done = null; let over = false;
@@ -1625,13 +1631,18 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     function haveSetup(s) { if (setup) return; setup = s; part.link.style.display = 'none'; part.form.style.display = 'none'; part.sub.textContent = `${s.names[seat]} vs ${s.names[1 - seat]}`; askPictures(s); done(s); }
     function stopped(why) {
       if (over || (why === 'over' && ended())) return; over = true; note('match closed', why); if (why !== 'replaced' && why !== 'offline') dropMatch(room); if (net) net.stop(); const text = WHY[why] || WHY.over;
-      if (!started) { setStage("This match can't start.", null); showError(text); for (const k of ['form', 'link']) part[k].style.display = 'none'; return; }
-      if (bar) bar.remove(); buildNotice(text);
+      if (!started) { setStage("This match can't start.", null); showError(text); for (const k of ['form', 'link']) part[k].style.display = 'none'; const err = document.getElementById('wzb-err'); if (err && setup && setup.pvp) err.after(onward(why)); return; }
+      if (bar) bar.remove(); buildNotice(text, why);
+    }
+    // From Deltacards PvP: the same search again, unless that wouldn't help.
+    function onward(why) {
+      const same = ['noshow', 'left', 'cards', 'desync', 'crash', 'long', 'offline'].includes(why); const a = el('a', { id: 'wzd-onward', class: 'btn btn-sm btn-primary', href: '/Play' }, same ? 'Search again' : 'Back to Play');
+      if (same) a.addEventListener('click', (ev) => { ev.preventDefault(); askFor('pvp-again', '/Play'); }); return a;
     }
     const ended = () => { try { return !!py && started && call('wz_duel_over'); } catch (e) { return false; } };
-    function buildNotice(text) {
+    function buildNotice(text, why) {
       document.body.append(el('div', { id: 'wzd-notice', style: 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;color:#fff;font:15px/1.5 sans-serif' },
-        el('div', { style: 'background:#111;border:2px solid #fff;padding:18px 22px;text-align:center;max-width:min(440px,90vw)' }, el('div', { style: 'margin-bottom:14px' }, text), el('a', { class: 'btn btn-sm btn-primary', href: '/GamesList' }, 'Return to Lobby'), ' ', el('a', { class: 'btn btn-sm btn-primary', href: '/' }, 'Return Home'))));
+        el('div', { style: 'background:#111;border:2px solid #fff;padding:18px 22px;text-align:center;max-width:min(440px,90vw)' }, el('div', { style: 'margin-bottom:14px' }, text), setup && setup.pvp ? onward(why) : el('a', { class: 'btn btn-sm btn-primary', href: '/GamesList' }, 'Return to Lobby'), ' ', el('a', { class: 'btn btn-sm btn-primary', href: '/' }, 'Return Home'))));
     }
     // a small line at the top: the other player is gone, or your own connection is
     let isOn = true; let isUp = true;
@@ -1669,10 +1680,11 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const s = await setupHere; setStage('Loading the cards…', 0.88);
       const wipe = (dir) => { for (const n of py.FS.readdir(dir)) if (n !== '.' && n !== '..') { const p = `${dir}/${n}`; if (py.FS.isDir(py.FS.stat(p).mode)) { wipe(p); py.FS.rmdir(p); } else py.FS.unlink(p); } };
       wipe('/dc/custom_content');
-      const got = mergeBundles(s.decks, seat); let shared = ''; const random = s.altgen ? await readRandom(got.random) : null;
+      if (s.pvp && await brokePromise(room, s.decks[1 - seat].deck)) { net.send({ t: 'bad', why: 'cards' }); return; }
+      const got = mergeBundles(s.pvp ? await withGalleryCards(W, s.decks) : s.decks, seat); let shared = ''; const random = s.altgen ? await readRandom(got.random) : null;
       duelBosses = got.bosses; const files_ = [...new Set(duelBosses.filter(Boolean).map((b) => b.id))].sort().map((id) => { py.FS.writeFile(`/dc/custom_content/boss_${id}.py`, BOSS_FILES[id]); return BOSS_FILES[id]; });
       if (duelBoss()) customLook = await resolveCustomLook(BOSS_LOOK[duelBoss().id], DEFAULT_ART_BASE, note);
-      if ((random && random.pool.length) || usesPool(got.decks) || duelBosses.some((b) => b && b.id === 'gallery')) { await prepareGallery(); shared = (await galleryFiles()).join('\n'); }
+      if ((random && random.pool.length) || usesPool(got.decks) || duelBosses.some((b) => b && b.id === 'gallery')) { await prepareGallery(); shared = (await galleryFiles()).join('\n') + (edits === '{}' ? '' : edits); }
       await py.runPythonAsync(DUEL_PY);
       if (random && random.records.length) shared += JSON.stringify(random.records.map((r) => [r.contentId, r.definition, r.implementation, r.wzRandom]));
       if (got.entities.length || (random && random.records.length)) await prepareEditorCards(null, got, random);
@@ -1681,7 +1693,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const st = JSON.parse(String(call('wz_editor_state'))); const decks = got.decks.map((d) => engineDeck(d, st.ids || {}, got.entities, st.skipped)); deckArt(decks[seat]);
       for (const d of [...got.entities, ...(random ? random.records : [])]) { const id = (st.ids || {})[d.contentId]; if (id != null) customIds.add(id); }
       const looks = {}; s.looks.forEach((l, i) => { const o = {}; if (l.level) o.level = l.level; if (l.avatar) o.avatar = { image: l.avatar, rarity: l.rarity }; if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, ' '), image: l.banner }; looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o; });
-      const files = [VERSION, 'random effects: both lists', engineId, SETUP_PY, MATCH_PY, DUEL_PY, WZ_IR_EXT_PY, shared, ...files_].join('\n');
+      const files = [__WZ_MATCH_ID__, 'random effects: both lists', engineId, SETUP_PY, MATCH_PY, DUEL_PY, WZ_IR_EXT_PY, shared, ...files_].join('\n');
       const r = JSON.parse(call('wz_duel_start', JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, random: random ? { pool: random.pool, ids: random.records.filter((r) => r.wzRandom).map((r) => r.contentId) } : null, watch: s.watch, waits: matchWaits('uc'), files })));
       call('wz_set_looks', JSON.stringify(looks)); mineAt.set(0, r.hash);
       engineReady = true; ready = true; stats.times.engineReady = Math.round(performance.now() - t0);
@@ -1749,7 +1761,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     }
     const watching = createDuelWatch({ W, note, send: (m) => !!net && net.up() && net.send(m), content: watchStuff, snapshot: (k) => JSON.parse(call('wz_duel_snapshot', k, spent())) });
     api.duel = () => ({ room, seat, started, over, moves: lastMine || 0, hash: mineAt.get(lastMine || 0), ended: ended(), afk: !!(eng && eng.afk), short: !!(eng && eng.short), watching: watching.counts() });
-    return { page, enter, prepare, command, withMine, saw, faced, isBoss: () => !!duelBosses[seat], link: () => (setup && setup.watch ? `${location.origin}/Spectate?wzWatch=${room}&seat=${seat}` : null), own: watching.own, pub: watching.pub };
+    return { page, enter, prepare, command, withMine, saw, faced, pvp: () => !!(setup && setup.pvp), isBoss: () => !!duelBosses[seat], link: () => (setup && setup.watch ? `${location.origin}/Spectate?wzWatch=${room}&seat=${seat}` : null), own: watching.own, pub: watching.pub };
   })() : null;
 
   // ---------- go ----------

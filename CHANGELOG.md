@@ -5,6 +5,8 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 ## 1.10.0
 
 ### New
+- **Deltacards PvP:** fight random players who have Wizascript. The button is on the **Play** page, with how many are searching. Pick a deck, press **Find an opponent** and do something else: the search goes on in the background, on every page. When somebody is found, you both have 30 seconds to enter. No rank, gold or XP.
+- **Deltacards PvP:** you only meet decks without cards from your **Blacklist** (and they without theirs). The window lets you allow a few. Decks with cards you made yourself are for the Custom page.
 - **Deltacards multiplayer:** play other Wizascript players with your Deltacards or real decks, custom cards included. On the **Custom** page, **Create game** has a new Game Type, **DELTACARDS**, and open rooms are in the same list as the game's. Both of you need a linked account. Matches are just for fun: no rank, gold or XP.
 - **Deltacards multiplayer:** before you press **Ready**, you can read the cards your opponent made. Their pictures stay hidden until you press **Show pictures**.
 - **Deltacards multiplayer:** turns last 1:30, as in the game. If you do nothing on the page for a whole turn, you're AFK: your turns last 10 seconds until you're back. If you leave or refresh, you can come back while your opponent is still there.
@@ -17,7 +19,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Spells with several souls:** in the editor, a spell's soul is now a list of ticks. A spell with more than one is a spell of each of them, and its name has all their colours.
 - **Test my Card:** tick a soul to play your deck as it.
 - **Deltacards Editor:** a new Quick block, "it's [your / the enemy's] turn". The game's cards that check this show it too.
-- **Deltacards Decks:** your custom cards on the game's own pages. On **Decks** and **Crafting**, the card icon next to the filters shows only your custom cards. On **Artifacts**, the **Deltacards** button adds your custom artifacts and quests to the list.
+- **Deltacards Decks:** your custom cards on the game's own pages. On **Decks** and **Crafting**, the card icon next to the filters shows only your custom cards. On **Artifacts**, the **Deltacards** button adds custom artifacts and quests to the list, also the ones that only come with a card.
 - **Deltacards Decks:** **DC**, next to your passive on the Decks page, switches to a **Deltacards deck** with its own save slots. Add custom cards and artifacts next to your own cards, with the usual limits. Your real decks are never changed.
 - **Deltacards Decks:** share a deck with a code that carries its custom cards, so other players can load it. You can also save a picture of the deck.
 - **Deltacards Decks:** the save slots, buttons and windows look and work like UnderScript's and the game's own.
@@ -28,7 +30,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **The Switch soul** (from the Card Gallery) is in the Decks page's soul list, with its 11 spells. Its passive: every 2 turns, the first monster you summon gets +1 ATK on the left or +1 HP on the right.
 - **Spells of two souls** from the gallery (Squeme, Grand Meal, Harsh Rain…) fit decks of either soul.
 - **Deltacards Decks:** hover a custom card in your deck, or its name in a card's text, to see the full card, as with the game's own cards.
-- **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, `{Card name}` for a card, `_text_` to underline, `[[text]]` for Switch, and `\word` to leave a word alone. It works in decks, in matches and in the editor's preview.
+- **Custom card text:** plain words get the game's look, with the same rules as Patch Maker: G, cost, ATK, HP and DMG in colour, keywords and tribes underlined, `{Card name}` for a card, `_text_` to underline, `[[text]]` for Switch, and `\word` to leave a word alone. It works in decks, in matches and in the editor's preview. Gallery cards look the same in the gallery and in the game, also after an edit.
 - **Legacy Boss Mode:** the deck list shows each deck in its soul's colour.
 - **Legacy Boss Mode:** fight bosses with your Deltacards decks. They come first in the deck list. If a custom card can't be loaded, the match says which one instead of starting.
 - **Deltacards Editor:** make your own cards, artifacts, quests and enchantments with blocks, one power per tab, checked by the engine. Open it with **DCE** in the footer, or F8 (right-click **DCE** to turn the editor off). **Find a card** shows any game card as blocks to copy, and **Test my Card** plays your cards against a CPU.

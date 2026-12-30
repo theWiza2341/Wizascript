@@ -5,29 +5,20 @@
 import { fitText, tile, checkFrameImages, whenFontsReady, TILE_CSS } from '../../card-maker/gallery/render.js';
 import { cleanDef, heart, isSoul, numericId, soulId, STANDARD_SOULS } from '../content.js';
 import { galleryPictures } from '../collection.js';
+import { readText, typedText } from '../text-pieces.js';
 import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from './pictures.js';
 
 const words = (c) => c.toLowerCase().replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
 // Text with the game's codes ({{KW:MAGIC}}, {{STATS:1|2}}) -> as a player would type it, which the gallery's tiles can draw.
-export function plainCodes(text, nameOf = () => null) {
-  let t = String(text || ''); const code = (m, c) => {
-    const [, key, , rest] = /^([A-Z_]+)(:([\s\S]*))?$/.exec(c) || []; const a = String(rest || '').split('|');
-    if (key === 'KW' || key === 'TRIBE') return words(a[0].replace(/^WZ_/, '').replace(/^QUEST_/, '')) + (key === 'TRIBE' && a[1] === '2' ? 's' : '');
-    if (key === 'STATS') return a.join('/'); if (key === 'GOLD') return 'G'; if (key === 'COST') return 'cost'; if (/^(ATK|HP|DMG|KR)$/.test(key || '')) return key;
-    if (key === 'SWITCH_LEFT' || key === 'SWITCH_RIGHT') return `[[${a.slice(1).join('|')}]]`; if (key === 'STYLE') return a.slice(1).join('|');
-    if (key === 'RARITY' || key === 'SOUL') return /override=DT/.test(c) ? 'DT' : a[0]; if (key === 'CARD') return `{${nameOf(Number(a[0])) || 'a card'}}${a[1] === '2' ? 's' : ''}`;
-    if (key === 'ARTIFACT') return `_${nameOf(Number(a[0])) || 'an artifact'}_`; if (key === 'ENCHANT') return `_${words(a[0].replace(/^GALLERY_/, ''))}_`; return '';
-  };
-  for (let i = 0; i < 4 && /\{\{[^{}]*\}\}/.test(t); i++) t = t.replace(/\{\{([^{}]*)\}\}/g, code);
-  return t;
-}
+// nameOf(id, 'card' | 'thing'): what a card or artifact is called. own: { keywords, tribes } made in the editor.
+export const plainCodes = (text, nameOf, own) => typedText(readText(text, { nameOf, own }));
 
 // cards: what the room gave ([{ contentId, kind, definition }]). artOf(picture id) -> address, or null.
 function part(W, card, cards, artOf) {
-  const d = cleanDef(card.definition || {}); const known = new Map(cards.map((c) => [numericId(c.contentId), cleanDef(c.definition || {}).name]));
-  const name = (id) => known.get(id) || ((Array.isArray(W.allCards) ? W.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null; const soul = card.kind === 'artifact' && d.wzSoul; const pic = d.wzGallery ? d.image && d.image.assetId : pictureOf(d);
+  const d = cleanDef(card.definition || {}); const known = new Map(cards.map((c) => [numericId(c.contentId), cleanDef(c.definition || {}).name])); const own = { keywords: (d.wzKeywords || []).map((k) => k.name), tribes: (d.wzCustomTribes || []).map((t) => t.name) };
+  const name = (id, as) => known.get(id) || (as === 'thing' ? {} : (Array.isArray(W.allCards) ? W.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null; const soul = card.kind === 'artifact' && d.wzSoul; const pic = d.wzGallery ? d.image && d.image.assetId : pictureOf(d);
   const colorOf = (s) => (STANDARD_SOULS.includes(s) ? s : ((cards.find((c) => c.contentId === s && isSoul(c)) || {}).definition || { wzSoul: {} }).wzSoul.color); const souls = card.kind === 'spell' ? (d.wzSouls || [d.soulId]).filter(Boolean).map((s) => colorOf(soulId(s) || s)) : [];
-  return { type: { monster: 'Monster', spell: 'Spell', enchantment: 'Enchantment' }[card.kind] || 'Artifact', name: d.name, desc: plainCodes(d.description, name), rarity: soul ? 'SOUL' : d.rarity, cost: d.cost, atk: d.attack, hp: d.hp, soul: souls[0], souls,
+  return { type: { monster: 'Monster', spell: 'Spell', enchantment: 'Enchantment' }[card.kind] || 'Artifact', name: d.name, desc: plainCodes(d.description, name, own), rarity: soul ? 'SOUL' : d.rarity, cost: d.cost, atk: d.attack, hp: d.hp, soul: souls[0], souls,
     art: pic ? artOf(pic) || HIDDEN_ART : soul ? heart(d.wzSoul.color) : d.image && d.image.source === 'existing' ? `/images/${card.kind === 'artifact' ? 'artifacts' : 'cards'}/${encodeURIComponent(d.image.name)}.png` : HIDDEN_ART,
     tribes: (d.tribes || []).map((t) => ({ icon: `/images/tribes/${t}.png`, name: words(t) })), more: [...(d.wzCustomTribes || []).map((t) => `Tribe: ${t.name}`), ...(d.wzKeywords || []).filter((k) => k.text).map((k) => `${k.name}: ${plainCodes(k.text, name).replace(/[{}_]|\[\[|\]\]/g, '')}`)] };
 }

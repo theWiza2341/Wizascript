@@ -13,9 +13,10 @@
 //   - "blocks": sent from the Deltacards Editor (post.blocks). They become records like your own cards, with new ids made from
 //     the post and the card (galleryId): the same for everyone, and never the ones their author's own copy has.
 // The owner's marks (part.dc) say what a card may be used for. A pool card without marks: by its rarity (marksOf).
-import { GALLERY_RAW as RAW, UUID, cleanDef, eachNamed, isPoolId, isPoolSoul, numericId, readDb, readFile, readPool, soulId, soulKey, soulSprite } from './content.js';
+import { GALLERY_RAW as RAW, UUID, cleanDef, dropSoulNames, eachNamed, isPoolId, isPoolSoul, numericId, readDb, readFile, readPool, soulId, soulKey, soulSprite } from './content.js';
 import { pictureBlob } from './pictures.js';
 import { postPack } from './submit.js';
+import { nameKey, plainName } from './text-pieces.js';
 
 const KEY = 'underscript.plugin.Wizascript.deltacards.blacklist';
 const OLD_KEY = 'underscript.plugin.Wizascript.deltacards.collection';   // the first 1.10.0 test builds: the posts a player had added
@@ -53,6 +54,36 @@ const splitKey = (art) => { const m = /^([0-9a-z]{3,8})-(\d{1,2})(?:-|$)/.exec(a
 export function poolPicture(index, art) {
   const k = splitKey(art); if (!k) return null; const p = index && index.posts.get(k[0]); const x = p && p.parts[k[1]];
   return x && (x.art || !x.picture || x.type === 'Enchantment') ? artUrl(x.art) : `${RAW}art/${k[0]}-${k[1]}.png`;
+}
+// ---- those cards as their posts are now ----
+// view.json says what they were when they were made for the engine. The post counts: its name, text, numbers and rarity, so a change
+// the gallery team accepts shows on the card at once, everywhere. (What the card does only changes when it's made again.) A card
+// without a post stays as it was.
+// typed: { text, names, was }: its text as it's written in the post, and what the names in it are, for card-text.js.
+const RARE = /^(?:(BASE|DELTARUNE|UTY)_)?(BASE|COMMON|RARE|EPIC|LEGENDARY|DETERMINATION|TOKEN)$/;
+const named = (p) => p.type === 'Artifact' || p.type === 'Enchantment';   // (the game underlines these, a card's name is blue)
+export function asPosted(view, index) {
+  if (!view || !index || view.posted) return view;
+  const ids = new Map([...view.cards, ...view.artifacts].map((c) => [splitKey(c.art), c.id]).filter(([k]) => k).map(([k, id]) => [k.join('-'), id])); const of = (art) => { const k = splitKey(art); const post = k && index.posts.get(k[0]); const part = post && post.parts[k[1]]; return part && part.desc !== undefined && !part.picture ? { post, part, n: k[1] } : null; };
+  const codes = new Map(Object.entries(view.text || {}).filter(([k]) => /^enchant-/.test(k) && !/-desc$/.test(k)).map(([k, n]) => [nameKey(n), k.slice(8).toUpperCase().replace(/-/g, '_')]));
+  const names = (post, part) => post.parts.flatMap((x, n) => (x === part || !x.name ? [] : [{ name: plainName(x.name), underline: named(x), id: ids.get(`${post.id}-${n}`) || null, code: (x.type === 'Enchantment' && codes.get(nameKey(x.name))) || null }]));
+  const typed = (x, was) => ({ text: String(x.part.desc || ''), names: names(x.post, x.part), was: was || '' }); const num = (v, was, min = 0) => (Number.isInteger(v) && v >= min && v <= 99 ? v : was);
+  const cards = view.cards.map((c) => {
+    const x = of(c.art); if (!x || (x.part.type === 'Spell') !== (c.typeCard === 1)) return c; const { part } = x; const o = { ...c, name: plainName(part.name) || c.name, typed: typed(x, c.text), cost: num(part.cost, c.cost) };
+    if (o.souls && o.souls.length > 1) o.typed.text = dropSoulNames(o.typed.text); if (c.attack != null) { o.attack = num(part.atk, c.attack); o.hp = num(part.hp, c.hp, 1); }
+    const [, set, tier] = RARE.exec(part.rarity || '') || []; if (tier && (tier === 'TOKEN') === (c.rarity === 'TOKEN')) { o.rarity = tier; if (set) o.extension = set; } return o;
+  });
+  const artifacts = view.artifacts.map((a) => { const x = of(a.art); return x && x.part.type === 'Artifact' ? { ...a, name: plainName(x.part.name) || a.name, typed: typed(x, a.text) } : a; });
+  const souls = (view.souls || []).map((s) => { const x = s && of(s.art); return x ? { ...s, typed: typed(x, s.text) } : s; });
+  // the enchantments have no number of their own: by name, in the posts these cards are from
+  const notes = {}; for (const id of new Set([...ids.keys()].map((k) => k.replace(/-\d+$/, '')))) { const post = index.posts.get(id); for (const part of post ? post.parts : []) { const code = part.type === 'Enchantment' && !part.picture && codes.get(nameKey(part.name)); if (code && !notes[code]) notes[code] = typed({ post, part }); } }
+  return { ...view, cards, artifacts, souls, notes, posted: true };
+}
+// What of that the engine has to know (match.py wz_pool_edits): { card number: { cost, attack, hp, rarity, extension } }, only what's different
+export function poolEdits(view, posted) {
+  const out = {}; const was = new Map(view.cards.map((c) => [c.id, c]));
+  for (const c of posted.cards) { const d = {}; for (const k of ['cost', 'attack', 'hp', 'rarity', 'extension']) if (c[k] !== undefined && c[k] !== was.get(c.id)[k]) d[k] = c[k]; if (Object.keys(d).length) out[c.id] = d; }
+  return out;
 }
 // The souls that come with these cards (Switch): Map("post-n" -> its picture at a soul's size), for poolSouls. want(key): only these.
 export async function poolSoulPictures(view, index, want = () => true) {
@@ -117,7 +148,7 @@ export function galleryCards(view, index) {
 // ---- everything together ----
 // pictures are addresses, so they're only loaded where they're shown.
 // -> { records: your own cards + the gallery's with blocks, assets: your own pictures, pics: Map(picture id -> address) of the gallery's,
-//      pool: poolItems, black: your Blacklist, index, view }
+//      pool: poolItems, black: your Blacklist, index, view: as their posts are now }
 // gallery false: only your own (index and view are null), so nothing is downloaded.
 export async function readAll(W, gallery = true) {
   const [db, view, index] = await Promise.all([readDb(W), gallery ? readPool() : null, gallery ? galleryIndex() : null]);
@@ -125,7 +156,7 @@ export async function readAll(W, gallery = true) {
   const posts = index ? [...index.posts.values()].filter(hasBlocks).sort((a, b) => (a.id < b.id ? -1 : 1)) : [];
   let i = 0; const read = new Map(); await Promise.all(Array.from({ length: 6 }, async () => { while (i < posts.length) { const p = posts[i++]; try { read.set(p.id, await postRecords(p)); } catch (e) { console.warn('[Wizascript] A gallery post could not be used.', p.id, e); } } }));
   for (const p of posts) { const x = read.get(p.id); if (x) { records.push(...x.records); for (const [id, u] of x.pictures) pics.set(id, u); } }
-  return { records: [...mine, ...records], assets: (db && db.assets) || [], pics, pool: poolItems(view, index), black: readBlacklist(), index, view };
+  return { records: [...mine, ...records], assets: (db && db.assets) || [], pics, pool: poolItems(view, index), black: readBlacklist(), index, view: asPosted(view, index) };
 }
 // Can this card go in a deck? (your own: yes; a gallery card: when it may be, and isn't on your Blacklist)
 // -> a function; its .black(id) says whether the Blacklist is why

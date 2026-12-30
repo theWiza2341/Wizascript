@@ -127,7 +127,7 @@ export function createOwnEdits(ctx) {
       const now = edits();
       title.replaceChildren(...(now.title && now.title !== r.post.title && r.post.kind === "set" ? [h("div", { class: "wz-gl-pair" }, h("div", { class: "what" }, h("b", { text: "Set name: " }), h("del", { text: r.post.title }), " → ", h("ins", { text: now.title })))] : []));
       r.post.parts.forEach((c, i) => whats[i].replaceChildren(...(!now.parts[i] ? [h("span", { class: "dim", text: "No change" })] : [...diff(c, ctx.editedPart(c, now.parts[i])), now.parts[i].art ? h("div", {}, h("b", { text: "New art" })) : null,
-        c.dc && c.dc.id && (now.parts[i].desc !== undefined) ? h("div", { class: "wz-gl-blockwarn", text: "⚠ This card is played with its own blocks. A new text doesn't change what it does." }) : blocks && blocks.has(`${x.id}:${i}`) && (ed || (g.sigs && g.sigs[i])) ? h("div", { class: "wz-gl-blockwarn", text: "⚠ This card has block code, written for how it is now. If you accept, check its blocks." }) : null].filter(Boolean))));
+        c.dc && c.dc.id && (now.parts[i].desc !== undefined) ? h("div", { class: "wz-gl-blockwarn", text: "⚠ This card is played with its own blocks. A new text doesn't change what it does." }) : blocks && blocks.has(`${x.id}:${i}`) && (ed || (g.sigs && g.sigs[i])) ? h("div", { class: "wz-gl-blockwarn", text: "⚠ This card is played in matches. Its name, text and numbers change there too. What it does only changes when it's made again." }) : null].filter(Boolean))));
     };
     const draw = () => {
       const now = edits(), after = r.post.parts.map((c, i) => ctx.editedPart(c, now.parts[i])), cards = ed ? ctx.onCards(ed, r.post, { artOnly: true, live, zoom: 1.1 }) : after.map((c) => h("div", { class: "wz-gl-zoom" }, tile(c, after)));

@@ -167,9 +167,10 @@ const GUIDES = {
     summary: "Custom UC content, run in your browser by rashidsh's Deltacards engine. One switch turns all of it on.",
     points: () => [
       '<b>Deltacards Decks</b>: press <b>DC</b> on the Decks page and build a deck with every card in the Card Gallery, and with cards you made.',
+      '<b>Deltacards PvP</b>: fight random players. The button is on the Play page.',
       '<b>Legacy Boss Mode</b>: fight UC\'s old monthly bosses again, with your own decks.',
       '<b>Deltacards Editor</b>: make your own cards with blocks, then try them in a test match. Not for you? Right-click <b>DCE</b> in the footer to turn it off.',
-      '<b>Multiplayer</b>: on the Custom page, <b>Create game</b> with Game Type <b>DELTACARDS</b>. You need a linked account. With Legacy Boss Mode on, you can host a game as a boss.',
+      '<b>Playing with a friend</b>: on the Custom page, <b>Create game</b> with Game Type <b>DELTACARDS</b>. You need a linked account. With Legacy Boss Mode on, you can host a game as a boss.',
       '<b>Blacklist</b>: for gallery cards you don\'t want to play with. They\'re gone from your Decks page, and random effects don\'t make them. The button is in the gallery\'s <b>Browse</b>, on <b>Crafting</b> (click the card) and <b>Artifacts</b> (click CUSTOM), and on the screen after a match.',
       '<b>Watching</b>: live matches are on the home page. Click a player to watch their side. Only their friends see their hand. <b>Let Others Watch</b> on the Deltacards tab turns it off for your own matches.',
       'Nothing here is sent to Undercards, and nothing counts for quests, Elo or rewards.',
@@ -190,6 +191,18 @@ const GUIDES = {
     ].concat(settingOn("deltacards.editor.advanced", false) ? [
       '<b>Mode: Advanced</b> writes cards in Deltacards Python. Cards that can be blocks become normal cards; the rest stay single player.'
     ] : [])
+  },
+  dcPvp: {
+    tab: "Deltacards",
+    pages: "the Play page; the search goes on in the background, on every page",
+    summary: "Matches against random players with Wizascript, with your real decks or Deltacards decks. No Elo, no quests, no rewards.",
+    points: () => [
+      'Press <b>Deltacards PvP</b> on the Play page and pick a deck. Decks with cards you made yourself are for the Custom page: here everybody only plays cards from the game and the Card Gallery.',
+      'You can do other things while you wait: fight a boss or the CPU, build a deck, watch a match. During matches against other players the search is paused.',
+      'You\'re only paired when neither deck has a card from the other player\'s <b>Blacklist</b>. In the search window you can allow a few.',
+      'When somebody is found you both have 30 seconds to press <b>Enter Match</b>. It ends by itself after 30 minutes away from the game.',
+      'You need a linked Undercards account. The first time, the window shows how.'
+    ]
   },
   dcDecks: {
     tab: "Deltacards",

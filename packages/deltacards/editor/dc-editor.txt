@@ -3146,7 +3146,7 @@ function wzMakeQol(W, X) {
   const STANDARD_SOULS = ['DETERMINATION', 'BRAVERY', 'JUSTICE', 'KINDNESS', 'PATIENCE', 'INTEGRITY', 'PERSEVERANCE'];
   const hex = (c) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toLowerCase() : '#ffffff');
   // inside a text code like {{CARD:12|1}}: nothing that could end a quote or call something ({{SWITCH…}} holds plain text)
-  const cleanText = (t) => String(t ?? '').slice(0, 2000).replace(/{{([^{}]*)}}/g, (m, c) => (/^SWITCH_/.test(c) ? m.replace(/["`\\]/g, '') : `{{${c.replace(/['"`\\()=;&<>]/g, '')}}}`));
+  const cleanText = (t) => String(t ?? '').slice(0, 2000).replace(/{{([^{}]*)}}/g, (m, c) => (/^SWITCH_/.test(c) ? m.replace(/["`\\]/g, '') : `{{${c.split('|').map((x) => (/^override=/.test(x) ? `override=${x.slice(9).replace(/["`\\=<>]|&(?! )/g, '')}` : x.replace(/['"`\\()=;&<>]/g, ''))).join('|')}}}`));
   const cleanName = (t, max = 60) => String(t ?? '').replace(/[<>"{}]/g, '').trim().slice(0, max);
   const whole = (n, lo, hi, other) => (Number.isInteger(n) ? Math.max(lo, Math.min(hi, n)) : other);
   function cleanDef(d) {

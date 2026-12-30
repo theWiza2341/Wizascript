@@ -9,14 +9,9 @@ import { registerSettingWidget } from "../core/setting-widgets.js";
 import { isBossPage, isWatchPage } from "../core/boss-page.js";
 import { matchesPage } from "../core/page-match.js";
 import { toastClick } from "../core/toast.js";
+import { askFor } from "./ask.js";
 
 const SHOWN = "wizascript.deltacards.welcome";
-// Another page that should open something by itself when it's there (its own script asks with askedFor).
-const ASK = "wizascript.deltacards.open";
-const askFor = (what, page) => { try { sessionStorage.setItem(ASK, what); } catch (e) { /* they press the button themselves */ } location.href = page; };
-export function askedFor(what) {
-  try { if (sessionStorage.getItem(ASK) !== what) return false; sessionStorage.removeItem(ASK); return true; } catch (e) { return false; }
-}
 
 const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
 
@@ -26,7 +21,7 @@ export function initDeltacardsSwitch() {
   const draw = (on) => {
     if (!note) return;
     note.style.display = on === before ? "none" : "";
-    const with_ = [["dcDecks", "decks"], ["bossMode", "bosses"], ["dcEditor", "the editor"], ["cardMaker", "the Card Gallery"]].filter(([id]) => isPluginEnabled(id)).map(([, name]) => name);
+    const with_ = [["dcDecks", "decks"], ["dcPvp", "random opponents"], ["bossMode", "bosses"], ["dcEditor", "the editor"], ["cardMaker", "the Card Gallery"]].filter(([id]) => isPluginEnabled(id)).map(([, name]) => name);
     note.firstChild.textContent = on ? `Refresh to start. Comes with ${list(with_)}.` : "Refresh to turn it off.";
   };
   onPluginToggled("deltacards", (on) => {
@@ -50,10 +45,11 @@ export function initDeltacardsWelcome(plugin, open) {
   const seen = () => GM_setValue(SHOWN, true); const button = (text, fn) => ({ text, className: "dismiss", ...toastClick(() => { seen(); fn(); }) });
   plugin.toast({
     title: "Deltacards is on",
-    text: "Where do you want to start? You can also play others on the Custom page.",
+    text: "Where do you want to start? To play with a friend, go to the Custom page.",
     className: "dismissable",
     buttons: [
       isPluginEnabled("dcDecks") && button("Build a deck", () => askFor("deck", "/Decks")),
+      isPluginEnabled("dcPvp") && button("Find an opponent", () => askFor("pvp", "/Play")),
       isPluginEnabled("bossMode") && button("Fight a boss", () => askFor("bosses", "/Play")),
       open.gallery && button("See the cards", open.gallery),
       open.editor && button("Make a card", open.editor)

@@ -4,12 +4,13 @@
 //   gather(W, contentId): one of your cards, and what it needs, as parts for the gallery's Submit. Each part is an
 //     ordinary gallery card (its text the way the gallery writes it) plus blocks: { id, text, at, entities, pictures }.
 //   mergeBlocks(parts): the blocks of a whole entry, for the upload.
-//   postPack(post, blocks): the cards of a post for the engine. What the post shows counts: its names, stats, rarity, art and
-//     (when it was changed since) text go over what the blocks came with, so an edited post plays as it looks.
+//   postPack(post, blocks): the cards of a post for the engine. What the post shows counts: its names, texts, stats, rarity and
+//     art go over what the blocks came with, so a card looks the same in the game as in the gallery, also after an edit.
 
 import { cleanDef, eachNamed, isIcon, isReady, isSoul, neededRecords, numericId, readDb, STANDARD_SOULS, heart, UUID } from "./content.js";
 import { plainCodes } from "./duel/cards.js";
 import { canHaveTheme, isTheme } from "./theme.js";
+import { nameKey, plainName, readText, singulars, typedText } from "./text-pieces.js";
 import { ART, loadImg, partFromRaw } from "../card-maker/gallery/parts.js";
 
 const TYPE = { monster: "Monster", spell: "Spell", artifact: "Artifact", enchantment: "Enchantment" };
@@ -38,7 +39,7 @@ export async function gather(W, contentId) {
   const seen = [main, ...need.filter((r) => r !== main && !r.wzHelperOf && !isSoul(r))];
   if (seen.length > SET_MAX) throw new Error(`That's ${seen.length} cards together, and a set can have ${SET_MAX}.`);
   const names = new Map(need.map((r) => [numericId(r.contentId), r.definition.name]));
-  const name = (id) => names.get(id) || ((Array.isArray(W.allCards) ? W.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null;
+  const name = (id, as) => names.get(id) || (as === "thing" ? {} : (Array.isArray(W.allCards) ? W.allCards : []).find((c) => (c.fixedId || c.id) === id) || {}).name || null;
   const blobOf = (id) => ((db.assets || []).find((a) => a && a.assetId === id) || {}).blob || null;
   const picture = (r) => { const im = r.definition.image; if (!im) return null; if (im.source === "client") { const b = blobOf(im.assetId); return b ? URL.createObjectURL(b) : null; } return im.source === "existing" ? `/images/${r.kind === "artifact" ? "artifacts" : "cards"}/${encodeURIComponent(im.name)}.png` : null; };
   const colorOf = (s) => { if (STANDARD_SOULS.includes(s)) return s; const r = all.find((x) => x.contentId === s && isSoul(x)); return r ? cleanDef(r.definition).wzSoul.color : null; };
@@ -51,7 +52,7 @@ export async function gather(W, contentId) {
     for (const t of d.tribes || []) try { tribes.push({ name: words(t), icon: await png(`/images/tribes/${t}.png`, 32, 32) }); } catch (e) { /* no icon */ }
     for (const t of d.wzCustomTribes || []) if (isIcon(t.icon)) try { tribes.push({ name: t.name, icon: await png(t.icon, 32, 32) }); } catch (e) { /* no icon */ }
     const souls = r.kind === "spell" ? (d.wzSouls || [d.soulId]).filter(Boolean).map(colorOf).filter(Boolean) : [];
-    const plain = souls.length === 1 && STANDARD_SOULS.includes(souls[0]); const desc = plainCodes(d.description, name).trim().slice(0, 600);
+    const plain = souls.length === 1 && STANDARD_SOULS.includes(souls[0]); const own = { keywords: (d.wzKeywords || []).map((k) => k.name), tribes: (d.wzCustomTribes || []).map((t) => t.name) }; const desc = plainCodes(d.description, name, own).trim().slice(0, 600);
     const part = await partFromRaw({ type, name: d.name, desc, cost: d.cost, atk: d.attack, hp: d.hp, soul: plain ? souls[0] : null, tribes, image: src,
       rarity: soul ? "SOUL" : type === "Enchantment" ? null : type === "Artifact" ? d.rarity : `${d.wzExtension || "BASE"}_${d.rarity}` }, { source: "deltacards", from: "Deltacards Editor", editorGroup: "Your cards" });
     if (/^blob:/.test(src || "")) URL.revokeObjectURL(src);
@@ -75,17 +76,24 @@ export function mergeBlocks(parts) {
   return { cards, texts: parts.map((p) => (p.blocks ? p.blocks.text : null)), entities: [...all.values()], pictures: Object.fromEntries(Object.entries(pictures).filter(([id]) => used.has(id))) };
 }
 
-const unmarked = (t) => String(t || "").replace(/\{#?[A-Za-z0-9]+[;|]([^{}]*)\}/g, "$1").replace(/\{([^{}]*)\}/g, "$1").replace(/\[\[([^\]]*)\]\]/g, "$1").replace(/_([^_\n]+)_/g, "$1").replace(/\\(?=[A-Za-z0-9-])/g, "");
+// A post's text for the game (card-text.js reads its marks there too): the names of the post's other cards become codes with
+// their numbers, as two posts can have a card of the same name. ids: the post's parts' card ids.
+function postText(post, i, ids, kinds) {
+  const others = post.parts.map((p, n) => ({ name: plainName(p.name), underline: p.type === "Artifact" || p.type === "Enchantment", n })).filter((o) => o.n !== i && o.name);
+  const code = (p) => { if (p.code) return null; const forms = singulars(p.s), o = others.find((x) => forms.includes(nameKey(x.name)) && ids[x.n] && x.underline === (p.as === "thing")); if (!o || kinds.get(ids[o.n]) === "enchantment") return null; return `{{${o.underline ? "ARTIFACT" : "CARD"}:${numericId(ids[o.n])}|1|override=${p.s}}}`; };
+  return typedText(readText(post.parts[i].desc, { names: others }), code);
+}
 // -> { entities (cleaned: they came from someone else), pictures: { asset id: address }, cards: [ids the post shows] }
 export function postPack(post, blocks) {
   const ids = blocks.cards || [], pictures = { ...blocks.pictures }; const num = (v, was) => (Number.isInteger(v) ? v : was);
   // A card that was renamed since is still the one the others mean.
   const renamed = new Map(ids.map((id, i) => { const e = (blocks.entities || []).find((x) => x.contentId === id); return e && post.parts[i] && e.definition.name !== post.parts[i].name ? [String(e.definition.name).trim().toLowerCase(), post.parts[i].name] : null; }).filter(Boolean));
   const program = (impl) => { if (!renamed.size) return impl; const c = JSON.parse(JSON.stringify(impl)); eachNamed(c, (node, n) => renamed.get(n.trim().toLowerCase())); return c; };
+  const kinds = new Map((blocks.entities || []).map((e) => [e.contentId, e.kind]));
   const entities = (blocks.entities || []).map((e) => {
     const d = { ...e.definition }, i = ids.indexOf(e.contentId), p = i >= 0 ? post.parts[i] : null;
     if (p) {
-      d.name = p.name; if (p.desc !== (blocks.texts || [])[i]) d.description = unmarked(p.desc);
+      d.name = p.name; d.description = postText(post, i, ids, kinds);
       if ("cost" in d) d.cost = num(p.cost, d.cost); if ("attack" in d) d.attack = num(p.atk, d.attack); if ("hp" in d) d.hp = num(p.hp, d.hp);
       const [, set, level] = /^(?:([A-Z]+)_)?([A-Z]+)$/.exec(p.rarity || "") || []; if (level && level !== "SOUL" && "rarity" in d) { d.rarity = level; if (set && e.kind !== "artifact") d.wzExtension = set; }
       if (e.kind === "spell" && !(p.souls || []).length && STANDARD_SOULS.includes(p.soul)) { d.soulId = p.soul; delete d.wzSouls; }

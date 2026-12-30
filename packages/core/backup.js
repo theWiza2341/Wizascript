@@ -41,8 +41,8 @@ const SKIP_GM = new Set(["wizascript.migration.v150", "wizascript.lastSeenVersio
   "wizascript.self"]);
 // Display-only rows on the Wizascript section itself.
 // ...and dev11's reviewer key setting, if one is still lying around.
-// 1.10.0 Deltacards Decks: which player was last seen here and the copy of the gallery card list (the decks themselves, deltacards.decks.saved, are backed up), and the notes about the match engine saved in this browser.
-const SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey", "deltacards.decks.me", "deltacards.decks.pool", "deltacards.savedEngine.", "bossMode.noLook"];
+// 1.10.0 Deltacards Decks: which player was last seen here and the copy of the gallery card list (the decks themselves, deltacards.decks.saved, are backed up), and the notes about the match engine saved in this browser. The match you're in right now (its seat is a secret).
+const SKIP_LS_PREFIXES = ["about.", "backup.", "cardMaker.galleryReviewerKey", "deltacards.decks.me", "deltacards.decks.pool", "deltacards.savedEngine.", "deltacards.duel.match", "bossMode.noLook"];
 
 function isBackedUpLsKey(key) {
   if (!key.startsWith(LS_PREFIX)) return false;

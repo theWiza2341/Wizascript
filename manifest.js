@@ -20,7 +20,7 @@ import { initTierList } from "./packages/misc/tier-list/index.js";
 import { initCardMaker } from "./packages/card-maker/index.js";
 import { initFloweryMode } from "./packages/flowery-mode/index.js";
 import { initBossMode } from "./packages/boss-mode/index.js";
-import { initDeltacards, initDeltacardsDecks, initDeltacardsLobby } from "./packages/deltacards/index.js";
+import { initDeltacards, initDeltacardsDecks, initDeltacardsLobby, initDeltacardsPvp } from "./packages/deltacards/index.js";
 import { shareFaced } from "./packages/deltacards/duel/faced-view.js";
 import { initUsageStats } from "./packages/usage-stats/index.js";
 import { initMisc } from "./packages/misc/index.js";
@@ -45,7 +45,7 @@ import { initController } from "./packages/controller/index.js";
 // Settings layout (see packages/core/plugins.js; 1.10.0 moved Miscellaneous to its own tab and added Deltacards):
 //   General tab     - "Plugins" list + "Deltacards (Custom UC Content)" (Enable Deltacards) + "Wizascript" (version, changelog)
 //   Miscellaneous   - the small extras (Notepad, Card Tags, Cosmetic Wishlist, Card History, Bog)
-//   Deltacards      - only while Enable Deltacards is on: Deltacards Decks, Legacy Boss Mode, Deltacards Editor (+ their options)
+//   Deltacards      - only while Enable Deltacards is on: Deltacards Decks, Deltacards PvP, Legacy Boss Mode, Deltacards Editor (+ their options)
 //                     (UnderScript names it "Wizascript"; core/tab-bar.js renames it; on UnderScript 0.64 it also adds paging arrows, 0.65+ has its own)
 //   one tab per ENABLED plugin, in the order registered below
 //   Keybinds tab    - only while a keybind-using plugin is enabled
@@ -77,6 +77,7 @@ bootstrap(plugin => {
   initBossMode(plugin); // "Legacy Boss Mode" on the Deltacards tab (1.10.0)
   initDeltacards(plugin); // the Deltacards Editor, and the first steps after turning Deltacards on (1.10.0)
   initDeltacardsLobby(plugin); // Deltacards rooms on the Custom page (1.10.0)
+  initDeltacardsPvp(plugin); // Deltacards PvP, random opponents (1.10.0)
   initDeltacardsDecks(plugin); // your cards on the Decks, Crafting and Artifacts pages (1.10.0)
   initUsageStats(plugin);
   const miscSettings = initMisc(plugin);

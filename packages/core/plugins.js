@@ -159,6 +159,15 @@ export const PLUGINS = [
     note: "Custom cards on Decks, Crafting and Artifacts, and decks to play them in."
   },
   {
+    id: "dcPvp",
+    tab: "Deltacards",
+    parent: "deltacards",
+    startsOn: true,
+    name: "Deltacards PvP",
+    key: "deltacards.pvp.enabled",
+    note: "Fight random players with your decks. The button is on the Play page."
+  },
+  {
     // Shown as "Legacy Boss Mode" since 1.10.0 (UC's old monthly bosses); same key, so nobody's toggle resets.
     id: "bossMode",
     tab: "Deltacards",
@@ -211,6 +220,10 @@ const SUB_SETTINGS = {
   dcDecks: [
     { key: "deltacards.decks.startEmpty", name: "Start New Deltacards Decks Empty",
       note: "Off: a new Deltacards deck starts as a copy of your real deck.", default: false }
+  ],
+  dcPvp: [
+    { key: "deltacards.pvp.message", name: "Opponent Found: Only a Message",
+      note: "Off: a window in the middle of the page.", default: false }
   ]
 };
 

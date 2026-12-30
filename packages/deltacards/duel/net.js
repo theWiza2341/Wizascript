@@ -5,8 +5,9 @@
 // adds the dice; nothing here goes to Undercards.
 import { authed, server } from '../../core/account.js';
 import { storedOn } from '../../core/stored.js';
-import { cleanDef, eachNamed, half, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, soulId, soulKey } from '../content.js';
-import { deckCheck, randomList, settleNames } from '../collection.js';
+import { UUID, cleanDef, eachNamed, half, isPoolId, isPoolSoul, isReady, isSoul, neededRecords, readPool, soulId, soulKey } from '../content.js';
+import { asPosted, deckCheck, galleryCards, galleryIndex, poolEdits, randomList, readAll, settleNames, usedIn } from '../collection.js';
+import { findEngine } from '../engine.js';
 import { listDecks, openDeck, parseRef, readMine, realDecks } from '../decks/store.js';
 import { readSelfLook } from '../../core/self-look.js';
 import { BASE_WORD_COLORS } from '../../patch-maker/formatting.js';
@@ -22,7 +23,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const LAST = 'under
 // Fills a <select> with the decks you can play, Deltacards decks first, in their soul's colours, your last one picked. -> how many
 // (Unfinished ones aren't listed; one with a card on your Blacklist is, greyed out, so it doesn't just seem to be gone.)
 // bosses: the ones you can play as instead ([value, name, colour], duel/bosses.js)
-export async function fillDecks(W, sel, bosses = []) {
+// reviewed: for Deltacards PvP, where nobody plays cards they made themselves (greyed out too)
+export async function fillDecks(W, sel, bosses = [], reviewed = false) {
   for (let i = 0; i < 100 && !(W.underscript && W.underscript.user && W.underscript.user.getDecks); i++) await sleep(100);
   let dc = []; let uc = {}; try { dc = (await listDecks(W)).filter((d) => !d.problem || /blacklisted/.test(d.problem)); } catch (e) { console.warn('[Wizascript] Deltacards decks not read', e); }
   try { uc = await realDecks(W); } catch (e) { console.warn('[Wizascript] decks not read', e); }
@@ -31,7 +33,7 @@ export async function fillDecks(W, sel, bosses = []) {
   const group = (label, items) => { if (!items.length) return; const g = document.createElement('optgroup'); g.label = label; color(g, '#fff'); for (const [v, t, soul, own, off] of items) { const o = document.createElement('option'); o.value = v; o.className = soul; o.textContent = off ? `${t} (${off})` : t; o.disabled = !!off; const c = off ? ['#777'] : [(own || {}).color || BASE_WORD_COLORS[soul] || '#fff', (own || {}).color2]; colors.set(v, c); color(o, c[0]); g.append(o); } sel.append(g); };
   const soulName = (s) => { try { const t = W.jQuery.i18n(`soul-${s.toLowerCase()}`); return t && !/^soul-/.test(t) ? t : s; } catch (e) { return s; } };
   sel.replaceChildren(); const name = (d) => `${d.custom ? d.custom.name : soulName(d.soul)}${d.slot ? ` ${d.slot}` : ''}${d.name ? `: ${d.name}` : ''}`;
-  group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul, d.custom, d.problem])); group('Undercards decks', Object.keys(uc).map((s) => [s, soulName(s), s]));
+  group('Deltacards decks', dc.map((d) => [d.ref, name(d), d.soul, d.custom, d.problem || (reviewed && d.own ? 'has cards you made' : null)])); group('Undercards decks', Object.keys(uc).map((s) => [s, soulName(s), s]));
   if (bosses.length) group('Play as a boss', bosses.map(([v, name, color]) => [v, name, '', { color }]));
   let last = null; try { last = localStorage.getItem(LAST); } catch (e) { /* no storage */ }
   const can = [...sel.options].filter((o) => !o.disabled); if (can.some((o) => o.value === last)) sel.value = last;
@@ -73,6 +75,38 @@ async function bundleOf(W, refText) {
     entities = settleNames(neededRecords(records, saved.custom).filter(isReady)).map((r) => ({ contentId: r.contentId, kind: r.kind, definition: noPictures(cleanDef(r.definition)), implementation: r.implementation }));
   }
   return { deck: { soul: saved.soul, cards: saved.cards, artifacts: saved.artifacts }, entities };
+}
+
+// ---- Deltacards PvP (pvp.js) ----
+// The server only gets card numbers: both browsers take the gallery's cards from the gallery. keys: which of those are in the deck.
+const OWN = 'This deck has cards you made yourself, and nobody has reviewed those. Pick another one, or play it in a game room on the Custom page.';
+export async function searchBundle(W, refText) {
+  if (!parseRef(refText)) throw new Error('Pick a deck first.'); const { deck, entities, random } = await bundleFor(W, refText); const all = await readMine(W); const shared = new Set(all.records.filter((r) => r.wzPost).map((r) => r.contentId));
+  if (entities.some((e) => !shared.has(e.contentId))) throw new Error(OWN);
+  const d = (await listDecks(W)).find((x) => x.ref === refText); const ref = parseRef(refText); const soul = (d && d.custom && d.custom.name) || ref.soul;
+  return { bundle: { deck, entities: [], ...(random ? { random } : {}) }, keys: [...usedIn([deck], galleryCards(all.view, all.index)).keys()], blocked: [...all.black], name: (d && d.name) || `${soul}${ref.slot ? ` ${ref.slot}` : ''}` };
+}
+// What this browser would play a match with: the match's own code (build.js), the engine, and the gallery's cards as they are now.
+// fresh: ask again, not what this page already has.
+export async function matchRules(W, fresh = false) {
+  const [engine, view, index] = await Promise.all([findEngine(W), readPool(fresh), galleryIndex(fresh)]); if (!view || !index) throw new Error('The Card Gallery couldn\'t be read. Try again in a moment.');
+  const edits = JSON.stringify(poolEdits(view, asPosted(view, index))); let h = 0; for (const c of edits === '{}' ? '' : edits) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0;
+  return [__WZ_MATCH_ID__, engine.id, view.built || 0, h].join('.');
+}
+// A deck as it is now, to tell whether it was changed. Throws when it isn't there or isn't finished.
+export async function deckMark(W, refText) {
+  const ref = parseRef(refText); const d = ref.dc ? openDeck(W, ref) : (await realDecks(W))[ref.soul]; if (!d) throw new Error('not there'); return JSON.stringify([d.cards, d.artifacts]);
+}
+// The decks of such a match, with the gallery's cards that have blocks (the same in both browsers).
+export async function withGalleryCards(W, bundles) {
+  const wants = bundles.map((b) => [...new Set([...b.deck.cards, ...b.deck.artifacts, isPoolSoul(b.deck.soul) ? null : soulId(b.deck.soul)].filter((id) => UUID.test(id)))]); if (!wants.some((l) => l.length)) return bundles;
+  const records = (await readAll(W)).records.filter((r) => r.wzPost);
+  return bundles.map((b, i) => ({ ...b, entities: settleNames(neededRecords(records, wants[i]).filter(isReady)).map((r) => ({ contentId: r.contentId, kind: r.kind, definition: noPictures(cleanDef(r.definition)), implementation: r.implementation })) }));
+}
+// Did they come with more blacklisted cards than their browser said? (The server believes what it's told, so this looks itself.)
+export async function brokePromise(room, deck) {
+  let t = null; try { t = JSON.parse(sessionStorage.getItem(`${KEY(room)}.pvp`) || 'null'); } catch (e) { /* nothing to compare with */ } if (!t || !Array.isArray(t.blocked) || t.allow >= 99) return false;
+  const [view, index] = await Promise.all([readPool(), galleryIndex()]); const black = new Set(t.blocked); return [...usedIn([deck], galleryCards(view || { cards: [], artifacts: [] }, index)).keys()].filter((k) => black.has(k)).length > t.allow;
 }
 
 const undash = (id) => id.replace(/-/g, '');
@@ -128,14 +162,15 @@ async function take(W, path, body) {
   return r;
 }
 // "Let Others Watch My Deltacards Matches" (Deltacards tab). A match can be watched when both players have it on (Worker 1.32.2).
-const watch = () => storedOn('deltacards.duel.watch', true);
+export const watchable = () => storedOn('deltacards.duel.watch', true);
 // title (and password): a game room in everyone's list. Without: a match for whoever has the link.
-export const openMatch = (W, bundle, look, altgen, title, password) => take(W, '/v1/duel/open', { bundle, look, altgen, watch: watch(), title, password: password || undefined });
-export const joinMatch = (W, room, bundle, look, password) => take(W, '/v1/duel/join', { room, bundle, look, watch: watch(), password: password || undefined });
-export const takeSeat = (room, token) => { try { sessionStorage.setItem(KEY(room), token); } catch (e) { /* asked for a deck instead */ } };
+export const openMatch = (W, bundle, look, altgen, title, password) => take(W, '/v1/duel/open', { bundle, look, altgen, watch: watchable(), title, password: password || undefined });
+export const joinMatch = (W, room, bundle, look, password) => take(W, '/v1/duel/join', { room, bundle, look, watch: watchable(), password: password || undefined });
+// pvp: { blocked, allow }, what you searched with (brokePromise)
+export const takeSeat = (room, token, pvp) => { try { sessionStorage.setItem(KEY(room), token); if (pvp) sessionStorage.setItem(`${KEY(room)}.pvp`, JSON.stringify(pvp)); } catch (e) { /* asked for a deck instead */ } };
 export const forgetSeat = (room) => { try { sessionStorage.removeItem(KEY(room)); } catch (e) { /* nothing kept */ } };
 
-const ENDS = ['owner', 'paused', 'left', 'long', 'versions', 'desync', 'crash'];   // how a match that's no longer there ended
+const ENDS = ['owner', 'paused', 'left', 'long', 'versions', 'desync', 'crash', 'cards', 'noshow'];   // how a match that's no longer there ended
 const WAITS = [500, 1500, 3000, 5000, 8000, 10000, 15000];
 // The socket to the room. `on(message)` gets its messages, plus { t: "line", up } when the connection drops or is back, and
 // { t: "stop", why: "gone" } when there's no such match (any more). Moves come once each, in order, whatever happens in between.

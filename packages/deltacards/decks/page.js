@@ -19,10 +19,10 @@
 // UC's texts show their own code ("card-1234") when a text is empty: a card without text gets one you can't see
 const EMPTY = '\u200b';
 import { dressSoulSelect } from '../soul-select.js';
-import { blendName, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolEnchants, poolSouls, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
+import { blendName, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolSouls, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
 import { cardTextFormatter } from '../card-text.js';
 import { deckCheck, galleryCards, poolPicture, poolSoulPictures, setBlacklisted } from '../collection.js';
-import { askedFor } from '../welcome.js';
+import { askedFor } from '../ask.js';
 import { loadPicture, pictureBlob, pictureNow } from '../pictures.js';
 import { deckCode, readCode } from './codes.js';
 import { DECK_SIZE, mine as mineOf, readMine, readStore, writeStore } from './store.js';
@@ -105,9 +105,9 @@ export function startDeckPages(W, plugin) {
     const poolPics = DECKS ? poolSoulPictures(pool, got.index, may) : Promise.resolve(new Map()); const soulPics = new Map(); const small = await within(poolPics, 250);
     await within(Promise.all(records.filter((r) => r.wzPost && isSoul(r)).map(async (r) => { const im = r.definition.image; const u = im && got.pics.get(im.assetId); const x = u && await pictureBlob(u); if (x) soulPics.set(im.assetId, x); })), 1500);
     const sprites = await soulSprites(records, (id) => blobs.get(id) || soulPics.get(id));
-    S.cards = []; S.artifacts = []; S.byId.clear(); S.artById.clear(); S.art.clear(); S.records = records; S.blobs = blobs; const tr = {}; const words = { keywords: new Set(), tribes: new Set() };
+    S.cards = []; S.artifacts = []; S.byId.clear(); S.artById.clear(); S.art.clear(); S.records = records; S.blobs = blobs; const tr = {}; const texts = []; const words = { keywords: new Set(), tribes: new Set() };   // texts: [key, text, its gallery post]
     S.souls = [...poolSouls(pool, small).map((s) => (may(s.key) ? s : { ...s, ready: false })), ...readSouls(records, (id) => sprites.get(id) || picOf(id))]; const ourSouls = new Set(S.souls.map((x) => x.key));
-    for (const x of S.souls) { tr[`soul-${x.key.toLowerCase()}`] = esc(x.name); tr[`soul-${x.key.toLowerCase()}-desc`] = x.text; }
+    for (const x of S.souls) { tr[`soul-${x.key.toLowerCase()}`] = esc(x.name); texts.push([`soul-${x.key.toLowerCase()}-desc`, ...typedOf(x)]); }
     let look = doc.getElementById('wzdc-souls'); if (!look) { look = el('style', { id: 'wzdc-souls' }); doc.head.append(look); } look.textContent = soulCss(S.souls);
     S.canBlack = new Set(galleryCards(pool, got.index).map((c) => c.ref));   // what can be on the Blacklist (tokens come with their cards)
     for (const r of records) {
@@ -120,13 +120,13 @@ export function startDeckPages(W, plugin) {
       if (d.image && d.image.source === 'existing' && d.image.name) image = d.image.name;
       else if (d.image && d.image.source === 'client' && picOf(d.image.assetId)) S.art.set(mark, picOf(d.image.assetId));
       const name = d.name;
-      for (const k of d.wzKeywords || []) { tr[`kw-wz-${slug(k.name)}`] = esc(k.name); tr[`kw-wz-${slug(k.name)}-desc`] = k.text; words.keywords.add(k.name); }
+      for (const k of d.wzKeywords || []) { tr[`kw-wz-${slug(k.name)}`] = esc(k.name); texts.push([`kw-wz-${slug(k.name)}-desc`, k.text]); words.keywords.add(k.name); }
       for (const t of d.wzCustomTribes || []) if (t.name) words.tribes.add(t.name);
       if (isArt) {
         if (S.artById.has(id)) continue;
         const a = { id, name, image, cost: 0, legendary: d.rarity === 'LEGENDARY', unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: d.rarity || 'COMMON', wzCustom: r.contentId, wzReady: isReady(r), wzNoDeck: !may(r.contentId), wzBlack: may.black(r.contentId), wzRef: d.wzGallery, wzBy: d.wzAuthor, wzQuest: !!d.questGoal };
         S.artifacts.push(a); S.artById.set(id, a);
-        tr[`artifact-name-${id}`] = esc(name); tr[`artifact-${id}`] = d.description || '';
+        tr[`artifact-name-${id}`] = esc(name); texts.push([`artifact-${id}`, d.description, r.wzPost && {}]);
         continue;
       }
       if (S.byId.has(id)) continue;
@@ -137,25 +137,27 @@ export function startDeckPages(W, plugin) {
       if (spell) { const l = soulsOf(d).filter((x) => !SOUL_KEY.test(x) || ourSouls.has(x)); if (l.length) { c.soul = { name: l[0] }; if (l.length > 1) c.wzSouls = l; } } else { c.attack = c.originalAttack = d.attack ?? 0; c.hp = c.maxHp = c.originalHp = d.hp ?? 1; }
       Object.defineProperty(c, 'wzDef', { value: d, enumerable: false });
       S.cards.push(c); S.byId.set(id, c);
-      tr[`card-name-${id}`] = esc(name); tr[`card-${id}`] = d.description || '';
+      tr[`card-name-${id}`] = esc(name); texts.push([`card-${id}`, d.description, r.wzPost && {}]);
     }
-    addPool(pool, tr, got, may);
+    addPool(pool, tr, texts, got, may);
     if (!small) poolPics.then((x) => { for (const s of S.souls) if (s.pool && x.get(s.art)) s.picture = x.get(s.art); if (soulBy(W.soul)) paintSoul(soulBy(W.soul)); });
     const order = (a, b) => a.cost - b.cost || a.name.localeCompare(b.name);
     S.cards.sort(order); S.artifacts.sort((a, b) => a.name.localeCompare(b.name));
-    // what players typed -> the game's codes (coloured G, underlined keywords…), like Patch Maker
-    const names = { cards: S.cards, artifacts: S.artifacts, keywords: [...words.keywords], tribes: [...words.tribes] };
-    const mineText = cardTextFormatter(W, names); const poolText = cardTextFormatter(W, { ...names, enchants: poolEnchants(pool) });
-    for (const k of Object.keys(tr)) if (/^(card|artifact)-\d|-desc$/.test(k)) tr[k] = (/-71\d{5}$|^enchant-/.test(k) ? poolText : mineText)(noDollar(tr[k]).replace(/"/g, '&quot;')) || EMPTY; else tr[k] = noDollar(tr[k]);
-    S.tr = tr; loadTexts();
+    // names first: the texts look them up
+    for (const k of Object.keys(tr)) tr[k] = noDollar(tr[k]); S.tr = tr; loadTexts();
+    // what players typed -> the game's codes (coloured G, underlined keywords…), as the Card Gallery shows it
+    const format = cardTextFormatter(W, { cards: S.cards, artifacts: S.artifacts, keywords: [...words.keywords], tribes: [...words.tribes], switchSoul: (S.souls.find((s) => s.pool && s.name === 'SWITCH') || {}).key });
+    for (const [k, text, post] of texts) tr[k] = format(text, post) || EMPTY; loadTexts();
   }
+  // A gallery card's text as its post has it, or as it was made for the engine when it has none.
+  const typedOf = (x) => (x.typed ? [x.typed.text, x.typed] : [x.text, x.pool ? {} : null]);
   // The gallery cards everyone can use: same lists as your own, told apart by their number (7,100,001…) and wzPool.
-  function addPool(pool, tr, got, may) {
+  function addPool(pool, tr, texts, got, may) {
     if (!pool) return;
-    // what can go in a deck, what's on the Blacklist, and tokens and quests (names in card texts show them)
+    // what can go in a deck, what's on the Blacklist, and tokens and quests (names in card texts show them, and the Artifacts page)
     const at = new Map(got.pool.map((i) => [i.id, i])); const show = (p, extra) => { const i = at.get(p.id); return may(p.id) || may.black(p.id) || (extra && !!i && !(got.index && got.index.gone.has(i.post))); };
     const mark_ = (p) => { const i = at.get(p.id); return { wzRef: i && i.ref, ...(may.black(p.id) ? { wzBlack: true, wzNoDeck: true } : {}) }; };
-    for (const [k, t] of Object.entries(pool.text || {})) tr[k] = t;
+    for (const [k, t] of Object.entries(pool.text || {})) if (/-desc$/.test(k)) { const x = (pool.notes || {})[k.slice(8, -5).toUpperCase().replace(/-/g, '_')]; texts.push([k, ...typedOf({ typed: x, text: t, pool: true })]); } else tr[k] = t;
     for (const p of pool.cards) {
       if (S.byId.has(p.id) || !show(p, p.rarity === 'TOKEN')) continue;
       const image = MARK + p.id; S.art.set(image, poolPicture(got.index, p.art)); const attack = p.attack; const hp = p.hp;
@@ -163,13 +165,13 @@ export function startDeckPages(W, plugin) {
         ownerId: 0, target: null, frameSkinName: 'undertale', tribes: p.tribes || [], statuses: p.statuses || [], quantity: MAX_COPIES[p.rarity] || 1, wzPool: true, wzReady: true, ...mark_(p) };
       if (p.soul) c.soul = p.soul; if (p.souls) c.wzSouls = p.souls; if (attack != null) { c.attack = c.originalAttack = attack; c.hp = c.maxHp = c.originalHp = hp; }
       Object.defineProperty(c, 'wzDef', { value: { wzAuthor: p.author }, enumerable: false });
-      S.cards.push(c); S.byId.set(p.id, c); tr[`card-name-${p.id}`] = esc(p.name); tr[`card-${p.id}`] = p.text || '';
+      S.cards.push(c); S.byId.set(p.id, c); tr[`card-name-${p.id}`] = esc(p.name); texts.push([`card-${p.id}`, ...typedOf({ ...p, pool: true })]);
     }
     for (const p of pool.artifacts) {
-      if (S.artById.has(p.id) || !show(p, p.quest)) continue;
+      if (S.artById.has(p.id) || !show(p, p.quest || p.rarity === 'TOKEN')) continue;
       const mark = MARK + p.id; S.art.set(mark, poolPicture(got.index, p.art));
       const a = { id: p.id, name: p.name, image: `Health.png?${mark}`, cost: 0, legendary: p.rarity === 'LEGENDARY', unavailable: false, custom: 0, disabled: false, artifactType: 0, rarity: p.rarity, wzPool: true, wzReady: true, wzBy: p.author, wzQuest: !!p.quest, ...mark_(p) };
-      S.artifacts.push(a); S.artById.set(p.id, a); tr[`artifact-name-${p.id}`] = esc(p.name); tr[`artifact-${p.id}`] = p.text || '';
+      S.artifacts.push(a); S.artById.set(p.id, a); tr[`artifact-name-${p.id}`] = esc(p.name); texts.push([`artifact-${p.id}`, ...typedOf({ ...p, pool: true })]);
     }
   }
   function loadTexts() {
@@ -750,7 +752,7 @@ export function startDeckPages(W, plugin) {
     const span = rar.querySelector('[data-i18n*="rarity-"]') || rar;
     span.className = a.rarity; span.setAttribute('data-i18n', `[html]rarity-${a.rarity.toLowerCase()}`); span.innerHTML = textOf(`rarity-${a.rarity.toLowerCase()}`);
     cells.slice(at + 1).forEach((c, i, all) => { c.removeAttribute('data-i18n'); c.textContent = i !== all.length - 1 ? '' : a.wzBlack ? 'BLACKLISTED' : 'CUSTOM'; if (a.wzBlack) c.style.color = '#ff5b5b'; });
-    const end = cells[cells.length - 1]; if (a.wzRef && S.canBlack.has(a.wzRef)) { end.style.cursor = 'pointer'; end.title = a.wzBlack ? 'Click it to take it off your Blacklist' : 'Click it to blacklist this artifact'; end.addEventListener('click', () => aboutCard(a)); }
+    const end = cells[cells.length - 1]; if (a.wzRef && S.canBlack.has(a.wzRef)) { end.style.cursor = 'pointer'; end.title = a.wzBlack ? 'Click it to take it off your Blacklist' : 'Click it to blacklist this artifact'; end.addEventListener('click', () => aboutCard(a)); } else if (a.wzPool && (a.wzQuest || a.rarity === 'TOKEN')) end.title = `This ${a.wzQuest ? 'quest' : 'artifact'} comes with its card`;
     return tr;
   }
   async function toggleArtifacts() {

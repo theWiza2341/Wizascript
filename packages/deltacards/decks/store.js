@@ -66,8 +66,8 @@ const hasOthers = (decks, own) => decks.some((d) => [...d.cards.map((c) => c.id)
 export const readMine = (W) => readAll(W);
 const isDeck = (d) => !!(d && Array.isArray(d.cards) && Array.isArray(d.artifacts) && (d.cards.length || d.artifacts.length));
 
-// Every Deltacards deck: [{ ref, soul, slot, name, problem, custom? }], per soul: the current one, then the save slots.
-// custom = { name, color } for a custom soul's deck (one whose soul was deleted isn't listed).
+// Every Deltacards deck: [{ ref, soul, slot, name, problem, custom?, own }], per soul: the current one, then the save slots.
+// custom = { name, color } for a custom soul's deck (one whose soul was deleted isn't listed). own: it has cards (or a soul) of yours.
 export async function listDecks(W) {
   const u = mine(W, readStore()); const out = []; const saved = savedDecks(W);
   if (!saved.length) return out;
@@ -77,12 +77,12 @@ export async function listDecks(W) {
   const ready = new Set(records.filter(isReady).map((r) => r.contentId));
   const all = [...Object.keys(u.working), ...Object.keys(u.slots)];
   const shared = all.some(isPoolSoul) ? poolSouls(await readPool(), null) : [];
-  const souls = [...shared, ...readSouls(records, () => null)];
+  const souls = [...shared, ...readSouls(records, () => null)]; const hasOwn = (d, soul) => [...d.cards.map((c) => c.id), ...d.artifacts, soulId(soul)].some((id) => own.has(id));
   for (const soul of [...SOULS, ...souls.map((s) => s.key)]) {
     const s = souls.find((x) => x.key === soul); const more = s ? { custom: { name: s.name, color: s.color, color2: s.color2 || null } } : {}; const bad = s && !s.ready ? 'soul not finished' : s && !may(s.id || s.key) ? (may.black(s.id || s.key) ? 'soul blacklisted' : 'soul not available') : null;
-    if (isDeck(u.working[soul])) out.push({ ref: makeRef(soul), soul, slot: null, name: '', problem: bad || problem(u.working[soul], ready, may), ...more });
+    if (isDeck(u.working[soul])) out.push({ ref: makeRef(soul), soul, slot: null, name: '', problem: bad || problem(u.working[soul], ready, may), own: hasOwn(u.working[soul], soul), ...more });
     for (const i of Object.keys(u.slots[soul] || {}).map(Number).sort((a, b) => a - b)) {
-      const d = u.slots[soul][i]; if (isDeck(d)) out.push({ ref: makeRef(soul, i + 1), soul, slot: i + 1, name: d.name || '', problem: bad || problem(d, ready, may), ...more });
+      const d = u.slots[soul][i]; if (isDeck(d)) out.push({ ref: makeRef(soul, i + 1), soul, slot: i + 1, name: d.name || '', problem: bad || problem(d, ready, may), own: hasOwn(d, soul), ...more });
     }
   }
   return out;

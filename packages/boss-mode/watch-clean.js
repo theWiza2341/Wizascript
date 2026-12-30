@@ -22,7 +22,7 @@ const TAG = /^<\/?(span|b|i|u|br|div|p|em|strong|small)( class="[\w -]*")?( styl
 export function cleanEntry(t) {
   let s = String(t ?? '').slice(0, 6000); let out = '';
   // (a quote inside the game's own {{codes}} could end up inside a tag the game makes of them)
-  s = s.replace(/\{\{[^{}]*\}\}/g, (c) => c.replace(/["'`<>=]/g, ''));
+  s = s.replace(/\{\{[^{}]*\}\}/g, (c) => c.split('|').map((x) => (/^override=/.test(x) ? `override=${x.slice(9).replace(/["`<>=]/g, '')}` : x.replace(/["'`<>=]/g, ''))).join('|'));
   while (s) {
     const i = s.search(/[<>"]/); if (i < 0) return out + s;
     out += s.slice(0, i); s = s.slice(i); const tag = TAG.exec(s);

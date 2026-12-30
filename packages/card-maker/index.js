@@ -385,12 +385,12 @@ export function openNote(id) {
   if (mounted && mounted.gallery) mounted.gallery.openNote(id);
 }
 
-// The Card Gallery's Browse tab, from elsewhere in Wizascript.
+// The Card Gallery's Browse tab, from elsewhere in Wizascript. what: "blacklist" for only the cards on yours.
 export const canOpenGallery = () => isPluginEnabled("cardMaker") && !!gallerySetting && !!gallerySetting.value();
-export function openGallery() {
+export function openGallery(what) {
   if (!canOpenGallery()) return;
   if (!mounted) showCardMaker();
-  if (mounted && mounted.gallery) mounted.gallery.setView("browse");
+  if (mounted && mounted.gallery) { if (what === "blacklist") mounted.gallery.showBlacklist(); else mounted.gallery.setView("browse"); }
 }
 
 // Opens Submit with cards from the Deltacards Editor. -> null, or why it can't.

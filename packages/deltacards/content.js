@@ -109,6 +109,8 @@ export const soulCss = (souls) => souls.map((s) => `.${s.key}, option.${s.key} {
 // A spell of several souls has its name in all their colours, so its text doesn't start with their names too.
 const SOUL_NAMES = new RegExp(`^\\s*(?:(?:\\{\\{SOUL:\\w+\\}\\}|${STANDARD_SOULS.join('|')})(?:\\s+|$)){2,}`);
 export const dropSoulNames = (t) => String(t ?? '').replace(SOUL_NAMES, '');
+// the souls a text starts with, when it's two or more: that spell can be used by each of them
+export const soulsNamed = (t) => { const m = SOUL_NAMES.exec(String(t ?? '')); return m ? m[0].match(new RegExp(STANDARD_SOULS.join('|'), 'g')) : []; };
 export function blendName(nm, colors) { const x = nm.querySelector('div') || nm; x.style.cssText += `;background:linear-gradient(90deg, ${colors.join(', ')});-webkit-background-clip:text;background-clip:text;width:fit-content;text-shadow:none;filter:drop-shadow(1px 1px 0 #000);color:transparent !important`; }
 // the same in a match, where the page draws the cards: names = Map(card name -> its colours)
 export function blendNames(names) {
@@ -154,8 +156,8 @@ export const numericId = (uuid) => 1e9 + [...String(uuid).replace(/-/g, '')].red
 // Cards can come from other players (share codes), and UC puts names, tribes and texts into its page as HTML.
 export const isIcon = (u) => /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || ''));
 const CODE = /^[A-Z][A-Z0-9_]*$/;
-// inside a text code like {{CARD:12|1}}: nothing that could end a quote or call something ({{SWITCH…}} holds plain text)
-export const cleanText = (t) => String(t ?? '').slice(0, 2000).replace(/{{([^{}]*)}}/g, (m, c) => (/^SWITCH_/.test(c) ? m.replace(/["`\\]/g, '') : `{{${c.replace(/['"`\\()=;&<>]/g, '')}}}`));
+// inside a text code like {{CARD:12|1}}: nothing that could end a quote or call something ({{SWITCH…}} and override= hold plain text)
+export const cleanText = (t) => String(t ?? '').slice(0, 2000).replace(/{{([^{}]*)}}/g, (m, c) => (/^SWITCH_/.test(c) ? m.replace(/["`\\]/g, '') : `{{${c.split('|').map((x) => (/^override=/.test(x) ? `override=${x.slice(9).replace(/["`\\=<>]|&(?! )/g, '')}` : x.replace(/['"`\\()=;&<>]/g, ''))).join('|')}}}`));
 export const cleanName = (t, max = 60) => String(t ?? '').replace(/[<>"{}]/g, '').trim().slice(0, max);
 const whole = (n, lo, hi, other) => (Number.isInteger(n) ? Math.max(lo, Math.min(hi, n)) : other);
 export function cleanDef(d) {
@@ -207,12 +209,12 @@ const POOL_COPY = 'underscript.plugin.Wizascript.deltacards.decks.pool';   // (w
 let poolGot = null;
 const usable = (v) => !!(v && v.format === 1 && Array.isArray(v.cards) && Array.isArray(v.artifacts));
 const tidy = (v) => { if (!usable(v)) throw new Error('unknown format'); for (const c of v.cards) if (c.souls && c.souls.length > 1) c.text = dropSoulNames(c.text); return v; };
-// { cards, artifacts, text } or null. Read once per page.
-export function readPool() {
-  if (!poolGot) poolGot = (async () => {
+// { cards, artifacts, text } or null. Read once per page; fresh: once more.
+export function readPool(fresh) {
+  if (!poolGot || fresh) {
     try { localStorage.removeItem(POOL_COPY); } catch (e) { /* fine */ }
-    try { return await readFile(`${POOL_SRC}view.json`, (t) => tidy(JSON.parse(t))); } catch (e) { poolGot = null; return null; }
-  })();
+    const mine = (poolGot = readFile(`${POOL_SRC}view.json`, (t) => tidy(JSON.parse(t))).catch(() => { if (poolGot === mine) poolGot = null; return null; }));
+  }
   return poolGot;
 }
 // The gallery cards' themes: card id -> { url, seconds } (theme.js playHosted). Empty when there are none or GitHub can't be reached.
@@ -231,10 +233,8 @@ export const isPoolSoul = (key) => /^WZS7100000000/.test(String(key || ''));
 export function poolSouls(view, pics) {
   return ((view && view.souls) || []).filter((s) => s && isPoolSoul(s.key) && SOUL_KEY.test(s.key)).map((s) => {
     const [color, color2] = [].concat(s.colors || []).map(hex);
-    return { key: s.key, id: null, name: (cleanName(s.name) || 'Soul').toUpperCase(), color: color || '#ffffff', color2: color2 || null, text: cleanText(s.text), picture: (pics && pics.get(s.art)) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
+    return { key: s.key, id: null, name: (cleanName(s.name) || 'Soul').toUpperCase(), color: color || '#ffffff', color2: color2 || null, text: cleanText(s.text), typed: s.typed, picture: (pics && pics.get(s.art)) || heart(color), art: s.art || null, spells: [], ready: true, pool: true };
   });
 }
-// name -> code for the enchantments these cards come with
-export const poolEnchants = (v) => Object.fromEntries(Object.entries((v && v.text) || {}).filter(([k]) => !k.endsWith('-desc')).map(([k, n]) => [noDollar(n), k.replace(/^enchant-/, '').toUpperCase().replace(/-/g, '_')]));
 // UC's text parser reads "$" as a placeholder and throws on others
 export const noDollar = (t) => String(t ?? '').replace(/\$/g, '\uff04');

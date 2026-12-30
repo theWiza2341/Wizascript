@@ -646,13 +646,14 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     rev.pausing = false; render();
   }
   // 1.10.0: Deltacards rooms and matches, under the switches
-  async function loadDuels() { try { rev.duels = (await duelsGet(reviewerKey())).games; rev.duelsError = ""; } catch (e) { rev.duelsError = errText(e); } if (open && tab === "review") render(); }
+  async function loadDuels() { try { const d = await duelsGet(reviewerKey()); rev.duels = d.games; rev.searching = d.searching || 0; rev.duelsError = ""; } catch (e) { rev.duelsError = errText(e); } if (open && tab === "review") render(); }
   async function closeRoom(g) { try { rev.duels = (await duelClose(reviewerKey(), g.id)).games; rev.duelsError = ""; say("Closed. Both players were told."); } catch (e) { say(`Couldn't close it: ${errText(e)}`); } render(); }
   function duelsView() {
     const list = rev.duels || []; const line = (g) => h("div", { class: "wz-gl-bar" }, h("b", { text: g.title || "Match by link" }), h("span", { class: "dim", text: `${g.names.join(" vs ")} · ${g.live ? "playing" : g.names.length > 1 ? "in the room" : "waiting"} · ${ago(g.at)}` }), h("span", { class: "wz-gl-grow" }),
       removeButton({ rerender: render }, g, { label: "Close", confirm: "Close it?", title: "Close this for both players", run: closeRoom }));
     return h("div", { class: "wz-gl-rev", style: { padding: "10px" } }, h("div", { class: "wz-gl-bar" }, h("b", { text: "Rooms and matches" }), h("span", { class: "wz-gl-grow" }), button("Refresh", loadDuels)),
-      rev.duelsError ? h("div", { class: "wz-gl-issues", text: rev.duelsError }) : !rev.duels ? h("p", { class: "wz-gl-note", text: "Loading…" }) : list.length ? h("div", { class: "wz-gl-revlog" }, list.map(line)) : h("p", { class: "wz-gl-note", text: "Nobody is playing right now." }));
+      rev.duelsError ? h("div", { class: "wz-gl-issues", text: rev.duelsError }) : !rev.duels ? h("p", { class: "wz-gl-note", text: "Loading…" }) : list.length ? h("div", { class: "wz-gl-revlog" }, list.map(line)) : h("p", { class: "wz-gl-note", text: "Nobody is playing right now." }),
+      rev.duels ? h("p", { class: "wz-gl-note", text: `Searching for an opponent (Deltacards PvP): ${rev.searching || "nobody"}` }) : null);
   }
   function switchesView() {
     if (rev.sectionError) return h("div", { class: "wz-gl-issues", text: rev.sectionError });
@@ -1357,6 +1358,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     setOpen(on) { setView(on ? tab : "editor"); },
     view: () => (open ? tab : "editor"),
     setView,
+    showBlacklist() { browse.mineOnly = browse.likedOnly = browse.playOnly = false; browse.blackOnly = true; browse.find = ""; browse.list = "new"; browse.page = 0; setView("browse"); },
     // Cards sent from the Deltacards Editor (deltacards/submit.js). One that's in the draft already is replaced where it is.
     addOwn({ title, parts }) {
       const added = parts.map((p) => { const was = draft.parts.find((x) => x.blocks && x.blocks.id === p.blocks.id); if (was) { const { id, group } = was; Object.keys(was).forEach((k) => delete was[k]); return Object.assign(was, p, { id, group }); } p.id = nextId(); draft.parts.push(p); return p; });

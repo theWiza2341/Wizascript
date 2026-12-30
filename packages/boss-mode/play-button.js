@@ -3,7 +3,7 @@
 // Boss Mode on the Play page (1.9.1). Players couldn't find the bosses in Settings, so with Boss Mode
 // on, a Wizascript button sits in the deck row above Ranked. Clicking it opens the same boss list as
 // the Boss Mode tab (index.js buildPicker), without the settings; the Play page's selected deck is
-// picked first.
+// picked first. Next to it since 1.10.0: Deltacards PvP (deltacards/duel/pvp-view.js).
 //
 // Clicking it again and again is another way into the secret fight (secret.js): a few rapid clicks get
 // a line from Wiza, more get a warning, more still and you're pulled in. After that the list shows Wiza
@@ -12,7 +12,7 @@ import { matchesPage } from "../core/page-match.js";
 import { getPageWindow } from "../core/page-window.js";
 import { buildPicker } from "./index.js";
 import { isBusy, unlockAndFight } from "./secret.js";
-import { askedFor } from "../deltacards/welcome.js";
+import { askedFor } from "../deltacards/ask.js";
 import LOGO from "../../assets/logo.png";
 
 // Clicks closer together than this count as one streak; once Wiza has said something, the player
@@ -62,6 +62,47 @@ function findRow() {
   while (row && row !== document.body && row.getBoundingClientRect().width < 500) row = row.parentElement;
   return row && row !== document.body ? row : select.parentElement;
 }
+// fn(row) once that row is there.
+export function whenRow(fn) {
+  let tries = 0;
+  const look = () => { const row = findRow(); if (row) fn(row); else if (++tries < 100) setTimeout(look, 100); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", look, { once: true });
+  else look();
+}
+
+// Where our buttons go: in the middle of the row, level with the deck picker. Deltacards PvP's is as tall as there's room for
+// (44 to 68px), and only its icon when it would cover something (then also beside the middle, if that helps); the boss button is
+// on its right.
+const OURS = ".wz-pvp-play, .wz-boss-play, .wz-boss-say";
+const THINGS = /^(IMG|BUTTON|SELECT|INPUT|TEXTAREA|A|CANVAS|SVG|TABLE|LABEL|H[1-6])$/i;
+const hasLook = (el) => { const s = getComputedStyle(el); return s.backgroundImage !== "none" || !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(s.backgroundColor) || parseFloat(s.borderTopWidth) > 0; };
+const isThing = (el) => THINGS.test(el.tagName) || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || hasLook(el);
+const isOverlay = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === "fixed") return !n.matches("nav, header, .navbar"); return false; };   // windows, messages, chats
+export function placeButtons(row) {
+  const pvp = row.querySelector(".wz-pvp-play"); const boss = row.querySelector(".wz-boss-play"); const say = row.querySelector(".wz-boss-say");
+  if (!row.isConnected || (!pvp && !boss)) return;
+  const select = document.getElementById("playDecks"); const at = row.getBoundingClientRect(); const of = select && select.offsetHeight ? select.getBoundingClientRect() : at;
+  const x = at.left + at.width / 2, y = of.top + of.height / 2;
+  const covers = (el) => { const r = el.getBoundingClientRect(); return r.left <= at.left && r.right >= at.right && r.top <= at.top && r.bottom >= at.bottom; };   // (what's behind, or over, everything)
+  const free = (dx, dy) => !document.elementsFromPoint(x + dx, y + dy).some((el) => el !== row && !el.contains(row) && !el.closest(OURS) && !covers(el) && isThing(el) && !isOverlay(el));
+  const put = (el, mid) => { el.style.left = `calc(50% + ${Math.round(mid)}px)`; el.style.top = `${Math.round(y - at.top)}px`; };
+  let right = 0; const GAP = 12, BOSS = 40;
+  if (pvp) {
+    const extra = boss ? GAP + BOSS : 0; let tall = 44; const side = (h) => [-110, -55, 0, 55, 110].every((dx) => free(dx, h / 2 + 3) && free(dx, -h / 2 - 3));
+    pvp.classList.remove("wz-small"); while (tall < 68 && side(tall + 4)) tall += 4;
+    const room = (mid, wide) => { if (wide > at.width) return false; for (let dx = mid - wide / 2 - 4; dx < mid + wide / 2 + 12; dx += 12) if (!free(Math.min(dx, mid + wide / 2 + 4), 0)) return false; return true; };
+    const size = (h, icon) => { pvp.style.height = `${h}px`; pvp.classList.toggle("wz-low", h < 60); pvp.classList.toggle("wz-small", icon); return pvp.offsetWidth + extra; };
+    let mid = 0, wide = size(tall, false);
+    if (!room(0, wide)) {
+      const beside = [0]; for (let d = 8; d < at.width / 2; d += 8) beside.push(d, -d); mid = undefined;
+      for (const h of tall > 44 ? [tall, 44] : [44]) { wide = size(h, true); mid = beside.find((d) => Math.abs(d) + wide / 2 <= at.width / 2 && room(d, wide)); if (mid !== undefined) break; }
+      if (mid === undefined) mid = 0;   // (no room anywhere: over it, in the middle)
+    }
+    put(pvp, mid - extra / 2); right = mid + (pvp.offsetWidth + GAP) / 2;
+  }
+  if (boss) put(boss, right);
+  if (say) { say.style.left = `calc(50% + ${Math.round(right)}px)`; say.style.top = `${Math.round(y - at.top) + 28}px`; }
+}
 
 async function completeDeck(soul) {
   if (!SOULS.includes(soul)) return null;
@@ -109,14 +150,7 @@ export function attachPlayButton(row) {
   let openTimer = null;
   let say = null;
   let fighting = false;
-  // Level with the deck picker, however tall the row turns out to be.
-  const place = () => {
-    const select = document.getElementById("playDecks");
-    if (!select || !btn.isConnected) return;
-    const y = select.getBoundingClientRect().top + select.offsetHeight / 2 - row.getBoundingClientRect().top;
-    btn.style.top = `${Math.round(y)}px`;
-    if (say) say.style.top = `${Math.round(y) + 28}px`;
-  };
+  const place = () => placeButtons(row);
   place();
   window.addEventListener("resize", place);
 
@@ -173,12 +207,5 @@ export function attachPlayButton(row) {
 
 export function initPlayButton() {
   if (!matchesPage("/Play")) return;
-  let tries = 0;
-  const tryAttach = () => {
-    const row = findRow();
-    if (row) { attachPlayButton(row); if (askedFor("bosses")) openList(); return; }   // (from Deltacards' first message)
-    if (++tries < 100) setTimeout(tryAttach, 100);
-  };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tryAttach, { once: true });
-  else tryAttach();
+  whenRow((row) => { attachPlayButton(row); if (askedFor("bosses")) openList(); });   // (from Deltacards' first message)
 }

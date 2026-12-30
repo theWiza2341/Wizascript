@@ -511,7 +511,7 @@ def wz_allow_random(text):
 
 # The gallery's cards (the page puts them in /dc/wz_gallery) are built once, over the game's; a match's boss and your own cards go on
 # top of that. In an engine that was saved started (saved-engine.js) they're in here already, whether this match uses them or not.
-WZ_POOL = {'catalog': None, 'on': False}
+WZ_POOL = {'catalog': None, 'on': False, 'edits': {}}
 WZ_SAVED = None      # that engine's own mark: what it was made from
 
 def _wz_over(base, folder):
@@ -520,7 +520,30 @@ def _wz_over(base, folder):
     from deltacards.content.discovery import load_custom_content
     b = ContentBuilder(base=base)
     b.add_modules(load_custom_content([Path(folder)]))
+    if base is not WZ_STANDARD:
+        _wz_apply_edits(b)
     return b.finalize()      # (this reads the cards' picture files, so it's done for every match)
+
+# The numbers and the rarity their posts have now, where they're not what the cards were built with ({ id: { cost, attack, hp,
+# rarity, extension } }, deltacards/collection.js poolEdits).
+def wz_pool_edits(text):
+    WZ_POOL['edits'] = {int(k): v for k, v in json.loads(text).items()}
+    return len(WZ_POOL['edits'])
+
+def _wz_apply_edits(b):
+    import dataclasses
+    from deltacards.model.enums import CardRarity, Expansion
+    from deltacards.model.templates import MonsterTemplate
+    for cid, e in WZ_POOL['edits'].items():
+        t = b._card_templates.get(cid)
+        if t is None:
+            continue
+        new = {k: int(e[k]) for k in ('cost', 'attack', 'hp') if k in e and (k == 'cost' or isinstance(t, MonsterTemplate))}
+        if e.get('rarity') in CardRarity.__members__:
+            new['rarity'] = CardRarity[e['rarity']]
+        if e.get('extension') in Expansion.__members__:
+            new['expansion'] = Expansion[e['extension']]
+        b._card_templates[cid] = dataclasses.replace(t, **new)
 
 def wz_use_pool(on):
     WZ_POOL['on'] = bool(on)

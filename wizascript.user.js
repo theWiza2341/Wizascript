@@ -3397,6 +3397,21 @@ def _wz_run(coro):
     coro.close()
     raise RuntimeError('the engine waited for something')
 
+def _wz_duel_note_played(upd):
+    # The other player's cards that were really played, for "Gallery cards you faced". Also while old moves are played again, so a
+    # refresh loses none. Never what is in a hand or deck, or was only shown, made or summoned.
+    try:
+        for r in [x for rec in upd.log_records for x in rec.results] + list(upd.results):
+            if getattr(r, 'is_played', False) and r.player_id is not WZ_DUEL['me']:
+                c = r.monster if hasattr(r, 'monster') else getattr(r, 'card', None)
+                if c is not None:
+                    WZ_DUEL['played'][c.template.id] = 1
+    except Exception as e:
+        js.console.warn('[wzDuel] played: ' + repr(e))
+
+def wz_duel_played():
+    return json.dumps(list(WZ_DUEL['played']))
+
 class _WzPage:
     # what this browser's page gets (nothing while old moves are played again)
     def __init__(self):
@@ -3425,6 +3440,7 @@ class _WzDuelSession(WebSocketSession):
         except Exception as e:
             js.console.warn('[wzDuel] view: ' + repr(e))
         def listen(upd):
+            _wz_duel_note_played(upd)
             if box['pub'] is not None:
                 try:
                     with _WzNoHand():
@@ -3571,7 +3587,7 @@ def wz_duel_start(spec_json):
                 hosted.game.wz_boss_modes[p] = 'badtime' if b.get('bad') else 'normal'
     page = _WzPage()
     WZ_HOSTED = hosted
-    WZ_DUEL.update(on=True, me=me, page=page, hosted=hosted, logs=False, err=None, watch=bool(spec.get('watch')), publogs=[],
+    WZ_DUEL.update(on=True, me=me, page=page, hosted=hosted, logs=False, err=None, watch=bool(spec.get('watch')), publogs=[], played={},
                    sessions=[_WzDuelSession(websocket=page, hosted=hosted, player_id=p) for p in seats])
     hosted.sessions = {me: WZ_DUEL['sessions'][spec['seat']]}     # (who gets to see emotes)
     update = hosted.advance()
@@ -11393,58 +11409,37 @@ def _blueprint_choice(ctx):
   }
 
   // packages/deltacards/duel/faced.js
-  var WITH_CARDS = /^(connect|getMonsterPlayed|getSpellPlayed|getShowCard|getCardDestroyedHandFull|getUpdateBoard|updateCard|getPlayersStats|getUpdateSoul)$/;
+  var ACTIONS = /^(connect|getPlayersStats|getUpdateSoul)$/;
   var CUSTOM = /\b7\d{6}\b|\b\d{10}\b|WZS\d/;
   var inner = (v) => typeof v === "string" ? JSON.parse(v) : v;
   var all = (v) => v && typeof v === "object" ? Object.values(v) : [];
-  function createFaced({ note, room, names }) {
+  function createFaced({ note, played, names }) {
     const seen = /* @__PURE__ */ new Set();
     let them = null;
     let shown = false;
-    const KEY7 = () => `wzDuel.faced.${room()}`;
-    const keep = () => {
-      try {
-        sessionStorage.setItem(KEY7(), JSON.stringify([...seen]));
-      } catch (e) {
-      }
-    };
-    const kept = () => {
-      try {
-        for (const id of JSON.parse(sessionStorage.getItem(KEY7()) || "[]")) seen.add(String(id));
-      } catch (e) {
-      }
+    const add = (id) => {
+      if (id != null && CUSTOM.test(String(id))) seen.add(String(id));
     };
     function saw(action, text2) {
-      if (!WITH_CARDS.test(action) || action !== "connect" && !CUSTOM.test(text2)) return;
+      if (!ACTIONS.test(action) || action !== "connect" && !CUSTOM.test(text2)) return;
       try {
         const m = JSON.parse(text2);
-        const had = seen.size;
-        const add = (id) => {
-          if (id != null && CUSTOM.test(String(id))) seen.add(String(id));
-        };
-        const card = (c) => {
-          if (c && String(c.ownerId) === them) add(c.fixedId);
-        };
         if (action === "connect") {
-          kept();
           them = String(inner(m.enemy).id);
           all(inner(m.enemyArtifacts)).forEach((a) => add(a.id));
           add((inner(m.enemySoul) || {}).name);
-          all(inner(m.board)).forEach(card);
-        } else if (action === "getUpdateBoard") all(inner(m.board)).forEach(card);
-        else if (action === "getPlayersStats") all((inner(m.artifacts) || {})[them]).forEach((a) => add(a && a.id));
-        else if (action === "getUpdateSoul") {
-          if (String(m.idPlayer) === them) add((inner(m.soul) || {}).name);
-        } else card(inner(m.card));
-        if (seen.size > had) keep();
+        } else if (action === "getPlayersStats") all((inner(m.artifacts) || {})[them]).forEach((a) => add(a && a.id));
+        else if (String(m.idPlayer) === them) add((inner(m.soul) || {}).name);
       } catch (e) {
         note("cards not read", `${action}: ${e}`);
       }
     }
     async function show(action) {
-      if (shown || !seen.size) return;
+      if (shown) return;
       shown = true;
       try {
+        played().forEach(add);
+        if (!seen.size) return;
         const [view, index] = await Promise.all([readPool(), galleryIndex()]);
         if (!index) return;
         const cards = new Map(galleryCards(view, index).map((c) => [c.ref, c]));
@@ -12398,6 +12393,40 @@ def _blueprint_choice(ctx):
     }
   }
 
+  // packages/boss-mode/late-socket.js
+  function takeOverSocket(W, { isGame, make: make2, note }) {
+    let real = null;
+    try {
+      real = W.socketGame;
+    } catch (e) {
+      return null;
+    }
+    if (!real || typeof real.close !== "function" || !real.url || !isGame(new URL(real.url, location.href))) return null;
+    const was = real.readyState;
+    const ours = make2(real.url);
+    for (const k of ["onopen", "onmessage", "onclose", "onerror"]) {
+      ours[k] = real[k];
+      real[k] = null;
+    }
+    if (was) ours.onopen = null;
+    try {
+      real.close();
+    } catch (e) {
+    }
+    W.socketGame = ours;
+    let said2 = 0;
+    if (was > 1) try {
+      for (const d of Object.values((W.BootstrapDialog || {}).dialogs || {})) if (d && d.isOpened()) {
+        d.close();
+        said2++;
+      }
+    } catch (e) {
+    }
+    note("the page connected before Wizascript was there: taken over", { state: was, dialogs: said2 });
+    console.info(`[Wizascript] The page was quicker than Wizascript: took over its connection (${was}, ${said2}).`);
+    return ours;
+  }
+
   // packages/boss-mode/runtime.js
   var LS4 = "underscript.plugin.Wizascript.";
   var lsOn = (key) => {
@@ -12701,10 +12730,10 @@ def _blueprint_choice(ctx):
     FakeSocket.OPEN = 1;
     FakeSocket.CLOSING = 2;
     FakeSocket.CLOSED = 3;
+    const isGame = (u) => u.pathname === "/game" || u.pathname.startsWith("/spectate");
     W.WebSocket = new Proxy(RealWebSocket, {
       construct(target, args, newTarget) {
-        const u = new URL(args[0], location.href);
-        if (u.pathname === "/game" || u.pathname.startsWith("/spectate")) {
+        if (isGame(new URL(args[0], location.href))) {
           fake = new FakeSocket(args[0]);
           if (started) fake._open();
           return fake;
@@ -12712,6 +12741,8 @@ def _blueprint_choice(ctx):
         return Reflect.construct(target, args, newTarget);
       }
     });
+    note("page when Wizascript started", { state: document.readyState, ms: Math.round(performance.now()) });
+    takeOverSocket(W, { isGame, note, make: (url) => fake = new FakeSocket(url) });
     let latencyMs = 150;
     let holdUntil = 0;
     const deliveryQueue = [];
@@ -14592,7 +14623,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, " "), image: l.banner };
           looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o;
         });
-        const files = ["415f39cee023", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
+        const files = ["8d3c2d2255c4", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
         const r = JSON.parse(call2("wz_duel_start", JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, random: random ? { pool: random.pool, ids: random.records.filter((r2) => r2.wzRandom).map((r2) => r2.contentId) } : null, watch: s.watch, waits: matchWaits("uc"), files })));
         call2("wz_set_looks", JSON.stringify(looks));
         mineAt.set(0, r.hash);
@@ -14651,7 +14682,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         eng = { mine: r.mine, setup: r.setup, asked: r.asked, afk: !!r.afk, short: !!r.short };
         if (eng.afk && touched > since) imBack();
       }
-      const faced = createFaced({ note, room: () => room, names: () => {
+      const faced = createFaced({ note, played: () => JSON.parse(call2("wz_duel_played")), names: () => {
         const ids = JSON.parse(String(call2("wz_editor_state"))).ids || {};
         return new Map([...galleryIn].filter(([, ref]) => ref).flatMap(([id, ref]) => [[String(ids[id]), ref], [soulKey(id), ref]]));
       } });
@@ -14880,10 +14911,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     FakeSocket.OPEN = 1;
     FakeSocket.CLOSING = 2;
     FakeSocket.CLOSED = 3;
+    const isGame = (u) => u.hostname === location.hostname && (u.pathname === "/game" || u.pathname.startsWith("/spectate"));
     W.WebSocket = new Proxy(RealWebSocket, {
       construct(target, args, newTarget) {
-        const u = new URL(args[0], location.href);
-        if (u.hostname === location.hostname && (u.pathname === "/game" || u.pathname.startsWith("/spectate"))) {
+        if (isGame(new URL(args[0], location.href))) {
           fake = new FakeSocket(args[0]);
           if (live) {
             fake._open();
@@ -14894,6 +14925,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         return Reflect.construct(target, args, newTarget);
       }
     });
+    takeOverSocket(W, { isGame, note, make: (url) => fake = new FakeSocket(url) });
     const CPU_ACTIONS = /* @__PURE__ */ new Set(["getMonsterPlayed", "getSpellPlayed", "getFight", "getFightPlayer", "getTurnEnd"]);
     let cpuTurn = false;
     const idPlayerOf = (text2) => {
@@ -15366,7 +15398,11 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     const deltacards = storedOn("deltacards.enabled", storedOn("bossMode.enabled"));
     const duel = duelPage();
     const duelSeat = watching && /^[01]$/.test(params.get("seat") || "") ? Number(params.get("seat")) : null;
-    if (!deltacards || !(storedOn("bossMode.enabled", true) || editorTest || duel || duelSeat !== null)) return;
+    if (!deltacards) {
+      offNotice();
+      return;
+    }
+    if (!(storedOn("bossMode.enabled", true) || editorTest || duel || duelSeat !== null)) return;
     if (watching) {
       startWatchView(getPageWindow(), { room: params.get("wzWatch"), side: params.get("side") === "boss" ? "boss" : "player", duelSeat });
       return;
@@ -15383,6 +15419,17 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       deckRef: parseRef(params.get("wzDeck") || params.get("deck")),
       version: "1.10.0"
     });
+  }
+  function offNotice() {
+    const show = () => {
+      const n = document.createElement("div");
+      n.id = "wz-off-notice";
+      n.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2000;padding:8px 12px;background:#000;border-bottom:2px solid #fff;color:#ffd84a;text-align:center;font-size:16px";
+      n.textContent = `This is a Deltacards match. Turn on "Enable Deltacards" in Wizascript's settings, then refresh.`;
+      document.body.append(n);
+    };
+    if (document.body) show();
+    else document.addEventListener("DOMContentLoaded", show, { once: true });
   }
 
   // boss-mode-early.js
@@ -16384,7 +16431,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards multiplayer:** turns last 1:30, as in the game. If you do nothing on the page for a whole turn, you're AFK: your turns last 10 seconds until you're back. If you leave or refresh, you can come back while your opponent is still there.
 - **Deltacards multiplayer:** host a game as a boss! With Legacy Boss Mode on, pick one in Create game, normal or Bad Time, and play its soul, deck and artifacts yourself. Your opponent can bring a deck or a boss of their own (Bad Time only if yours is). Omega Flowey still Saves and Loads by himself.
 - **Deltacards multiplayer:** matches can be watched. They're on the home page with the live boss matches: click the player you want to watch. Only friends of that player see their hand. **Let Others Watch My Deltacards Matches** (Deltacards tab) turns that off for yours: both players have to allow it. **Show Live Deltacards Matches on Home** hides the rows.
-- **Deltacards multiplayer:** after a match, you see the gallery cards your opponent had, each with a **Blacklist** button.
+- **Deltacards multiplayer:** after a match, you see the gallery cards your opponent played, each with a **Blacklist** button.
 - **Deltacards (Custom UC Content):** one new switch on the General tab, **Enable Deltacards**, turns on everything built on the Deltacards engine: **Deltacards Decks**, **Legacy Boss Mode** (Boss Mode's new name), the **Deltacards Editor**, and the Card Gallery with the Card Maker. After the refresh, a message shows where to start. Turn off what you don't want on the new **Deltacards** tab.
 - **Custom souls:** make your own soul in the Deltacards Editor (**New: Soul**): a sprite or a heart in the colour you pick, a passive made with blocks, and a counter that shows by your name. Turn on the Deltacards deck (DC) on the Decks page and it's in the soul list, with its own deck and save slots. Its decks work in boss matches, and deck codes carry it with its spells.
 - **Custom souls:** a soul can also let its decks use other souls' spells. Those still count as their own soul's spells for effects like "another soul's spell".
@@ -16440,6 +16487,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when \u2026 becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Matches:** opening a boss or Deltacards match could end in "Disconnected" until you refreshed. That happened when the page loaded before Wizascript did. The match now starts anyway.
 - **Matches:** the music no longer changes at your first click (often the mulligan).
 - **Matches:** the **Spectate link** in the settings window now works for Deltacards and boss matches.
 - **Watching a match:** **Return Home** next to the settings button, and no more Surrender.
@@ -42175,7 +42223,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     const edits = JSON.stringify(poolEdits(view2, asPosted(view2, index)));
     let h2 = 0;
     for (const c of edits === "{}" ? "" : edits) h2 = Math.imul(h2, 31) + c.charCodeAt(0) >>> 0;
-    return ["415f39cee023", engine.id, view2.built || 0, h2].join(".");
+    return ["8d3c2d2255c4", engine.id, view2.built || 0, h2].join(".");
   }
   async function deckMark(W2, refText) {
     const ref = parseRef(refText);
@@ -43011,9 +43059,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
           else setTimeout(connect2, WAITS3[Math.min(tries2++, WAITS3.length - 1)]);
         }
         async function lookAgain() {
-          if (Date.now() - rec.looked < LOOK && rec.code === "415f39cee023") return;
+          if (Date.now() - rec.looked < LOOK && rec.code === "8d3c2d2255c4") return;
           rec.looked = Date.now();
-          rec.code = "415f39cee023";
+          rec.code = "8d3c2d2255c4";
           keep();
           try {
             const rules = await matchRules(W2, true);
@@ -43127,7 +43175,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         put("seen", at2);
         put("alive", at2);
         for (const k of ["decks", "changed", "small", "waited"]) put(k, null);
-        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "415f39cee023" });
+        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "8d3c2d2255c4" });
         hold();
       },
       again() {
@@ -52523,7 +52571,7 @@ ${dc_editor_default}
 #wz-faced { position: relative; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94vw; margin-top: 26px; color: #fff; font-size: 16px; line-height: 1.4; text-align: center; }
 #wz-faced.float { position: fixed; bottom: 10px; margin: 0; z-index: 1060; padding: 8px 12px; background: rgba(0, 0, 0, .92); border: 2px solid #fff; }
 #wz-faced .title { margin-bottom: 8px; color: #ffd84a; }
-#wz-faced .row_ { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; } #wz-faced.float .row_ { max-height: 44vh; overflow-y: auto; } #wz-faced .one { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#wz-faced .row_ { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 0 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #888 #000; } #wz-faced.float .row_ { max-height: 44vh !important; } #wz-faced .one { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #wz-faced .pic { position: relative; zoom: .62; } #wz-faced .black .pic > :first-child { opacity: .5; }
 #wz-faced .black .pic::after { content: ""; position: absolute; left: 50%; top: 129px; margin-left: -39px; width: 78px; height: 78px; background: url(/images/cardAssets/silence.png) no-repeat; } #wz-faced .black .pic.mid::after { top: 84px; }
 #wz-faced button { background: #000; border: 1px solid #aaa; color: #fff; font-family: inherit; font-size: 13px; line-height: 20px; padding: 0 8px; cursor: pointer; white-space: nowrap; } #wz-faced button:hover { border-color: #fff; }
@@ -52550,7 +52598,7 @@ ${dc_editor_default}
     if (!list3.length) return;
     if (!document.getElementById("wz-faced-css")) document.head.append(h("style", { id: "wz-faced-css", text: CSS9 }));
     const row2 = h("div", { class: "row_" });
-    const box2 = h("div", { id: "wz-faced" }, h("div", { class: "title", text: "Gallery cards you faced" }), row2);
+    const box2 = h("div", { id: "wz-faced" }, h("div", { class: "title", text: `Gallery cards you faced${list3.length > 9 ? ` (${list3.length})` : ""}` }), row2);
     const draw2 = () => {
       row2.replaceChildren(...list3.map(one2));
       fitText(row2);
@@ -52570,6 +52618,13 @@ ${dc_editor_default}
       float();
       return;
     }
+    const fit2 = () => {
+      row2.style.maxHeight = `${Math.max(row2.firstChild.offsetHeight, innerHeight - row2.getBoundingClientRect().top - 12)}px`;
+    };
+    fit2();
+    window.addEventListener("resize", () => {
+      if (!box2.classList.contains("float")) fit2();
+    });
     if (box2.getBoundingClientRect().bottom <= innerHeight) return;
     for (const n of [document.documentElement, document.body]) n.style.overflowY = "auto";
     const s = document.scrollingElement;

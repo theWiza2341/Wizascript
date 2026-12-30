@@ -51,6 +51,7 @@ import { createWatchHost } from './watch-host.js';
 import { createArtSwap, MISSING_GIF } from './art-swap.js';
 import { enchantLook, enchantPicture } from '../deltacards/enchant-look.js';
 import { readSelfLook } from '../core/self-look.js';
+import { takeOverSocket } from './late-socket.js';
 
 const LS = 'underscript.plugin.Wizascript.';
 const lsOn = (key) => { const v = localStorage.getItem(LS + key); return v === '1' || v === 'true'; };
@@ -333,10 +334,10 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   }
   FakeSocket.CONNECTING = 0; FakeSocket.OPEN = 1; FakeSocket.CLOSING = 2; FakeSocket.CLOSED = 3;
 
+  const isGame = (u) => u.pathname === '/game' || u.pathname.startsWith('/spectate');
   W.WebSocket = new Proxy(RealWebSocket, {
     construct(target, args, newTarget) {
-      const u = new URL(args[0], location.href);
-      if (u.pathname === '/game' || u.pathname.startsWith('/spectate')) {
+      if (isGame(new URL(args[0], location.href))) {
         fake = new FakeSocket(args[0]);
         if (started) fake._open();
         return fake;
@@ -344,6 +345,8 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       return Reflect.construct(target, args, newTarget);
     },
   });
+  note('page when Wizascript started', { state: document.readyState, ms: Math.round(performance.now()) });
+  takeOverSocket(W, { isGame, note, make: (url) => (fake = new FakeSocket(url)) });
 
   // Engine → game.js, always on a fresh task (never inside a Python call stack). After one of the
   // player's own actions, replies are held for `latencyMs` (UC's real server answers over the
@@ -1722,7 +1725,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       command(JSON.stringify(eng.setup && eng.asked ? { action: 'mulligan', ids: [] } : { action: 'timeout', from, ...(eng.mine && touched < since ? { idle: true } : {}) }));
     }
     function turnIs(r) { if (r.from === undefined) return; if (!eng || r.from !== from) since = performance.now(); from = r.from; eng = { mine: r.mine, setup: r.setup, asked: r.asked, afk: !!r.afk, short: !!r.short }; if (eng.afk && touched > since) imBack(); }
-    const faced = createFaced({ note, room: () => room, names: () => { const ids = JSON.parse(String(call('wz_editor_state'))).ids || {}; return new Map([...galleryIn].filter(([, ref]) => ref).flatMap(([id, ref]) => [[String(ids[id]), ref], [soulKey(id), ref]])); } });
+    const faced = createFaced({ note, played: () => JSON.parse(call('wz_duel_played')), names: () => { const ids = JSON.parse(String(call('wz_editor_state'))).ids || {}; return new Map([...galleryIn].filter(([, ref]) => ref).flatMap(([id, ref]) => [[String(ids[id]), ref], [soulKey(id), ref]])); } });
     const saw = (action, text) => { if (action === 'getShowMulligan') mullAt = performance.now(); faced.saw(action, text); };
     let playing = false;
     function begun() {

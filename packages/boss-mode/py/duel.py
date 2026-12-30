@@ -169,6 +169,21 @@ def _wz_run(coro):
     coro.close()
     raise RuntimeError('the engine waited for something')
 
+def _wz_duel_note_played(upd):
+    # The other player's cards that were really played, for "Gallery cards you faced". Also while old moves are played again, so a
+    # refresh loses none. Never what is in a hand or deck, or was only shown, made or summoned.
+    try:
+        for r in [x for rec in upd.log_records for x in rec.results] + list(upd.results):
+            if getattr(r, 'is_played', False) and r.player_id is not WZ_DUEL['me']:
+                c = r.monster if hasattr(r, 'monster') else getattr(r, 'card', None)
+                if c is not None:
+                    WZ_DUEL['played'][c.template.id] = 1
+    except Exception as e:
+        js.console.warn('[wzDuel] played: ' + repr(e))
+
+def wz_duel_played():
+    return json.dumps(list(WZ_DUEL['played']))
+
 class _WzPage:
     # what this browser's page gets (nothing while old moves are played again)
     def __init__(self):
@@ -197,6 +212,7 @@ class _WzDuelSession(WebSocketSession):
         except Exception as e:
             js.console.warn('[wzDuel] view: ' + repr(e))
         def listen(upd):
+            _wz_duel_note_played(upd)
             if box['pub'] is not None:
                 try:
                     with _WzNoHand():
@@ -343,7 +359,7 @@ def wz_duel_start(spec_json):
                 hosted.game.wz_boss_modes[p] = 'badtime' if b.get('bad') else 'normal'
     page = _WzPage()
     WZ_HOSTED = hosted
-    WZ_DUEL.update(on=True, me=me, page=page, hosted=hosted, logs=False, err=None, watch=bool(spec.get('watch')), publogs=[],
+    WZ_DUEL.update(on=True, me=me, page=page, hosted=hosted, logs=False, err=None, watch=bool(spec.get('watch')), publogs=[], played={},
                    sessions=[_WzDuelSession(websocket=page, hosted=hosted, player_id=p) for p in seats])
     hosted.sessions = {me: WZ_DUEL['sessions'][spec['seat']]}     # (who gets to see emotes)
     update = hosted.advance()

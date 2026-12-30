@@ -31,6 +31,7 @@ import WIZA_AVATAR from "./assets/wiza-avatar.png";
 import WIZA_PROFILE from "./assets/wiza-profile.png";
 import BALANCE_ICON from "./assets/balance-icon.png";
 import WZ_COUNTER_ICON from "./assets/wz-counter-icon.png";
+import { takeOverSocket } from "./late-socket.js";
 
 const LS = "underscript.plugin.Wizascript.";
 const lsOn = (key) => { const v = localStorage.getItem(LS + key); return v === "1" || v === "true"; };
@@ -75,10 +76,10 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     close() { this.readyState = 3; }
   }
   FakeSocket.CONNECTING = 0; FakeSocket.OPEN = 1; FakeSocket.CLOSING = 2; FakeSocket.CLOSED = 3;
+  const isGame = (u) => u.hostname === location.hostname && (u.pathname === "/game" || u.pathname.startsWith("/spectate"));
   W.WebSocket = new Proxy(RealWebSocket, {
     construct(target, args, newTarget) {
-      const u = new URL(args[0], location.href);
-      if (u.hostname === location.hostname && (u.pathname === "/game" || u.pathname.startsWith("/spectate"))) {
+      if (isGame(new URL(args[0], location.href))) {
         fake = new FakeSocket(args[0]);
         if (live) { fake._open(); for (const t of pending.splice(0)) deliverClean(t); }
         return fake;
@@ -86,6 +87,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
       return Reflect.construct(target, args, newTarget);
     },
   });
+  takeOverSocket(W, { isGame, note, make: (url) => (fake = new FakeSocket(url)) });   // (the page was quicker than Wizascript)
 
   // ---------- what a message needs before game.js sees it ----------
   // The CPU "thinking" pause UC's server sends before each of the boss's moves (Boss Mode adds it on the

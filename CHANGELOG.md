@@ -12,7 +12,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Deltacards multiplayer:** turns last 1:30, as in the game. If you do nothing on the page for a whole turn, you're AFK: your turns last 10 seconds until you're back. If you leave or refresh, you can come back while your opponent is still there.
 - **Deltacards multiplayer:** host a game as a boss! With Legacy Boss Mode on, pick one in Create game, normal or Bad Time, and play its soul, deck and artifacts yourself. Your opponent can bring a deck or a boss of their own (Bad Time only if yours is). Omega Flowey still Saves and Loads by himself.
 - **Deltacards multiplayer:** matches can be watched. They're on the home page with the live boss matches: click the player you want to watch. Only friends of that player see their hand. **Let Others Watch My Deltacards Matches** (Deltacards tab) turns that off for yours: both players have to allow it. **Show Live Deltacards Matches on Home** hides the rows.
-- **Deltacards multiplayer:** after a match, you see the gallery cards your opponent had, each with a **Blacklist** button.
+- **Deltacards multiplayer:** after a match, you see the gallery cards your opponent played, each with a **Blacklist** button.
 - **Deltacards (Custom UC Content):** one new switch on the General tab, **Enable Deltacards**, turns on everything built on the Deltacards engine: **Deltacards Decks**, **Legacy Boss Mode** (Boss Mode's new name), the **Deltacards Editor**, and the Card Gallery with the Card Maker. After the refresh, a message shows where to start. Turn off what you don't want on the new **Deltacards** tab.
 - **Custom souls:** make your own soul in the Deltacards Editor (**New: Soul**): a sprite or a heart in the colour you pick, a passive made with blocks, and a counter that shows by your name. Turn on the Deltacards deck (DC) on the Decks page and it's in the soul list, with its own deck and save slots. Its decks work in boss matches, and deck codes carry it with its spells.
 - **Custom souls:** a soul can also let its decks use other souls' spells. Those still count as their own soul's spells for effects like "another soul's spell".
@@ -68,6 +68,7 @@ All notable changes to Wizascript are recorded here, newest first. The Changelog
 - **Boss Mode (card test):** cards made with the Deltacards Editor's new blocks play in the card test: Logic & lists, and More mechanics (stop / leave a loop, later, signals, card counters shown on the card, shared numbers, instead of being damaged / healed / drawing, "when … becomes true", lines the card says, cost changes, given powers, steal / take control, deck and board moves, tribe changes, transform keeping buffs, destroying artifacts).
 
 ### Fixes
+- **Matches:** opening a boss or Deltacards match could end in "Disconnected" until you refreshed. That happened when the page loaded before Wizascript did. The match now starts anyway.
 - **Matches:** the music no longer changes at your first click (often the mulligan).
 - **Matches:** the **Spectate link** in the settings window now works for Deltacards and boss matches.
 - **Watching a match:** **Return Home** next to the settings button, and no more Surrender.

@@ -27,7 +27,8 @@ export function earlyBossMode() {
   const deltacards = storedOn("deltacards.enabled", storedOn("bossMode.enabled"));
   const duel = duelPage();
   const duelSeat = watching && /^[01]$/.test(params.get("seat") || "") ? Number(params.get("seat")) : null;   // a match between two players
-  if (!deltacards || !(storedOn("bossMode.enabled", true) || editorTest || duel || duelSeat !== null)) return; // off: leave the page alone
+  if (!deltacards) { offNotice(); return; }
+  if (!(storedOn("bossMode.enabled", true) || editorTest || duel || duelSeat !== null)) return; // off: leave the page alone
   if (watching) {
     startWatchView(getPageWindow(), { room: params.get("wzWatch"), side: params.get("side") === "boss" ? "boss" : "player", duelSeat });
     return;
@@ -41,4 +42,15 @@ export function earlyBossMode() {
     deckRef: parseRef(params.get("wzDeck") || params.get("deck")),
     version: __WIZASCRIPT_VERSION__
   });
+}
+
+// Deltacards is off: the page would only say "Disconnected" (Undercards knows no such match), so say why.
+function offNotice() {
+  const show = () => {
+    const n = document.createElement("div"); n.id = "wz-off-notice";
+    n.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2000;padding:8px 12px;background:#000;border-bottom:2px solid #fff;color:#ffd84a;text-align:center;font-size:16px";
+    n.textContent = 'This is a Deltacards match. Turn on "Enable Deltacards" in Wizascript\'s settings, then refresh.';
+    document.body.append(n);
+  };
+  if (document.body) show(); else document.addEventListener("DOMContentLoaded", show, { once: true });
 }

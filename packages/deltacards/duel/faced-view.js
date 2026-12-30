@@ -1,6 +1,6 @@
 // packages/deltacards/duel/faced-view.js (1.10.0)
 //
-// "Gallery cards you faced": under the links of the game's end screen, the Card Gallery's cards the other player had, drawn as the
+// "Gallery cards you faced": under the links of the game's end screen, the Card Gallery's cards the other player played, drawn as the
 // gallery draws them, each with a Blacklist button. Which ones: faced.js, during the match.
 import { h } from '../../card-maker/gallery/dom.js';
 import { TILE_CSS, checkFrameImages, fitText, tile, whenFontsReady } from '../../card-maker/gallery/render.js';
@@ -12,7 +12,7 @@ const CSS = `${TILE_CSS}
 #wz-faced { position: relative; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94vw; margin-top: 26px; color: #fff; font-size: 16px; line-height: 1.4; text-align: center; }
 #wz-faced.float { position: fixed; bottom: 10px; margin: 0; z-index: 1060; padding: 8px 12px; background: rgba(0, 0, 0, .92); border: 2px solid #fff; }
 #wz-faced .title { margin-bottom: 8px; color: #ffd84a; }
-#wz-faced .row_ { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; } #wz-faced.float .row_ { max-height: 44vh; overflow-y: auto; } #wz-faced .one { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#wz-faced .row_ { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 0 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #888 #000; } #wz-faced.float .row_ { max-height: 44vh !important; } #wz-faced .one { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #wz-faced .pic { position: relative; zoom: .62; } #wz-faced .black .pic > :first-child { opacity: .5; }
 #wz-faced .black .pic::after { content: ""; position: absolute; left: 50%; top: 129px; margin-left: -39px; width: 78px; height: 78px; background: url(/images/cardAssets/silence.png) no-repeat; } #wz-faced .black .pic.mid::after { top: 84px; }
 #wz-faced button { background: #000; border: 1px solid #aaa; color: #fff; font-family: inherit; font-size: 13px; line-height: 20px; padding: 0 8px; cursor: pointer; white-space: nowrap; } #wz-faced button:hover { border-color: #fff; }
@@ -30,7 +30,7 @@ async function withoutPost({ view, index }, id) {
 async function showFaced(cards, gallery, action) {
   const list = (await Promise.all(cards.map(async (c) => { const x = { ref: c.ref, ...partsOf(gallery.index, c.ref) }; if (!x.part) { x.part = await withoutPost(gallery, c.id); x.parts = [x.part]; } return x; }))).filter((x) => x.part); if (!list.length) return;
   if (!document.getElementById('wz-faced-css')) document.head.append(h('style', { id: 'wz-faced-css', text: CSS }));
-  const row = h('div', { class: 'row_' }); const box = h('div', { id: 'wz-faced' }, h('div', { class: 'title', text: 'Gallery cards you faced' }), row); const draw = () => { row.replaceChildren(...list.map(one)); fitText(row); };
+  const row = h('div', { class: 'row_' }); const box = h('div', { id: 'wz-faced' }, h('div', { class: 'title', text: `Gallery cards you faced${list.length > 9 ? ` (${list.length})` : ''}` }), row); const draw = () => { row.replaceChildren(...list.map(one)); fitText(row); };
   const float = () => { box.classList.add('float'); document.body.append(box); };
   const at = action !== 'getResult' && (document.querySelector(`${action === 'getVictory' ? '#messageVictory' : '#messageDefeat'} .wzReturnHome`) || document.querySelector('.wzReturnHome'));
   if (at) at.after(box); else float();
@@ -38,6 +38,8 @@ async function showFaced(cards, gallery, action) {
   // the end screen comes about 3 seconds after the message; if it doesn't, another script draws its own instead
   for (let i = 0; i < 30 && !box.getClientRects().length; i++) await new Promise((ok) => setTimeout(ok, 200));
   if (!box.getClientRects().length) { float(); return; }
+  // Many cards: they scroll in what's left of the window under the links, however many there are (one row at the least).
+  const fit = () => { row.style.maxHeight = `${Math.max(row.firstChild.offsetHeight, innerHeight - row.getBoundingClientRect().top - 12)}px`; }; fit(); window.addEventListener('resize', () => { if (!box.classList.contains('float')) fit(); });
   if (box.getBoundingClientRect().bottom <= innerHeight) return;
   // a small window: the page scrolls, or else they go to the bottom of the window
   for (const n of [document.documentElement, document.body]) n.style.overflowY = 'auto';

@@ -1,0 +1,25 @@
+{
+  "id": "1ci",
+  "kind": "single",
+  "title": "Waterfall Flower",
+  "author": ":onu4head:",
+  "postedAt": 1798691010577,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Waterfall Flower",
+      "desc": "Turbo: Add 2 {Stars} to your dustpile. \nMagic: Summon up to 3 {Stars} from your dustpile.",
+      "cost": 3,
+      "atk": 2,
+      "hp": 2,
+      "rarity": "BASE_RARE",
+      "tribes": [
+        {
+          "name": "PLANT",
+          "icon": "art/tribe-61e089bd19d6.png"
+        }
+      ],
+      "art": "art/1ci-0.png"
+    }
+  ]
+}

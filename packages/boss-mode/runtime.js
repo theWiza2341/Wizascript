@@ -33,7 +33,7 @@ import BALANCE_ICON from './assets/balance-icon.png';
 import WZ_COUNTER_ICON from './assets/wz-counter-icon.png'; // 1.10.0: DC Editor card counters
 import { bossById } from './bosses.js';
 import { createPacer } from './pace.js';
-import { POOL_SRC, SOUL_KEY, blendNames, cleanDef, dropSoulNames, isPoolId, isReady, isSoul, nearestSoul, neededRecords, numericId, poolSouls, poolThemes, galleryThemes, readPool, readSouls, reading, soulColor, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
+import { POOL_SRC, SOUL_KEY, blendNames, cleanDef, dropSoulNames, isPoolId, isReady, isSoul, nearestSoul, neededRecords, numericId, poolSouls, poolThemes, themeName, galleryThemes, readPool, readSouls, reading, soulColor, soulCss, soulId, soulKey, soulSprites } from '../deltacards/content.js';
 import { asPosted, deckCheck, galleryIndex, galleryPictures, poolEdits, poolPicture, poolSoulPictures, randomList, readAll, readRandom, settleNames } from '../deltacards/collection.js';
 import { isGalleryPicture } from '../deltacards/pictures.js';
 import { canHaveTheme, isTheme, playHosted, playInMatch, themeBlob } from '../deltacards/theme.js';
@@ -180,7 +180,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     const wrapped = function (name) {
       const theme = customThemes.get(jingleKey(name));
       if (theme) { note('custom theme', String(name)); return (typeof theme === 'string' ? playInMatch : playHosted)(W, orig, this, arguments, theme); }
-      if (customJingles.has(jingleKey(name))) { note('jingle skipped (no file)', String(name)); return; }
+      if (customJingles.has(jingleKey(name)) || /^told_/.test(jingleKey(name))) { note('jingle skipped (no file)', String(name)); return; }
       return orig.apply(this, arguments);
     };
     wrapped.__wz = true;
@@ -1534,7 +1534,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
     }
     // The gallery cards' approved themes come in the background: a match never waits for them.
     const shown = customView; if ((shown.cards || []).some((c) => isPoolId(c.fixedId))) poolThemes().then((themes) => {
-      for (const c of shown.cards) if (themes.has(c.fixedId)) for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) if (n && !customThemes.has(jingleKey(n))) customThemes.set(jingleKey(n), themes.get(c.fixedId));
+      for (const c of shown.cards) if (themes.has(c.fixedId)) for (const n of [c.name, (built.translations || {})[`card-name-${c.fixedId}`]]) { const t = themes.get(c.fixedId); const k = n && jingleKey(themeName(t, n)); if (k && !customThemes.has(k)) customThemes.set(k, t); }
       if (themes.size) note('gallery themes', themes.size);
     });
     if ([...galleryIn.values()].some(Boolean)) galleryThemes().then((themes) => {

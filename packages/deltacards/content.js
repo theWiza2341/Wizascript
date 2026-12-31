@@ -5,7 +5,7 @@
 // (decks/page.js), deck codes (decks/codes.js) and matches (boss-mode/runtime.js).
 // (editor/dc-editor.txt runs as its own page script, so it has its own copy of cleanDef: keep them the same.)
 
-import { THEMES_RAW, readThemes } from './theme.js';
+import { THEMES_RAW, poolTheme, readThemes } from './theme.js';
 
 export const DB = 'deltacards-browser-content';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -220,12 +220,15 @@ export function readPool(fresh) {
 // The gallery cards' themes: card id -> { url, seconds } (theme.js playHosted). Empty when there are none or GitHub can't be reached.
 // post-n -> theme, for any gallery card
 export async function galleryThemes() { try { const r = await fetch(`${THEMES_RAW}index.json`, { cache: 'no-cache' }); return r.ok ? readThemes(await r.json()) : {}; } catch (e) { return {}; } }
+// told: the match itself says when it plays (AFTERLIFE Flowey turning into a Specimen: py/match.py wz_jingles), so playing the card is quiet.
 export async function poolThemes() {
   try {
     const [view, themes] = await Promise.all([readPool(), galleryThemes()]); if (!view) return new Map(); const key = (c) => (/^[0-9a-z]{3,8}-\d{1,2}/.exec(c.art || '') || [])[0];
-    return new Map(view.cards.filter((c) => themes[key(c)]).map((c) => [c.id, themes[key(c)]]));
+    return new Map(view.cards.map((c) => { const t = poolTheme(c.theme) || themes[key(c)]; return [c.id, t && (c.theme && c.theme.told ? { ...t, told: true } : t)]; }).filter(([, t]) => t));
   } catch (e) { return new Map(); }
 }
+// The name a theme is under in a match: the card's own, or for a told one what the engine asks for (getPlayJingle "Told <name>").
+export const themeName = (theme, name) => (theme.told ? `Told ${name}` : name);
 // Souls that come with the gallery cards (view.json "souls"): in everyone's Deltacards soul list, like a custom soul of your own, but
 // nothing of them is in your browser. Their keys start with WZS7100000000. pics: Map("post-n" -> its small picture, poolSoulPictures in
 // collection.js); without one it's a heart in its colour.

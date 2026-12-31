@@ -39,7 +39,10 @@ function hostedSound(url) {
   if (!fetched.has(url)) fetched.set(url, fetch(url, { cache: "force-cache" }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); return URL.createObjectURL(await r.blob()); }).catch((e) => { fetched.delete(url); throw e; }));
   return fetched.get(url);
 }
-const isHosted = (t) => !!(t && typeof t.url === "string" && t.url.startsWith(THEMES_RAW));
+// Themes that aren't on a gallery post: files in the boss branch's gallery-boss/themes/, named in view.json (a card's "theme").
+export const POOL_THEMES_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/boss/gallery-boss/themes/";
+export const poolTheme = (t) => (t && /^[0-9a-z-]{8,40}\.ogg$/.test(t.f) ? { url: POOL_THEMES_RAW + t.f, seconds: Number(t.s) || 0 } : null);
+const isHosted = (t) => !!(t && typeof t.url === "string" && (t.url.startsWith(THEMES_RAW) || t.url.startsWith(POOL_THEMES_RAW)));
 
 // ------------------------------------------------------------------ files
 // Opus packets in an Ogg file, which every browser the game works in can play.

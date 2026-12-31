@@ -183,6 +183,16 @@ def _wz_capture_call(self, update):
             lines.clear()
     except Exception as e:
         js.console.warn('[wzBoss] dialogue: ' + repr(e))
+    # Card themes the match itself starts (game.wz_jingles, card names): a card turning into another one (AFTERLIFE Flowey).
+    try:
+        names = getattr(self.adapter.game, 'wz_jingles', None)
+        if names:
+            if not hasattr(self, '_wz_jgl'):
+                self._wz_jgl = {}
+            self._wz_jgl[id(update)] = list(names)
+            names.clear()
+    except Exception as e:
+        js.console.warn('[wzBoss] theme: ' + repr(e))
     try:
         game = self.adapter.game
         req = next((r for r in game.pending_requests.values()
@@ -250,6 +260,7 @@ def _wz_render(self, final_update, *, synchronize):
     marks = getattr(self, '_wz_ready', None) or {}
     pts = getattr(self, '_wz_pts', None) or {}
     dlg = getattr(self, '_wz_dlg', None) or {}
+    jgl = getattr(self, '_wz_jgl', None) or {}
     steps = {id(s.update): s for s in self.steps}
     adapter = self.adapter
     orig_tu = adapter.translate_update
@@ -263,6 +274,9 @@ def _wz_render(self, final_update, *, synchronize):
                 # The line's text first (the page loads it into $.i18n), then UC's own dialogue event.
                 ev = list(ev) + [{'action': 'wzText', 'entries': {ln['translationId']: wz_text.ENTRIES.get(ln['translationId'], '')}},
                                  dict(ln, action='getDialog')]
+        # Undercards' own message for a card theme, so it plays in its place among the step's events. "Told" is what the page
+        # knows these themes by (content.js themeName).
+        ev = list(ev) + [{'action': 'getPlayJingle', 'jingle': f'Told {n}'} for n in jgl.get(id(update), ())]
         p = pts.get(id(update))
         if p is not None:
             ev = list(ev) + [{'action': 'wzPoints', 'points': p}]
@@ -284,6 +298,7 @@ def _wz_render(self, final_update, *, synchronize):
         marks.clear()
         pts.clear()
         dlg.clear()
+        jgl.clear()
 wz_adapter.FrontendUpdateCapture.render = _wz_render
 
 # Bosses: soul, artifacts (+ the hard mode's extra), HP, name. The cards/soul/artifacts themselves
@@ -995,11 +1010,10 @@ def _wz_capture_call_both(self, update):
     p2 = getattr(self, '_wz_p2', None)
     if p2 is not None:
         try:
-            lines = getattr(self.adapter.game, 'wz_dialogs', None)
-            saved = list(lines) if lines else None
+            queues = [(q, list(q)) for q in (getattr(self.adapter.game, k, None) for k in ('wz_dialogs', 'wz_jingles')) if q]
             p2(update)
-            if saved:
-                lines.extend(saved)
+            for q, saved in queues:
+                q.extend(saved)
         except Exception as e:
             self._wz_p2 = None
             js.console.warn('[wzBoss] boss view: ' + repr(e))

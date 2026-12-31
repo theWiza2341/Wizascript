@@ -24,7 +24,7 @@ import { cleanEntry, cleanMessage, cleanValue } from "./watch-clean.js";
 import { createPacer } from "./pace.js";
 import { duelUrl, runningMatch, takeSeat } from "../deltacards/duel/net.js";
 import { HIDDEN_ART, picturesShown, showPictures, watchPictures } from "../deltacards/duel/pictures.js";
-import { UUID, SOUL_KEY, blendNames, heart, isPoolId, nearestSoul, poolSouls, poolThemes, readPool, soulCss } from "../deltacards/content.js";
+import { UUID, SOUL_KEY, blendNames, heart, isPoolId, nearestSoul, poolSouls, poolThemes, readPool, themeName, soulCss } from "../deltacards/content.js";
 import { galleryIndex, poolSoulPictures } from "../deltacards/collection.js";
 import { playHosted } from "../deltacards/theme.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
@@ -180,7 +180,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     c = { ...c, cards: cleanValue(Array.isArray(c.cards) ? c.cards : []), enchants: (Array.isArray(c.enchants) ? c.enchants : []).filter((n) => /^[\w-]+$/.test(n)) };
     loadEntries(c.translations);
     for (const card of c.cards || []) for (const n of [card.name, (c.translations || {})[`card-name-${card.fixedId}`]]) if (n) customJingles.add(jingleKey(n));
-    if ((c.cards || []).some((x) => isPoolId(x.fixedId))) poolThemes().then((themes) => { for (const card of c.cards) if (themes.has(card.fixedId)) for (const n of [card.name, (c.translations || {})[`card-name-${card.fixedId}`]]) if (n) customThemes.set(jingleKey(n), themes.get(card.fixedId)); });
+    if ((c.cards || []).some((x) => isPoolId(x.fixedId))) poolThemes().then((themes) => { for (const card of c.cards) if (themes.has(card.fixedId)) for (const n of [card.name, (c.translations || {})[`card-name-${card.fixedId}`]]) if (n) customThemes.set(jingleKey(themeName(themes.get(card.fixedId), n)), themes.get(card.fixedId)); });
     const addCards = () => {
       if (!Array.isArray(W.allCards)) return false;
       const have = new Set(W.allCards.map((x) => x.fixedId));
@@ -247,7 +247,7 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
   function hookJingles() {
     const orig = W.playJingle;
     if (typeof orig !== "function" || orig.__wz) return;
-    const wrapped = function (name) { const theme = customThemes.get(jingleKey(name)); if (theme) return void playHosted(W, orig, this, arguments, theme); if (customJingles.has(jingleKey(name))) return; return orig.apply(this, arguments); };
+    const wrapped = function (name) { const theme = customThemes.get(jingleKey(name)); if (theme) return void playHosted(W, orig, this, arguments, theme); if (customJingles.has(jingleKey(name)) || /^told_/.test(jingleKey(name))) return; return orig.apply(this, arguments); };
     wrapped.__wz = true;
     W.playJingle = wrapped;
   }

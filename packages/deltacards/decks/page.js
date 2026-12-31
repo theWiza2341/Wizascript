@@ -19,7 +19,7 @@
 // UC's texts show their own code ("card-1234") when a text is empty: a card without text gets one you can't see
 const EMPTY = '\u200b';
 import { dressSoulSelect } from '../soul-select.js';
-import { blendName, SOUL_KEY, addRecords, cleanDef, cleanName, isReady, isSoul, noDollar, numericId, poolSouls, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
+import { blendName, SOUL_KEY, addRecords, cleanDef, cleanName, isIcon, isReady, isSoul, noDollar, numericId, poolSouls, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
 import { cardTextFormatter } from '../card-text.js';
 import { deckCheck, galleryCards, poolPicture, poolSoulPictures, setBlacklisted } from '../collection.js';
 import { askedFor } from '../ask.js';
@@ -160,11 +160,12 @@ export function startDeckPages(W, plugin) {
     for (const [k, t] of Object.entries(pool.text || {})) if (/-desc$/.test(k)) { const x = (pool.notes || {})[k.slice(8, -5).toUpperCase().replace(/-/g, '_')]; texts.push([k, ...typedOf({ typed: x, text: t, pool: true })]); } else tr[k] = t;
     for (const p of pool.cards) {
       if (S.byId.has(p.id) || !show(p, p.rarity === 'TOKEN')) continue;
+      const own = (p.ownTribes || []).slice(0, 4).filter((t) => t && isIcon(t.icon)).map((t) => ({ name: cleanName(t.name, 24), icon: t.icon }));   // its author's own tribe
       const image = MARK + p.id; S.art.set(image, poolPicture(got.index, p.art)); const attack = p.attack; const hp = p.hp;
       const c = { id: p.id, fixedId: p.id, name: p.name, image, baseImage: image, extension: p.extension || 'BASE', rarity: p.rarity, typeCard: p.typeCard, typeSkin: 0, shiny: false, cost: p.cost, originalCost: p.cost,
-        ownerId: 0, target: null, frameSkinName: 'undertale', tribes: p.tribes || [], statuses: p.statuses || [], quantity: MAX_COPIES[p.rarity] || 1, wzPool: true, wzReady: true, ...mark_(p) };
+        ownerId: 0, target: null, frameSkinName: 'undertale', tribes: [...(p.tribes || []), ...own.map((t, i) => `WZCT${i}_`)], statuses: p.statuses || [], quantity: MAX_COPIES[p.rarity] || 1, wzPool: true, wzReady: true, ...mark_(p) };
       if (p.soul) c.soul = p.soul; if (p.souls) c.wzSouls = p.souls; if (attack != null) { c.attack = c.originalAttack = attack; c.hp = c.maxHp = c.originalHp = hp; }
-      Object.defineProperty(c, 'wzDef', { value: { wzAuthor: p.author }, enumerable: false });
+      Object.defineProperty(c, 'wzDef', { value: { wzAuthor: p.author, wzCustomTribes: own }, enumerable: false });
       S.cards.push(c); S.byId.set(p.id, c); tr[`card-name-${p.id}`] = esc(p.name); texts.push([`card-${p.id}`, ...typedOf({ ...p, pool: true })]);
     }
     for (const p of pool.artifacts) {

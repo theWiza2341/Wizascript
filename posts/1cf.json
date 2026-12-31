@@ -1,0 +1,19 @@
+{
+  "id": "1cf",
+  "kind": "single",
+  "title": "Sound of Justice",
+  "author": ":onu4head:",
+  "postedAt": 1798686137060,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Sound of Justice",
+      "desc": "Darkspawn. Magic: Cast a copy of each unique non-TOKEN spell you've played this game with 10 or less base cost on random targets.",
+      "cost": 11,
+      "atk": 6,
+      "hp": 5,
+      "rarity": "DELTARUNE_LEGENDARY",
+      "art": "art/1cf-0.png"
+    }
+  ]
+}

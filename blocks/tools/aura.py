@@ -169,6 +169,8 @@ def _while(zones, kind):
         return 'board'
     if zs == {'HAND'}:
         return 'hand'
+    if not zs and kind == 'monster':   # (wz_ir_ext 28) on the board and in hand
+        return 'always'
     raise Unsupported(f'aura zones {sorted(zs)}')
 
 

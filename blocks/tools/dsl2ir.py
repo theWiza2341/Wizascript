@@ -402,6 +402,10 @@ class Translator:
             c = [{'node': 'selector.artifacts_of', 'player': self.sel(o.player)}]
         elif t.__name__ == 'StartingDeckSelector' and HAS_EXT:
             c = [{'node': 'selector.starting_deck', 'player': self.sel(o.player)}]
+        elif t.__name__ == 'CreatorSelector' and HAS_EXT:
+            c = [{'node': 'selector.creator', 'selector': self.sel(o.selector)}]
+        elif t.__name__ == 'CopyAsWasSelector' and HAS_EXT:
+            c = [{'node': 'selector.copy_as_was', 'selector': self.sel(o.selector), 'controller': self.sel(o.controller)}]
         elif t is H.HistorySelector and HAS_EXT:
             c = [self.history(o)]
         elif t is H.HistorySelector:
@@ -710,6 +714,10 @@ class Translator:
             raise Untranslatable('GAP stored result: reading a saved action result (card drawn, killed...)')
         elif t.__name__ == 'ResultTotalValue' and HAS_EXT:
             c = [{'node': 'value.result_total', 'variable': self.var_ref(o.var)['variable'], 'field': o.field}]
+        elif t.__name__ == 'SharedValue' and HAS_EXT:
+            c = [{'node': 'value.shared', 'player': self.sel(o.player), 'name': o.name}]
+        elif t.__name__ == 'FatigueValue' and HAS_EXT:
+            c = [{'node': 'value.fatigue', 'player': self.sel(o.player)}]
         elif t.__name__ == 'KillingBlowValue' and HAS_EXT:
             c = [{'node': 'value.killing_blow', 'field': o.field}]
         elif t.__name__ == 'PrintedStatusValue' and HAS_EXT:
@@ -1109,6 +1117,10 @@ def translate_card(tr, cls):
             rules['locksCards'] = tr.cond(own['wz_locks_cards'])
         if own.get('wz_from_hand'):
             rules['fromHand'] = True
+        if own.get('wz_overheal'):   # (wz_ir_ext 28)
+            rules['overheal'] = True
+        if own.get('wz_no_turn_draw'):
+            rules['noTurnDraw'] = True
         if rules:
             impl['wzRules'] = rules
         # scoped variables declared during translation are not card variables

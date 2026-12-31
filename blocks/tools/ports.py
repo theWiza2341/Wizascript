@@ -556,7 +556,7 @@ class RudeBuster(Spell):
     )
 
 # ---------------------------------------------------------------- Card Gallery, batch 4 (gallery-boss/cards.py, 2026-12-25)
-from deltacards.engine.modifiers import CostLayer, IntModifier, ModKind
+from deltacards.engine.modifiers import CostLayer, IntModifier, ModKind, StatLayer
 from deltacards.model.enums import CardZone
 _UNIQUE_THIS_TURN = COUNT_DISTINCT(CARDS_PLAYED(scope=THIS_TURN), TEMPLATE_ID)
 _TEMMIES_PLAYED = COUNT_DISTINCT(CARDS_PLAYED() & HAS_TRIBE(Tribe.TEMMIE), TEMPLATE_ID)
@@ -604,7 +604,320 @@ class GalleryVendy(Monster):
                            effect=_granola('defender'))
 
 
+# ---------------------------------------------------------------- Card Gallery, batch 5 (2026-12-30): the cards that were Python only
+from deltacards.actions.results import AbilityTriggeredResult
+from deltacards.model.enums import Ability, DamageKind
+from deltacards.actions.standard import TakeFatigueDamage
+from deltacards.dsl.selectors import ALL_MONSTERS
+_Z = "\u200b"
+_active = lambda art: ATTR(art, 'active') == True   # noqa: E712
+
+
+def _counted(n, reward, after, art=SELF):
+    """+n counters on a quest (up to its goal); at the goal it resets or ends, then pays out."""
+    return Check(art.counter < art.quest_goal).to(art.update_artifact_counter(LEAST(n, art.quest_goal - art.counter))) >> Check(
+        art.counter >= art.quest_goal).to(after >> reward)
+
+
+# "a monster is played on this slot, and it isn't the one whose Magic put this here"
+_AT_THIS_SLOT = EVENT.select('monster') & (_CAND('position') == ATTR(SLOT_OF(SELF), 'pos')) & (_CAND('controller') == ATTR(SLOT_OF(SELF), 'controller_id'))
+_HERE = EXISTS(_AT_THIS_SLOT)
+_PLAYED_HERE = EVENT.matches(EVENT.is_played, _HERE, COUNT(RESOLVE_ENTITY(EVENT.monster_id) & W.CreatorSelector(SELF)) == 0)
+_MINE_DID_IT = EXISTS(RESOLVE_ENTITY(EVENT.source_id) & IS_MONSTER & (_CAND('controller') == SELF.controller_id))
+_MY_KILL = EVENT.matches(EVENT.kind == DamageKind.COMBAT, EVENT.killed, EVENT.excess_damage > 0, EXISTS(TURN_PLAYER & YOU), _theirs('target'), _MINE_DID_IT)
+
+
+@port('FluffyTail')
+class FluffyTail(Enchantment):
+    old: Var[Card] = Var(Card)
+    new: Var[Card] = Var(Card)
+    atk: Var[int] = Var(int, default=0)
+    hp: Var[int] = Var(int, default=0)
+    on_monster_summoned = on_event(
+        MonsterSummonedResult,
+        condition=EVENT.matches(EVENT.is_played, COUNT(_AT_THIS_SLOT) == 0, EXISTS(THIS_SLOT_MONSTER), COUNT(RESOLVE_ENTITY(EVENT.monster_id) & THIS_SLOT_MONSTER) == 0,
+                                EXISTS(RESOLVE_ENTITY(EVENT.monster_id) & ~HAS_KEYWORD(CHARGE) & NON_DT)),
+        effect=(
+            SetVar(var=old, value=THIS_SLOT_MONSTER) >> SetVar(var=atk, value=old.attack) >> SetVar(var=hp, value=old.hp)
+            >> SetVar(var=new, value=RESOLVE_ENTITY(EVENT.monster_id) >> AS_TEMPLATES() >> GENERATE_CARD())
+            >> old.turn_into(new) >> new.set_stats(attack=atk, hp=hp)
+        ),
+    )
+
+
+@port('Enchantery')
+class Enchantery(Enchantment):
+    on_monster_summoned = on_event(MonsterSummonedResult, condition=_PLAYED_HERE, effect=Program(2).to(
+        ((ENEMY_SLOTS & EMPTY_SLOT & UNENCHANTED_SLOT) >> RANDOM(1)).enchant(ENCHANTMENT_BY_NAME("Enchantery")) >> SELF.expire_enchantment()))
+
+
+@port('Sun')
+class Sun(Enchantment):
+    on_monster_summoned = on_event(MonsterSummonedResult, condition=_PLAYED_HERE,
+                                   effect=(ALLY_SLOTS & SLOT_HAS_ENCHANTMENT("Rain")).first().enchant(ENCHANTMENT_BY_NAME("Sun")))
+
+
+@port('Rain')
+class Rain(Enchantment):
+    on_monster_summoned = on_event(MonsterSummonedResult, condition=_PLAYED_HERE,
+                                   effect=(ALLY_SLOTS & SLOT_HAS_ENCHANTMENT("Sun")).last().enchant(ENCHANTMENT_BY_NAME("Rain")))
+
+
+@port('SwordRoute')
+class SwordRoute(QuestArtifact):
+    on_damaged = on_event(
+        EntityDamagedResult,
+        condition=EVENT.matches(EVENT.excess_damage > 0, EXISTS(RESOLVE_ENTITY(EVENT.source_id) & ~W.InSelectorPredicate(ALL_PLAYERS)),
+                                EXISTS((RESOLVE_ENTITY(EVENT.source_id) & ~W.InSelectorPredicate(ALL_PLAYERS)) & (_CAND('controller') == SELF.controller_id))),
+        effect=_counted(LEAST(EVENT.excess_damage, 5), after=SELF.toggle_artifact(False), reward=(
+            For(MAX_HAND_SIZE - COUNT(HAND), GENERATE_CARD("Pixel Friend" + _Z).to_hand())
+            >> Check(OPPONENT.hp <= 15).to(ALLY_MONSTERS.buff(attack=+1, hp=+2) >> (HAND & IS_MONSTER).buff(attack=+1, hp=+1))
+        )),
+    )
+
+
+@port('ShadowMantle')
+class ShadowMantle(Monster):
+    near: Var[TargetSelector] = Var(TargetSelector)
+    each: Var[Card] = Var(Card)
+    hit_result: Var[StepResult] = Var(StepResult)
+    magic = (
+        SetVar(var=near, value=ADJACENT(TARGET))
+        >> TARGET.hit(6).store_result(hit_result)
+        >> Check(TOTAL(hit_result, 'excess_damage') > 0).to(
+            ForEach(near, var=each, effect=(each & ALL_MONSTERS).hit(TOTAL(hit_result, 'excess_damage'))))
+    )
+
+
+@port('Splat')
+class Splat(Spell):
+    each: Var[Card] = Var(Card)
+    extra: Var[int] = Var(int, default=0)
+    hit_result: Var[StepResult] = Var(StepResult)
+    magic = (
+        ForEach(ADJACENT(TARGET), var=each, effect=each.hit(3).store_result(hit_result)
+                >> SetVar(var=extra, value=extra + TOTAL(hit_result, 'excess_damage')))
+        >> Check(extra > 0).to((TARGET & ALL_MONSTERS).hit(extra))
+    )
+
+
+@port('TheAngelsHeaven')
+class TheAngelsHeaven(QuestArtifact):
+    each: Var[Card] = Var(Card)
+    on_ability = on_event(
+        AbilityTriggeredResult,
+        condition=EVENT.matches(EVENT.ability == Ability.SUPPORT, EXISTS(EVENT.select('entity') & IS_MONSTER & (_CAND('controller') == SELF.controller_id))),
+        effect=_counted(1, after=SELF.update_artifact_counter(-SELF.quest_goal), reward=(
+            ((BOARD | HAND | DECK) & IS_MONSTER).buff(attack=+1, hp=+1)
+            >> ALLY_MONSTERS.remove_negative_effects()
+            >> ForEach(ALLY_MONSTERS & DAMAGED, var=each, effect=each.heal(each.hp_missing))
+            >> Check(EXISTS(DUSTPILE & IS_MONSTER)).to(((DUSTPILE & IS_MONSTER) >> RANDOM(1) >> AS_TEMPLATES() >> GENERATE_CARD()).to_deck())
+        )),
+    )
+
+
+_UPGRADES = {'DETERMINATION': "Worn Dagger", 'BRAVERY': "Tough Glove", 'JUSTICE': "Empty Gun", 'KINDNESS': "Burnt Pan",
+             'PATIENCE': "Toy Knife", 'INTEGRITY': "Ballet Shoes", 'PERSEVERANCE': "Torn Notebook"}
+
+
+def _upgraded():
+    out = NO_EFFECT
+    for soul, name in _UPGRADES.items():
+        give = W.TurnOffSoul()
+        if soul == 'DETERMINATION':   # its effect is the Save artifact
+            give = give >> Check(EXISTS(YOU.artifact("Save"))).to(YOU.artifact("Save").toggle_artifact(False))
+        step = Check(PLAYER_SOUL(player=YOU) == soul).to(give >> YOU.add_artifact(ARTIFACT_BY_NAME(name)))
+        out = step if out is NO_EFFECT else out >> step
+    return out
+
+
+@port('TheSOUL')
+class TheSOUL(Artifact):
+    act: Var[Card] = Var(Card)
+    _deck = W.StartingDeckSelector(YOU)
+    _odd = COUNT(_deck & (COST % 2 == 1))
+    game_start = (
+        SetVar(var=act, value=GENERATE_CARD("ACT Button")) >> act.remove_status(LOOP) >> act.to_hand()
+        >> Check((COUNT(_deck) > 0) & ((_odd == 0) | (_odd == COUNT(_deck)))).to(_upgraded())
+    )
+
+
+@port('Virus2')
+class Virus2(Monster):
+    before: Var[int] = Var(int, default=0)
+    # (the block counts all fatigue so far: what this one added is the hit)
+    turbo = (
+        SetVar(var=before, value=W.FatigueValue(YOU)) >> TakeFatigueDamage(player=YOU)
+        >> SELF.buff(attack=W.FatigueValue(YOU) - before, hp=W.FatigueValue(YOU) - before)
+    )
+
+
+@port('SteamworksClock')
+class SteamworksClock(Monster):
+    def iter_modifiers(self, game):
+        yield IntModifier(kind=ModKind.ATTACK, layer=StatLayer.ADD, source=self, description="turn count",
+                          applies=lambda q: q.monster is self, apply=lambda attack, q: attack + TURN_PLAYER.turn)
+
+
+@port('RefuseToDie')
+class RefuseToDie(QuestArtifact):
+    on_monster_killed = on_event(
+        MonsterKilledResult,
+        condition=_yours('monster'),
+        effect=(
+            Check(SELF.counter < SELF.quest_goal).to(SELF.update_artifact_counter(+1))
+            >> Check((SELF.counter >= SELF.quest_goal) & EXISTS(EVENT.select('monster') & NON_DT)).to(
+                Check(YOU.hp <= 10).to(SELF.update_artifact_counter(5 - SELF.quest_goal), else_=SELF.update_artifact_counter(-SELF.quest_goal))
+                >> (EVENT.select('monster') >> AS_TEMPLATES() >> GENERATE_CARD(creator=None)).summon()
+            )
+        ),
+    )
+
+
+@port('SavePoint')
+class SavePoint(Monster):
+    delay = W.CopyAsWasSelector(HistorySelector(MonsterKilledResult, scope=THIS_TURN, controller=YOU).last(), YOU).summon()
+
+
+@port('BecomeAHero')
+class BecomeAHero(QuestArtifact):
+    _equip = dict(after=SELF.toggle_artifact(False), reward=YOU.add_artifact(ARTIFACT_BY_NAME("The Shadow Mantle")))
+    on_attack = on_event(EntityDamagedResult, condition=_MY_KILL, effect=_counted(EVENT.excess_damage, **_equip))
+    on_summoned = on_event(
+        MonsterSummonedResult,
+        condition=EVENT.matches(EXISTS(RESOLVE_ENTITY(EVENT.player_id) & YOU),
+                                EXISTS(EVENT.select('monster') & ((TEMPLATE_NAME == "Pixel Kris") | (TEMPLATE_NAME == "White Cloak")))),
+        effect=_counted(5, **_equip),
+    )
+
+
+@port('TheShadowMantle')
+class TheShadowMantle(Artifact):
+    n: Var[int] = Var(int, default=0)
+    top: Var[Card] = Var(Card)
+    on_attack = on_event(EntityDamagedResult, condition=_MY_KILL, effect=SELF.update_artifact_counter(EVENT.excess_damage))
+    turn_end = (
+        SetVar(var=n, value=SELF.counter) >> SetVar(var=top, value=DECK.first()) >> YOU.draw_next()
+        >> Check(EXISTS(top & HAND)).to(
+            Check(n >= 3).to(top.buff(attack=n // 3, hp=n // 3)) >> Check(n >= 9).to(top.add_keyword(DARKSPAWN)))
+        >> Check(n > 0).to(SELF.update_artifact_counter(-n))
+    )
+
+
+_SPLAT = (CARD_BY_NAME("Splat") >> GENERATE_CARD()).to_deck()
+
+
+@port('TheBadGuy')
+class TheBadGuy(QuestArtifact):
+    shock = _counted(1, after=SELF.update_artifact_counter(-SELF.quest_goal), reward=_SPLAT)
+
+
+@port('GalleryLancer')
+class GalleryLancer(Monster):
+    _quest = YOU.artifact("The Bad Guy")
+    shock = Check(EXISTS(TRIGGER_CARD & (RARITY == CardRarity.TOKEN))).to(
+        Check(EXISTS(_quest)).to(Check(_active(_quest)).to(
+            _counted(1, after=_quest.update_artifact_counter(-_quest.quest_goal), reward=_SPLAT, art=_quest))),
+        else_=((DECK & IS_SPELL & (RARITY == CardRarity.TOKEN)) >> RANDOM(1)).buff(cost=-1),
+    )
+
+
+@port('YellowsPattern')
+class YellowsPattern(Monster):
+    before: Var[int] = Var(int, default=0)
+    _killer = RESOLVE_ENTITY(EVENT.killer_id)
+    _exact = COUNT(HistorySelector(EntityDamagedResult, target=_killer) & (HistoryAttrValue('killed') == True)   # noqa: E712
+                   & (HistoryAttrValue('excess_damage') == 0))
+    on_monster_killed = on_event(
+        MonsterKilledResult,
+        condition=EVENT.matches(EXISTS(SELF & BOARD), COUNT(EVENT.select('monster') & (_CAND('id') == SELF.id)) == 0, _yours('monster'), EXISTS(_killer & ALL_MONSTERS)),
+        effect=(
+            SetVar(var=before, value=_exact)
+            >> Cast(card=GENERATE_CARD("Quick Draw"), controller=YOU, effect_target=_killer)
+            >> Check(_exact == before).to((SELF & BOARD).silence())
+        ),
+    )
+
+
+# the Specimens, the first keyword on each, and the shared number that says you've had it this game
+_SPECIMENS = {"Clay Specimen": HASTE, "Paper Specimen": DODGE, "Patchwork Specimen": CANDY, "Mechanic Specimen": ARMOR,
+              "Organic Specimen": TAUNT, "Polygonal Specimen": DARKSPAWN}
+_had = lambda name: W.SharedValue(YOU, "had " + name.split()[0].lower())
+
+
+def _each_specimen(step):
+    out = NO_EFFECT
+    for name, k in _SPECIMENS.items():
+        out = step(name, k) if out is NO_EFFECT else out >> step(name, k)
+    return out
+
+
+_gifts = lambda m: _each_specimen(lambda name, k: Check(EXISTS(DUSTPILE & (TEMPLATE_NAME == name))).to(
+    m.set_status(DODGE, value=GREATEST(1, m.status(DODGE))) if k is DODGE else m.add_keyword(k)))
+_note = lambda cards: _each_specimen(lambda name, k: Check(EXISTS(cards & (TEMPLATE_NAME == name))).to(
+    W.SetShared(player=YOU, name="had " + name.split()[0].lower(), value=1)))
+
+
+def _left():
+    out = None
+    for name in _SPECIMENS:
+        one = CARD_BY_NAME(name) & (_had(name) == 0)
+        out = one if out is None else out | one
+    return out
+
+
+@port('Afterlife')
+class Afterlife(Artifact):
+    _it = RESOLVE_ENTITY(EVENT.monster_id)
+    _any = None
+    for _n in _SPECIMENS:
+        _any = (TEMPLATE_NAME == _n) if _any is None else (_any | (TEMPLATE_NAME == _n))
+    on_specimen = on_event(
+        MonsterSummonedResult,
+        condition=EVENT.matches(EXISTS(RESOLVE_ENTITY(EVENT.player_id) & YOU), EXISTS(EVENT.select('monster') & _any)),
+        effect=_note(EVENT.select('monster')) >> Check(EXISTS(W.CreatorSelector(_it) & IS_MONSTER & (TEMPLATE_NAME == "AFTERLIFE Flowey"))).to(
+            _gifts(_it) >> Check(EVENT.is_played == False).to((_it & BOARD).trigger_ability(MAGIC))),   # noqa: E712
+    )
+    on_flowey = on_event(
+        MonsterSummonedResult,
+        condition=EVENT.matches(EXISTS(RESOLVE_ENTITY(EVENT.player_id) & YOU), EVENT.is_played == False,   # noqa: E712
+                               
+                                EXISTS(EVENT.select('monster') & (TEMPLATE_NAME == "AFTERLIFE Flowey"))),
+        effect=(_it & BOARD).trigger_ability(MAGIC),
+    )
+
+
+@port('AfterlifeFlowey')
+class AfterlifeFlowey(Monster):
+    now: Var[Card] = Var(Card)
+    turned: Var[int] = Var(int, default=0)
+    magic = YOU.add_artifact(ARTIFACT_BY_NAME("AFTERLIFE")) >> Check(EXISTS(SELF & BOARD)).to(
+        SetVar(var=now, value=SELF)
+        >> Check(EXISTS(_left())).to(YOU.choose(_left() >> GENERATE_CARD()).to(
+            SetVar(var=now, value=CHOICE_SELECTED) >> SELF.turn_into(now) >> _note(now) >> SetVar(var=turned, value=1)))
+        >> Check(_active(YOU.artifact("AFTERLIFE"))).to(
+            _gifts(now) >> Check(turned == 1).to((now & BOARD).trigger_ability(MAGIC)))
+    )
+
+
+@port('Skateboard')
+class Skateboard(Monster):   # ("move to slot N", counted from 1, has a block; moving to the board by position doesn't)
+    free: Var[Card] = Var(Card)
+    turn_end = Check(EXISTS(SELF & BOARD)).to(
+        SetVar(var=free, value=(ALLY_SLOTS & EMPTY_SLOT & ((AttrValue('pos') == SELF.pos - 1) | (AttrValue('pos') == SELF.pos + 1))) >> RANDOM(1))
+        >> Check(EXISTS(free)).to(W.MoveSlot(target=SELF, slot=(free.pos + 1) - 1))
+    )
+
+
+_BATCH5 = ('Skateboard', 'FluffyTail', 'Enchantery', 'Sun', 'Rain', 'SwordRoute', 'ShadowMantle', 'Splat', 'TheAngelsHeaven', 'TheSOUL', 'Virus2',
+           'SteamworksClock', 'RefuseToDie', 'SavePoint', 'BecomeAHero', 'TheShadowMantle', 'TheBadGuy', 'GalleryLancer',
+           'YellowsPattern', 'Afterlife', 'AfterlifeFlowey')
+
+
 KEEP = {
+    'Skateboard': ('turn_start',), 'FluffyTail': ('turn_end',), 'Enchantery': ('turn_end',), 'Sun': ('turn_end',), 'Rain': ('turn_end',),
+    'ShadowMantle': ('targets', 'game_start'), 'Splat': ('targets',), 'Virus2': ('dust',), 'SteamworksClock': ('bullseye',),
+    'SavePoint': ('game_start', 'magic'), 'TheShadowMantle': ('shock',), 'TheBadGuy': ('spade', 'turn_end'), 'GalleryLancer': ('game_start',),
     'GalleryHymn': ('magic',),'MadDummy': ('iter_modifiers',), 'EchoFish': ('targets',), 'Seam': ('magic',), 'Freedom': ('turn_start',),
         'TheHeroine': ('magic',), 'Ralsei': ('game_start',), 'KillerCook': ('dust',), 'WaterfallSign': ('dust',),
         'EvilPlan': ('game_start',), 'Science': ('game_start', 'turn_start', 'generated_card'),
@@ -618,7 +931,7 @@ _INFO = ('name', 'rarity', 'initial_counter', 'quest_goal', 'definition_id', 'co
 # live-game patch (cards_live.py, the user's Deltacards pull request) has older versions of some of these, which
 # keep their own conversion. A name ending in _ is a prefix (Boss Mode's custom content modules).
 ORIGIN = {
-    **{k: '_deltacards_custom_content_' for k in ('GalleryArmoredUndyne', 'GalleryHymn', 'GalleryLongLegTem', 'GalleryVendy')},
+    **{k: '_deltacards_custom_content_' for k in ('GalleryArmoredUndyne', 'GalleryHymn', 'GalleryLongLegTem', 'GalleryVendy', *_BATCH5)},
     'MadDummy': 'deltacards.content.cards.expansions.base.legendary',
     'Sousborg': 'deltacards.content.cards.cards_live',
     'CoolBone': 'deltacards.content.cards.expansions.base.rare',

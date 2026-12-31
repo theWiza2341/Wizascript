@@ -3880,7 +3880,7 @@ def _i27_compile(self):
             elif k == 'locksCards':
                 out['wz_locks_cards'] = self._condition(v, path=f'{p}.locksCards', depth=1, allow_target=False)
             elif v is True:
-                out['wz_from_hand'] = True
+                out[{'fromHand': 'wz_from_hand', 'overheal': 'wz_overheal', 'noTurnDraw': 'wz_no_turn_draw'}[k]] = True   # (the last two: item 28)
     except _Abort24:
         return None
     base = {f.name: getattr(prog, f.name) for f in _dc_fields(type(prog))}
@@ -3907,3 +3907,211 @@ _RT.make_scripted_type = _i27_make_scripted_type
 _BLD.make_scripted_type = _i27_make_scripted_type
 
 WZ_EXT_VERSION = 21
+
+# 28. For the Card Gallery's 2026-12-30 cards (Wizascript 1.10.1). The first part is the same as in gallery-boss/cards.py:
+#    whichever loads first installs it, so change both together.
+#   a. Event wz_hand_erased: a card is Erased from its owner's hand by one of their own cards or effects (Chainsaw's Need reads
+#      it as history: "cards you Erased from your hand this turn").
+#   b. action.to_dustpile {target, controller}: new monsters straight to that player's dustpile (not summoned, not killed).
+#   c. action.remove_positive {target}: loses its good keywords, Dodge, Loop and "takes N less DMG" (stat buffs stay).
+def _install28():
+    from dataclasses import dataclass
+    from typing import ClassVar
+    from deltacards.actions.standard import Erase as _Erase28
+    from deltacards.model.snapshots import CardSnapshot as _Snap28
+
+    # "you Erased a card from your hand": by one of your own cards or effects
+    @dataclass(slots=True, kw_only=True)
+    class HandErasedResult(_res27.ActionResult):
+        history_subject_attr: ClassVar[str | None] = 'card'
+        history_player_id_attr: ClassVar[str | None] = 'player_id'
+        history_card_id_attr: ClassVar[str | None] = 'card_id'
+        player_id: object
+        card_id: int
+        card: _Snap28
+
+    orig_erase = _Erase28.execute
+
+    def erase(self, target, *, ctx, **kwargs):
+        mine = isinstance(target, _Card27) and target.zone is _Zone27.HAND \
+            and getattr(ctx.source, 'controller_id', None) == target.controller_id
+        snap = target.to_snapshot() if mine else None
+        out = orig_erase(self, target, ctx=ctx, **kwargs)
+        if mine and out.success:
+            shown = list(out.results)
+            out.results = [*shown, HandErasedResult(source_id=ctx.source.id, player_id=target.controller_id, card_id=target.id, card=snap)]
+            out.presentation_results = shown
+        return out
+
+    _Erase28.execute = erase
+
+    # new monsters straight to the dustpile (nothing is summoned or killed)
+    class ToDustpile(_Action27):
+        target: _Arg27['Monster'] = _Arg27(many=True)
+        controller: _Arg27['Player'] = _Arg27()
+
+        def execute(self, target, controller, *, ctx, **kwargs):
+            if not isinstance(target, _Monster27) or target.zone is not _Zone27.INVALID or target.death_finalization_locks > 0:
+                return _Outcome27(success=False)
+            ctx.game.move_card(target, controller.id, _Zone27.DUSTPILE)
+            return _Outcome27(success=True, affected=[target])
+
+    # the good keywords and statuses (stat buffs stay)
+    good = (_Kw27.TAUNT | _Kw27.CHARGE | _Kw27.HASTE | _Kw27.ARMOR | _Kw27.CANDY | _Kw27.TRANSPARENCY | _Kw27.INVULNERABLE
+            | _Kw27.DARKSPAWN | _Kw27.FLOWERY_POWER)
+
+    class RemovePositive(_Action27):
+        target: _Arg27['Card'] = _Arg27(many=True)
+
+        def execute(self, target, *, ctx, **kwargs):
+            if not isinstance(target, _Card27) or target.zone not in (_Zone27.BOARD, _Zone27.HAND, _Zone27.DECK, _Zone27.INVALID):
+                return _Outcome27(success=False)
+            target.keywords &= ~good
+            for status in (_St27.DODGE, _St27.LOOP, _res27._wz27.TOUGH):
+                target.statuses.pop(status, None)
+            target._invalidate_rules()
+            return _Outcome27(success=True, affected=[target])
+
+    # two more rules a card's class can carry (blocks: wzRules overheal, noTurnDraw):
+    #   wz_overheal = True       healing past its full HP becomes +HP (Bubble Lad)
+    #   wz_no_turn_draw = True   its player doesn't draw a card at the start of their turn (Giant Hand)
+    from deltacards.model.entity import Entity
+    from deltacards.actions.standard import DrawNext as _Next28
+    Entity.wz_overheal = False
+    Entity.wz_no_turn_draw = False
+    # on the monster's own heal(), which every heal ends in: the Heal action and Candy's, which has no action
+    orig_heal = _Monster27.heal
+
+    def heal(self, amount):
+        over = self.wz_overheal and self.zone is _Zone27.BOARD and not self.silenced
+        missing = self.hp_missing if over else 0
+        out = orig_heal(self, amount)
+        if over and int(amount) > missing:
+            self.buff(0, 0, int(amount) - missing, None, None, None)
+        return out
+
+    _Monster27.heal = heal
+    # the turn-start draw is in the start window: left out there
+    orig_start = _tw27.run_player_start_turn_window
+
+    def start_window(ctx, player):
+        gen, sent = orig_start(ctx, player), None
+        while True:
+            try:
+                item = gen.send(sent)
+            except StopIteration:
+                return
+            if isinstance(item, _Next28) and getattr(item, 'reason', None) == 'turn_start' and any(
+                    e.wz_no_turn_draw and not getattr(e, 'silenced', False) and getattr(e, 'active', True)
+                    for e in (*player.board.cards, *player.artifacts)):
+                sent = None
+                continue
+            sent = yield item
+
+    _tw27.run_player_start_turn_window = start_window
+    import deltacards.actions.standard as std
+    if hasattr(std, 'run_player_start_turn_window'):
+        std.run_player_start_turn_window = start_window
+
+    class Wz28:
+        pass
+    api = Wz28()
+    api.HandErased, api.ToDustpile, api.RemovePositive = HandErasedResult, ToDustpile, RemovePositive
+    _res27._wz28 = api
+
+
+if not hasattr(_res27, '_wz28'):
+    _install28()
+WZ28 = _res27._wz28
+
+#   d. action.turn_off_soul {}: while this artifact is active, your SOUL's own effect does nothing (The SOUL). The same hooks are at the
+#      end of gallery-boss/cards.py.
+#   e. selector.copy_as_was {selector, controller}: exact copies of recorded monsters (history), as they were at that moment, at full HP.
+#   f. History entries of damage also have killed and excess_damage. An Aura on a monster may be "always" (on the board and in hand).
+from deltacards.engine import timing_windows as _tw28
+from deltacards.actions.results import MonsterKilledResult as _Killed28
+
+
+def _soul_off28(player):
+    return any(a.active and a.state.get('wz:soul_off') for a in player.artifacts)
+
+
+if not getattr(_Game27, '_wz_soul_off', False):
+    _Game27._wz_soul_off = True
+    _sources28, _mods28, _valid28 = _Game27._iter_event_sources_of_player, _Rules27.iter_modifier_sources, _tw28._resolve_valid_source
+
+    def _sources_soul28(self, player, board_only=False):
+        for e in _sources28(self, player, board_only):
+            if not (e is player.soul and _soul_off28(player)):
+                yield e
+
+    def _mods_soul28(self):
+        off = {id(p.soul) for p in self.game.players.values() if _soul_off28(p)}
+        for e in _mods28(self):
+            if id(e) not in off:
+                yield e
+
+    def _valid_soul28(entry, ctx, player):
+        if entry.bucket == 'soul' and _soul_off28(player):
+            return None
+        return _valid28(entry, ctx, player)
+
+    _Game27._iter_event_sources_of_player = _sources_soul28
+    _Rules27.iter_modifier_sources = _mods_soul28
+    _tw28._resolve_valid_source = _valid_soul28
+
+
+class TurnOffSoul(_Action27):
+    def execute(self, *, ctx, **kwargs):
+        if not hasattr(ctx.source, 'state') or not hasattr(ctx.source, 'active'):
+            return _Outcome27(success=False)
+        ctx.source.state['wz:soul_off'] = True
+        return _Outcome27(success=True)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class CopyAsWasSelector(_TS):
+    selector: object
+    controller: object
+
+    def eval(self, ctx, **kwargs):
+        who = self.controller.eval(ctx=ctx, **kwargs)
+        out = []
+        for e in (self.selector.eval(ctx=ctx, **kwargs) if who else ()):
+            snap = e.monster if isinstance(e, _Killed28) else getattr(e, 'card', None) or getattr(e, 'monster', e)
+            if not hasattr(snap, 'template') or not hasattr(snap, 'active_abilities'):
+                continue
+            c = ctx.game.create_card(snap.template.id, controller_id=who[0].id)
+            c.base, c.buffs = _replace28(snap.base), _replace28(snap.buffs)
+            c.keywords = snap.keywords & ~_Kw27.HASTE
+            c.statuses, c.active_abilities = dict(snap.statuses), set(snap.active_abilities)
+            out.append(c)
+        return out
+
+    def __repr__(self):
+        return f'COPY_AS_WAS({self.selector!r}, {self.controller!r})'
+
+
+from dataclasses import replace as _replace28
+HISTORY_FIELDS += ('killed', 'excess_damage')
+AURA_WHILE['monster'] += ('always',)
+_i28_orig_selector = IRCompiler._selector
+
+
+def _i28_selector(self, raw, *, path, depth, allow_target):
+    if type(raw) is dict and raw.get('node') == 'selector.copy_as_was':
+        self._node(raw, path=path, depth=depth)
+        return CopyAsWasSelector(self._selector_input(raw, 'selector', path=path, depth=depth, allow_target=allow_target),
+                                 self._selector_input(raw, 'controller', path=path, depth=depth, allow_target=allow_target))
+    return _i28_orig_selector(self, raw, path=path, depth=depth, allow_target=allow_target)
+
+
+IRCompiler._selector = _i28_selector
+_RULES27.update(overheal=('monster',), noTurnDraw=('monster', 'artifact'))   # (g. healing past full HP becomes +HP; no card at your turn start)
+IR._ACTIONS['action.turn_off_soul'] = ActionSpec(TurnOffSoul)
+IR._EVENTS['wz_hand_erased'] = IR.EventSpec(WZ28.HandErased, live_roles={'subject': ('card_id',), 'card': ('card_id',), 'player': ('player_id',), 'source': ('source_id',)},
+                                            snapshot_roles={'card': 'card'}, value_fields={'card_id': int})
+IR._ACTIONS['action.to_dustpile'] = ActionSpec(WZ28.ToDustpile, selectors=('target', 'controller'))
+IR._ACTIONS['action.remove_positive'] = ActionSpec(WZ28.RemovePositive, selectors=('target',))
+
+WZ_EXT_VERSION = 22

@@ -15,6 +15,9 @@ import ast, hashlib, json, re, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).parent
+# the game's tribes; anything else on a post is the author's own (shown on the deck pages, the engine doesn't know it)
+TRIBES = set("ALL TEMMIE DOG AMALGAMATE G_FOLLOWER LOST_SOUL FROGGIT MOLD SNAIL BOMB PLANT ROYAL_GUARD"
+             " CHAOS_WEAPON PIECE ARACHNID ROYAL_INVENTION PLUG THRASHING_PART BARGAIN DANCE GIGA_ATTACK ROUND PACK".split())
 COPIES = {"LEGENDARY": 1, "EPIC": 2, "RARE": 3, "COMMON": 3, "BASE": 3, "DETERMINATION": 1, "TOKEN": 0}
 
 
@@ -63,6 +66,7 @@ def main():
             "copies": COPIES.get(rar, 3), "deck": rar not in ("TOKEN",) and key in tagged_or_needed,
             "author": post.get("author"), "sig": sig(p), **({"note": notes[key]} if key in notes else {}),
             **({"quest": artifacts[quests[key]][0]} if key in quests else {}),
+            **({"ownTribes": own} if (own := [t for t in p.get("tribes") or [] if t.get("name") not in TRIBES and re.fullmatch(r"art/[\w-]+\.png", str(t.get("icon")))]) else {}),
         })
     for key, (aid, name) in artifacts.items():
         if key not in parts:

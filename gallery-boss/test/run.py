@@ -8,6 +8,6 @@ for a, b in set(re.findall(r'"([0-9a-z]+):(\d+)": ', src)): open(f'{cc}/art/{a}-
 here = os.path.dirname(os.path.abspath(__file__)); body = open(os.path.join(here, 'scenarios.py')).read(); cut = body.rindex("print('\\n'.join(out))")
 only = sys.argv[2:] and sys.argv[2]
 exec(compile(body[:cut] if not only else body[:body.index('# ---------------------------------------------------------------- tests')], 'scenarios.py', 'exec'))
-for f in ('scen4a.py', 'scen4b.py'):
+for f in ('scen4a.py', 'scen4b.py', 'scen5.py'):
     if os.path.exists(os.path.join(here, f)): exec(compile(open(os.path.join(here, f)).read(), f, 'exec'))
 exec(body[cut:])

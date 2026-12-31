@@ -33,8 +33,11 @@ CAT_B = dataclasses.replace(CAT, card_implementations=impl, artifacts=arts, ench
                             artifacts_by_name={ncn(a.name): a for a in arts.values()}, enchantments_by_name={ncn(a.name): a for a in enchs.values()})
 new = [i for i in swapped if (i >= M.G + 85 or 'all' in sys.argv) and i != M.IDS['11m:0'][0]]   # (in blocks it uses the story pieces' Chasing Spears)
 # the engine never learned that these cards start with Shock, Support… on: pool cards' templates already say so
+# FOCUS=1cc:1,1cg:0 plays decks of only these (and a few fillers); RICH=1 gives both players 10 G at every step
+if os.environ.get('FOCUS'): new = [M.IDS[k][0] for k in os.environ['FOCUS'].split(',')] + [M.IDS[k][0] for k in ('12z:0', '17z:0')]
+played = collections.Counter()
 SOULS = [M.SWITCH_SOUL, 'KINDNESS', 'JUSTICE', 'BRAVERY', 'PATIENCE', 'INTEGRITY', 'PERSEVERANCE', 'DETERMINATION']
-ART = [M.ARTIFACTS['19y:0'][0], M.ARTIFACTS['16v:0'][0], M.ARTIFACTS['139:0'][0], 10, 12, 15]
+ART = [M.ARTIFACTS['19y:0'][0], M.ARTIFACTS['12k:0'][0], M.ARTIFACTS['16v:0'][0], M.ARTIFACTS['139:0'][0], 10, 12, 15]
 nm = lambda c: c.template.name
 def state(g):
     return [[p.hp, p.gold, [(nm(c), c.cost, getattr(c, 'attack', None), getattr(c, 'hp', None), int(c.keywords), sorted((str(k), v) for k, v in c.statuses.items())) for z in (p.hand, p.board, p.deck) for c in z.cards],
@@ -50,6 +53,8 @@ def play(cat, seed):
         for _ in range(1500):
             tr.append((last, state(g)))
             if g.game_over or not upd.pending: break
+            if os.environ.get('RICH'):
+                for p in g.players.values(): p.gold = 10
             q = upd.pending[0]
             if isinstance(q, PendingMulliganRequest): a = MulliganResponse(request_id=q.request_id, player_id=q.player_id, replace_card_ids=()); last = 'mulligan'
             elif isinstance(q, PendingPlayerActionRequest):
@@ -62,6 +67,7 @@ def play(cat, seed):
         c = e
         while c.__cause__ or c.__context__: c = c.__cause__ or c.__context__
         tr.append(('CRASH ' + last, type(c).__name__ + ' ' + str(c)[:200]))
+    played.update(t[0] for t in tr if t[0].startswith(('Play', 'CRASH')))
     return tr
 res = collections.Counter(); why = collections.Counter(); ex = {}
 for s in range(base_seed, base_seed + N):
@@ -77,3 +83,6 @@ for s in range(base_seed, base_seed + N):
         diff(A[k][1], Z[k][1]); ex[lbl] = (s, k, d[:3], [t[0] for t in A[max(0, k - 3):k + 1]])
 print(dict(res), len(new), 'cards')
 for l, n in why.most_common(25): print(n, 'x', l, ex[l])
+
+print('not played:', sorted(CAT.cards.get(i).name for i in new if not any(k.endswith(' ' + CAT.cards.get(i).name) for k in played)))
+print('crashes:', sum(v for k, v in played.items() if k.startswith('CRASH')))

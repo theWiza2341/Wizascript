@@ -996,11 +996,11 @@ def _():
     e = give(r, PlayerId.P2, tpl(lambda t: isinstance(t, MonsterTemplate) and t.id < 7_000_000 and t.hp >= 9 and t.attack >= 3 and not t.keywords and not t.statuses).id); r.game.move_card(e, r.game.player(PlayerId.P2).id, CardZone.BOARD, pos=0)
     a0, h0 = e.attack, e.hp
     r.game.player(PlayerId.P1).gold = 1
-    from_entity(r, M.SethsPattern.shock, s)
+    from_entity(r, CAT.card_implementations[ID['185:1']].shock, s)
     check("Seth's Pattern Shock: KR and -1 ATK, then Program (1): Repeat (it has KR: 2 DMG)",
           CardKeyword.KR in e.keywords and e.attack == a0 - 1 and e.hp == h0 - 2 and r.game.player(PlayerId.P1).gold == 0, (e.keywords, e.attack, e.hp, r.game.player(PlayerId.P1).gold))
     h1 = e.hp
-    from_entity(r, M.SethsPattern.shock, s)
+    from_entity(r, CAT.card_implementations[ID['185:1']].shock, s)
     check("…with no G: once only (it has KR: 2 DMG)", e.hp == h1 - 2, e.hp)
     spell = tpl(lambda t: t.type.name == 'SPELL' and t.id < 7_000_000 and untargeted(t) and t.cost == 2 and t.rarity.name in ('COMMON', 'BASE'))
     sp = give(r, PlayerId.P1, spell.id); r.game.player(PlayerId.P1).gold = 5

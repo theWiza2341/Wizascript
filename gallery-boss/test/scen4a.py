@@ -178,12 +178,10 @@ def _():
     w = W(soul=M.SWITCH_SOUL); w.round(); w.a.gold = 9; w.play(F, 3); eq('…on the right: +1 HP', [m.max_hp - m.base.hp for m in w.a.board.cards], [1])
     w = W(soul=M.SWITCH_SOUL); w.play('Alphys', 0); eq('Alphys gives a Switch player Royal Switch', w.h(), ['Royal Switch']); w = W(soul='JUSTICE'); w.play('Alphys', 0); eq('…and Justice still Royal Justice', w.h(), ['Royal Justice'])
 
-@T('Takoyaki / SWORD / Documents / Bath Bombs / Treasure / Sweets')
+@T('Takoyaki / SWORD / Bath Bombs / Treasure / Sweets')
 def _():
     w = W(); w.play('14g:0', 0); c = w.a.hand.cards[0]; eq('Takoyaki Stand: a 2-cost', c.cost, 2); w.end(); eq('…free at the turn\'s end', c.cost, 0)
     w = W(); a = w.mon(1, 1, 2, 30); f = w.mon(2, 0, 1, 9); g = w.mon(2, 1, 1, 5); w.play('159:0', 0, target=a); eq('SWORD', (f.hp, g.hp, a.silenced, a.attack), (3, 5, True, 2))
-    w = W(); w.deck(1, *[F] * 4); a, b_ = w.hand(1, 'Spear', 'Rock'); w.hand(1, 'Pie'); w.mon(1, 0, None, name='14x:0'); w.end(); eq('Documents left', (a.cost, st(a), b_.cost - b_.base.cost), (2, (4, 2), -1))
-    w = W(); a = w.hand(1, 'Spear'); w.mon(1, 3, None, name='14x:0'); w.end(); eq('Documents right: 0 in dustpile is even', a.cost, 2)
     w = W(); a = w.mon(1, 1, 1, 9); c = w.play('15g:0', 0); eq('Bath Bombs Magic (Armor saves it)', (a.hp, w.a.hp, w.b.hp, c.hp), (8, 29, 29, 5)); w.round(); eq('…Turn end and start', (a.hp, w.b.hp), (6, 27)); a.add_keyword(CK.CHARGE); w.attack(a, w.b); eq('…Support', w.b.hp, 25); w.a.gold = 9; w.play('Overheat', target=a); eq('…Shock', w.b.hp, 24)
     w = W(); w.play('15f:0', 0); check('Card Treasure: Need not met', 'Breaking Love' not in w.d()); w = W(); w.play('Armored Undyne', 0); w.round(); w.a.gold = 9; w.play('15f:0', 1); eq('Card Treasure: 11 G spent last turn', w.d().count('Breaking Love'), 3)
     w = W(); a = w.mon(1, 1); c = w.play('15e:0', 0); w.end(); eq('Bakery: no buffs', a.hp, 5); w = W(); a = w.mon(1, 1); c = w.play('15e:0', 0); c.buff(hp=1); w.end(); eq('Bakery', (a.hp, CK.CANDY in a.keywords), (7, True))

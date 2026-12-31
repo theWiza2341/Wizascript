@@ -1,6 +1,6 @@
 {
  "format": 1,
- "built": 1798192462167,
+ "built": 1798696507259,
  "cards": [
   {
    "key": "10f:0",
@@ -89,7 +89,7 @@
    "copies": 1,
    "deck": true,
    "author": "Legacy_03",
-   "sig": "e4348f91cd20"
+   "sig": "24cb7b238908"
   },
   {
    "key": "11z:1",
@@ -1319,19 +1319,6 @@
    "pic": "159-0-91e196176153"
   },
   {
-   "key": "14x:0",
-   "id": 7100135,
-   "name": "Documents",
-   "type": "Monster",
-   "rarity": "DELTARUNE_COMMON",
-   "copies": 3,
-   "deck": true,
-   "author": "Legacy_03",
-   "sig": "43f5360726b9",
-   "note": "\"2 cards\" = 2 random monsters in your hand. 0 is even.",
-   "pic": "14x-0-07eb880d774f"
-  },
-  {
    "key": "15g:0",
    "id": 7100136,
    "name": "Bath Bombs",
@@ -1963,7 +1950,7 @@
    "copies": 3,
    "deck": true,
    "author": "gilzinPvP",
-   "sig": "d7fb207f085d"
+   "sig": "1d2982fb3b88"
   },
   {
    "key": "19u:1",
@@ -2065,7 +2052,7 @@
    "copies": 2,
    "deck": true,
    "author": "gilzinPvP",
-   "sig": "0cde59280ef1",
+   "sig": "d263005107c8",
    "note": "The new Shell grows from the base stats of the one that got the Bullseye."
   },
   {
@@ -2135,29 +2122,6 @@
    "author": "gilzinPvP",
    "sig": "87f1c6966904",
    "note": "Only cards still in your hand get the -1 cost."
-  },
-  {
-   "key": "1ah:0",
-   "id": 7100210,
-   "name": "Casual Susie",
-   "type": "Monster",
-   "rarity": "DELTARUNE_LEGENDARY",
-   "copies": 1,
-   "deck": true,
-   "author": "Legacy_03",
-   "sig": "25fa64bbad0f"
-  },
-  {
-   "key": "1ah:1",
-   "id": 7100211,
-   "name": "Regret",
-   "type": "Spell",
-   "rarity": "DELTARUNE_TOKEN",
-   "copies": 0,
-   "deck": false,
-   "author": "Legacy_03",
-   "sig": "0ca7fd29a3cc",
-   "note": "\"If you have none\" = no ally monsters. Half rounds up."
   },
   {
    "key": "1ak:0",
@@ -2395,6 +2359,344 @@
    "sig": "ed0018656b55"
   },
   {
+   "key": "1bk:0",
+   "id": 7100233,
+   "name": "Telephone",
+   "type": "Monster",
+   "rarity": "DELTARUNE_RARE",
+   "copies": 3,
+   "deck": true,
+   "author": "gilzinPvP",
+   "sig": "972be6511bd9"
+  },
+  {
+   "key": "1bo:0",
+   "id": 7100234,
+   "name": "Freak Heads",
+   "type": "Monster",
+   "rarity": "BASE_COMMON",
+   "copies": 3,
+   "deck": true,
+   "author": "strezah",
+   "sig": "fc6e5f22dc35",
+   "note": "Buffs = its ATK and HP buffs."
+  },
+  {
+   "key": "1bu:0",
+   "id": 7100235,
+   "name": "Chainsaw",
+   "type": "Monster",
+   "rarity": "BASE_RARE",
+   "copies": 3,
+   "deck": true,
+   "author": "strezah",
+   "sig": "db3066df86fc",
+   "note": "\"You Erased\" = by one of your own cards or effects."
+  },
+  {
+   "key": "1bv:0",
+   "id": 7100236,
+   "name": "Goosic",
+   "type": "Monster",
+   "rarity": "UTY_COMMON",
+   "copies": 3,
+   "deck": true,
+   "author": "strezah",
+   "sig": "fecda1dfaa63",
+   "note": "The +1/+1 and Haste are there only while it is on the board and you hold exactly 7 cards (a full hand)."
+  },
+  {
+   "key": "1by:0",
+   "id": 7100237,
+   "name": "Server Kris",
+   "type": "Monster",
+   "rarity": "DELTARUNE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "32b0ad712f75",
+   "note": "A random empty enemy slot without an enchantment."
+  },
+  {
+   "key": "1bz:0",
+   "id": 7100238,
+   "name": "Chef Susie",
+   "type": "Monster",
+   "rarity": "DELTARUNE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "54828c0c754d",
+   "note": "Rounded down: a 5 G card is 2 slots. Uses the card's current cost."
+  },
+  {
+   "key": "1c0:0",
+   "id": 7100239,
+   "name": "Chef Ralsei",
+   "type": "Monster",
+   "rarity": "DELTARUNE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "2b99f029dead",
+   "note": "It counts HP above the card's base HP."
+  },
+  {
+   "key": "1c1:0",
+   "id": 7100240,
+   "name": "Pixel Rouxls",
+   "type": "Monster",
+   "rarity": "DELTARUNE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "575ca542079c",
+   "note": "Counts the cards in your hand before you play this, itself included."
+  },
+  {
+   "key": "1c2:0",
+   "id": 7100241,
+   "name": "Micro Froggit",
+   "type": "Monster",
+   "rarity": "UTY_RARE",
+   "copies": 3,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "0ab733242332"
+  },
+  {
+   "key": "1c3:0",
+   "id": 7100242,
+   "name": "White Plants",
+   "type": "Monster",
+   "rarity": "UTY_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "f07ad9b399e3",
+   "note": "Molds of both players count."
+  },
+  {
+   "key": "1c4:0",
+   "id": 7100243,
+   "name": "Flier",
+   "type": "Monster",
+   "rarity": "UTY_RARE",
+   "copies": 3,
+   "deck": true,
+   "author": "Legacy_03",
+   "sig": "2c06b8ca4dcc",
+   "note": "Positive effects = keywords like Taunt, Candy or Dodge, not stat buffs."
+  },
+  {
+   "key": "1c7:0",
+   "id": 7100244,
+   "name": "Scuffed Machine",
+   "type": "Monster",
+   "rarity": "DELTARUNE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": "gilzinPvP",
+   "sig": "ef7af2c8b23f",
+   "note": "It's a new copy, without buffs."
+  },
+  {
+   "key": "1cb:0",
+   "id": 7100245,
+   "name": "Telly-Vis",
+   "type": "Monster",
+   "rarity": "UTY_COMMON",
+   "copies": 3,
+   "deck": true,
+   "author": ":onu4head:",
+   "sig": "ae68599b0fc4",
+   "note": "The random card can be a DETERMINATION card, never a TOKEN. The new card counts as Generated by this too, so its Support can turn it again."
+  },
+  {
+   "key": "1cc:1",
+   "id": 7100247,
+   "name": "AFTERLIFE Flowey",
+   "type": "Monster",
+   "rarity": "UTY_DETERMINATION",
+   "copies": 1,
+   "deck": true,
+   "author": ":onu4head:",
+   "sig": "274d8c01852a",
+   "note": "A Specimen you turned into counts as summoned. With none left it stays a 9/9 and still gets the keywords."
+  },
+  {
+   "key": "1cc:2",
+   "id": 7100248,
+   "name": "Clay Specimen",
+   "type": "Monster",
+   "rarity": "UTY_TOKEN",
+   "copies": 0,
+   "deck": false,
+   "author": ":onu4head:",
+   "sig": "1d42a07b5219",
+   "note": "The copy is made by Clay Specimen, so _AFTERLIFE_ gives it nothing. It stops when its base HP would be 0.",
+   "ownTribes": [
+    {
+     "name": "",
+     "icon": "art/tribe-74e9e68c027f.png"
+    }
+   ]
+  },
+  {
+   "key": "1cc:3",
+   "id": 7100249,
+   "name": "Paper Specimen",
+   "type": "Monster",
+   "rarity": "UTY_TOKEN",
+   "copies": 0,
+   "deck": false,
+   "author": ":onu4head:",
+   "sig": "487bb9147d21",
+   "note": "It takes only ATK the monster has.",
+   "ownTribes": [
+    {
+     "name": "",
+     "icon": "art/tribe-74e9e68c027f.png"
+    }
+   ]
+  },
+  {
+   "key": "1cc:4",
+   "id": 7100250,
+   "name": "Patchwork Specimen",
+   "type": "Monster",
+   "rarity": "UTY_TOKEN",
+   "copies": 0,
+   "deck": false,
+   "author": ":onu4head:",
+   "sig": "1cdeb0042588",
+   "ownTribes": [
+    {
+     "name": "",
+     "icon": "art/tribe-74e9e68c027f.png"
+    }
+   ]
+  },
+  {
+   "key": "1cc:5",
+   "id": 7100251,
+   "name": "Mechanic Specimen",
+   "type": "Monster",
+   "rarity": "UTY_TOKEN",
+   "copies": 0,
+   "deck": false,
+   "author": ":onu4head:",
+   "sig": "eeeabaf5a30e",
+   "ownTribes": [
+    {
+     "name": "",
+     "icon": "art/tribe-74e9e68c027f.png"
+    }
+   ]
+  },
+  {
+   "key": "1cc:6",
+   "id": 7100252,
+   "name": "Organic Specimen",
+   "type": "Monster",
+   "rarity": "UTY_TOKEN",
+   "copies": 0,
+   "deck": false,
+   "author": ":onu4head:",
+   "sig": "3578cc8457e8",
+   "ownTribes": [
+    {
+     "name": "",
+     "icon": "art/tribe-74e9e68c027f.png"
+    }
+   ]
+  },
+  {
+   "key": "1cc:7",
+   "id": 7100253,
+   "name": "Polygonal Specimen",
+   "type": "Monster",
+   "rarity": "UTY_TOKEN",
+   "copies": 0,
+   "deck": false,
+   "author": ":onu4head:",
+   "sig": "e3bb203dc00d",
+   "ownTribes": [
+    {
+     "name": "",
+     "icon": "art/tribe-74e9e68c027f.png"
+    }
+   ]
+  },
+  {
+   "key": "1cd:0",
+   "id": 7100254,
+   "name": "Zen Looker",
+   "type": "Monster",
+   "rarity": "DELTARUNE_RARE",
+   "copies": 3,
+   "deck": true,
+   "author": ":onu4head:",
+   "sig": "c01379ad5f42"
+  },
+  {
+   "key": "1ce:0",
+   "id": 7100255,
+   "name": "Dancing Santa",
+   "type": "Monster",
+   "rarity": "DELTARUNE_COMMON",
+   "copies": 3,
+   "deck": true,
+   "author": ":onu4head:",
+   "sig": "384e66e5f687"
+  },
+  {
+   "key": "1cf:0",
+   "id": 7100256,
+   "name": "Sound of Justice",
+   "type": "Monster",
+   "rarity": "DELTARUNE_LEGENDARY",
+   "copies": 1,
+   "deck": true,
+   "author": ":onu4head:",
+   "sig": "0d241284fb7c",
+   "note": "In the order you first played them."
+  },
+  {
+   "key": "1cg:0",
+   "id": 7100257,
+   "name": "Poppup",
+   "type": "Monster",
+   "rarity": "DELTARUNE_RARE",
+   "copies": 3,
+   "deck": true,
+   "author": ":onu4head:",
+   "sig": "f03315504650",
+   "note": "It goes back and forth until one side has no room left."
+  },
+  {
+   "key": "1ch:0",
+   "id": 7100258,
+   "name": "Plugged Berdly",
+   "type": "Monster",
+   "rarity": "DELTARUNE_EPIC",
+   "copies": 2,
+   "deck": true,
+   "author": ":onu4head:",
+   "sig": "d874d6ba5b93"
+  },
+  {
+   "key": "1ci:0",
+   "id": 7100259,
+   "name": "Waterfall Flower",
+   "type": "Monster",
+   "rarity": "BASE_RARE",
+   "copies": 3,
+   "deck": true,
+   "author": ":onu4head:",
+   "sig": "c164398aeb58"
+  },
+  {
    "key": "177:0",
    "artifact": 7100069,
    "name": "Rainbow Petal",
@@ -2524,7 +2826,7 @@
    "deck": false,
    "boss": false,
    "author": "PhantomFoxtrot",
-   "sig": "edc14aea109e",
+   "sig": "47843c91185c",
    "note": "Your opponent isn't affected. Counters: 2 when it's activated and at each of your turn starts."
   },
   {
@@ -2581,6 +2883,18 @@
    "boss": false,
    "author": ":onu4head:",
    "sig": "49b4851d2434"
+  },
+  {
+   "key": "1cc:0",
+   "artifact": 7100246,
+   "name": "AFTERLIFE",
+   "type": "Artifact",
+   "rarity": "TOKEN",
+   "deck": false,
+   "boss": false,
+   "author": ":onu4head:",
+   "sig": "979cdabcd8bd",
+   "note": "The first keywords: Clay Haste, Paper Dodge (1), Patchwork Candy, Mechanic Armor, Organic Taunt, Polygonal Darkspawn. A Specimen you turned into gets them first, then its own Magic triggers."
   },
   {
    "key": "10e:1",
@@ -2661,7 +2975,7 @@
    "deck": false,
    "author": "Legacy_03",
    "sig": "824c890fe323",
-   "note": "Your turns 1, 3, 5…: the first monster you summon that turn."
+   "note": "Your turns 2, 4, 6…: the first monster you summon that turn."
   }
  ]
 }

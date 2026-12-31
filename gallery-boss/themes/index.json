@@ -1,0 +1,39 @@
+{
+ "format": 1,
+ "about": "Themes that aren't on a gallery post (their authors sent them), and cards whose theme the match itself starts (told: cards.py _theme()). A told card is quiet when it's played.",
+ "themes": {
+  "1cc:1": {
+   "told": true
+  },
+  "1cc:2": {
+   "f": "1cc-2-33dbd50b4c.ogg",
+   "s": 10.0,
+   "told": true
+  },
+  "1cc:3": {
+   "f": "1cc-3-fb53360891.ogg",
+   "s": 7.6,
+   "told": true
+  },
+  "1cc:4": {
+   "f": "1cc-4-206194fe03.ogg",
+   "s": 6.4,
+   "told": true
+  },
+  "1cc:5": {
+   "f": "1cc-5-4fe7d9ff45.ogg",
+   "s": 9.5,
+   "told": true
+  },
+  "1cc:6": {
+   "f": "1cc-6-55e4739479.ogg",
+   "s": 7.3,
+   "told": true
+  },
+  "1cc:7": {
+   "f": "1cc-7-1cffaa108f.ogg",
+   "s": 9.7,
+   "told": true
+  }
+ }
+}

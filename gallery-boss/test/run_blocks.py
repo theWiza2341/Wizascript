@@ -1,4 +1,4 @@
-# The batch 4 scenarios (scen4a/b.py) played with the BLOCK versions of the gallery cards.   python3.14 run_blocks.py <blocks folder> <deltacards checkout>
+# All the scenarios, played with the BLOCK versions of the gallery cards.   python3.14 run_blocks.py <blocks folder> <deltacards checkout>
 import sys, os, json, types
 B, DC = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]); here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, DC); sys.path.insert(0, '/home/claude/tools/blocks'); os.chdir(DC)
@@ -19,6 +19,7 @@ for k, e in man.items():
     (M.ARTIFACTS if e['kind'] == 'artifact' else M.IDS)[k[2:]] = (i, e['name'])
 src = open(f'{here}/scenarios.py').read(); head = src[:src.index('# ---------------------------------------------------------------- tests')]
 head = head.replace("sys.path.insert(0, '/dc'); os.chdir('/dc')", '').replace("CAT = load(content_paths=[Path('/dc/custom_content')])", 'CAT = base').replace("M = next(m for m in list(sys.modules.values()) if hasattr(m, 'IDS') and hasattr(m, 'NOTES'))", '')
-exec(compile(head, 'scenarios.py', 'exec'))
-for f in ('scen4a.py', 'scen4b.py'): exec(compile(open(f'{here}/{f}').read(), f, 'exec'))
+tests = src[src.index('# ---------------------------------------------------------------- tests'):src.rindex("print('\\n'.join(out))")]
+exec(compile(head + tests, 'scenarios.py', 'exec'))
+for f in ('scen4a.py', 'scen4b.py', 'scen5.py'): exec(compile(open(f'{here}/{f}').read(), f, 'exec'))
 print('\n'.join(out)); print(f"{sum(results)}/{len(results)} passed with blocks")

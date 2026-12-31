@@ -43,6 +43,17 @@ def pictures(keys, names):
     return out
 
 
+def tribe_icons(entry):
+    """[{name, icon}] for the tribes on its post that aren't the game's (icon: a data: picture)."""
+    out = []
+    for t in entry.get("ownTribes") or []:
+        data = urllib.request.urlopen(ART.removesuffix("art/") + t["icon"], timeout=20).read()
+        if not data.startswith(b"\x89PNG") or len(data) > 20000:
+            sys.exit(f"not a small PNG: {t['icon']}")
+        out.append({"name": t["name"], "icon": "data:image/png;base64," + base64.b64encode(data).decode()})
+    return out
+
+
 def main():
     dc = Path(sys.argv[1]).resolve()
     pool = json.loads((HERE / "pool.json").read_text(encoding="utf-8"))
@@ -67,6 +78,11 @@ def main():
 
     def art(e):
         return art_of(e) if art_of(e) in have else None
+    icons = {}
+    themes = json.loads((HERE / "themes" / "index.json").read_text(encoding="utf-8"))["themes"]
+    for k, t in themes.items():
+        if t.get("f") and not (HERE / "themes" / t["f"]).exists():
+            sys.exit(f"no such theme file: {t['f']}")
     out = {"format": 1, "built": pool["built"], "cards": [], "artifacts": [], "souls": [], "text": {}}
     for c in view["cards"]:
         e = entries.get(c["fixedId"])
@@ -77,6 +93,13 @@ def main():
         souls = getattr(cat.cards.get(c["fixedId"]).soul_id, "souls", None)   # a spell of several souls
         if souls:
             row["souls"] = [row["soul"]["name"], *sorted(souls - {row["soul"]["name"]})]
+        if e.get("ownTribes"):
+            own = json.dumps(e["ownTribes"])
+            if own not in icons:
+                icons[own] = tribe_icons(e)
+            row["ownTribes"] = icons[own]
+        if e["key"] in themes:   # {f: file in themes/, s: seconds, told: the match itself says when it plays}
+            row["theme"] = themes[e["key"]]
         if e.get("quest"):
             row["quest"] = e["quest"]
         out["cards"].append(row)

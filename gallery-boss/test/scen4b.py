@@ -50,7 +50,7 @@ def _():
     w = W(); f = w.mon(2, 0, 2, 5); w.deck(1, '19t:0', F); w.act(_DN(player=w.a)); eq('Mail Whale 2 Turbo', (st(f), w.d().count('Mail')), ((1, 4), 1)); a = w.mon(1, 3); w.deck(1, '19t:1', F, F, F); w.act(_DN(player=w.a)); eq('Mail Turbo', ('Mail' in w.h(), w.h().count(F), st(a)), (False, 1, (3, 6)))
     w = W(); w.deck(1, F, '19t:1', 'Pie', F); s = w.hand(1, '19t:0'); w.r.p1.play_monster(s, slot=0); w.choose(1); eq('…Magic: a Turbo card is drawn', w.h(), [F]); w = W(); w.deck(1, 'Rock', F); w.play('19t:0', 0); eq('…not a Turbo: nothing', w.h(), [])
     t = CAT.cards.get(ID['19u:0']); check('Squeme is of both souls', t.soul_id == 'PATIENCE' and t.soul_id == 'PERSEVERANCE' and t.soul_id != 'JUSTICE')
-    w = W(); w.hand(2, F, 'Rock', 'Spear', 'Pie'); w.play('19u:0'); eq('Squeme', (w.h(2), w.d(2)[:3]), ([F], ['Rock', 'Spear', 'Pie'])); w.end(); check('…Delay', 'Change of Winds' in w.h(2) or 'Change of Winds' in w.d(2), w.h(2))
+    w = W(); w.hand(2, F, 'Rock', 'Spear', 'Pie'); w.play('19u:0'); eq('Squeme', (w.h(2), w.d(2)[:3]), ([F], ['Rock', 'Spear', 'Pie'])); w.end(); eq('…Delay: 2 of them', (w.h(2) + w.d(2)).count('Change of Winds'), 2)
     w = W(); a = w.mon(1, 0, 1, 9, dmg=2); w.play('19u:1', target=a); eq('Grand Meal: 3 too much: a 3-cost', (a.hp, w.a.board.cards[1].cost), (9, 3))
     w = W(gold=5); fs = [w.mon(2, i, 1, h_) for i, h_ in enumerate((9, 9, 3, 9))]; w.play('19u:2', target=fs[1]); eq('Harsh Rain 1, 2, 3 and Bullseye', ([f.hp for f in fs], w.a.gold), ([7, 8, 1, 6], 0)); w = W(gold=5); f = w.mon(2, 0, 1, 1); w.mon(2, 2, 1, 9); w.play('19u:2', target=f); eq('…Bullseye +1 G; a gap stops it', (w.a.gold, w.b.board.cards[0].hp), (1, 9))
     w = W(gold=30); w.a.hp = 10; a = w.hand(1, 'Spear'); s = w.hand(1, '19u:3'); eq('Overcome 2: 25 - 20', s.cost, 5); w.play(s); eq('…', (st(a), len(w.a.hand.cards), len(w.a.board.cards)), ((4, 4), 4, 2))
@@ -68,12 +68,10 @@ def _():
     w = W(); f = w.mon(2, 0, 1, 9, kw=[CK.ARMOR]); w.mon(2, 1); s = w.hand(1, '1a3:2'); eq('Detonation Hammer: cost', s.cost, 6); w.play(s, 0); eq('…', (f.silenced, f.hp), (True, 3))
     w = W(); w.play('1a4:0', 0); w.a.hand.cards; c = w.a.board.cards[0]; eq('Pixel Box in hand', w.h(), ['Pixel Box']); w.end(); eq('…turn end: -1/-1', st(c), (4, 5)); w.back(); eq('…not at the opponent\'s', st(c), (4, 5))
 
-@T('Scarfmark / Quiz / Susie / Regret / Ice Caps / Temmies / Chef')
+@T('Scarfmark / Quiz / Ice Caps / Temmies / Chef')
 def _():
     w = W(); f = w.mon(2, 0); w.kill(w.mon(1, 0, None, name='1a7:0')); check('Scarfmark', f.silenced)
     w = W(); c = w.play('1ad:0', 0); eq('Quiz Vortex: alone, 1', len(w.a.hand.cards), 1); w.kill(c); x = w.a.hand.cards[0]; eq('…Dust', x.cost - x.base.cost, -1); w = W(); w.play('Fortune'); c = w.play('1ad:0', 0); eq('…after another card, 2', len(w.a.hand.cards), 2); w.kill(c); eq('…', [x.cost - x.base.cost for x in w.a.hand.cards], [-1, -1])
-    w = W(); w.hand(1, 'Armored Undyne'); w.play('1ah:0', 0); eq('Casual Susie', (w.h(), w.h(2), w.d(2).count('Regret')), ([], ['Regret'], 3))
-    w = W(); a = w.mon(1, 0, 1, 9); w.hand(1, 'Spear'); s = w.hand(1, '1ah:1'); w.play(s); eq('Regret', (a.hp, len(w.a.hand.cards)), (6, 2)); w = W(); w.hand(1, 'Spear'); s = w.hand(1, '1ah:1'); w.play(s); eq('…no allies: half to you', w.a.hp, 28); w = W(); w.play('1ah:1'); eq('…no monster: only the draw', len(w.a.hand.cards), 1)
     w = W(); s = w.hand(1, '1ak:0'); check('Ice Cap Trio: Need', not w.g.card_need_fulfilled(s)); [w.kill(w.mon(1, 0, None, name=n)) for n in ('Ice', 'Ice Cap', 'Snowman', 'Ice')]; check('…met', w.g.card_need_fulfilled(s)); w.play(s, 0); eq('…', (w.h().count('Ice Cap'), len(w.a.dustpile.cards)), (3, 1))
     w = W(); c = w.play('1al:0', 0); c.add_keyword(CK.CHARGE); w.attack(c, w.b); eq('Wall Temmie', w.h(), ['Temmie 2']); s = w.hand(1, '1am:0'); eq('Long Leg Tem', s.cost, 4); w.play('Temmie 2', 1); w.play('Temmie 2', 2); eq('…different ones', s.cost, 3)
     w = W(); a = w.mon(1, 0, None, name='Flier' if 0 else '19b:0'); w.mon(1, 1, None, name='Spear'); s = w.hand(1, '1an:0'); w.r.p1.play_monster(s, slot=2); eq('Chef Susie: base cost 2 or less', w.opts(), [a]); w.choose(0); eq('…', (w.h(), CK.CHARGE in s.keywords), (['Shooting Bud'], True)); w = W(); s = w.play('1an:0', 0); check('…no such ally: no Charge', CK.CHARGE not in s.keywords)

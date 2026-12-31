@@ -8,7 +8,7 @@
     {
       "type": "Spell",
       "name": "Squeme",
-      "desc": "PATIENCE PERSEVERANCE \nSend the 3 rightmost cards in the enemy hand to the top of their deck. Delay: Add a {Change of Winds} to the opponent's hand.",
+      "desc": "PATIENCE PERSEVERANCE \nSend the 3 rightmost cards in the enemy hand to the top of their deck. Delay: Add 2 {Change of Winds} to the opponent's hand.",
       "cost": 1,
       "rarity": "DELTARUNE_RARE",
       "art": "art/19u-0.png"

@@ -20,7 +20,12 @@
       "atk": 8,
       "hp": 8,
       "rarity": "BASE_DETERMINATION",
-      "art": "art/148-1.png"
+      "art": "art/148-1.png",
+      "dc": {
+        "pool": 1,
+        "add": 1,
+        "random": 1
+      }
     }
   ]
 }

@@ -21,7 +21,12 @@
       "atk": 6,
       "hp": 8,
       "rarity": "UTY_LEGENDARY",
-      "art": "art/16v-1.png"
+      "art": "art/16v-1.png",
+      "dc": {
+        "pool": 1,
+        "add": 1,
+        "random": 1
+      }
     }
   ]
 }

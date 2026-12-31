@@ -14,7 +14,12 @@
       "atk": 5,
       "hp": 6,
       "rarity": "DELTARUNE_LEGENDARY",
-      "art": "art/14n-0.png"
+      "art": "art/14n-0.png",
+      "dc": {
+        "pool": 1,
+        "add": 1,
+        "random": 1
+      }
     }
   ]
 }

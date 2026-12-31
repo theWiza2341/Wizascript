@@ -33,7 +33,12 @@
       "atk": 5,
       "hp": 6,
       "rarity": "UTY_LEGENDARY",
-      "art": "art/1av-2.png"
+      "art": "art/1av-2.png",
+      "dc": {
+        "pool": 1,
+        "add": 1,
+        "random": 1
+      }
     }
   ]
 }

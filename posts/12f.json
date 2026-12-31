@@ -21,7 +21,12 @@
       "atk": 1,
       "hp": 1,
       "rarity": "DELTARUNE_DETERMINATION",
-      "art": "art/12f-1.png"
+      "art": "art/12f-1.png",
+      "dc": {
+        "pool": 1,
+        "add": 1,
+        "random": 1
+      }
     }
   ]
 }

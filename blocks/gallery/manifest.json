@@ -1165,7 +1165,7 @@
    "bossId": 7100034,
    "contentId": "04fbf192-0942-5eeb-b69a-81961353868c",
    "fromPython": true,
-   "hash": "02816eeb5da0",
+   "hash": "6284e28dfd7c",
    "kind": "monster",
    "loose": false,
    "name": "Broken Axis"
@@ -2250,6 +2250,46 @@
    "loose": false,
    "name": "Freak Heads"
   },
+  "g:1bq:0": {
+   "art": "1bq-0",
+   "bossId": 7100260,
+   "contentId": "c80c22bb-fbb1-556d-b8f4-df2d23b194c0",
+   "fromPython": false,
+   "hash": "caa8507cee9b",
+   "kind": "monster",
+   "loose": false,
+   "name": "Golf Flag"
+  },
+  "g:1br:0": {
+   "art": "1br-0",
+   "bossId": 7100261,
+   "contentId": "e2fb1c53-ce6d-50a2-aa95-f96dbcaf4416",
+   "fromPython": false,
+   "hash": "9a31973ad414",
+   "kind": "monster",
+   "loose": false,
+   "name": "White Mage"
+  },
+  "g:1bs:0": {
+   "art": "1bs-0",
+   "bossId": 7100262,
+   "contentId": "e9391b4e-1e50-543b-99c0-802bfe885670",
+   "fromPython": false,
+   "hash": "8ef0eb113bd2",
+   "kind": "monster",
+   "loose": false,
+   "name": "Samurai Guard"
+  },
+  "g:1bt:0": {
+   "art": "1bt-0",
+   "bossId": 7100263,
+   "contentId": "21d8c8f4-ca9b-5e33-9165-7db0044ccc9c",
+   "fromPython": false,
+   "hash": "80584eb0c234",
+   "kind": "monster",
+   "loose": false,
+   "name": "Sporting Guard"
+  },
   "g:1bu:0": {
    "art": "1bu-0",
    "bossId": 7100235,
@@ -2269,6 +2309,16 @@
    "kind": "monster",
    "loose": false,
    "name": "Goosic"
+  },
+  "g:1bw:0": {
+   "art": "1bw-0",
+   "bossId": 7100264,
+   "contentId": "60f89518-ac84-5935-bcbb-5947e777b067",
+   "fromPython": false,
+   "hash": "d2ca1b2dd36c",
+   "kind": "monster",
+   "loose": false,
+   "name": "Madjick Head"
   },
   "g:1by:0": {
    "art": "1by-0",
@@ -2512,6 +2562,7 @@
    "0a7e04bc-9c47-57f7-970f-4675e19ff4e5": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/12r-0.png",
    "0a81d706-24ec-5601-b940-9d5735b5711d": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/19d-0-4e2981c50479.png",
    "0afb5605-c909-532b-9f9d-fbd34d11e19f": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/17t-0-40da93d1de72.png",
+   "0afdd872-e836-595a-bf2d-2c70fbb51692": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1bq-0-f50128a154f3.png",
    "0b012502-1be4-54be-a13c-0e01df890b02": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/18l-1-d1c0f608dd12.png",
    "0d1c7aef-12bd-5408-8517-fcff3aa2eb02": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1cc-6.png",
    "0f249e51-205f-52c9-909a-9a18e95d2950": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/18i-0-75a0d841e634.png",
@@ -2549,6 +2600,7 @@
    "27aa4ec0-05d6-56dd-9d27-77f95ffa8b20": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/11z-2.png",
    "28d32b25-0338-5054-bb79-a0f9c6dbf0bc": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/17g-0.png",
    "2ae2bbfa-0bd6-5c11-9182-ef93fc259162": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/10m-0.png",
+   "2b636f8f-a926-5353-869c-4db0c65c896f": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1bt-0-c9344d7e46f1.png",
    "2b9e2626-6f86-53ce-9888-cf1c0309e35f": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1cd-0.png",
    "2c2d862b-f6e0-5011-8c18-07edbc234606": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/14k-4-2242d9e4b9d7.png",
    "2cd19e30-885a-5b50-94e5-17cb338ba95c": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1av-1.png",
@@ -2606,6 +2658,7 @@
    "66d86cae-d22e-5c70-bf98-73529b0dc70a": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/19k-1.png",
    "66fdf4cb-7380-520b-9338-7bb234575164": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/10e-1.png",
    "6966a2ca-ad3b-5105-ac67-ea2968a8ff78": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/170-0.png",
+   "69f0a467-4b5b-5634-bc88-f62a7b84ece9": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1br-0-a2e3e9bc3cc6.png",
    "6bd3f808-d7aa-5a24-bbc0-1a11d99e8811": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/14k-8-c0327d175caa.png",
    "6bff626f-7916-5bc7-8769-018ab86e61f5": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/135-0.png",
    "6cb0f190-9093-55e0-9563-5f6fa687e535": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/13p-0-5e664305805e.png",
@@ -2726,6 +2779,8 @@
    "d941c1fc-0d23-5d27-aafa-1a49d01387a7": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/13y-0-e40f612f8c6e.png",
    "d9f6108d-c73f-595f-9a35-0b04cc046448": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/11y-2.png",
    "da4cb5be-9c9c-5bee-8f03-1baab99f1de3": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/12c-0-7c915c160c05.png",
+   "dc7fe583-7911-5b37-a834-7c9dc5766ffb": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1bw-0-7c05b492e096.png",
+   "e08adf9c-7cb9-5f54-9007-1d81e5bdaea8": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1bs-0-b3e989c5397a.png",
    "e095049a-3403-5e59-b2c3-34f4819dcc43": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/186-0.png",
    "e0a0243a-3ea5-5d4c-93e3-7c55245f39d3": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/196-1.png",
    "e0e5bd31-ea59-5a04-8ad0-be9914488687": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1a3-2.png",
@@ -2754,7 +2809,7 @@
    "fe23a061-523e-5f7a-b1d1-62175ed8a61f": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/1ci-0.png",
    "fe9284a7-1dd4-5d86-8b89-974d0c0c5fd7": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/19u-0.png"
   },
-  "converted": 250,
+  "converted": 255,
   "engine": "rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae",
   "liveData": "2026-12-18T02:21:52.536Z",
   "notConverted": 0,

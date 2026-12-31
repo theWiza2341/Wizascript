@@ -34,6 +34,7 @@ import { createEditPosts, EDIT_POSTS_CSS } from "./edit-posts.js";
 import { createOwnEdits, OWN_EDITS_CSS } from "./own-edits.js";
 import { createPlay, PLAY_CSS } from "./play.js";
 import { createCollect, COLLECT_CSS } from "./collect.js";
+import { createFlairs, FLAIR_CSS } from "./flairs.js";
 import { getPageWindow } from "../../core/page-window.js";
 import { cardEditors, setTitle, CARD_EDITOR_CSS } from "./card-editor.js";
 
@@ -189,7 +190,7 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
-${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS + PLAY_CSS + COLLECT_CSS}
+${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS + PLAY_CSS + COLLECT_CSS + FLAIR_CSS}
 ${NOTES_CSS}
 `;
 
@@ -238,11 +239,11 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
   let submitTo = null;     // a contest id: Submit uploads into that contest
 
   // ---- the gallery server: this player's account, the gallery, votes ----
-  const acct = { loaded: false, loading: false, account: null, cooldownUntil: null, votes: {}, posts: [], themes: null, changes: null, contest: null, error: "", at: 0 };
+  const acct = { loaded: false, loading: false, account: null, cooldownUntil: null, votes: {}, flairs: {}, posts: [], themes: null, changes: null, contest: null, error: "", at: 0 };
   let linking = null;      // { code, line, expiresAt } while linking
   const gal = { approved: [], totals: {}, base: {}, at: 0, loading: false, error: "" };
   const voteQueue = createVoteQueue({
-    onSent(part) { Object.entries(part).forEach(([id, v]) => { if (v) acct.votes[id] = v; else delete acct.votes[id]; }); },
+    onSent(part) { Object.entries(part).forEach(([id, x]) => { const f = flairsAfter(id, x); if (x.v) acct.votes[id] = x.v; else delete acct.votes[id]; if (f.length) acct.flairs[id] = f; else delete acct.flairs[id]; }); },
     onError(e) { say(`Your votes couldn't be sent yet (${e.message}). They'll be tried again.`); }
   });
   const author = () => acct.account || "";
@@ -714,9 +715,16 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
   }
   const currentVotes = () => {
     const cur = { ...acct.votes };
-    Object.entries(voteQueue.pending()).forEach(([id, v]) => { if (v) cur[id] = v; else delete cur[id]; });
+    Object.entries(voteQueue.pending()).forEach(([id, { v }]) => { if (v) cur[id] = v; else delete cur[id]; });
     return cur;
   };
+  // A vote's flairs once `x` is in: the ones picked with it, or the ones it had if it's still the same vote (as the server does).
+  const flairsAfter = (id, x) => (!x.v ? [] : x.f || (acct.votes[id] === x.v && acct.flairs[id]) || []);
+  const flairs = createFlairs({
+    votes: () => currentVotes(), staffKey: () => (reviewerKey() && (role() === "owner" || role() === "reviewer") ? reviewerKey() : null),
+    flairs: () => { const cur = { ...acct.flairs }; Object.entries(voteQueue.pending()).forEach(([id, x]) => { cur[id] = flairsAfter(id, x); }); return cur; },
+    set: (id, v, f) => voteQueue.add(id, v, f), render: () => { if (open) render(); }, hideHover: () => hideHover(), errText: (e) => errText(e)
+  });
   const errText = (e) => (e instanceof ApiError ? e.message : "Something went wrong.");
 
   // Linked (or switched) on the Wizascript tab: show it here too.
@@ -758,7 +766,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     acct.loading = true;
     try {
       const me = await getMe();
-      Object.assign(acct, { loaded: true, account: me.account || null, cooldownUntil: me.cooldownUntil || null, votes: me.votes || {}, posts: me.posts || [], themes: Array.isArray(me.themes) ? me.themes : null, changes: Array.isArray(me.changes) ? me.changes : null, contest: me.contest || null, error: "", at: Date.now() });
+      Object.assign(acct, { loaded: true, account: me.account || null, cooldownUntil: me.cooldownUntil || null, votes: me.votes || {}, flairs: me.flairs || {}, posts: me.posts || [], themes: Array.isArray(me.themes) ? me.themes : null, changes: Array.isArray(me.changes) ? me.changes : null, contest: me.contest || null, error: "", at: Date.now() });
       accountChanged(acct.account, acct.cooldownUntil);
       if (acct.account) notes.refreshMine(force);
       pruneUploads(Object.fromEntries(acct.posts.map((p) => [p.id, p.status])), new Set(gal.approved.map((p) => p.id)));
@@ -995,7 +1003,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
     return button(n ? `Notes (${n} new)` : "Notes", () => { notes.reset(); setView("notes"); }, { cls: `${tab === "notes" ? "wz-gl-on" : ""}${n ? " wz-gl-primary" : ""}`, title: "Notes from the gallery staff about your posts" });
   }
   function setView(v) {
-    if (tab === "browse" && v !== "browse") voteQueue.flush();
+    if (tab === "browse" && v !== "browse") { voteQueue.flush(); flairs.closed(); }
     themes.stop();
     if (v === "editor") { open = false; panel.classList.remove("on"); hideHover(); }
     else {
@@ -1321,6 +1329,7 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       rerender: render,
       onRefresh: () => { voteQueue.flush(); refreshMe(true); refreshGallery(true); collect.refresh(); },
       collect,
+      flairs,
       onRemove: reviewerKey() && (role() === "owner" || role() === "reviewer") ? removePost : null,
       onDelete: deleteMine,
       themeButton: (e) => themes.ownButton(e),
@@ -1332,7 +1341,8 @@ export function buildGalleryPanel({ requestRead, editorLabel, wheelPages, review
       vote(e, dir) {
         if (!acct.account) { say("Link your Undercards account to vote: press Link my account at the top."); return; }
         const cur = currentVotes()[e.id] || 0;
-        voteQueue.add(e.id, cur === dir ? 0 : dir);
+        voteQueue.add(e.id, cur === dir ? 0 : dir, []);   // (a new vote starts without flairs)
+        flairs.voted(e, cur === dir ? 0 : dir);
         render();
       }
     });

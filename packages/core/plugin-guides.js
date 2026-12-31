@@ -279,6 +279,7 @@ const GUIDES = {
       '<b>Browse</b> / <b>Submit</b> (title bar) open the Card Gallery. First press <b>Link my account</b>: it types a one-time line into void (chat room 0) for you to send, so your posts and votes count as your Undercards account.',
       'In Submit, <b>Read from this editor</b> lists the cards you\'ve made; tick the ones to add, link them into sets, then <b>Review upload</b> and <b>Upload to Gallery</b>. Uploads show to everyone once approved. Check the <b>Guidelines</b> there first.',
       'Changed your mind? In Browse, <b>Cancel</b> a waiting upload of yours or <b>Delete</b> one from the gallery.',
+      'After a vote you can pick up to 3 <b>flairs</b> that say why (optional). The icon next to the score on your own posts shows the top flairs, never who picked them.',
       'A card with <b>♪</b> has a theme: click its art to hear it. Your own Legendary and DT monsters can have one: add it in Submit, or with <b>♪</b> under your post.',
       'Right-click a card in Browse to <b>Share</b> it: the link shows the card as a picture in Discord and opens it in the gallery.',
       ...(isPluginEnabled("deltacards") ? ['<b>Blacklist</b> under a card: you won\'t play with it. It\'s gone from your Decks page, and random effects don\'t make it. Search or filter first to do many at once.'] : []),

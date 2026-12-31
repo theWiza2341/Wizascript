@@ -15596,7 +15596,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   function createFeatureSettings(plugin2, featureName, { tab, visible: visible2, categories = false } = {}) {
     const settingsApi = tab ? plugin2.settings().page(tab) : plugin2.settings();
     const registered = {};
-    function add(key3, config) {
+    function add2(key3, config) {
       const { category, page: page2, hidden, ...rest } = config;
       const isHidden = () => (visible2 ? !visible2() : false) || resolve(hidden) === true;
       const dynamicCategory = categories && category ? { toString: () => isHidden() ? "N/A" : String(category), valueOf: () => isHidden() ? "N/A" : String(category) } : null;
@@ -15612,7 +15612,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     function value(key3) {
       return registered[key3].value();
     }
-    return { add, value };
+    return { add: add2, value };
   }
 
   // packages/core/setting-widgets.js
@@ -16466,22 +16466,22 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   }
   function computeKeybindConflicts() {
     const out = /* @__PURE__ */ new Map();
-    const add = (key3, msg) => {
+    const add2 = (key3, msg) => {
       if (!out.has(key3)) out.set(key3, []);
       out.get(key3).push(msg);
     };
     const primary2 = getPrimaryCode();
     const combos = registry.filter((b) => b.onMatch && isBindingActive(b)).map((b) => ({ b, code: readCode(b.key, b.defaultCode) })).filter(({ code }) => code && code !== "unbound");
     const primaryClash = underscriptClash(primary2, true);
-    if (primaryClash && anyKeybindPluginEnabled()) add(PRIMARY_KEY, primaryClash);
+    if (primaryClash && anyKeybindPluginEnabled()) add2(PRIMARY_KEY, primaryClash);
     combos.forEach(({ b, code }, i) => {
-      if (sameKey(code, primary2)) add(b.key, `Same key as your Primary key (${codeToDisplay(primary2)}), so this shortcut can't be used.`);
+      if (sameKey(code, primary2)) add2(b.key, `Same key as your Primary key (${codeToDisplay(primary2)}), so this shortcut can't be used.`);
       combos.forEach(({ b: other, code: otherCode }, j) => {
         if (i === j || !sameKey(code, otherCode) || !canOverlap(b, other)) return;
-        add(b.key, j < i ? `Same key as ${describe(other)}, which takes priority - this one won't fire.` : `Same key as ${describe(other)} - this one takes priority, so that one won't fire.`);
+        add2(b.key, j < i ? `Same key as ${describe(other)}, which takes priority - this one won't fire.` : `Same key as ${describe(other)} - this one takes priority, so that one won't fire.`);
       });
       const clash = underscriptClash(code, false);
-      if (clash) add(b.key, clash);
+      if (clash) add2(b.key, clash);
     });
     return out;
   }
@@ -16549,6 +16549,7 @@ Most of this comes with one new switch: **Enable Deltacards** (General tab).
 - **Deltacards rooms:** on the Custom page, create a game with the type **DELTACARDS**. You can also play as a boss. Other players can watch.
 - **Deltacards Editor:** make cards, artifacts, quests, enchantments and souls with blocks, no code needed. Open it with **DCE** in the footer (or F8), start with **Help me**, and try your cards with **Test my Card**.
 - **Card Gallery:** submit cards from the editor, edit your own posts with **\u270E**, search, and add a theme to your Legendary and DETERMINATION monsters.
+- **Flairs:** when you vote on a gallery card, you can say why, with up to 3 flairs like **Fresh idea** or **Too strong**. Authors see the top 3 of each side under their own posts, never who picked them.
 - **Dynamic Spectators in your Matches** (Miscellaneous tab, off by default): an eye above the timer shows how many Wizascript players are watching you, in all your matches.
 - **Known Issues** (General tab): bugs that are already known.
 
@@ -16563,7 +16564,7 @@ Most of this comes with one new switch: **Enable Deltacards** (General tab).
 ### Fixes
 - **Boss matches** no longer end in "Disconnected" when the page loads before Wizascript does.
 - **Boss matches:** a download that doesn't arrive is tried again, and if something blocks it, the message says what.
-- **Watching a match:** cards that can attack or be played glow, as they do for the player. When it ends, you get the usual message with **Return Home**, after a surrender too. Also a working **Spectate link**, and rows on the home page that no longer blink.
+- **Watching a match:** cards that can attack or be played glow, as they do for the player. When it ends, you get the usual message with **Return Home**, after a surrender too. Also a working **Spectate link**, and rows on the home page that no longer blink. In chat, the **Spectate** button on a player's card works for Deltacards and boss matches too.
 - **Boss matches:** effects that only give or take G no longer look like they hit a player.
 - **Text boxes:** what you type in Wizascript's windows is no longer invisible.
 - **Card Gallery:** missing power icons, colours and underlines in card texts, and pictures that didn't arrive.
@@ -19031,7 +19032,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
   }
   function computeControllerConflicts() {
     const out = /* @__PURE__ */ new Map();
-    const add = (key3, msg) => {
+    const add2 = (key3, msg) => {
       if (!out.has(key3)) out.set(key3, []);
       out.get(key3).push(msg);
     };
@@ -19043,55 +19044,55 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     }).map((a) => ({ a, input: getBoundButton(a.key), code: a.dispatch ? getBoundKeybindCode(a.key, a.dispatch.code) : "run:" + a.key })).filter((c) => c.input !== null);
     const shortcuts = HARDWARE_SHORTCUT_ACTIONS.filter((a) => !a.pluginId || isPluginEnabled(a.pluginId)).map((a) => ({ a, row: "shortcut_" + a.key, input: getBoundShortcutButton(a.key) })).filter((c) => c.input !== null);
     if (primary2 !== null && typeof primary2 === "number" && BUILT_IN_BUTTON_USES[primary2]) {
-      add("controllerPrimary", `This button also ${BUILT_IN_BUTTON_USES[primary2]}, which stops working while it's your Primary.`);
+      add2("controllerPrimary", `This button also ${BUILT_IN_BUTTON_USES[primary2]}, which stops working while it's your Primary.`);
     }
     if (guide !== null) {
       if (sameInput(guide, primary2)) {
-        add("channelGuide", "Same button as Controller Primary.");
-        add("controllerPrimary", "Same button as Channel Guide.");
+        add2("channelGuide", "Same button as Controller Primary.");
+        add2("controllerPrimary", "Same button as Channel Guide.");
       }
       if (typeof guide === "number" && GUIDE_BUTTONS.has(guide)) {
-        add("channelGuide", "The channel guide uses the d-pad and " + bindingToDisplay(0) + " to pick a channel, so this button would clash with it.");
+        add2("channelGuide", "The channel guide uses the d-pad and " + bindingToDisplay(0) + " to pick a channel, so this button would clash with it.");
       }
     }
     shortcuts.forEach(({ a, row: row2, input }, i) => {
       if (sameInput(input, primary2)) {
-        add(row2, "Same button as Controller Primary - pressing Primary will also do this.");
-        add("controllerPrimary", `Same button as ${a.name} - pressing Primary will also do that.`);
+        add2(row2, "Same button as Controller Primary - pressing Primary will also do this.");
+        add2("controllerPrimary", `Same button as ${a.name} - pressing Primary will also do that.`);
       }
       if (sameInput(input, guide)) {
-        add(row2, "Same button as Channel Guide - both will happen.");
-        add("channelGuide", `Same button as ${a.name} - both will happen.`);
+        add2(row2, "Same button as Channel Guide - both will happen.");
+        add2("channelGuide", `Same button as ${a.name} - both will happen.`);
       }
       shortcuts.forEach(({ a: other, input: otherInput }, j) => {
-        if (i !== j && sameInput(input, otherInput)) add(row2, `Same button as ${other.name} - both will happen.`);
+        if (i !== j && sameInput(input, otherInput)) add2(row2, `Same button as ${other.name} - both will happen.`);
       });
       if (typeof input === "number" && BUILT_IN_BUTTON_USES[input]) {
-        add(row2, `This button also ${BUILT_IN_BUTTON_USES[input]}, so pressing it will do both.`);
+        add2(row2, `This button also ${BUILT_IN_BUTTON_USES[input]}, so pressing it will do both.`);
       }
     });
     const padControls = isPluginEnabled("tierList") ? TIER_LIST_PAD_ACTIONS.map((a) => ({ a, row: "tierlistPad_" + a.key, input: getBoundTierListButton(a.key) })).filter((c) => c.input !== null) : [];
     padControls.forEach(({ a, row: row2, input }, i) => {
       padControls.forEach(({ a: other, input: otherInput }, j) => {
-        if (i !== j && sameInput(input, otherInput)) add(row2, `Same button as ${other.name} - only one of them will work.`);
+        if (i !== j && sameInput(input, otherInput)) add2(row2, `Same button as ${other.name} - only one of them will work.`);
       });
-      if (typeof input === "number" && input >= 12 && input <= 15) add(row2, "The d-pad moves around the tier list, so this button can't do this too.");
-      if (sameInput(input, primary2)) add(row2, "Same button as Controller Primary, so this can't be pressed.");
-      if (sameInput(input, guide)) add(row2, "Same button as Channel Guide - both will happen.");
-      if (input === 5) add(row2, "This button also opens UnderScript's menu, which would cover the tier list.");
+      if (typeof input === "number" && input >= 12 && input <= 15) add2(row2, "The d-pad moves around the tier list, so this button can't do this too.");
+      if (sameInput(input, primary2)) add2(row2, "Same button as Controller Primary, so this can't be pressed.");
+      if (sameInput(input, guide)) add2(row2, "Same button as Channel Guide - both will happen.");
+      if (input === 5) add2(row2, "This button also opens UnderScript's menu, which would cover the tier list.");
       shortcuts.forEach(({ a: sc, row: scRow, input: scInput }) => {
         if (!sameInput(input, scInput)) return;
-        add(row2, `Also ${sc.name} (In-Game Inputs) - while the tier list is open, this wins.`);
-        add(scRow, `Also the Tier List's ${a.name} - while the tier list is open, that wins.`);
+        add2(row2, `Also ${sc.name} (In-Game Inputs) - while the tier list is open, this wins.`);
+        add2(scRow, `Also the Tier List's ${a.name} - while the tier list is open, that wins.`);
       });
     });
     combos.forEach(({ a, input, code }, i) => {
-      if (sameInput(input, primary2)) add(a.key, "Same button as Controller Primary, so this combo can't be pressed.");
-      if (sameInput(input, guide)) add(a.key, "Same button as Channel Guide - both will happen.");
+      if (sameInput(input, primary2)) add2(a.key, "Same button as Controller Primary, so this combo can't be pressed.");
+      if (sameInput(input, guide)) add2(a.key, "Same button as Channel Guide - both will happen.");
       combos.forEach(({ a: other, input: otherInput, code: otherCode }, j) => {
         if (i === j || !sameInput(input, otherInput) || code === otherCode) return;
         if (!contextsOverlap(a.context, other.context)) return;
-        add(a.key, `Same button as ${other.name} - both will happen.`);
+        add2(a.key, `Same button as ${other.name} - both will happen.`);
       });
     });
     return out;
@@ -19562,6 +19563,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         "<b>Browse</b> / <b>Submit</b> (title bar) open the Card Gallery. First press <b>Link my account</b>: it types a one-time line into void (chat room 0) for you to send, so your posts and votes count as your Undercards account.",
         "In Submit, <b>Read from this editor</b> lists the cards you've made; tick the ones to add, link them into sets, then <b>Review upload</b> and <b>Upload to Gallery</b>. Uploads show to everyone once approved. Check the <b>Guidelines</b> there first.",
         "Changed your mind? In Browse, <b>Cancel</b> a waiting upload of yours or <b>Delete</b> one from the gallery.",
+        "After a vote you can pick up to 3 <b>flairs</b> that say why (optional). The icon next to the score on your own posts shows the top flairs, never who picked them.",
         "A card with <b>\u266A</b> has a theme: click its art to hear it. Your own Legendary and DT monsters can have one: add it in Submit, or with <b>\u266A</b> under your post.",
         "Right-click a card in Browse to <b>Share</b> it: the link shows the card as a picture in Discord and opens it in the gallery.",
         ...isPluginEnabled("deltacards") ? ["<b>Blacklist</b> under a card: you won't play with it. It's gone from your Decks page, and random effects don't make it. Search or filter first to do many at once."] : [],
@@ -19854,15 +19856,15 @@ html ${SCOPE} select option { background-color: #111; color: #eee; }
 html ${SCOPE} input[type=file] { color: #bbb; color-scheme: dark; }
 `;
   function initDarkInputs() {
-    const add = () => {
+    const add2 = () => {
       if (document.getElementById(STYLE_ID)) return;
       const s = document.createElement("style");
       s.id = STYLE_ID;
       s.textContent = DARK_INPUTS_CSS;
       (document.head || document.documentElement).appendChild(s);
     };
-    if (document.head) add();
-    else document.addEventListener("DOMContentLoaded", add, { once: true });
+    if (document.head) add2();
+    else document.addEventListener("DOMContentLoaded", add2, { once: true });
   }
 
   // packages/patch-maker/settings.js
@@ -20199,13 +20201,13 @@ html ${SCOPE} input[type=file] { color: #bbb; color-scheme: dark; }
   function formatSegments(work, wordColors, underlineTokens) {
     const parts = [];
     const re = /_(.+?)_/g;
-    let last = 0, m;
+    let last2 = 0, m;
     while ((m = re.exec(work)) !== null) {
-      if (m.index > last) parts.push({ text: work.slice(last, m.index), manual: false });
+      if (m.index > last2) parts.push({ text: work.slice(last2, m.index), manual: false });
       parts.push({ text: m[1], manual: true });
-      last = m.index + m[0].length;
+      last2 = m.index + m[0].length;
     }
-    if (last < work.length) parts.push({ text: work.slice(last), manual: false });
+    if (last2 < work.length) parts.push({ text: work.slice(last2), manual: false });
     return parts.map((part2) => {
       let seg = part2.text;
       if (part2.manual) {
@@ -26681,12 +26683,12 @@ Version: v${version}`;
         row2.append(label2, items, tools);
         container.appendChild(row2);
       });
-      const add = document.createElement("button");
-      add.type = "button";
-      add.className = "wz-tl-btn wz-tl-add-row";
-      add.textContent = "+ Add tier";
-      add.addEventListener("click", () => addTier());
-      container.appendChild(add);
+      const add2 = document.createElement("button");
+      add2.type = "button";
+      add2.className = "wz-tl-btn wz-tl-add-row";
+      add2.textContent = "+ Add tier";
+      add2.addEventListener("click", () => addTier());
+      container.appendChild(add2);
       container.scrollTop = scroll;
       if (editor && !list3.tiers.some((t2) => t2.id === editor.tierId)) closeEditor();
     }
@@ -28316,7 +28318,7 @@ Version: v${version}`;
     b.title = title;
     return b;
   }
-  function buildWindow2({ signal, icon: icon2, editors, onPick, onAction }) {
+  function buildWindow2({ signal, icon: icon3, editors, onPick, onAction }) {
     const saved2 = loadWindowState2() || {};
     const ui = { geometry: null, maximised: !!saved2.maximised, minimised: !!saved2.minimised };
     const clamp = (g) => {
@@ -28345,7 +28347,7 @@ Version: v${version}`;
     header.title = "Drag to move, double-click to fill the screen";
     const img = document.createElement("img");
     img.className = "wz-cm-icon";
-    img.src = icon2;
+    img.src = icon3;
     img.alt = "";
     const title = document.createElement("span");
     title.className = "wz-cm-title";
@@ -28611,17 +28613,17 @@ Version: v${version}`;
         out.push(p);
         continue;
       }
-      let last = 0;
+      let last2 = 0;
       re.lastIndex = 0;
       for (const m of p.s.matchAll(re)) {
         const x = make(m);
         if (!x) continue;
         const at2 = m.index + m[1].length;
-        if (at2 > last) out.push({ t: "text", s: p.s.slice(last, at2) });
+        if (at2 > last2) out.push({ t: "text", s: p.s.slice(last2, at2) });
         out.push(x);
-        last = m.index + m[0].length;
+        last2 = m.index + m[0].length;
       }
-      if (last < p.s.length) out.push({ t: "text", s: p.s.slice(last) });
+      if (last2 < p.s.length) out.push({ t: "text", s: p.s.slice(last2) });
     }
     return out;
   }
@@ -28698,13 +28700,13 @@ Version: v${version}`;
     }
     function inline(s) {
       const out = [];
-      let last = 0;
-      const add = (x, marked) => {
+      let last2 = 0;
+      const add2 = (x, marked) => {
         for (const [i, p] of x.split(/(\u0001\d+\u0002|\n)/).entries()) if (i % 2) out.push(p === "\n" ? { t: "br" } : held[Number(p.slice(1, -1))]);
         else if (p) out.push(...plain2(p, marked));
       };
       for (const m of s.matchAll(/\{([^{}\u0001\u0002\n]+?)\}|_([^\n]+?)_/g)) {
-        if (m.index > last) add(s.slice(last, m.index));
+        if (m.index > last2) add2(s.slice(last2, m.index));
         if (m[1] !== void 0) {
           const n = plainName(m[1]);
           out.push({ t: "name", s: m[1].trim(), as: singulars(n).some((k) => things.has(k) || UC_ARTIFACTS.has(k) && !cards3.has(k)) ? "thing" : "card" });
@@ -28713,13 +28715,13 @@ Version: v${version}`;
           const at2 = out.length;
           if (word) out.push({ t: "word", s: m[2], ...word });
           else {
-            add(m[2], true);
+            add2(m[2], true);
             out.push({ t: "under", in: out.splice(at2) });
           }
         }
-        last = m.index + m[0].length;
+        last2 = m.index + m[0].length;
       }
-      if (last < s.length) add(s.slice(last));
+      if (last2 < s.length) add2(s.slice(last2));
       return out;
     }
     let side = 0;
@@ -29107,7 +29109,7 @@ Version: v${version}`;
     const text = plainText(part2.desc);
     const found2 = [];
     const seen2 = /* @__PURE__ */ new Set();
-    const add = (p) => {
+    const add2 = (p) => {
       if (!seen2.has(p.icon)) {
         seen2.add(p.icon);
         found2.push(p);
@@ -29120,16 +29122,16 @@ Version: v${version}`;
     for (const s of sentences) {
       const ps = sentencePowers(s);
       if (ps === null) break;
-      ps.forEach(add);
+      ps.forEach(add2);
     }
     const heads = [...text.matchAll(/(?:^|[.\n:]\s*)([A-Z][^.:\n]{0,80}):/g)].map((m) => m[1].split(/\s*(?:,|\band\b)\s*/).map((w) => w.trim()));
-    for (const t2 of TRIGGERS) if (heads.some((ws2) => ws2.includes(t2.word))) add({ ...t2 });
+    for (const t2 of TRIGGERS) if (heads.some((ws2) => ws2.includes(t2.word))) add2({ ...t2 });
     for (const ws2 of heads) if (ws2.length > 1) for (const w of ws2) {
       const p = BY_WORD.get(w.toLowerCase());
-      if (p && !p.counter && p.word === w) add({ ...p });
+      if (p && !p.counter && p.word === w) add2({ ...p });
     }
     const program = heads.flat().map((w) => /^Program \((\d+)\)$/.exec(w)).find(Boolean);
-    if (program) add({ ...BY_WORD.get("program"), count: Number(program[1]) });
+    if (program) add2({ ...BY_WORD.get("program"), count: Number(program[1]) });
     return found2.sort((a, b) => ORDER.indexOf(a.icon) - ORDER.indexOf(b.icon));
   }
   function powerSources(p, { uce, uc }) {
@@ -29222,8 +29224,8 @@ Version: v${version}`;
     let dividers = [];
     for (let x = l + 3; x <= r - 3; x++) {
       if (run(x) >= tall) {
-        const last = dividers[dividers.length - 1];
-        if (last && x - last[1] <= 1) last[1] = x;
+        const last2 = dividers[dividers.length - 1];
+        if (last2 && x - last2[1] <= 1) last2[1] = x;
         else dividers.push([x, x]);
       }
     }
@@ -29261,9 +29263,9 @@ Version: v${version}`;
     const rows2 = [];
     let s = -1;
     for (let y = box2.y0; y <= box2.y1 + 1; y++) {
-      const on = y <= box2.y1 && rowHas(y);
-      if (on && s < 0) s = y;
-      else if (!on && s >= 0) {
+      const on2 = y <= box2.y1 && rowHas(y);
+      if (on2 && s < 0) s = y;
+      else if (!on2 && s >= 0) {
         rows2.push([s, y - 1]);
         s = -1;
       }
@@ -30277,8 +30279,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   function themeSpot(p) {
     const t2 = p.theme;
     if (!t2 || !t2.url || !canHaveTheme(p.type, p.rarity)) return null;
-    const mark = (on) => document.querySelectorAll(".wz-gl-theme").forEach((x) => {
-      if (x.dataset.theme === t2.url) x.classList.toggle("on", on);
+    const mark = (on2) => document.querySelectorAll(".wz-gl-theme").forEach((x) => {
+      if (x.dataset.theme === t2.url) x.classList.toggle("on", on2);
     });
     return h("div", {
       class: `wz-gl-theme${playingTheme() === t2.url ? " on" : ""}`,
@@ -30312,7 +30314,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     if (p.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, pic({ src: p.picture, alt: "" }));
     if (p.type === "Artifact") {
       const colour = rarityColor(p.rarity);
-      const icon2 = pic({ class: "wz-gl-icon", src: p.art || "", alt: "" }, (n) => {
+      const icon3 = pic({ class: "wz-gl-icon", src: p.art || "", alt: "" }, (n) => {
         n.style.visibility = "hidden";
       });
       return h(
@@ -30321,7 +30323,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         h(
           "div",
           { class: "wz-gl-arthead" },
-          icon2,
+          icon3,
           h("div", { class: "wz-gl-artname", style: { color: colour } }, h("span", { text: p.name || "(no name)" }))
         ),
         h("div", { class: "wz-gl-rarity", text: (p.rarity || "").split("_").pop(), style: { color: colour } }),
@@ -30749,16 +30751,16 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       bgKey = k;
     }
     const bg = [(bgKey >> 8 & 15) * 16 + 8, (bgKey >> 4 & 15) * 16 + 8, (bgKey & 15) * 16 + 8];
-    const on = new Uint8Array(w * h2);
-    for (let p = 0, i = 0; p < on.length; p++, i += 4) {
-      if (px[i + 3] >= 40 && Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 60) on[p] = 1;
+    const on2 = new Uint8Array(w * h2);
+    for (let p = 0, i = 0; p < on2.length; p++, i += 4) {
+      if (px[i + 3] >= 40 && Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 60) on2[p] = 1;
     }
     const rowHas = (y, x0, x1) => {
-      for (let x = x0; x <= x1; x++) if (on[y * w + x]) return true;
+      for (let x = x0; x <= x1; x++) if (on2[y * w + x]) return true;
       return false;
     };
     const colHas = (x, y0, y1) => {
-      for (let y = y0; y <= y1; y++) if (on[y * w + x]) return true;
+      for (let y = y0; y <= y1; y++) if (on2[y * w + x]) return true;
       return false;
     };
     const runs = (from2, to, has, gap = 3) => {
@@ -31103,9 +31105,9 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     }
   }
   var readBlacklist = () => new Set(Object.keys(stored()));
-  function setBlacklisted(refs, on) {
+  function setBlacklisted(refs, on2) {
     const b = stored();
-    for (const ref of [].concat(refs)) if (!on) delete b[ref];
+    for (const ref of [].concat(refs)) if (!on2) delete b[ref];
     else if (REF.test(ref)) b[ref] = b[ref] || Date.now();
     localStorage.setItem(KEY4, JSON.stringify(b));
     localStorage.removeItem(OLD_KEY);
@@ -31438,9 +31440,9 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       return false;
     }
   };
-  function showPictures(room, on) {
+  function showPictures(room, on2) {
     try {
-      if (on) sessionStorage.setItem(CHOICE(room), "1");
+      if (on2) sessionStorage.setItem(CHOICE(room), "1");
       else sessionStorage.removeItem(CHOICE(room));
     } catch (e) {
     }
@@ -31790,7 +31792,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var UPLOAD_MAX_THEMES = 1.1 * 1024 * 1024;
   var BLOCKS_MAX = 48e4;
   var PICTURE_MAX_BYTES = 150 * 1024;
-  var sendVotes = (votes) => authed("POST", "/v1/votes", { votes });
+  var sendVotes = (votes, flairs) => authed("POST", "/v1/votes", { votes, ...flairs && Object.keys(flairs).length ? { flairs } : {} });
+  var postFlairs = (id, key3) => key3 ? admin("GET", `/v1/flairs?id=${encodeURIComponent(id)}`, key3) : authed("GET", `/v1/flairs?id=${encodeURIComponent(id)}`);
   var deleteOwnPost = (id) => authed("POST", "/v1/posts/delete", { id });
   var themeAdd = (post2, part2, t2) => authed("POST", "/v1/themes", { post: post2, part: part2, theme: { data: t2.data, name: t2.name } });
   var themeDelete = (id) => authed("POST", "/v1/themes/delete", { id });
@@ -31986,11 +31989,11 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         for (let i = 0; i < ids.length; i += 100) {
           const part2 = Object.fromEntries(ids.slice(i, i + 100).map((id) => [id, batch[id]]));
           try {
-            const r = await sendVotes(part2);
+            const r = await sendVotes(Object.fromEntries(Object.entries(part2).map(([id, x]) => [id, x.v])), Object.fromEntries(Object.entries(part2).filter(([, x]) => x.f && x.v).map(([id, x]) => [id, x.f])));
             if (onSent) onSent(part2, r);
           } catch (e) {
-            Object.entries(part2).forEach(([id, v]) => {
-              if (!(id in queue)) queue[id] = v;
+            Object.entries(part2).forEach(([id, x]) => {
+              if (!(id in queue)) queue[id] = x;
             });
             if (onError) onError(e);
             return;
@@ -32001,8 +32004,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       sending = null;
     };
     return {
-      add(id, v) {
-        queue[id] = v;
+      add(id, v, f) {
+        queue[id] = { v, f };
         clearTimeout(timer2);
         timer2 = setTimeout(flush2, 2e3);
       },
@@ -32713,9 +32716,9 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     function show2() {
       const grid = area.querySelector(".wz-gl-grid");
       if (grid) {
-        const on = new Set(pages[state4.page] || []);
+        const on2 = new Set(pages[state4.page] || []);
         items.forEach((it, i) => {
-          it.style.display = on.has(i) ? "" : "none";
+          it.style.display = on2.has(i) ? "" : "none";
         });
         grid.classList.remove("wz-gl-in-r", "wz-gl-in-l");
         if (animate) {
@@ -32867,7 +32870,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         canVote ? [
           h("button", { type: "button", class: `wz-gl-vote up${e.vote === 1 ? " on" : ""}`, title: "Like", text: "\u25B2", onclick: () => vote(1) }),
           h("span", { class: `wz-gl-score${e.score > 0 ? " pos" : e.score < 0 ? " neg" : ""}`, text: String(e.score) }),
-          h("button", { type: "button", class: `wz-gl-vote down${e.vote === -1 ? " on" : ""}`, title: "Dislike", text: "\u25BC", onclick: () => vote(-1) })
+          h("button", { type: "button", class: `wz-gl-vote down${e.vote === -1 ? " on" : ""}`, title: "Dislike", text: "\u25BC", onclick: () => vote(-1) }),
+          ctx.flairs ? ctx.flairs.buttons(e) : null
         ] : null,
         ctx.collect ? ctx.collect.postButton(e) : null,
         ctx.onRemove && e.status === "approved" ? removeButton(ctx, e) : null,
@@ -32875,7 +32879,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         ctx.themeButton ? ctx.themeButton(e) : null,
         ctx.editButton ? ctx.editButton(e) : null,
         ctx.onDelete && e.mine ? ownButton(ctx, e) : null
-      )
+      ),
+      ctx.flairs ? ctx.flairs.box(e) : null
     );
   }
   function noteButton(ctx, e) {
@@ -32948,9 +32953,9 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     function show2() {
       const grid = area.querySelector(".wz-gl-grid");
       if (grid) {
-        const on = new Set(pages[state4.page] || []);
+        const on2 = new Set(pages[state4.page] || []);
         items.forEach((it, i) => {
-          it.style.display = on.has(i) ? "" : "none";
+          it.style.display = on2.has(i) ? "" : "none";
         });
         grid.classList.remove("wz-gl-in-r", "wz-gl-in-l");
         if (animate) {
@@ -34035,16 +34040,16 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       st.loading = false;
       ctx.render();
     }
-    async function toggle(post2, n, on) {
+    async function toggle(post2, n, on2) {
       const k = key2(post2.id, n);
       if (st.busy[k]) return;
       st.busy[k] = true;
-      on ? st.tags.add(k) : st.tags.delete(k);
+      on2 ? st.tags.add(k) : st.tags.delete(k);
       ctx.render();
       try {
-        await bossTag(ctx.adminKey(), post2.id, n, on);
+        await bossTag(ctx.adminKey(), post2.id, n, on2);
       } catch (e) {
-        on ? st.tags.delete(k) : st.tags.add(k);
+        on2 ? st.tags.delete(k) : st.tags.add(k);
         ctx.say(`Couldn't change it: ${ctx.errText(e)}`);
       }
       delete st.busy[k];
@@ -34098,22 +34103,22 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           var _a, _b, _c, _d;
           if (!TYPES3.includes(p.type)) return;
           total++;
-          const on = st.tags.has(key2(post2.id, n));
-          if (st.show === "tagged" && !on) return;
-          if (st.show === "untagged" && on) return;
+          const on2 = st.tags.has(key2(post2.id, n));
+          if (st.show === "tagged" && !on2) return;
+          if (st.show === "untagged" && on2) return;
           const k = key2(post2.id, n);
           const was = st.built && st.built.get(k);
           if (!(k in st.sigs)) fillSigs();
           const state4 = !was ? "new" : !(k in st.sigs) ? "new" : was === st.sigs[k] ? "built" : "changed";
-          if (st.show === "todo" && !(on && state4 !== "built")) return;
+          if (st.show === "todo" && !(on2 && state4 !== "built")) return;
           const hay = `${p.name} ${post2.author} ${p.desc || ""}`.toLowerCase();
           const usable2 = USABLE(p);
           const stats2 = p.type === "Monster" ? `${(_a = p.cost) != null ? _a : "?"}G ${(_b = p.atk) != null ? _b : "?"}/${(_c = p.hp) != null ? _c : "?"}` : p.type === "Spell" ? `${(_d = p.cost) != null ? _d : "?"}G spell` : p.type.toLowerCase();
           const rar = String(p.rarity || "").replace(/^[A-Z]+_/, "");
           rows2.push(h(
             "div",
-            { class: `wz-gl-boss-row${on ? " on" : ""}${usable2 ? "" : " off"}`, "data-hay": hay, style: q && !hay.includes(q) ? { display: "none" } : null, title: usable2 ? "" : "Picture-only upload: it has no card data to build from." },
-            h("input", { type: "checkbox", checked: on, disabled: !usable2 || !!st.busy[key2(post2.id, n)], onchange: (e) => toggle(post2, n, e.target.checked) }),
+            { class: `wz-gl-boss-row${on2 ? " on" : ""}${usable2 ? "" : " off"}`, "data-hay": hay, style: q && !hay.includes(q) ? { display: "none" } : null, title: usable2 ? "" : "Picture-only upload: it has no card data to build from." },
+            h("input", { type: "checkbox", checked: on2, disabled: !usable2 || !!st.busy[key2(post2.id, n)], onchange: (e) => toggle(post2, n, e.target.checked) }),
             usable2 && p.art ? h("img", { src: p.art, alt: "", loading: "lazy" }) : h("span", { style: { width: "36px", flex: "none" } }),
             h(
               "div",
@@ -34263,7 +34268,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         working = "";
         draw2();
       };
-      const add = async (i) => {
+      const add2 = async (i) => {
         const t2 = await pickTheme();
         if (t2) run("Sending\u2026", () => themeAdd(e.id, i, t2));
       };
@@ -34277,7 +34282,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           live ? h("div", { class: "wz-gl-throw" }, c.theme ? playButton("own" + live.id, () => c.theme) : null, h("span", { class: "nm", text: `\u266A ${live.name}` }), drop(live, "Remove", "Take it off for everyone")) : null,
           wait ? h("div", { class: "wz-gl-throw" }, h("span", { class: "nm wait", text: `\u266A ${wait.name}: waiting for approval` }), drop(wait, "Cancel", "Take it back before it's reviewed")) : null,
           no ? h("div", { class: "wz-gl-throw" }, h("span", { class: "bad", text: `\u266A ${no.name}: not approved${no.reason ? ` (${no.reason})` : ""}` }), drop(no, "\u2715", "Clear this")) : null,
-          h("div", { class: "wz-gl-throw" }, button2(live || wait ? "Send another\u2026" : "\u266A Add theme\u2026", () => add(i), { primary: !live && !wait }))
+          h("div", { class: "wz-gl-throw" }, button2(live || wait ? "Send another\u2026" : "\u266A Add theme\u2026", () => add2(i), { primary: !live && !wait }))
         );
       }
       function draw2() {
@@ -35116,23 +35121,23 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const refs = (e) => st.posts && e.status === "approved" && st.posts.has(e.id) ? [...st.posts.get(e.id)].filter((n) => n < e.parts.length).map((n) => `${e.id}-${n}`) : [];
     const can = (e) => refs(e).length > 0;
     const isBlack = (e, black = readBlacklist()) => refs(e).some((r) => black.has(r));
-    function put2(list3, on, name) {
-      setBlacklisted(list3, on);
-      const decks = on ? Math.max(0, ...list3.map((r) => st.used.get(r) || 0)) : 0;
+    function put2(list3, on2, name) {
+      setBlacklisted(list3, on2);
+      const decks = on2 ? Math.max(0, ...list3.map((r) => st.used.get(r) || 0)) : 0;
       const one3 = list3.length === 1;
-      ctx.say(!on ? `${name || cards2(list3.length)} ${one3 ? "is" : "are"} off your Blacklist.` : `${name || cards2(list3.length)} ${one3 ? "is" : "are"} on your Blacklist: not in your decks, and random effects don't make ${one3 ? "it" : "them"}.${decks ? ` ${decks === 1 ? "One of your decks has" : `${decks} of your decks have`} ${one3 ? "it" : "some of them"}.` : ""}`);
+      ctx.say(!on2 ? `${name || cards2(list3.length)} ${one3 ? "is" : "are"} off your Blacklist.` : `${name || cards2(list3.length)} ${one3 ? "is" : "are"} on your Blacklist: not in your decks, and random effects don't make ${one3 ? "it" : "them"}.${decks ? ` ${decks === 1 ? "One of your decks has" : `${decks} of your decks have`} ${one3 ? "it" : "some of them"}.` : ""}`);
       ctx.render();
     }
-    const toggle = (list3, on, name, label2, title) => h("button", { type: "button", class: `wz-gl-black${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false", text: label2, title, onclick: () => put2(list3, !on, name) });
+    const toggle = (list3, on2, name, label2, title) => h("button", { type: "button", class: `wz-gl-black${on2 ? " on" : ""}`, "aria-pressed": on2 ? "true" : "false", text: label2, title, onclick: () => put2(list3, !on2, name) });
     function card(e, n, node) {
       if (!ctx.on) return node;
       load4();
       const ref = `${e.id}-${n}`;
       if (!refs(e).includes(ref)) return node;
-      const on = readBlacklist().has(ref);
+      const on2 = readBlacklist().has(ref);
       const p = e.parts[n];
-      const shown2 = on ? h("div", { class: `wz-gl-out${p.type === "Artifact" || p.picture ? " mid" : ""}` }, node) : node;
-      return e.parts.length < 2 ? shown2 : h("div", { class: "wz-gl-col" }, shown2, toggle([ref], on, `"${p.name}"`, on ? "Blacklisted" : "Blacklist", on ? "Take it off your Blacklist" : "Don't play with this card"));
+      const shown2 = on2 ? h("div", { class: `wz-gl-out${p.type === "Artifact" || p.picture ? " mid" : ""}` }, node) : node;
+      return e.parts.length < 2 ? shown2 : h("div", { class: "wz-gl-col" }, shown2, toggle([ref], on2, `"${p.name}"`, on2 ? "Blacklisted" : "Blacklist", on2 ? "Take it off your Blacklist" : "Don't play with this card"));
     }
     function postButton(e) {
       if (!ctx.on) return null;
@@ -35140,10 +35145,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const list3 = refs(e);
       if (!list3.length) return null;
       const black = readBlacklist();
-      const on = list3.every((r) => black.has(r));
+      const on2 = list3.every((r) => black.has(r));
       const set2 = e.parts.length > 1;
       if (set2 && list3.length < 2) return null;
-      return toggle(list3, on, set2 ? null : `"${e.title || e.parts[0].name}"`, set2 ? on ? "Set blacklisted" : "Blacklist set" : on ? "Blacklisted" : "Blacklist", on ? `Take ${set2 ? "them" : "it"} off your Blacklist` : `Don't play with ${set2 ? "these cards" : "this card"}`);
+      return toggle(list3, on2, set2 ? null : `"${e.title || e.parts[0].name}"`, set2 ? on2 ? "Set blacklisted" : "Blacklist set" : on2 ? "Blacklisted" : "Blacklist", on2 ? `Take ${set2 ? "them" : "it"} off your Blacklist` : `Don't play with ${set2 ? "these cards" : "this card"}`);
     }
     function bulk(entries2, narrowed) {
       if (!ctx.on || !narrowed || !st.posts) return null;
@@ -35151,18 +35156,171 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       if (!list3.length) return null;
       const black = readBlacklist();
       const off = list3.filter((r) => !black.has(r));
-      const on = list3.filter((r) => black.has(r));
+      const on2 = list3.filter((r) => black.has(r));
       return h(
         "div",
         { class: "wz-gl-bulk" },
-        h("span", { text: `${cards2(list3.length)} you can play with here${on.length ? `, ${on.length} blacklisted` : ""}:` }),
+        h("span", { text: `${cards2(list3.length)} you can play with here${on2.length ? `, ${on2.length} blacklisted` : ""}:` }),
         off.length ? button2(`Blacklist ${off.length === 1 ? "it" : `all ${off.length}`}`, () => put2(off, true)) : null,
-        on.length ? button2(`Take ${on.length === 1 ? "it" : `all ${on.length}`} off`, () => put2(on, false)) : null
+        on2.length ? button2(`Take ${on2.length === 1 ? "it" : `all ${on2.length}`} off`, () => put2(on2, false)) : null
       );
     }
     return { on: ctx.on, can, isBlack, count: () => readBlacklist().size, card, postButton, bulk, load: load4, refresh: () => {
       if (st.posts) load4(true);
     } };
+  }
+
+  // packages/card-maker/gallery/flairs.js
+  var FLAIR_MAX = 3;
+  var FLAIRS = {
+    up: [["fun", "Looks fun"], ["flavor", "Great flavor"], ["balanced", "Well balanced"], ["fresh", "Fresh idea"], ["combos", "Opens combos"], ["design", "Good design"]],
+    down: [["unfun", "Unfun to face"], ["offtheme", "Off-theme"], ["strong", "Too strong"], ["weak", "Too weak"], ["confusing", "Confusing"], ["similar", "Too similar"]]
+  };
+  var NAMES = new Map([...FLAIRS.up, ...FLAIRS.down]);
+  var FLAIR_CSS = `
+.wz-gl-flbtn { background: none; border: 0; padding: 0 2px; height: 16px; line-height: 0; color: #777; cursor: pointer; }
+.wz-gl-flbtn:hover { color: #fff; }
+.wz-gl-flbtn.on { color: var(--wz-gl-accent); }
+.wz-gl-flbtn svg { width: 13px; height: 13px; fill: currentColor; vertical-align: top; margin-top: 1px; }
+.wz-gl-flair { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 5; box-sizing: border-box; width: 226px; background: #000; border: 2px solid #fff; padding: 7px 8px 8px; font: 12px/16px Arial, sans-serif; color: #ddd; text-align: left; cursor: default; }
+/* over the cards next to it, also while this one is hovered (which makes a layer of its own) */
+.wz-gl-item:has(> .wz-gl-flair) { z-index: 6; }
+.wz-gl-flair .t { display: flex; justify-content: space-between; margin-bottom: 6px; color: #fff; }
+.wz-gl-flair .t i { font-style: normal; color: #999; }
+.wz-gl-flair .g { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.wz-gl-flair .g button { background: #111; border: 1px solid #777; color: #ddd; padding: 4px 2px; font: 12px/15px Arial, sans-serif; cursor: pointer; white-space: nowrap; }
+.wz-gl-flair .g button:hover:not(:disabled) { border-color: #fff; color: #fff; }
+.wz-gl-flair .g button:disabled { opacity: .4; cursor: default; }
+.wz-gl-flair.up .g button.on { background: #0f3a18; border-color: #3ee05a; color: #b9f5c3; }
+.wz-gl-flair.down .g button.on { background: #431313; border-color: #ff4d4d; color: #f5b9b9; }
+.wz-gl-flair .r { display: flex; justify-content: space-between; gap: 6px; }
+.wz-gl-flair .c.up { color: #b9f5c3; } .wz-gl-flair .c.down { color: #f5b9b9; }
+.wz-gl-flair .c b { display: block; font-weight: normal; color: #999; }
+.wz-gl-flair .g.res { gap: 12px; }
+`;
+  var NS = "http://www.w3.org/2000/svg";
+  function icon(d) {
+    const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
+    s.setAttribute("viewBox", "0 0 13 13");
+    s.setAttribute("aria-hidden", "true");
+    p.setAttribute("d", d);
+    p.setAttribute("fill-rule", "evenodd");
+    s.append(p);
+    return s;
+  }
+  var TAG2 = "M1 1h5.5L12.5 7 7 12.5 1 6.5zM3.8 2.6a1.2 1.2 0 1 0 .01 0z";
+  var BARS = "M1 1.5h11v2.4H1zM1 5.3h7.5v2.4H1zM1 9.1h4.5v2.4H1z";
+  function createFlairs(ctx) {
+    let open = null;
+    const results = /* @__PURE__ */ new Map();
+    const side = (id) => ctx.votes()[id] === 1 ? "up" : ctx.votes()[id] === -1 ? "down" : null;
+    const inside = (t2) => t2 && t2.closest && t2.closest(".wz-gl-flair, .wz-gl-flbtn, .wz-gl-vote");
+    const outside = (ev) => {
+      const t2 = ev.composedPath ? ev.composedPath()[0] : ev.target;
+      if (!inside(t2)) close(true);
+    };
+    const esc5 = (ev) => {
+      if (ev.key === "Escape" && open) {
+        ev.stopPropagation();
+        close(true);
+      }
+    };
+    function show2(id, kind) {
+      open = { id, kind };
+      ctx.hideHover();
+      document.addEventListener("pointerdown", outside, true);
+      document.addEventListener("keydown", esc5, true);
+    }
+    function close(redraw) {
+      if (!open) return;
+      open = null;
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", esc5, true);
+      if (redraw) document.querySelectorAll(".wz-gl-flair").forEach((x) => x.remove());
+    }
+    function fit2(box2) {
+      queueMicrotask(() => {
+        if (!box2.isConnected) return;
+        let c = box2.parentElement;
+        while (c && c !== document.body && getComputedStyle(c).overflowX === "visible") c = c.parentElement;
+        const b = box2.getBoundingClientRect(), o = (c || document.body).getBoundingClientRect(), scale = b.width / box2.offsetWidth || 1;
+        const left = Math.max(o.left, 0) + 2, right = Math.min(o.right, innerWidth) - 2, top = Math.max(o.top, 0) + 2;
+        const x = b.left < left ? left - b.left : b.right > right ? right - b.right : 0, y = b.top < top ? top - b.top : 0;
+        if (x || y) box2.style.transform = `translate(calc(-50% + ${x / scale}px), ${y / scale}px)`;
+      });
+      return box2;
+    }
+    const is = (e, kind) => !!open && open.id === e.id && open.kind === kind;
+    const picks = (e) => e.status === "approved" && !e.mine && !!side(e.id);
+    const sees = (e) => e.status === "approved" && (e.mine || !!ctx.staffKey());
+    async function load4(e) {
+      const had = results.get(e.id);
+      if (had && had.data && Date.now() - had.at < 3e4) return;
+      try {
+        results.set(e.id, { at: Date.now(), data: await postFlairs(e.id, e.mine ? null : ctx.staffKey()) });
+      } catch (x) {
+        results.set(e.id, { at: 0, error: ctx.errText(x) });
+      }
+      if (is(e, "why")) ctx.render();
+    }
+    function picker(e) {
+      const s = side(e.id), mine3 = ctx.flairs()[e.id] || [];
+      return h(
+        "div",
+        { class: `wz-gl-flair ${s}`, role: "group", "aria-label": "Flairs" },
+        h("div", { class: "t" }, h("span", { text: s === "up" ? "What do you like?" : "What's wrong with it?" }), h("i", { text: mine3.length ? `${mine3.length} of ${FLAIR_MAX}` : "optional" })),
+        h("div", { class: "g" }, FLAIRS[s].map(([k, name]) => {
+          const on2 = mine3.includes(k);
+          return h("button", {
+            type: "button",
+            class: on2 ? "on" : "",
+            "aria-pressed": String(on2),
+            disabled: !on2 && mine3.length >= FLAIR_MAX,
+            text: name,
+            onclick: () => {
+              ctx.set(e.id, ctx.votes()[e.id], FLAIRS[s].map((x) => x[0]).filter((x) => x === k ? !on2 : mine3.includes(x)));
+              ctx.render();
+            }
+          });
+        }))
+      );
+    }
+    function why(e) {
+      const r = results.get(e.id), d = r && r.data;
+      const col = (s, title) => h("div", { class: `c ${s}` }, h("b", { text: title }), d[s].length ? d[s].map(([k, n]) => h("div", { class: "r" }, h("span", { text: NAMES.get(k) || k }), h("span", { text: String(n) }))) : h("div", { text: "-" }));
+      return h(
+        "div",
+        { class: "wz-gl-flair why", role: "group", "aria-label": "Why people voted" },
+        h("div", { class: "t" }, h("span", { text: "Why people voted" })),
+        d ? d.up.length || d.down.length ? h("div", { class: "g res" }, col("up", "\u25B2 Top 3"), col("down", "\u25BC Top 3")) : h("div", { text: "Nobody picked a flair yet." }) : h("div", { text: r ? r.error : "Loading\u2026" })
+      );
+    }
+    return {
+      // After a click on ▲ or ▼: v is the vote now (0: taken back).
+      voted(e, v) {
+        close(false);
+        if (v && !e.mine) show2(e.id, "pick");
+      },
+      closed: () => close(false),
+      // In the votes row, right of the arrows.
+      buttons(e) {
+        const mine3 = ctx.flairs()[e.id] || [];
+        const toggle = (kind) => () => {
+          const was = is(e, kind);
+          close(false);
+          if (!was) {
+            show2(e.id, kind);
+            if (kind === "why") load4(e);
+          }
+          ctx.render();
+        };
+        return [
+          picks(e) ? h("button", { type: "button", class: `wz-gl-flbtn${mine3.length ? " on" : ""}`, title: mine3.length ? `Your flairs: ${mine3.map((k) => NAMES.get(k) || k).join(", ")}` : "Say why you voted that way (optional)", "aria-label": "Your flairs", onclick: toggle("pick") }, icon(TAG2)) : null,
+          sees(e) ? h("button", { type: "button", class: "wz-gl-flbtn why", title: "Why people voted: the top 3 flairs of each side", "aria-label": "Why people voted", onclick: toggle("why") }, icon(BARS)) : null
+        ];
+      },
+      box: (e) => is(e, "pick") && picks(e) ? fit2(picker(e)) : is(e, "why") && sees(e) ? fit2(why(e)) : null
+    };
   }
 
   // packages/card-maker/gallery/markup.js
@@ -35465,8 +35623,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           };
           const rows2 = type === "Artifact" ? [["COMMON", "RARE", "EPIC", "LEGENDARY"]] : SETS.map((s) => LEVELS.map((l) => `${s}_${l}`));
           showBubble(el9, k, () => spot2(k) || el9, [h("div", { text: "Choose a Rarity:" }), h("hr"), rows2.map((r) => h("div", { class: "row" }, r.map((x) => {
-            const icon2 = type === "Artifact" ? h("span", { style: { color: rarityColor(x) }, text: x }) : rarityImage(x) || x;
-            return h("span", { "data-pick": x, class: cur === x || type === "Artifact" && cur.split("_").pop() === x ? "on" : "", title: x.replace("_", " "), onclick: () => pick(x) }, icon2);
+            const icon3 = type === "Artifact" ? h("span", { style: { color: rarityColor(x) }, text: x }) : rarityImage(x) || x;
+            return h("span", { "data-pick": x, class: cur === x || type === "Artifact" && cur.split("_").pop() === x ? "on" : "", title: x.replace("_", " "), onclick: () => pick(x) }, icon3);
           })))]);
         } else {
           const changed5 = ed.parts[i].art || ed.parts[i].picture;
@@ -35741,7 +35899,7 @@ ${TILE_CSS}
 ${BROWSE_CSS}
 ${CONTEST_CSS}
 ${KEYBOX_CSS}
-${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS + PLAY_CSS + COLLECT_CSS}
+${BOSS_POOL_CSS}${THEMES_CSS + EDIT_POSTS_CSS + CARD_EDITOR_CSS + OWN_EDITS_CSS + PLAY_CSS + COLLECT_CSS + FLAIR_CSS}
 ${NOTES_CSS}
 `;
   function injectStyle2() {
@@ -35760,7 +35918,7 @@ ${NOTES_CSS}
     h("a", { href: PRIVACY_URL, target: "_blank", rel: "noopener", text: "Privacy" })
   );
   function buildGalleryPanel({ requestRead, editorLabel, wheelPages, reviewerKey: reviewerKey2 = () => "", onKeyRejected = () => {
-  }, linkSteps = null, watchLink = false, submitNote = null, tools = [], canCollect = false }) {
+  }, linkSteps = null, watchLink: watchLink2 = false, submitNote = null, tools = [], canCollect = false }) {
     injectStyle2();
     const draft2 = getDraft();
     let tab = draft2.parts.length ? "browse" : "submit";
@@ -35785,14 +35943,17 @@ ${NOTES_CSS}
     let lastUpload = null;
     let uploading = false;
     let submitTo = null;
-    const acct = { loaded: false, loading: false, account: null, cooldownUntil: null, votes: {}, posts: [], themes: null, changes: null, contest: null, error: "", at: 0 };
+    const acct = { loaded: false, loading: false, account: null, cooldownUntil: null, votes: {}, flairs: {}, posts: [], themes: null, changes: null, contest: null, error: "", at: 0 };
     let linking = null;
     const gal = { approved: [], totals: {}, base: {}, at: 0, loading: false, error: "" };
     const voteQueue = createVoteQueue({
       onSent(part2) {
-        Object.entries(part2).forEach(([id, v]) => {
-          if (v) acct.votes[id] = v;
+        Object.entries(part2).forEach(([id, x]) => {
+          const f = flairsAfter(id, x);
+          if (x.v) acct.votes[id] = x.v;
           else delete acct.votes[id];
+          if (f.length) acct.flairs[id] = f;
+          else delete acct.flairs[id];
         });
       },
       onError(e) {
@@ -36071,8 +36232,8 @@ ${NOTES_CSS}
       const alts = d.accounts && d.accounts.length > 1 ? ` Accounts: ${d.accounts.join(", ")}.` : "";
       if (!list3.length) return h("div", { class: "wz-gl-ctx dim", text: `No other posts ${where}.${alts}` });
       const names = new Set([nameKey2(p.title), ...(post2 && post2.parts || []).map((x) => nameKey2(x.name))].filter(Boolean));
-      const same2 = (o) => names.has(nameKey2(o.title)) || (o.parts || []).some((x) => names.has(nameKey2(x.name)));
-      const nSame = list3.filter(same2).length;
+      const same3 = (o) => names.has(nameKey2(o.title)) || (o.parts || []).some((x) => names.has(nameKey2(x.name)));
+      const nSame = list3.filter(same3).length;
       const counts2 = {};
       list3.forEach((o) => {
         counts2[o.status] = (counts2[o.status] || 0) + 1;
@@ -36096,7 +36257,7 @@ ${NOTES_CSS}
         const info = { author: o.author, days: daysAgo2(o.postedAt), status: o.status === "rejected" ? "rejected" : "approved", reason: o.reason };
         return h(
           "div",
-          { class: `wz-gl-ctxitem${same2(o) ? " same" : ""}${o.status === "approved" ? "" : " gone"}` },
+          { class: `wz-gl-ctxitem${same3(o) ? " same" : ""}${o.status === "approved" ? "" : " gone"}` },
           h(
             "div",
             { class: "wz-gl-ctxmeta" },
@@ -36451,10 +36612,10 @@ ${NOTES_CSS}
       if (rev.sectionError) return h("div", { class: "wz-gl-issues", text: rev.sectionError });
       if (!rev.pause) return h("p", { class: "wz-gl-note", text: "Loading\u2026" });
       const row2 = (k, label2, what) => {
-        const on = !!rev.pause[k];
+        const on2 = !!rev.pause[k];
         const armed = rev.pauseArmed === k;
-        const b = button2(rev.pausing ? "\u2026" : on ? `Turn ${label2} back on` : armed ? `Tap again to pause ${label2}` : `Pause ${label2}`, () => {
-          if (on) return setPause({ [k]: false });
+        const b = button2(rev.pausing ? "\u2026" : on2 ? `Turn ${label2} back on` : armed ? `Tap again to pause ${label2}` : `Pause ${label2}`, () => {
+          if (on2) return setPause({ [k]: false });
           if (!armed) {
             rev.pauseArmed = k;
             render3();
@@ -36468,8 +36629,8 @@ ${NOTES_CSS}
           }
           rev.pauseArmed = null;
           setPause({ [k]: true });
-        }, { primary: on, title: what });
-        if (!on) {
+        }, { primary: on2, title: what });
+        if (!on2) {
           b.style.background = armed ? "#c0392b" : "#6b1d1d";
           b.style.borderColor = "#e55";
           b.style.color = "#fff";
@@ -36479,7 +36640,7 @@ ${NOTES_CSS}
         return h(
           "div",
           { class: "wz-gl-rev", style: { padding: "10px" } },
-          h("div", {}, h("b", { text: label2 }), " ", h("span", { class: on ? "red" : "green", style: { color: on ? "#f77" : "#7f7" }, text: on ? "PAUSED" : "running" })),
+          h("div", {}, h("b", { text: label2 }), " ", h("span", { class: on2 ? "red" : "green", style: { color: on2 ? "#f77" : "#7f7" }, text: on2 ? "PAUSED" : "running" })),
           h("div", { class: "dim", text: what }),
           h("div", { style: { marginTop: "6px" } }, b)
         );
@@ -36538,12 +36699,30 @@ ${NOTES_CSS}
     }
     const currentVotes = () => {
       const cur = { ...acct.votes };
-      Object.entries(voteQueue.pending()).forEach(([id, v]) => {
+      Object.entries(voteQueue.pending()).forEach(([id, { v }]) => {
         if (v) cur[id] = v;
         else delete cur[id];
       });
       return cur;
     };
+    const flairsAfter = (id, x) => !x.v ? [] : x.f || acct.votes[id] === x.v && acct.flairs[id] || [];
+    const flairs = createFlairs({
+      votes: () => currentVotes(),
+      staffKey: () => reviewerKey2() && (role() === "owner" || role() === "reviewer") ? reviewerKey2() : null,
+      flairs: () => {
+        const cur = { ...acct.flairs };
+        Object.entries(voteQueue.pending()).forEach(([id, x]) => {
+          cur[id] = flairsAfter(id, x);
+        });
+        return cur;
+      },
+      set: (id, v, f) => voteQueue.add(id, v, f),
+      render: () => {
+        if (open) render3();
+      },
+      hideHover: () => hideHover(),
+      errText: (e) => errText(e)
+    });
     const errText = (e) => e instanceof ApiError ? e.message : "Something went wrong.";
     onAccountChange((name) => {
       if (name !== acct.account) {
@@ -36600,7 +36779,7 @@ ${NOTES_CSS}
       acct.loading = true;
       try {
         const me = await getMe();
-        Object.assign(acct, { loaded: true, account: me.account || null, cooldownUntil: me.cooldownUntil || null, votes: me.votes || {}, posts: me.posts || [], themes: Array.isArray(me.themes) ? me.themes : null, changes: Array.isArray(me.changes) ? me.changes : null, contest: me.contest || null, error: "", at: Date.now() });
+        Object.assign(acct, { loaded: true, account: me.account || null, cooldownUntil: me.cooldownUntil || null, votes: me.votes || {}, flairs: me.flairs || {}, posts: me.posts || [], themes: Array.isArray(me.themes) ? me.themes : null, changes: Array.isArray(me.changes) ? me.changes : null, contest: me.contest || null, error: "", at: Date.now() });
         accountChanged(acct.account, acct.cooldownUntil);
         if (acct.account) notes.refreshMine(force);
         pruneUploads(Object.fromEntries(acct.posts.map((p) => [p.id, p.status])), new Set(gal.approved.map((p) => p.id)));
@@ -36639,7 +36818,7 @@ ${NOTES_CSS}
       try {
         linking = await linkStart();
         say2("");
-        if (watchLink) {
+        if (watchLink2) {
           stopWatch();
           const until = Math.min(Date.now() + 18e4, linking.expiresAt || Infinity);
           linkWatch = setInterval(() => {
@@ -36919,7 +37098,10 @@ ${NOTES_CSS}
       }, { cls: `${tab === "notes" ? "wz-gl-on" : ""}${n ? " wz-gl-primary" : ""}`, title: "Notes from the gallery staff about your posts" });
     }
     function setView(v) {
-      if (tab === "browse" && v !== "browse") voteQueue.flush();
+      if (tab === "browse" && v !== "browse") {
+        voteQueue.flush();
+        flairs.closed();
+      }
       themes.stop();
       if (v === "editor") {
         open = false;
@@ -37429,6 +37611,7 @@ ${NOTES_CSS}
           collect.refresh();
         },
         collect,
+        flairs,
         onRemove: reviewerKey2() && (role() === "owner" || role() === "reviewer") ? removePost : null,
         onDelete: deleteMine,
         themeButton: (e) => themes.ownButton(e),
@@ -37447,7 +37630,8 @@ ${NOTES_CSS}
             return;
           }
           const cur = currentVotes()[e.id] || 0;
-          voteQueue.add(e.id, cur === dir ? 0 : dir);
+          voteQueue.add(e.id, cur === dir ? 0 : dir, []);
+          flairs.voted(e, cur === dir ? 0 : dir);
           render3();
         }
       });
@@ -37478,8 +37662,8 @@ ${NOTES_CSS}
         notify2();
         if (open) render3();
       },
-      setOpen(on) {
-        setView(on ? tab : "editor");
+      setOpen(on2) {
+        setView(on2 ? tab : "editor");
       },
       view: () => open ? tab : "editor",
       setView,
@@ -37552,10 +37736,10 @@ ${NOTES_CSS}
   function mountGalleryNav({ win: win2, gallery }) {
     injectStyle3();
     const header = win2.root.querySelector(".wz-cm-header");
-    const seg = h("div", { class: "wz-gn-seg" }, VIEWS.map(([v, label2, icon2]) => h(
+    const seg = h("div", { class: "wz-gn-seg" }, VIEWS.map(([v, label2, icon3]) => h(
       "button",
       { type: "button", "data-view": v, title: v === "editor" ? "Back to the editor" : v === "review" ? "Uploads waiting for your review, and contest judging" : v === "contest" ? "Card Gallery: contests (the running one, and past results)" : `Card Gallery: ${label2}`, onclick: () => gallery.setView(v) },
-      h("span", { class: "ic", text: icon2 }),
+      h("span", { class: "ic", text: icon3 }),
       h("span", { text: label2 }),
       v === "review" ? h("span", { class: "count" }) : null
     )));
@@ -37578,8 +37762,8 @@ ${NOTES_CSS}
   var ORDER2 = ["wz-dceditor-btn", "wz-usage-btn", "wz-cardmaker-btn"];
   function spot(id) {
     for (const later of ORDER2.slice(ORDER2.indexOf(id) + 1)) {
-      const icon2 = document.getElementById(later);
-      if (icon2) return { list: icon2.parentNode, before: icon2 };
+      const icon3 = document.getElementById(later);
+      if (icon3) return { list: icon3.parentNode, before: icon3 };
     }
     const friends = document.querySelector("a span.nbFriends");
     const item2 = friends && friends.closest("li");
@@ -37588,7 +37772,7 @@ ${NOTES_CSS}
     return list3 ? { list: list3, before: [...list3.children].find((n) => !ORDER2.includes(n.id)) || null } : null;
   }
   function addFooterIcon(id, make) {
-    const add = () => {
+    const add2 = () => {
       if (document.getElementById(id)) return true;
       const at2 = spot(id);
       if (!at2) return false;
@@ -37597,9 +37781,9 @@ ${NOTES_CSS}
       at2.list.insertBefore(li, at2.before);
       return true;
     };
-    if (add()) return;
+    if (add2()) return;
     const watch2 = new MutationObserver(() => {
-      if (add()) watch2.disconnect();
+      if (add2()) watch2.disconnect();
     });
     watch2.observe(document.documentElement, { childList: true, subtree: true });
     setTimeout(() => watch2.disconnect(), 1e4);
@@ -38222,7 +38406,7 @@ ${NOTES_CSS}
       const l = lines.find((x) => x && x.file === file2);
       return l ? l.seconds : 0;
     };
-    const add = (clip, uses) => {
+    const add2 = (clip, uses) => {
       if (!clip) return;
       all.push(clip);
       for (const r of Array.isArray(uses) ? uses : []) {
@@ -38230,8 +38414,8 @@ ${NOTES_CSS}
         if (rule) rules.push({ clip, rule });
       }
     };
-    for (const g of Array.isArray(index.game) ? index.game : []) add(clipOf(g && { sound: g.sound }), g && g.use);
-    for (const l of lines) add(clipOf(l && { file: l.file }, l && l.seconds), l && l.use);
+    for (const g of Array.isArray(index.game) ? index.game : []) add2(clipOf(g && { sound: g.sound }), g && g.use);
+    for (const l of lines) add2(clipOf(l && { file: l.file }, l && l.seconds), l && l.use);
     for (const r of Array.isArray(index.random) ? index.random : []) {
       const rule = cleanRule(r, secondsOf);
       if (rule) rules.push({ clip: { kind: "random" }, rule });
@@ -38621,10 +38805,10 @@ ${NOTES_CSS}
   }
   function drawChip() {
     if (!chip) return;
-    const on = everyTime();
+    const on2 = everyTime();
     const note = rulesState === "failed" ? " \xB7 rules didn't load" : rulesState === "none" ? " \xB7 loading rules\u2026" : "";
-    chip.innerHTML = `<b>\u{1F33C} Flowery: ${on ? "every time" : "normal odds"}</b>${note}` + (lastPlayed ? `<div style="opacity:.8">last: ${lastPlayed.replace(/[<>&]/g, "")}</div>` : "");
-    chip.style.borderColor = on ? "#ffd23f" : "#666";
+    chip.innerHTML = `<b>\u{1F33C} Flowery: ${on2 ? "every time" : "normal odds"}</b>${note}` + (lastPlayed ? `<div style="opacity:.8">last: ${lastPlayed.replace(/[<>&]/g, "")}</div>` : "");
+    chip.style.borderColor = on2 ? "#ffd23f" : "#666";
   }
   function showChip() {
     if (chip || !document.body) return;
@@ -38641,8 +38825,8 @@ ${NOTES_CSS}
   }
   var GOLD_SEL = "img.header-profile-gold-icon";
   var goldObserver = null;
-  function swapGold(img, on) {
-    if (on) {
+  function swapGold(img, on2) {
+    if (on2) {
       if (img.dataset.wzFlowery) return;
       img.dataset.wzFlowery = img.getAttribute("src") || "images/icons/gold.png";
       img.setAttribute("src", flowery_gold_default);
@@ -38651,19 +38835,19 @@ ${NOTES_CSS}
       delete img.dataset.wzFlowery;
     }
   }
-  function setGoldIcon(on) {
-    const apply2 = () => document.querySelectorAll(GOLD_SEL).forEach((img) => swapGold(img, on));
+  function setGoldIcon(on2) {
+    const apply2 = () => document.querySelectorAll(GOLD_SEL).forEach((img) => swapGold(img, on2));
     if (!document.body) {
-      document.addEventListener("DOMContentLoaded", () => setGoldIcon(on), { once: true });
+      document.addEventListener("DOMContentLoaded", () => setGoldIcon(on2), { once: true });
       return;
     }
     apply2();
-    if (on && !goldObserver) {
+    if (on2 && !goldObserver) {
       goldObserver = new MutationObserver(() => {
         if (document.querySelector(GOLD_SEL + ":not([data-wz-flowery])")) apply2();
       });
       goldObserver.observe(document.body, { childList: true, subtree: true });
-    } else if (!on && goldObserver) {
+    } else if (!on2 && goldObserver) {
       goldObserver.disconnect();
       goldObserver = null;
     }
@@ -38680,12 +38864,12 @@ ${NOTES_CSS}
     const n = Number(v);
     return Number.isFinite(n) ? n : null;
   }
-  function showAdvancedRows(on) {
+  function showAdvancedRows(on2) {
     const keys = advancedRows.map((r) => "floweryMode.odds." + r.key).concat(["floweryMode.oddsReset"]);
     keys.forEach((k) => {
       const el9 = document.getElementById(LS_PREFIX4 + k);
       const row2 = el9 && el9.closest(".flex-start");
-      if (row2) row2.style.display = on ? "" : "none";
+      if (row2) row2.style.display = on2 ? "" : "none";
     });
   }
   function cachedRules() {
@@ -38797,8 +38981,8 @@ ${NOTES_CSS}
         percent: advancedPercent
       })
     });
-    onPluginToggled("floweryMode", (on) => {
-      if (!on) return;
+    onPluginToggled("floweryMode", (on2) => {
+      if (!on2) return;
       loadRules().then(() => reactor.onWizascript("floweryModeEnabled"));
     });
     if (!isPluginEnabled("floweryMode")) return;
@@ -38968,8 +39152,8 @@ ${NOTES_CSS}
     }
     const ready3 = dc.filter((d) => !d.problem);
     const refs = [...ready3.map((d) => d.ref), ...uc];
-    const last = localStorage.getItem(LAST_DECK);
-    const keep = refs.includes(last) && (!ready3.length || localStorage.getItem(CHOSEN)) ? last : null;
+    const last2 = localStorage.getItem(LAST_DECK);
+    const keep = refs.includes(last2) && (!ready3.length || localStorage.getItem(CHOSEN)) ? last2 : null;
     const ofSoul = (soul) => (ready3.find((d) => d.soul === soul) || {}).ref || (uc.includes(soul) ? soul : null);
     const selected = preferSoul && keep && parseRef(keep).soul === preferSoul ? keep : preferSoul && ofSoul(preferSoul) || keep || refs[0] || null;
     return { dc, uc, selected, error: refs.length ? null : error };
@@ -38982,10 +39166,10 @@ ${NOTES_CSS}
 
   // packages/boss-mode/secret.js
   var BOSS = "gallery";
-  var TAG2 = "45bad26f";
+  var TAG3 = "45bad26f";
   var LS3 = "underscript.plugin.Wizascript.bossMode.";
   var MET = LS3 + "g1";
-  var NAMES = LS3 + "g2";
+  var NAMES2 = LS3 + "g2";
   function idTag(id) {
     let h2 = 2166136261;
     for (const ch of `wz-gallery:${id}`) {
@@ -39011,7 +39195,7 @@ ${NOTES_CSS}
   }
   function knownNames() {
     try {
-      return JSON.parse(localStorage.getItem(NAMES) || "[]");
+      return JSON.parse(localStorage.getItem(NAMES2) || "[]");
     } catch (e) {
       return [];
     }
@@ -39022,7 +39206,7 @@ ${NOTES_CSS}
   function remember(name) {
     if (!name) return;
     const names = knownNames();
-    if (!names.includes(name)) localStorage.setItem(NAMES, JSON.stringify([...names, name].slice(-5)));
+    if (!names.includes(name)) localStorage.setItem(NAMES2, JSON.stringify([...names, name].slice(-5)));
   }
   async function goFight(newTab, prefer) {
     const { selected } = await playableDecks(prefer);
@@ -39045,13 +39229,13 @@ ${NOTES_CSS}
     const btn = document.createElement("button");
     btn.type = "button";
     btn.style.color = "#ff3c3c";
-    const icon2 = document.createElement("span");
-    icon2.className = "us-profile-icon";
-    icon2.textContent = "\u2694";
+    const icon3 = document.createElement("span");
+    icon3.className = "us-profile-icon";
+    icon3.textContent = "\u2694";
     const label2 = document.createElement("span");
     label2.className = "us-profile-label";
     label2.textContent = "Challenge";
-    btn.append(icon2, label2);
+    btn.append(icon3, label2);
     const wrap = document.createElement("div");
     wrap.className = "us-profile-button wz-challenge";
     wrap.append(btn);
@@ -39065,7 +39249,7 @@ ${NOTES_CSS}
   function onChatClick(e) {
     if (e.button !== 0 || !isPluginEnabled("bossMode")) return;
     const el9 = e.target && e.target.closest && e.target.closest("[data-underscript-user]");
-    if (!el9 || idTag(el9.getAttribute("data-underscript-user")) !== TAG2) return;
+    if (!el9 || idTag(el9.getAttribute("data-underscript-user")) !== TAG3) return;
     remember((el9.textContent || "").trim());
     if (!localStorage.getItem(MET) && !isBusy()) {
       e.preventDefault();
@@ -39275,10 +39459,10 @@ ${NOTES_CSS}
       if (!list3) return;
       at2 = i;
       rows2.forEach((r, n) => {
-        const on = n === i;
-        r.style.background = on ? "#6d6d6d" : "transparent";
-        r.setAttribute("aria-selected", on);
-        if (on) r.scrollIntoView({ block: "nearest" });
+        const on2 = n === i;
+        r.style.background = on2 ? "#6d6d6d" : "transparent";
+        r.setAttribute("aria-selected", on2);
+        if (on2) r.scrollIntoView({ block: "nearest" });
       });
     }
     function close() {
@@ -39568,7 +39752,7 @@ ${NOTES_CSS}
     btn.style.backgroundImage = `url("${logo_default}")`;
     row2.appendChild(btn);
     let streak = 0;
-    let last = 0;
+    let last2 = 0;
     let openTimer = null;
     let say2 = null;
     let fighting = false;
@@ -39607,8 +39791,8 @@ ${NOTES_CSS}
       if (fighting) return;
       const now = Date.now();
       const gap = streak >= LINES[0].at ? TALKING_GAP_MS : STREAK_GAP_MS;
-      streak = now - last <= gap ? streak + 1 : 1;
-      last = now;
+      streak = now - last2 <= gap ? streak + 1 : 1;
+      last2 = now;
       clearTimeout(openTimer);
       const line = LINES.find((l) => l.at === streak);
       if (line) {
@@ -39966,12 +40150,12 @@ ${NOTES_CSS}
   }
   function initWatchHome() {
     if (location.hostname !== "undercards.net" || !/^\/?$/.test(location.pathname)) return;
-    const on = (key3) => {
+    const on2 = (key3) => {
       const v = localStorage.getItem(`underscript.plugin.Wizascript.${key3}`);
       return v !== "0" && v !== "false";
     };
-    bossesOn = isPluginEnabled("bossMode") && on("bossMode.showLive");
-    duelsOn = isPluginEnabled("deltacards") && on("deltacards.duel.showLive");
+    bossesOn = isPluginEnabled("bossMode") && on2("bossMode.showLive");
+    duelsOn = isPluginEnabled("deltacards") && on2("deltacards.duel.showLive");
     if (!bossesOn && !duelsOn) return;
     connect();
     const body = homeBody(), list3 = body && (body.closest("table") || body.parentElement);
@@ -39984,6 +40168,109 @@ ${NOTES_CSS}
       } catch (e) {
       }
     });
+  }
+
+  // packages/boss-mode/watch-chat.js
+  var KEEP2 = 1e4;
+  var last = null;
+  function liveMatches() {
+    if (last && Date.now() - last.at < KEEP2) return last.list;
+    const list3 = server().then((base) => new Promise((ok) => {
+      let ws2;
+      const done = (rooms2) => {
+        clearTimeout(late);
+        try {
+          ws2.close(1e3);
+        } catch (e) {
+        }
+        ok(rooms2);
+      };
+      const late = setTimeout(() => done([]), 8e3);
+      try {
+        ws2 = new WebSocket(`${base.replace(/\/+$/, "").replace(/^http/, "ws")}/v1/watch/lobby`);
+      } catch (e) {
+        done([]);
+        return;
+      }
+      ws2.onmessage = (ev) => {
+        let m;
+        try {
+          m = JSON.parse(ev.data);
+        } catch (e) {
+          return;
+        }
+        if (m.t === "list") done(Array.isArray(m.rooms) ? m.rooms : []);
+      };
+      ws2.onclose = ws2.onerror = () => done([]);
+    })).catch(() => []);
+    last = { at: Date.now(), list: list3 };
+    return list3;
+  }
+  var same2 = (a, b) => String(a || "").trim().toLowerCase() === b;
+  function watchLink(rooms2, name, { duels = true, bosses = true } = {}) {
+    const who = String(name || "").trim().toLowerCase();
+    if (!who) return null;
+    for (const r of rooms2) {
+      if (!r || !r.id) continue;
+      const at2 = `/Spectate?wzWatch=${encodeURIComponent(r.id)}`;
+      if (r.duel) {
+        const seat = duels && Array.isArray(r.players) ? r.players.slice(0, 2).findIndex((p) => p && same2(p.name, who)) : -1;
+        if (seat >= 0) return `${at2}&seat=${seat}`;
+      } else if (bosses && same2(r.name, who)) {
+        const b = bossById(r.boss);
+        if (b && !b.test) return `${at2}&side=player`;
+      }
+    }
+    return null;
+  }
+  var on = (key3) => {
+    const v = localStorage.getItem(`underscript.plugin.Wizascript.${key3}`);
+    return v !== "0" && v !== "false";
+  };
+  async function add(card) {
+    const kinds = { bosses: isPluginEnabled("bossMode") && on("bossMode.showLive"), duels: isPluginEnabled("deltacards") && on("deltacards.duel.showLive") };
+    if (!kinds.bosses && !kinds.duels) return;
+    const row2 = card.querySelector(".us-profile-buttons"), name = card.querySelector(".us-profile-name > span");
+    if (!row2 || !name) return;
+    const own = [...row2.children].find((x) => x.querySelector('a[href^="/Spectate"]'));
+    if (!own) return;
+    const href = watchLink(await liveMatches(), name.textContent, kinds);
+    if (!href || !row2.isConnected || row2.querySelector(".wz-spectate")) return;
+    const item2 = document.createElement("div");
+    item2.className = "us-profile-button wz-spectate";
+    const a = document.createElement("a");
+    a.href = href;
+    const icon3 = document.createElement("span");
+    icon3.className = "us-profile-icon glyphicon glyphicon-eye-open green";
+    icon3.setAttribute("aria-hidden", "true");
+    const label2 = document.createElement("span");
+    label2.className = "us-profile-label";
+    label2.textContent = (own.querySelector(".us-profile-label") || {}).textContent || "Spectate";
+    a.append(icon3, label2);
+    item2.append(a);
+    own.after(item2);
+  }
+  function initWatchChat() {
+    if (location.hostname !== "undercards.net") return;
+    let seen2 = null, tries2 = 0;
+    const look = () => {
+      const box2 = document.getElementById("underscript-profile"), card = box2 && box2.querySelector(".us-profile-card");
+      if (card && card !== seen2) {
+        seen2 = card;
+        add(card).catch(() => {
+        });
+        return;
+      }
+      if (tries2++ < 8) setTimeout(look, 40);
+    };
+    const opened = (ev) => {
+      if (ev.target instanceof Element && ev.target.closest("[data-underscript-user]")) {
+        tries2 = 0;
+        setTimeout(look, 0);
+      }
+    };
+    window.addEventListener("click", opened, true);
+    window.addEventListener("contextmenu", opened, true);
   }
 
   // packages/core/self-look.js
@@ -40276,6 +40563,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
     if (isPluginEnabled("bossMode") || isPluginEnabled("deltacards")) {
       initSelfLook();
       initWatchHome();
+      initWatchChat();
     }
     if (isPluginEnabled("bossMode") || isPluginEnabled("dcEditor")) {
       try {
@@ -40540,14 +40828,14 @@ ${html2.replace(/<[^>]+>/g, "")}`);
     function statusesOf(d, impl) {
       var _a;
       const out = [];
-      const add = (name, counter, shown2) => out.push({ statusType: "POSITIVE", name, statusBehavior: shown2 ? "STACKABLE" : "UNIQUE", counter, displayCounter: shown2 });
-      for (const k of d.keywords || []) add(pascal(k), 1, false);
-      for (const [k, n] of Object.entries(d.statuses || {})) add(pascal(k), n, true);
+      const add2 = (name, counter, shown2) => out.push({ statusType: "POSITIVE", name, statusBehavior: shown2 ? "STACKABLE" : "UNIQUE", counter, displayCounter: shown2 });
+      for (const k of d.keywords || []) add2(pascal(k), 1, false);
+      for (const [k, n] of Object.entries(d.statuses || {})) add2(pascal(k), n, true);
       const abilities = (impl && impl.abilities || []).map((a) => a && a.ability);
-      for (const k of ["support", "shock", "bullseye"]) if (abilities.includes(k)) add(pascal(k), 1, false);
+      for (const k of ["support", "shock", "bullseye"]) if (abilities.includes(k)) add2(pascal(k), 1, false);
       const p = programAmount(impl);
-      if (p) add("Program", p, true);
-      for (const k of d.wzKeywords || []) add("WZKW_" + slug2(k.name), (_a = k.x) != null ? _a : 1, k.x != null);
+      if (p) add2("Program", p, true);
+      for (const k of d.wzKeywords || []) add2("WZKW_" + slug2(k.name), (_a = k.x) != null ? _a : 1, k.x != null);
       return out;
     }
     const within = (promise, ms) => Promise.race([promise, new Promise((ok) => setTimeout(ok, ms, null))]);
@@ -41290,11 +41578,11 @@ ${html2.replace(/<[^>]+>/g, "")}`);
     function withCustomArtifacts(list3) {
       const out = list3.slice();
       const pick = (r) => S.artifacts.filter((a) => a.rarity === r && !a.wzQuest && !a.wzNoDeck);
-      let last = -1;
+      let last2 = -1;
       out.forEach((a, i) => {
-        if (!a.legendary) last = i;
+        if (!a.legendary) last2 = i;
       });
-      out.splice(last + 1, 0, ...pick("COMMON"));
+      out.splice(last2 + 1, 0, ...pick("COMMON"));
       out.push(...pick("LEGENDARY"));
       return out;
     }
@@ -41407,21 +41695,21 @@ ${html2.replace(/<[^>]+>/g, "")}`);
         switching2 = false;
       }
     }
-    function deckLook(on) {
-      lit(S.deckBtn, on);
+    function deckLook(on2) {
+      lit(S.deckBtn, on2);
       const theirs = doc.querySelector(".btn-storage:not(.wzdc-slot)");
       const p = theirs && theirs.parentElement;
       const canvas = doc.getElementById("deckCardsCanvas");
-      if (p) p.style.display = on ? "none" : "";
-      if (on) {
+      if (p) p.style.display = on2 ? "none" : "";
+      if (on2) {
         if (p) p.after(S.slots);
         else if (canvas) canvas.before(S.slots);
       } else S.slots.remove();
     }
-    function lit(b, on) {
-      b.setAttribute("aria-pressed", on);
-      b.classList.toggle("btn-primary", !on);
-      b.classList.toggle("btn-success", on);
+    function lit(b, on2) {
+      b.setAttribute("aria-pressed", on2);
+      b.classList.toggle("btn-primary", !on2);
+      b.classList.toggle("btn-success", on2);
     }
     const THEIRS = ["copyDeck", "saveDeckDialog", "importDeckDialog"];
     function deckButtons() {
@@ -41624,8 +41912,8 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       const soul = W2.soul;
       const rows2 = [];
       for (const c of W2.decks[soul]) {
-        const last = rows2.find((r) => r.c.id === c.id && !!r.c.shiny === !!c.shiny);
-        if (last) last.n++;
+        const last2 = rows2.find((r) => r.c.id === c.id && !!r.c.shiny === !!c.shiny);
+        if (last2) last2.n++;
         else rows2.push({ c, n: 1 });
       }
       const arts = W2.decksArtifacts[soul];
@@ -41787,9 +42075,9 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       S.slots.replaceChildren();
       for (let i = 0; i < n; i++) {
         const b = el9("button", { className: "btn btn-sm btn-storage wzdc-slot", textContent: i + 1, type: "button" });
-        const full = (on) => {
-          b.classList.toggle("btn-danger", !on);
-          b.classList.toggle("btn-primary", on);
+        const full = (on2) => {
+          b.classList.toggle("btn-danger", !on2);
+          b.classList.toggle("btn-primary", on2);
         };
         full(!!slotOf(s, i));
         const save3 = (name) => {
@@ -41947,18 +42235,18 @@ ${html2.replace(/<[^>]+>/g, "")}`);
         return;
       }
       const rows2 = artifactRows();
-      const last = /* @__PURE__ */ new Map();
-      for (const r of rows2) last.set(rarityOf2(r), r);
+      const last2 = /* @__PURE__ */ new Map();
+      for (const r of rows2) last2.set(rarityOf2(r), r);
       const rank = ["BASE", "COMMON", "LEGENDARY", "TOKEN"];
       for (const a of [...S.artifacts].sort((x, y) => rank.indexOf(x.rarity) - rank.indexOf(y.rarity) || Number(x.wzQuest) - Number(y.wzQuest))) {
-        const after = last.get(a.rarity) || a.rarity === "BASE" && last.get("COMMON") || rows2[rows2.length - 1];
+        const after = last2.get(a.rarity) || a.rarity === "BASE" && last2.get("COMMON") || rows2[rows2.length - 1];
         const tr2 = customRow(rows2.find((r) => rarityOf2(r) === a.rarity) || rows2[0], a);
-        if (last.get(a.rarity)) after.after(tr2);
+        if (last2.get(a.rarity)) after.after(tr2);
         else {
           const end = [...doc.querySelectorAll("tr")].filter((r) => r.parentElement === after.parentElement).pop();
           end.after(tr2);
         }
-        last.set(a.rarity, tr2);
+        last2.set(a.rarity, tr2);
       }
     }
     function placeArtifactButton() {
@@ -42158,7 +42446,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
   var BRANCH2 = "https://raw.githubusercontent.com/theWiza2341/Wizascript/dc-update/dc-update/";
   var FILES = ["engine.json", "bundle.json"];
   var STORE = "wizascript-engine";
-  var KEEP2 = 2;
+  var KEEP3 = 2;
   var KEY8 = (id) => `https://wz-engine.invalid/${encodeURIComponent(id)}`;
   var FILE = /^deltacards\/(?:[\w-]+\/)*[\w-]+\.py$/;
   var builtIn = () => ({ id: BUILT_IN.slice(0, 7), base: BUILT_IN, list: dc_files_default, files: {}, updates: [] });
@@ -42180,14 +42468,14 @@ ${main.outerHTML.slice(0, 6e4)}`);
   }
   async function save(W2, text, e) {
     try {
-      const c = await W2.caches.open(STORE), n = String(Object.keys(e.files).length), had = await c.match(KEY8(e.id)), last = await c.match(KEY8("last"));
+      const c = await W2.caches.open(STORE), n = String(Object.keys(e.files).length), had = await c.match(KEY8(e.id)), last2 = await c.match(KEY8("last"));
       if (!had || had.headers.get("x-wz-files") !== n) {
         await c.delete(KEY8(e.id));
         await c.put(KEY8(e.id), new Response(text, { headers: { "x-wz-files": n } }));
       }
-      if (!last || (await last.json() || {}).last !== e.id) await c.put(KEY8("last"), new Response(JSON.stringify({ last: e.id })));
+      if (!last2 || (await last2.json() || {}).last !== e.id) await c.put(KEY8("last"), new Response(JSON.stringify({ last: e.id })));
       const old = (await c.keys()).filter((k) => k.url !== KEY8("last"));
-      for (const k of old.slice(0, Math.max(0, old.length - KEEP2))) await c.delete(k);
+      for (const k of old.slice(0, Math.max(0, old.length - KEEP3))) await c.delete(k);
     } catch (err) {
     }
   }
@@ -42228,9 +42516,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
         note("engine: dc-update not reached", String(e));
       }
     }
-    const last = await saved(W2, "last");
-    note("engine: the last one that was here", last && last.id);
-    return last || builtIn();
+    const last2 = await saved(W2, "last");
+    note("engine: the last one that was here", last2 && last2.id);
+    return last2 || builtIn();
   }
 
   // packages/deltacards/duel/net.js
@@ -42287,13 +42575,13 @@ ${main.outerHTML.slice(0, 6e4)}`);
     group("Deltacards decks", dc.map((d) => [d.ref, name(d), d.soul, d.custom, d.problem || (reviewed && d.own ? "has cards you made" : null)]));
     group("Undercards decks", Object.keys(uc).map((s) => [s, soulName2(s), s]));
     if (bosses.length) group("Play as a boss", bosses.map(([v, name2, color2]) => [v, name2, "", { color: color2 }]));
-    let last = null;
+    let last2 = null;
     try {
-      last = localStorage.getItem(LAST);
+      last2 = localStorage.getItem(LAST);
     } catch (e) {
     }
     const can = [...sel.options].filter((o) => !o.disabled);
-    if (can.some((o) => o.value === last)) sel.value = last;
+    if (can.some((o) => o.value === last2)) sel.value = last2;
     const paint = () => color(sel, (colors.get(sel.value) || [])[0]);
     sel.addEventListener("change", paint);
     paint();
@@ -42432,11 +42720,11 @@ ${main.outerHTML.slice(0, 6e4)}`);
   };
   var ENDS = ["owner", "paused", "left", "long", "versions", "desync", "crash", "cards", "noshow"];
   var WAITS2 = [500, 1500, 3e3, 5e3, 8e3, 1e4, 15e3];
-  function connectRoom({ WebSocket: WebSocket2, room, token: token2, on }) {
+  function connectRoom({ WebSocket: WebSocket2, room, token: token2, on: on2 }) {
     let ws2 = null;
     let tries2 = 0;
     let closed = false;
-    let last = 0;
+    let last2 = 0;
     let ping2 = null;
     const unsent = [];
     const open = () => ws2 && ws2.readyState === 1;
@@ -42446,12 +42734,12 @@ ${main.outerHTML.slice(0, 6e4)}`);
       return open();
     };
     const move = (m) => {
-      if (m.n === last + 1) {
-        last = m.n;
-        on(m);
+      if (m.n === last2 + 1) {
+        last2 = m.n;
+        on2(m);
         return true;
       }
-      return m.n <= last;
+      return m.n <= last2;
     };
     function stop() {
       closed = true;
@@ -42482,8 +42770,8 @@ ${main.outerHTML.slice(0, 6e4)}`);
           return;
         }
         if (m.t === "hi") {
-          on({ t: "line", up: true });
-          on({ ...m, moves: void 0 });
+          on2({ t: "line", up: true });
+          on2({ ...m, moves: void 0 });
           for (const x of m.moves || []) move(x);
           for (const x of unsent.splice(0)) send(x);
           return;
@@ -42493,11 +42781,11 @@ ${main.outerHTML.slice(0, 6e4)}`);
           return;
         }
         if (m.t === "stop") {
-          on(m);
+          on2(m);
           stop();
           return;
         }
-        on(m);
+        on2(m);
       };
       mine3.onclose = (ev) => {
         if (closed || ws2 !== mine3) return;
@@ -42505,15 +42793,15 @@ ${main.outerHTML.slice(0, 6e4)}`);
         const why = { 4404: "gone", 4403: "banned", 4503: "paused" }[ev.code];
         if (why) {
           stop();
-          on({ t: "stop", why: why === "gone" && ENDS.includes(ev.reason) ? ev.reason : why });
+          on2({ t: "stop", why: why === "gone" && ENDS.includes(ev.reason) ? ev.reason : why });
           return;
         }
         if (tries2 >= WAITS2.length || ev.code === 4008) {
           stop();
-          on({ t: "stop", why: "offline" });
+          on2({ t: "stop", why: "offline" });
           return;
         }
-        on({ t: "line", up: false });
+        on2({ t: "line", up: false });
         setTimeout(connect2, WAITS2[tries2++]);
       };
     }
@@ -42559,10 +42847,10 @@ ${main.outerHTML.slice(0, 6e4)}`);
     }
     function draw2() {
       const rows2 = [...table.querySelectorAll("tr")];
-      const last = rows2[rows2.length - 1];
+      const last2 = rows2[rows2.length - 1];
       const ours = rows2.filter((r) => r.classList.contains("wz-duel-row"));
       const sign = JSON.stringify(games);
-      if (ours.length === games.length && table.dataset.wzRooms === sign && (!ours.length || last === ours[ours.length - 1])) return;
+      if (ours.length === games.length && table.dataset.wzRooms === sign && (!ours.length || last2 === ours[ours.length - 1])) return;
       for (const r of ours) r.remove();
       table.dataset.wzRooms = sign;
       const left = [...table.querySelectorAll("tr")];
@@ -42626,9 +42914,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
     const primary2 = (label2, action, id) => ({ id, label: label2, cssClass: "btn-primary", action });
     const info = (text) => W2.BootstrapDialog.show({ title: t2("dialog-information", "Information"), message: text, buttons: [primary2(t2("dialog-ok", "Ok"), (d) => d.close())] });
     const FIELD2 = "background-color:#000;color:#fff";
-    const checkbox = (id, on) => {
+    const checkbox = (id, on2) => {
       const c = el6("input", { type: "checkbox", id, style: "margin:0 8px 0 0;vertical-align:-2px" });
-      c.checked = on;
+      c.checked = on2;
       return c;
     };
     function deckPicker(id, host2) {
@@ -42807,10 +43095,10 @@ ${main.outerHTML.slice(0, 6e4)}`);
       };
       const call2 = (text) => {
         calm();
-        let on2 = false;
+        let on3 = false;
         blink = setInterval(() => {
-          on2 = !on2;
-          document.title = on2 ? text : title;
+          on3 = !on3;
+          document.title = on3 ? text : title;
         }, 500);
         try {
           new Audio("/sounds/playerJoined.wav").play().catch(() => {
@@ -42818,7 +43106,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         } catch (e) {
         }
       };
-      const net = connectRoom({ WebSocket, room, token: token2, on });
+      const net = connectRoom({ WebSocket, room, token: token2, on: on2 });
       function leave(why) {
         if (mine3 !== leave) return;
         mine3 = null;
@@ -42874,7 +43162,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         ready3.textContent = ours ? "Not ready" : "Ready";
         ui.note.textContent = seat ? ours ? "Waiting for the host to start." : "Press Ready when you want to play." : !other ? "Waiting for an opponent\u2026" : ours ? `${other} is ready.` : `Waiting for ${other} to be ready\u2026`;
       }
-      function on(m) {
+      function on2(m) {
         if (m.t === "hi" && m.room) fill(m.room);
         else if (m.t === "room") fill(m.room);
         else if (m.t === "cards") {
@@ -43410,7 +43698,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     };
     return api;
   }
-  function searchCount(on) {
+  function searchCount(on2) {
     let ws2 = null;
     let tries2 = 0;
     let over = false;
@@ -43420,7 +43708,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       const base = await socketServer();
       if (over) return;
       const again = (wait) => {
-        on(null);
+        on2(null);
         if (!over) timer2 = setTimeout(connect2, wait);
       };
       if (!base) {
@@ -43439,7 +43727,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         if (ev.data === "pong" || over) return;
         try {
           const m = JSON.parse(ev.data);
-          if (m.t === "n") on(Number(m.n) || 0);
+          if (m.t === "n") on2(Number(m.n) || 0);
         } catch (e) {
         }
       };
@@ -43477,7 +43765,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
   };
   var players = (n) => `${n} player${n === 1 ? "" : "s"}`;
   var ICON2 = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 15" shape-rendering="crispEdges"><path fill="#ff3d3d" d="M1 0h2v1h-2zM4 0h2v1h-2zM0 1h7v1h-7zM0 2h7v1h-7zM1 3h5v1h-5zM2 4h3v1h-3zM3 5h1v1h-1z"/><path fill="#ffffff" d="M13 1h1v1h-1zM12 2h2v1h-2zM11 3h2v1h-2zM10 4h2v1h-2zM9 5h2v1h-2zM8 6h2v1h-2zM7 7h2v1h-2zM6 8h2v1h-2zM5 9h2v1h-2zM4 10h2v1h-2zM3 11h2v1h-2zM2 12h2v1h-2zM2 13h1v1h-1z"/><path fill="#41fcff" d="M9 9h2v1h-2zM12 9h2v1h-2zM8 10h7v1h-7zM8 11h7v1h-7zM9 12h5v1h-5zM10 13h3v1h-3zM11 14h1v1h-1z"/></svg>')}`;
-  var icon = (size, spin) => el7("span", { class: `wz-pvp-icon${spin ? " spin" : ""}`, style: `width:${size}px;height:${size}px`, "aria-hidden": "true" }, el7("img", { src: ICON2, alt: "" }));
+  var icon2 = (size, spin) => el7("span", { class: `wz-pvp-icon${spin ? " spin" : ""}`, style: `width:${size}px;height:${size}px`, "aria-hidden": "true" }, el7("img", { src: ICON2, alt: "" }));
   var CSS8 = `
 .wz-pvp-icon { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; }
 .wz-pvp-icon img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
@@ -43582,7 +43870,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       const slot = mine3.handle.element ? mine3.handle.element.querySelector(".wz-pvp-slot") : [...document.querySelectorAll("#AlertToast .wz-pvp-slot")].pop();
       if (slot) {
         mine3.node = slot.closest(".wz-pvp-toast");
-        slot.replaceWith(el7("span", { class: "wz-pvp-row" }, icon(spin ? 46 : 36, spin), el7("span", {}, mine3.first, mine3.second)));
+        slot.replaceWith(el7("span", { class: "wz-pvp-row" }, icon2(spin ? 46 : 36, spin), el7("span", {}, mine3.first, mine3.second)));
       }
       return mine3;
     }
@@ -43600,15 +43888,15 @@ ${main.outerHTML.slice(0, 6e4)}`);
       if (t2.second.textContent !== second) t2.second.textContent = second;
     };
     let pill = null;
-    const small = (on) => {
-      pvp.put("small", on || null);
-      grown = !on;
+    const small = (on2) => {
+      pvp.put("small", on2 || null);
+      grown = !on2;
       draw2();
     };
     function showPill() {
       if (!pill) {
         style();
-        pill = el7("button", { type: "button", class: "wz-pvp-pill", title: `${NAME}: searching. Click to see more` }, icon(32, true), el7("span"));
+        pill = el7("button", { type: "button", class: "wz-pvp-pill", title: `${NAME}: searching. Click to see more` }, icon2(32, true), el7("span"));
         pill.addEventListener("click", () => small(false));
         let corner = document.getElementById("AlertToast");
         if (!corner) {
@@ -43639,7 +43927,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         pop = { name: el7("b", { style: "font-weight:normal" }), note: el7("small"), bar: el7("span"), enter: el7("button", { type: "button", class: "wz-pvp-enter" }), leave: el7("button", { type: "button", class: "wz-pvp-leave" }, "Leave") };
         pop.enter.addEventListener("click", press(() => pvp.enter()));
         pop.leave.addEventListener("click", press(() => pvp.leave()));
-        pop.root = el7("div", { class: "wz-pvp-pop", role: "alertdialog", "aria-label": "Opponent found" }, el7("div", { class: "wz-pvp-box" }, icon(72), el7("h2", {}, "Opponent found!"), el7("p", {}, "You ", el7("i", {}, "vs"), " ", pop.name), pop.note, el7("div", { class: "wz-pvp-bar" }, pop.bar), el7("div", { class: "wz-pvp-btns" }, pop.enter, pop.leave)));
+        pop.root = el7("div", { class: "wz-pvp-pop", role: "alertdialog", "aria-label": "Opponent found" }, el7("div", { class: "wz-pvp-box" }, icon2(72), el7("h2", {}, "Opponent found!"), el7("p", {}, "You ", el7("i", {}, "vs"), " ", pop.name), pop.note, el7("div", { class: "wz-pvp-bar" }, pop.bar), el7("div", { class: "wz-pvp-btns" }, pop.enter, pop.leave)));
         (document.fullscreenElement || document.body).append(pop.root);
       }
       const wait = s.phase === "wait";
@@ -43682,8 +43970,8 @@ ${main.outerHTML.slice(0, 6e4)}`);
       }, document.hidden ? 400 + Math.random() * 400 : 0);
     }
     let blink = null;
-    function title(on) {
-      if (!on) {
+    function title(on2) {
+      if (!on2) {
         if (blink) {
           clearInterval(blink.timer);
           document.title = blink.was;
@@ -43910,7 +44198,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       if (row2.querySelector(".wz-pvp-play")) return;
       style();
       if (getComputedStyle(row2).position === "static") row2.style.position = "relative";
-      button4 = { icon: icon(46), line: el7("small") };
+      button4 = { icon: icon2(46), line: el7("small") };
       button4.root = el7("button", { type: "button", class: "wz-pvp-play" }, button4.icon, el7("span", {}, el7("b", {}, NAME), button4.line));
       button4.root.addEventListener("click", (ev) => {
         ev.preventDefault();
@@ -43991,22 +44279,22 @@ ${main.outerHTML.slice(0, 6e4)}`);
     const before = isPluginEnabled("deltacards");
     let ticked = false;
     let note = null;
-    const draw2 = (on) => {
+    const draw2 = (on2) => {
       if (!note) return;
-      note.style.display = on === before ? "none" : "";
+      note.style.display = on2 === before ? "none" : "";
       const with_ = [["dcDecks", "decks"], ["dcPvp", "random opponents"], ["bossMode", "bosses"], ["dcEditor", "the editor"], ["cardMaker", "the Card Gallery"]].filter(([id]) => isPluginEnabled(id)).map(([, name]) => name);
-      note.firstChild.textContent = on ? `Refresh to start. Comes with ${list2(with_)}.` : "Refresh to turn it off.";
+      note.firstChild.textContent = on2 ? `Refresh to start. Comes with ${list2(with_)}.` : "Refresh to turn it off.";
     };
-    onPluginToggled("deltacards", (on) => {
+    onPluginToggled("deltacards", (on2) => {
       const maker = getPluginToggle("cardMaker");
-      if (on && maker && !maker.value()) {
+      if (on2 && maker && !maker.value()) {
         ticked = true;
         maker.set(true);
-      } else if (!on && ticked) {
+      } else if (!on2 && ticked) {
         ticked = false;
         if (maker) maker.set(false);
       }
-      draw2(on);
+      draw2(on2);
     });
     registerSettingWidget("deltacards.enabled", (el9) => {
       const row2 = el9.closest(".flex-start");
@@ -52675,8 +52963,8 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (!isPluginEnabled("dcPvp") || window.top !== window.self) return;
     const start = () => {
       const pvp = startPvp(getPageWindow(), plugin2, { openBlacklist: canOpenGallery() ? () => openGallery("blacklist") : null });
-      for (const id of ["deltacards", "dcPvp"]) onPluginToggled(id, (on) => {
-        if (!on) pvp.stop();
+      for (const id of ["deltacards", "dcPvp"]) onPluginToggled(id, (on2) => {
+        if (!on2) pvp.stop();
       });
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
@@ -52686,8 +52974,8 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     initDeltacardsSwitch();
     const editor = startEditorButton();
     initDeltacardsWelcome(plugin2, { gallery: canOpenGallery() ? openGallery : null, editor });
-    onPluginToggled("deltacards", (on) => {
-      if (!on) try {
+    onPluginToggled("deltacards", (on2) => {
+      if (!on2) try {
         for (const kept of ["wizascript-started", "wizascript-engine"]) caches.delete(kept).catch(() => {
         });
       } catch (e) {
@@ -52707,7 +52995,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
       if (!W2.wzDcEditor) startEditor(W2);
       if (W2.wzDcEditor) W2.wzDcEditor.open().catch((e) => console.warn("[Wizascript] The Deltacards Editor didn't open.", e));
     };
-    const turnOff = (icon2) => W2.BootstrapDialog.show({
+    const turnOff = (icon3) => W2.BootstrapDialog.show({
       title: "Deltacards Editor",
       message: "Turn the editor off? Your cards stay. You can turn it on again on Wizascript's Deltacards tab.",
       buttons: [
@@ -52715,19 +53003,19 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
           d.close();
           off = true;
           getPluginToggle("dcEditor").set(false);
-          icon2.remove();
+          icon3.remove();
         } },
         { label: "Cancel", cssClass: "btn-primary", action: (d) => d.close() }
       ]
     });
     addFooterIcon("wz-dceditor-btn", () => {
-      const icon2 = footerIcon("Deltacards Editor (F8). Right-click to turn it off", "DCE", open);
-      icon2.addEventListener("contextmenu", (e) => {
+      const icon3 = footerIcon("Deltacards Editor (F8). Right-click to turn it off", "DCE", open);
+      icon3.addEventListener("contextmenu", (e) => {
         if (!W2.BootstrapDialog) return;
         e.preventDefault();
-        turnOff(icon2);
+        turnOff(icon3);
       });
-      return icon2;
+      return icon3;
     });
     W2.addEventListener("keydown", (e) => {
       if (e.key === "F8" && !e.repeat && !off && !W2.wzDcEditor) {
@@ -52846,11 +53134,11 @@ ${dc_editor_default}
   function one2({ ref, part: part2, parts }) {
     const n = h("div", { class: "one" }, h("div", { class: `pic${part2.type === "Artifact" || part2.picture ? " mid" : ""}` }, tile(part2, parts)));
     const mark = () => {
-      const on = readBlacklist().has(ref);
-      n.classList.toggle("black", on);
-      b.textContent = on ? "Blacklisted" : "Blacklist";
-      b.title = on ? "Take it off your Blacklist" : "Not in your decks, and random effects won't make it";
-      b.setAttribute("aria-pressed", on);
+      const on2 = readBlacklist().has(ref);
+      n.classList.toggle("black", on2);
+      b.textContent = on2 ? "Blacklisted" : "Blacklist";
+      b.title = on2 ? "Take it off your Blacklist" : "Not in your decks, and random effects won't make it";
+      b.setAttribute("aria-pressed", on2);
     };
     const b = h("button", { type: "button", onclick: () => {
       setBlacklisted([ref], !readBlacklist().has(ref));
@@ -53538,7 +53826,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const svg = document.createElementNS(SVGNS, "svg");
       svg.setAttribute("viewBox", `0 0 ${W2} ${H2}`);
       svg.setAttribute("preserveAspectRatio", "none");
-      const add = (tag, attrs) => {
+      const add2 = (tag, attrs) => {
         const el9 = document.createElementNS(SVGNS, tag);
         for (const k in attrs) el9.setAttribute(k, attrs[k]);
         svg.appendChild(el9);
@@ -53547,10 +53835,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const band = bucket === "TRUEHUB" ? [TRUE_HUB_ELO, Infinity] : MIN_ELOS[bucket] !== void 0 ? [MIN_ELOS[bucket], Math.min(...Object.values(MIN_ELOS).filter((v) => v > MIN_ELOS[bucket]), Infinity)] : null;
       if (band) {
         const top = y(Math.min(band[1], hi)), bot = y(Math.max(band[0], lo));
-        if (bot > top) add("rect", { x: 0, y: top, width: W2, height: bot - top, fill: bucket === "TRUEHUB" ? "rgba(255,215,0,.15)" : "rgba(255,255,255,.1)" });
+        if (bot > top) add2("rect", { x: 0, y: top, width: W2, height: bot - top, fill: bucket === "TRUEHUB" ? "rgba(255,215,0,.15)" : "rgba(255,255,255,.1)" });
       }
-      for (const e of Object.values(MIN_ELOS)) if (e > lo && e < hi) add("line", { x1: 0, x2: W2, y1: y(e), y2: y(e), stroke: "rgba(255,255,255,.35)", "stroke-dasharray": "3 3", "vector-effect": "non-scaling-stroke" });
-      if (TRUE_HUB_ELO > lo && TRUE_HUB_ELO < hi) add("line", { x1: 0, x2: W2, y1: y(TRUE_HUB_ELO), y2: y(TRUE_HUB_ELO), stroke: "rgba(255,215,0,.6)", "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" });
+      for (const e of Object.values(MIN_ELOS)) if (e > lo && e < hi) add2("line", { x1: 0, x2: W2, y1: y(e), y2: y(e), stroke: "rgba(255,255,255,.35)", "stroke-dasharray": "3 3", "vector-effect": "non-scaling-stroke" });
+      if (TRUE_HUB_ELO > lo && TRUE_HUB_ELO < hi) add2("line", { x1: 0, x2: W2, y1: y(TRUE_HUB_ELO), y2: y(TRUE_HUB_ELO), stroke: "rgba(255,215,0,.6)", "stroke-dasharray": "2 2", "vector-effect": "non-scaling-stroke" });
       const pct3 = (e) => `calc(18px + ${(y(e) / H2).toFixed(4)} * (100% - 26px))`;
       const SHORT = { MASTER: "M", HIGH_MASTER: "HM", ULTIMATE_MASTER: "UM", LEGEND: "L" };
       const labels = Object.entries(MIN_ELOS).filter(([, e]) => e > lo && e < hi).map(([d, e]) => [`${SHORT[d] || d} ${e}`, e, ""]);
@@ -53567,7 +53855,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         l.style.top = pct3(e);
         chart.appendChild(l);
       }
-      add("polyline", { points: [`0,${y(pts[0].oldElo)}`, ...pts.map((g, i) => `${x(i + 1)},${y(g.newElo)}`)].join(" "), fill: "none", stroke: "#fff", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke" });
+      add2("polyline", { points: [`0,${y(pts[0].oldElo)}`, ...pts.map((g, i) => `${x(i + 1)},${y(g.newElo)}`)].join(" "), fill: "none", stroke: "#fff", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke" });
       chart.appendChild(svg);
       const dot = document.createElement("div");
       dot.className = "dot";
@@ -53934,13 +54222,13 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     return all ? both / all : 0;
   }
   function changes(from2, to) {
-    const A = asMap(from2), B = asMap(to), add = [], drop = [];
+    const A = asMap(from2), B = asMap(to), add2 = [], drop = [];
     for (const id of /* @__PURE__ */ new Set([...A.keys(), ...B.keys()])) {
       const d = (B.get(id) || 0) - (A.get(id) || 0);
-      if (d > 0) add.push([id, d]);
+      if (d > 0) add2.push([id, d]);
       else if (d < 0) drop.push([id, -d]);
     }
-    return { add, drop };
+    return { add: add2, drop };
   }
   function artChanges(from2, to) {
     const A = new Set(from2 || []), B = new Set(to || []);
@@ -54406,7 +54694,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   var TIMES = [["TODAY", "Today"], ["WEEK", "This Week"], ["SEASON", "This Season"], ["ALL", "All Time"]];
   var TIME_NAMES = Object.fromEntries(TIMES);
   var DIVS2 = ["TOTAL", ...LADDER, "UNRANKED", "TRUEHUB"];
-  var NAMES2 = { TOTAL: "Total", LEGEND: "LEGEND", ULTIMATE_MASTER: "Ultimate Master", HIGH_MASTER: "High Master", MASTER: "Master", UNRANKED: "Unranked", TRUEHUB: "True Hub+" };
+  var NAMES3 = { TOTAL: "Total", LEGEND: "LEGEND", ULTIMATE_MASTER: "Ultimate Master", HIGH_MASTER: "High Master", MASTER: "Master", UNRANKED: "Unranked", TRUEHUB: "True Hub+" };
   var VIEWS2 = [["MONSTERS", "Monsters"], ["SPELLS", "Spells"], ["ARTIFACTS", "Artifacts"], ["SOULS", "Souls"], ["COMBOS", "Soul + Artifact"]];
   var isSpell = (c) => Number(c && c.typeCard) === 1;
   var spellSoul = (c) => {
@@ -54483,9 +54771,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   function addUsageButton() {
     addFooterIcon("wz-usage-btn", () => {
       injectStyle4();
-      const icon2 = document.createElement("span");
-      icon2.innerHTML = ICON3;
-      footerItem = footerIcon("Usage Statistics", icon2.firstElementChild, () => toggleWindow());
+      const icon3 = document.createElement("span");
+      icon3.innerHTML = ICON3;
+      footerItem = footerIcon("Usage Statistics", icon3.firstElementChild, () => toggleWindow());
       footerItem.querySelector("a").setAttribute("aria-pressed", String(!!win && win.style.display !== "none"));
       return footerItem;
     });
@@ -54506,7 +54794,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     divHtml,
     SOULS: SOULS8,
     LADDER,
-    NAMES: NAMES2,
+    NAMES: NAMES3,
     seasonLabel,
     current: seasonOf(Date.now()),
     cardLabel: (id) => cardLabel(catalog.cardById.get(id) || { name: `#${id}` }),
@@ -54691,8 +54979,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         info[w.id] = { off: false };
         return;
       }
-      const same2 = order.slice(0, i).find((o) => o.n === w.n && o.n > 0);
-      info[w.id] = !w.n ? { off: true, why: "No games in this time range yet" } : same2 ? { off: true, why: `Same games as ${TIME_NAMES[same2.id]}`, same: same2.id } : { off: false };
+      const same3 = order.slice(0, i).find((o) => o.n === w.n && o.n > 0);
+      info[w.id] = !w.n ? { off: true, why: "No games in this time range yet" } : same3 ? { off: true, why: `Same games as ${TIME_NAMES[same3.id]}`, same: same3.id } : { off: false };
     });
     const loaded = Object.values(files).filter(Boolean);
     if (!loaded.some((f) => f.allReady === true) || files.ALL && files.ALL.locked) {
@@ -54713,7 +55001,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const off = info[id] && info[id].off;
       b.className = "uw-btn" + (state3[key3] === id ? " on" : "") + (id === "TRUEHUB" ? " th" : "") + (off ? " off" : "");
       b.innerHTML = labelFn ? labelFn(id) : esc3(text);
-      b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : id === "UNRANKED" ? "Standard games (players below Master)" : labelFn ? NAMES2[id] : "";
+      b.title = off ? info[id].why : id === "TRUEHUB" ? `Games started at ${TRUE_HUB_ELO}+ Elo` : id === "WEEK" ? "The last 7 days" : id === "SEASON" ? "This calendar month" : id === "UNRANKED" ? "Standard games (players below Master)" : labelFn ? NAMES3[id] : "";
       b.disabled = !!off;
       b.addEventListener("click", () => {
         state3[key3] = id;
@@ -54759,7 +55047,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     for (const d of DIVS2) di[d] = d === "TOTAL" || !f || f.sel && f.sel[d] && f.sel[d].games ? { off: false } : { off: true, why: "No games in this division for this time range" };
     if (di[state3.div].off) state3.div = "TOTAL";
     buttons(win.querySelector(".uw-time"), TIMES, "time", null, ti);
-    buttons(win.querySelector(".uw-div"), DIVS2.map((d) => [d]), "div", (d) => d === "TRUEHUB" ? NAMES2[d] : divHtml(d), di);
+    buttons(win.querySelector(".uw-div"), DIVS2.map((d) => [d]), "div", (d) => d === "TRUEHUB" ? NAMES3[d] : divHtml(d), di);
     buttons(win.querySelector(".uw-view"), VIEWS2, "view", null, {}, () => {
       const sep = document.createElement("span");
       sep.className = "uw-sep";
@@ -54842,7 +55130,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     countEl.textContent = `${s.games} game${s.games === 1 ? "" : "s"} \xB7 ${s.players} player${s.players === 1 ? "" : "s"}` + (built === null ? "" : ` \xB7 updated ${built < 1 ? "just now" : built < 60 ? `${built} min ago` : `${Math.round(built / 60)} h ago`}`);
     const notes = [];
     const others = (s.group || []).filter((d) => d !== state3.div);
-    if (others.length) notes.push(`Not enough players in ${NAMES2[state3.div]} ${state3.time === "TODAY" ? "today" : state3.time === "ALL" ? "in some months" : "in this time"}, so this includes ${others.map((d) => NAMES2[d]).join(" and ")}.`);
+    if (others.length) notes.push(`Not enough players in ${NAMES3[state3.div]} ${state3.time === "TODAY" ? "today" : state3.time === "ALL" ? "in some months" : "in this time"}, so this includes ${others.map((d) => NAMES3[d]).join(" and ")}.`);
     const nC = contributors();
     if (nC && !preview) notes.unshift(`Built from ${nC} players' games this month.`);
     if (state3.time === "WEEK") notes.push(s.prev ? "\u25B2\u25BC: change since the week before." : "No trend yet (not enough players the week before).");
@@ -54883,13 +55171,13 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         return;
       }
       let html3 = `<table><tr><th>Soul</th><th>Artifact</th><th title="Share of this soul&#39;s decks with this artifact. A deck holds 1 or 2 artifacts, so each soul&#39;s rows add up to between 100% and 200%.">Used with this soul \u24D8</th><th>Win rate</th>${advHead}</tr>`;
-      let last = "";
+      let last2 = "";
       for (const x of list3) {
         const a = catalog.artById.get(x.art) || { name: `#${x.art}`, image: "" };
-        if (last && x.soul !== last) html3 += `<tr class="uw-gap"><td colspan="${state3.adv ? 6 : 4}"></td></tr>`;
-        html3 += `<tr><td>${x.soul !== last ? soulHtml(x.soul) : ""}</td><td><img class="uw-thumb" src="/images/artifacts/${esc3(a.image || "")}.png" onerror="this.style.visibility='hidden'"><span class="${a.legendary ? "yellow" : ""}">${esc3(a.name)}</span></td>
+        if (last2 && x.soul !== last2) html3 += `<tr class="uw-gap"><td colspan="${state3.adv ? 6 : 4}"></td></tr>`;
+        html3 += `<tr><td>${x.soul !== last2 ? soulHtml(x.soul) : ""}</td><td><img class="uw-thumb" src="/images/artifacts/${esc3(a.image || "")}.png" onerror="this.style.visibility='hidden'"><span class="${a.legendary ? "yellow" : ""}">${esc3(a.name)}</span></td>
         <td>${meter(x.share, "art")}</td><td>${rate2(x.w, x.n)}</td>${state3.adv ? `<td>${x.g}</td><td>${x.p}</td>` : ""}</tr>`;
-        last = x.soul;
+        last2 = x.soul;
       }
       body.innerHTML = html3 + "</table>";
       return;
@@ -54943,7 +55231,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (q && !shown2.length && !unusedShown.length) html2 += `<tr><td colspan="${ncols}" class="uw-hidden">Nothing matches \u201C${esc3(state3.q)}\u201D.</td></tr>`;
     if (unusedShown.length) {
       const open = state3.showUnused || q && !shown2.length;
-      html2 += `<tr class="uw-unused-head"><td colspan="${ncols}">${open ? "\u25BE" : "\u25B8"} Not used ${TIME_NAMES[state3.time].toLowerCase()} in ${NAMES2[state3.div]}${hiddenCount ? ` (or hidden)` : ""}: ${unusedShown.length} ${noun}${unusedShown.length === 1 ? "" : "s"}</td></tr>`;
+      html2 += `<tr class="uw-unused-head"><td colspan="${ncols}">${open ? "\u25BE" : "\u25B8"} Not used ${TIME_NAMES[state3.time].toLowerCase()} in ${NAMES3[state3.div]}${hiddenCount ? ` (or hidden)` : ""}: ${unusedShown.length} ${noun}${unusedShown.length === 1 ? "" : "s"}</td></tr>`;
       if (open) html2 += unusedShown.map((r) => `<tr class="uw-unused"><td class="uw-rank">\u2013</td><td>${nameCell(r)}</td><td>0.0%</td>${isCards ? "<td>\u2013</td>" : ""}<td>\u2013</td>${state3.adv ? "<td>0</td><td>0</td>" : ""}</tr>`).join("");
     }
     html2 += "</table>";
@@ -55217,9 +55505,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       default: "Download My Data"
     });
     registerSettingWidget("usageStats.downloadData", (el9) => asButton(() => "Download My Data", () => downloadData())(el9));
-    onPluginToggled(PLUGIN_ID, (on) => {
+    onPluginToggled(PLUGIN_ID, (on2) => {
       if (undoing) return;
-      if (on) confirmOptIn();
+      if (on2) confirmOptIn();
       else offerDelete(false);
     });
     try {
@@ -57806,7 +58094,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const cs = /* @__PURE__ */ new Map();
     const links = /* @__PURE__ */ new Set();
     const cap = /* @__PURE__ */ new Map();
-    const add = (name, code) => {
+    const add2 = (name, code) => {
       if (name && name.length >= 2 && !cap.has(name.toLowerCase())) cap.set(name.toLowerCase(), code);
     };
     const addExact = (name, code) => {
@@ -57819,30 +58107,30 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const codeNames = /* @__PURE__ */ new Map();
     if (hasI18n()) {
       const kwCode = (id, override) => `{{KW:${id.toUpperCase().replace(/-/g, "_")}${override ? `|override=${override}` : ""}}}`;
-      (R.keywords || []).forEach((id) => add(tr(`kw-${id}`), kwCode(id)));
+      (R.keywords || []).forEach((id) => add2(tr(`kw-${id}`), kwCode(id)));
       (R.legacyKeywords || []).forEach(([word, modern]) => {
         const own = word.toLowerCase().replace(/'/g, "").replace(/ /g, "-");
         if (cap.has(word.toLowerCase())) return;
         const code = tr(`kw-${own}`) ? kwCode(own, word) : modern && tr(`kw-${modern}`) ? kwCode(modern, word) : `<span class="underlined">${escHtml(word)}</span>`;
-        add(word, code);
+        add2(word, code);
       });
       uniq([...R.enchantments || [], ...knownKeys("enchant-")]).forEach((id) => {
         const code = id.toUpperCase().replace(/-/g, "_");
         const one3 = tr(`enchant-${id}`, 1);
-        add(tr(`enchant-${id}`, 2), `{{ENCHANT:${code}|2}}`);
-        add(one3, `{{ENCHANT:${code}|1}}`);
+        add2(tr(`enchant-${id}`, 2), `{{ENCHANT:${code}|2}}`);
+        add2(one3, `{{ENCHANT:${code}|1}}`);
         if (!one3) {
           const words4 = id.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-          add(words4, `{{ENCHANT:${code}|1|override=${words4}}}`);
-          add(`${words4}s`, `{{ENCHANT:${code}|2|override=${words4}s}}`);
+          add2(words4, `{{ENCHANT:${code}|1|override=${words4}}}`);
+          add2(`${words4}s`, `{{ENCHANT:${code}|2|override=${words4}s}}`);
         }
       });
       (R.tribes || []).forEach((id) => {
         const code = id.toUpperCase().replace(/-/g, "_");
-        add(tr(`tribe-${id}`, 2), `{{TRIBE:${code}|2}}`);
-        add(tr(`tribe-${id}`, 1), `{{TRIBE:${code}|1}}`);
+        add2(tr(`tribe-${id}`, 2), `{{TRIBE:${code}|2}}`);
+        add2(tr(`tribe-${id}`, 1), `{{TRIBE:${code}|1}}`);
       });
-      (R.souls || []).forEach((id) => add(tr(`soul-${id}`), `{{SOUL:${id.toUpperCase()}}}`));
+      (R.souls || []).forEach((id) => add2(tr(`soul-${id}`), `{{SOUL:${id.toUpperCase()}}}`));
       (R.legacyWithColon || []).forEach(([word, modern]) => colonCodes.set(word, tr(`kw-${modern}`) ? kwCode(modern, word) : `<span class="underlined">${escHtml(word)}</span>`));
       (await artifacts2()).forEach((a) => {
         if (!a || a.id == null) return;
@@ -58586,14 +58874,14 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       d.innerHTML = html2;
       return d.textContent.toLowerCase().replace(/[^a-z0-9/+]+/g, "");
     };
-    const last = versions[versions.length - 1];
+    const last2 = versions[versions.length - 1];
     const plainToday = todayHtml && todayHtml !== "?" ? shown2(todayHtml) : "";
     let todayVer;
-    if (last && last.textKnown && last.text && plainToday && shown2(formatText2(last.text, f)) === plainToday) {
+    if (last2 && last2.textKnown && last2.text && plainToday && shown2(formatText2(last2.text, f)) === plainToday) {
       versions.pop();
-      todayVer = { ...last, name: todayName };
+      todayVer = { ...last2, name: todayName };
     } else {
-      const lk = last && last.version && last.version.key;
+      const lk = last2 && last2.version && last2.version.key;
       const newer = (data2 && data2.mirahezeVersions || []).filter((mv) => !lk || mv.key[0] > lk[0] || mv.key[0] === lk[0] && mv.key[1] > lk[1]).sort((x, y) => y.key[0] - x.key[0] || y.key[1] - x.key[1])[0];
       const newest = index && index.newestVersion;
       todayVer = {
@@ -58610,7 +58898,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     table.className = "wz-ch-art-list";
     const target = { kind: "a", id: slug(a.name), name: todayName, built: index && index.builtAt || "" };
     versions.forEach((v) => table.appendChild(row(v, v.shownRarity, f, todayName, void 0, target)));
-    table.appendChild(row(todayVer, today || last && last.shownRarity, f, todayName, todayHtml, target));
+    table.appendChild(row(todayVer, today || last2 && last2.shownRarity, f, todayName, todayHtml, target));
     node.append(head, table);
     const foot = document.createElement("div");
     foot.className = "wz-ch-foot";
@@ -58960,9 +59248,9 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
 
   // packages/misc/bog.js
   var ID = "wz-bog";
-  function setBog(on) {
+  function setBog(on2) {
     const old = document.getElementById(ID);
-    if (!on) {
+    if (!on2) {
       if (old) old.remove();
       return;
     }
@@ -58974,7 +59262,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     document.body.appendChild(d);
   }
   function initBog() {
-    onPluginToggled("bog", (on) => setBog(on));
+    onPluginToggled("bog", (on2) => setBog(on2));
     if (isPluginEnabled("bog")) setBog(true);
   }
 
@@ -59730,9 +60018,9 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     }
     function lastTextNode(el9) {
       const walker = document.createTreeWalker(el9, NodeFilter.SHOW_TEXT);
-      let last = null, node;
-      while (node = walker.nextNode()) last = node;
-      return last;
+      let last2 = null, node;
+      while (node = walker.nextNode()) last2 = node;
+      return last2;
     }
     function setOskCaretEdge(toStart) {
       if (!oskTarget) return;

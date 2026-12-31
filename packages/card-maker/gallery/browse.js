@@ -306,14 +306,16 @@ function item(ctx, e, rank, listKey) {
       canVote ? [
         h("button", { type: "button", class: `wz-gl-vote up${e.vote === 1 ? " on" : ""}`, title: "Like", text: "▲", onclick: () => vote(1) }),
         h("span", { class: `wz-gl-score${e.score > 0 ? " pos" : e.score < 0 ? " neg" : ""}`, text: String(e.score) }),
-        h("button", { type: "button", class: `wz-gl-vote down${e.vote === -1 ? " on" : ""}`, title: "Dislike", text: "▼", onclick: () => vote(-1) })
+        h("button", { type: "button", class: `wz-gl-vote down${e.vote === -1 ? " on" : ""}`, title: "Dislike", text: "▼", onclick: () => vote(-1) }),
+        ctx.flairs ? ctx.flairs.buttons(e) : null
       ] : null,
       ctx.collect ? ctx.collect.postButton(e) : null,
       ctx.onRemove && e.status === "approved" ? removeButton(ctx, e) : null,
       noteButton(ctx, e),
       ctx.themeButton ? ctx.themeButton(e) : null,
       ctx.editButton ? ctx.editButton(e) : null,
-      ctx.onDelete && e.mine ? ownButton(ctx, e) : null));
+      ctx.onDelete && e.mine ? ownButton(ctx, e) : null),
+    ctx.flairs ? ctx.flairs.box(e) : null);
 }
 
 // ✉ (1.7.4 post notes): the staff start a note with a post's author; an author

@@ -28,7 +28,9 @@ export const UPLOAD_MAX_THEMES = 1.1 * 1024 * 1024;
 export const BLOCKS_MAX = 480000;
 export const PICTURE_MAX_BYTES = 150 * 1024;
 
-export const sendVotes = (votes) => authed("POST", "/v1/votes", { votes });
+export const sendVotes = (votes, flairs) => authed("POST", "/v1/votes", { votes, ...(flairs && Object.keys(flairs).length ? { flairs } : {}) });
+// Why people voted (Worker 1.35): your own post, or any with a reviewer's / the owner's key.
+export const postFlairs = (id, key) => (key ? admin("GET", `/v1/flairs?id=${encodeURIComponent(id)}`, key) : authed("GET", `/v1/flairs?id=${encodeURIComponent(id)}`));
 export const deleteOwnPost = (id) => authed("POST", "/v1/posts/delete", { id });
 // Card themes (Worker 1.22): yours ({ data, name, seconds } from deltacards/theme.js), and review (only the owner decides).
 export const themeAdd = (post, part, t) => authed("POST", "/v1/themes", { post, part, theme: { data: t.data, name: t.name } });
@@ -240,10 +242,10 @@ export async function uploadEntries(entries, onProgress, contest) {
 // Votes wait in a queue and go in one request: 2 seconds after the last
 // click, or at once when the player leaves Browse or closes/minimises the
 // Card Maker (flush()). A vote clicked again before sending just replaces
-// the queued one.
+// the queued one. Flairs (flairs.js) go with their vote.
 
 export function createVoteQueue({ onSent, onError }) {
-  let queue = {};
+  let queue = {};           // post -> { v, f }: the vote, and its flairs if they were picked (or taken off) just now
   let timer = null;
   let sending = null;
   const flush = async () => {
@@ -257,11 +259,11 @@ export function createVoteQueue({ onSent, onError }) {
       for (let i = 0; i < ids.length; i += 100) {
         const part = Object.fromEntries(ids.slice(i, i + 100).map((id) => [id, batch[id]]));
         try {
-          const r = await sendVotes(part);
+          const r = await sendVotes(Object.fromEntries(Object.entries(part).map(([id, x]) => [id, x.v])), Object.fromEntries(Object.entries(part).filter(([, x]) => x.f && x.v).map(([id, x]) => [id, x.f])));
           if (onSent) onSent(part, r);
         } catch (e) {
           // put back what didn't go, unless a newer vote replaced it
-          Object.entries(part).forEach(([id, v]) => { if (!(id in queue)) queue[id] = v; });
+          Object.entries(part).forEach(([id, x]) => { if (!(id in queue)) queue[id] = x; });
           if (onError) onError(e);
           return;
         }
@@ -271,7 +273,7 @@ export function createVoteQueue({ onSent, onError }) {
     sending = null;
   };
   return {
-    add(id, v) { queue[id] = v; clearTimeout(timer); timer = setTimeout(flush, 2000); },
+    add(id, v, f) { queue[id] = { v, f }; clearTimeout(timer); timer = setTimeout(flush, 2000); },
     flush,
     pending: () => ({ ...queue })
   };

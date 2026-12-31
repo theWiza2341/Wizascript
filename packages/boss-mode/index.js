@@ -18,6 +18,7 @@ import { dressSoulSelect } from "../deltacards/soul-select.js";
 import { initSecretBoss, isUnlocked } from "./secret.js";
 import { initPlayButton } from "./play-button.js";
 import { initWatchHome } from "./watch-home.js";
+import { initWatchChat } from "./watch-chat.js";
 import { initSelfLook } from "../core/self-look.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 
@@ -183,6 +184,7 @@ export function initBossMode(plugin) {
   if (isPluginEnabled("bossMode") || isPluginEnabled("deltacards")) {
     initSelfLook();   // your avatar and banner for your boss matches (1.9.2) and Deltacards matches (1.10.0)
     initWatchHome();  // live matches on the home page (1.9.2; two players: 1.10.0)
+    initWatchChat();  // ...and on UnderScript's player card in chat (1.10.0)
   }
   // 1.10.0: the DC Editor's "Test my Card" looks for this before opening the card test (early.js runs that page
   // with Legacy Boss Mode on, or with just the Deltacards Editor on)

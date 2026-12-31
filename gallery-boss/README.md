@@ -16,9 +16,11 @@ Card Gallery cards made into working cards for Boss Mode's secret Gallery fight.
 - `art.json`: all their pictures in one file (about 2.2 MB), also made by `view.py`. A picture is copied from the gallery once and then stays here, so a card keeps it if its post is deleted. If an author changes a picture, delete that key (or the whole file) and run `view.py` again. `view.json`'s `art` stamp changes with it, which is how browsers know to download it again.
 - `view.py`: `python3 view.py <Deltacards checkout with the game's AllCards.json>`.
 - `build.py`: makes `pool.json` from `cards.py` and an exported list (`python3 build.py gallery-boss-pool-<date>.json pool.json`), and reports what's tagged but not built, and posts that left the gallery.
-- `test/`: `python3.14 run.py <this folder>` checks every card (`scenarios.py`: batches 1 to 3, `scen4a.py` and `scen4b.py`: batch 4, `scen5.py`: batch 5), `run_blocks.py` does the same with their block versions, and `compare_blocks.py` plays the same random games with both (`RICH=1`: 10 G at every step, `FOCUS=1cc:1,1cg:0`: only these cards); `fight-runner.mjs fight.py` checks the boss's deck builder, artifacts and Balance with Wizascript's `py/gallery.py`.
+- `test/`: `python3.14 run.py <this folder>` checks every card (`scenarios.py`: batches 1 to 3, `scen4a.py` and `scen4b.py`: batch 4, `scen5.py`: batch 5, `scen6.py`: batch 6), `run_blocks.py` does the same with their block versions, and `compare_blocks.py` plays the same random games with both (`RICH=1`: 10 G at every step, `FOCUS=1cc:1,1cg:0`: only these cards); `fight-runner.mjs fight.py` checks the boss's deck builder, artifacts and Balance with Wizascript's `py/gallery.py`.
 
 **Random effects never make TOKEN cards** (`NON_TOKEN` in every `DISCOVER`), unless the card says so or asks for a tribe that is made of tokens. DETERMINATION cards can come up.
+
+**White Mage's "cards that heal"** are the names in `_HEALS` (`cards.py`): add new cards that heal there by hand.
 
 **Every card has a block version** on the `blocks` branch (made by its Action after an upload here). A card the converter can't follow needs one written by hand in `blocks/tools/ports.py`.
 

@@ -229,7 +229,8 @@ def _():
     c = give(r, PlayerId.P1, ID["16g:0"]); r.p1.play_monster(c)
     a0 = c.attack
     act(r, Hit(target=c, damage=4))
-    check("Broken Axis: after DMG, +ATK equal to missing HP", c.attack == a0 + (c.max_hp - c.hp) and c.max_hp > c.hp, (a0, c.attack, c.hp, c.max_hp))
+    n = c.max_hp - c.hp; check("Broken Axis: after DMG, +ATK equal to the DMG taken", n > 0 and c.attack == a0 + n, (a0, c.attack, c.hp, c.max_hp))
+    act(r, Hit(target=c, damage=2)); check("…the second time only that DMG, not everything missing", c.attack == a0 + (c.max_hp - c.hp), (a0, c.attack, c.hp))
 
 @T("Bubble Lad")
 def _():

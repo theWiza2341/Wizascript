@@ -1,6 +1,6 @@
 {
  "format": 1,
- "built": 1798696507259,
+ "built": 1798759710074,
  "cards": [
   {
    "key": "10f:0",
@@ -306,7 +306,7 @@
    "copies": 2,
    "deck": true,
    "author": "Legacy_03",
-   "sig": "6b00a434bebe"
+   "sig": "da659adcc717"
   },
   {
    "key": "16n:0",
@@ -2695,6 +2695,70 @@
    "deck": true,
    "author": ":onu4head:",
    "sig": "c164398aeb58"
+  },
+  {
+   "key": "1bq:0",
+   "id": 7100260,
+   "name": "Golf Flag",
+   "type": "Monster",
+   "rarity": "BASE_COMMON",
+   "copies": 3,
+   "deck": true,
+   "author": "strezah",
+   "sig": "239d2a8ff2d9",
+   "note": "The slot has an enchantment when its Magic triggers.",
+   "pic": "1bq-0-f50128a154f3"
+  },
+  {
+   "key": "1br:0",
+   "id": 7100261,
+   "name": "White Mage",
+   "type": "Monster",
+   "rarity": "BASE_LEGENDARY",
+   "copies": 1,
+   "deck": true,
+   "author": "strezah",
+   "sig": "1fce9d9ea67b",
+   "note": "You count as an ally. Cards that heal: _HEALS in cards.py (no TOKEN cards, not itself).",
+   "pic": "1br-0-a2e3e9bc3cc6"
+  },
+  {
+   "key": "1bs:0",
+   "id": 7100262,
+   "name": "Samurai Guard",
+   "type": "Monster",
+   "rarity": "BASE_COMMON",
+   "copies": 3,
+   "deck": true,
+   "author": "strezah",
+   "sig": "3725b6f32f65",
+   "note": "Only Royal Guards with a Dust effect. The erased card's own Dust, not one it got from others.",
+   "pic": "1bs-0-b3e989c5397a"
+  },
+  {
+   "key": "1bt:0",
+   "id": 7100263,
+   "name": "Sporting Guard",
+   "type": "Monster",
+   "rarity": "BASE_COMMON",
+   "copies": 3,
+   "deck": true,
+   "author": "strezah",
+   "sig": "029ddf681e92",
+   "pic": "1bt-0-c9344d7e46f1"
+  },
+  {
+   "key": "1bw:0",
+   "id": 7100264,
+   "name": "Madjick Head",
+   "type": "Monster",
+   "rarity": "BASE_COMMON",
+   "copies": 3,
+   "deck": true,
+   "author": "strezah",
+   "sig": "d20989eed73d",
+   "note": "Each neighbor swaps its own ATK and HP. Delay buffs the same monsters, wherever they stand on your board by then.",
+   "pic": "1bw-0-7c05b492e096"
   },
   {
    "key": "177:0",

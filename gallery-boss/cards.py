@@ -254,6 +254,12 @@ IDS = {
     "1cg:0": (G + 257, "Poppup"),
     "1ch:0": (G + 258, "Plugged Berdly"),
     "1ci:0": (G + 259, "Waterfall Flower"),
+    # batch 6 (2026-12-31): strezah's five, picture-only until then
+    "1bq:0": (G + 260, "Golf Flag"),
+    "1br:0": (G + 261, "White Mage"),
+    "1bs:0": (G + 262, "Samurai Guard"),
+    "1bt:0": (G + 263, "Sporting Guard"),
+    "1bw:0": (G + 264, "Madjick Head"),
 }
 # Artifacts (quests too): same number range as the cards, never reused.
 ARTIFACTS = {
@@ -291,6 +297,10 @@ ENCHANTMENTS = {"10e:1": "gallery-fluffy-tail", "10k:0": "gallery-honey", "10p:1
                 "11y:1": "gallery-sun", "11y:2": "gallery-rain",
                 "13u:1": "gallery-coolant", "19y:5": "gallery-retirement-funds"}
 NOTES = {
+    "1bw:0": "Each neighbor swaps its own ATK and HP. Delay buffs the same monsters, wherever they stand on your board by then.",
+    "1bs:0": "Only Royal Guards with a Dust effect. The erased card's own Dust, not one it got from others.",
+    "1br:0": "You count as an ally. Cards that heal: _HEALS in cards.py (no TOKEN cards, not itself).",
+    "1bq:0": "The slot has an enchantment when its Magic triggers.",
     "1bo:0": "Buffs = its ATK and HP buffs.",
     "1bu:0": "\"You Erased\" = by one of your own cards or effects.",
     "1bv:0": "The +1/+1 and Haste are there only while it is on the board and you hold exactly 7 cards (a full hand).",
@@ -1203,13 +1213,13 @@ class FarmerShi(Monster):
 
 
 @gcard("16g:0", cost=5, attack=1, hp=7, rarity="UTY_EPIC", keywords=ARMOR | HASTE,
-       text="Armor. Haste. After this takes DMG, gain ATK equal to missing HP.")
+       text="Armor. Haste. After this takes DMG, gain ATK equal to DMG taken.")
 class BrokenAxis(Monster):
     @on_event(EntityDamagedResult)
     def on_damaged(self, res, game, **kwargs):
         if res.target_id != self.id or res.killed or self.zone is not CardZone.BOARD or res.amount <= 0:
             return None
-        return SELF.buff(attack=SELF.max_hp - SELF.hp)
+        return SELF.buff(attack=res.amount)
 
 
 @gcard("16n:0", cost=4, attack=2, hp=4, rarity="DELTARUNE_RARE", keywords=TRANSPARENCY,
@@ -3919,6 +3929,62 @@ class WaterfallFlower(Monster):
         >> fallen.erase()
         >> back.summon()
     )
+
+
+# ================================================================== batch 6 (2026-12-31)
+# "Cards that heal": their own effect heals a monster or a player. Left out: TOKEN and DT cards, White Mage itself, and cards that
+# only need or change healing (Green, Miss Mizzle, Bubble Lad). A new card that heals has to be added here by hand.
+_HEALS = [
+    "Vegetoid", "Knight Knight", "Shyren", "Mad Dummy", "Asriel", "Asriel Dreemurr", "Heal", "Water Cooler", "Pie", "Big Mouth",
+    "MTT Fountain", "Last Dream", "Dancer Mettaton", "Tree", "Soul Drain", "Clover Hydra", "Nurse Mouth", "Ponman", "Worm",
+    "Clover Head", "Goner Clam", "Shyren's Agent", "Campfire", "Rudolph", "Water Sausage", "Fireplace", "Long Sink", "Baking Queen",
+    "Totemic Guard", "Spaghetti", "Dog Cone", "Ruins Tree", "Watching Man", "Drinki", "Food Enjoyer", "Oasis", "Pancakes", "Wicabel",
+    "Mizzle", "Rockstar Susie",
+] + [_name(k) for k in ("13a:0", "13c:0", "13y:0", "14k:0", "11l:1", "14c:0", "18d:0", "194:2", "19d:0", "19u:1", "1az:0", "1bf:0")]
+
+
+def _any_of(preds):
+    """One of these, as a shallow tree (blocks allow 48 levels)."""
+    while len(preds) > 1:
+        preds = [preds[i] | preds[i + 1] if i + 1 < len(preds) else preds[i] for i in range(0, len(preds), 2)]
+    return preds[0]
+
+
+@gcard("1bq:0", cost=2, attack=2, hp=3, rarity="BASE_COMMON",
+       text="Magic: If you played this on an enchanted slot, gain +2/+1.")
+class GolfFlag(Monster):
+    magic = Check(EXISTS(SLOT_OF(SELF) & ENCHANTED_SLOT)).to(SELF.buff(attack=+2, hp=+1))
+
+
+@gcard("1br:0", cost=7, attack=6, hp=8, rarity="BASE_LEGENDARY",
+       text="Need: You healed an ally this turn. Magic: Look at 4 other random non-DT cards that heal. Choose one to add to your hand with -3 cost.")
+class WhiteMage(Monster):
+    need = EXISTS(HEALING_DONE(controller=YOU, scope=THIS_TURN))
+    magic = YOU.choose(DISCOVER(NON_TOKEN, NON_DT, _any_of([TEMPLATE_NAME == n for n in dict.fromkeys(_HEALS)]), n=4)).to(
+        CHOICE_SELECTED.buff(cost=-3) >> CHOICE_SELECTED.to_hand()
+    )
+
+
+@gcard("1bs:0", cost=8, attack=7, hp=8, rarity="BASE_COMMON", tribes=[Tribe.ROYAL_GUARD],
+       text="Magic: Look at all Dust Royal Guards in your dustpile and choose one. Erase it to trigger its Dust.")
+class SamuraiGuard(Monster):
+    magic = YOU.choose(DUSTPILE & IS_MONSTER & HAS_TRIBE(Tribe.ROYAL_GUARD) & HAS_ABILITY(DUST)).to(
+        CHOICE_SELECTED.erase() >> CHOICE_SELECTED.trigger_ability(DUST)
+    )
+
+
+@gcard("1bt:0", cost=3, attack=3, hp=3, rarity="BASE_COMMON", tribes=[Tribe.ROYAL_GUARD],
+       text="Magic and Dust: Give a random Royal Guard in your hand -1 cost.")
+class SportingGuard(Monster):
+    magic = dust = ((HAND & HAS_TRIBE(Tribe.ROYAL_GUARD)) >> RANDOM(1)).buff(cost=-1)
+
+
+@gcard("1bw:0", cost=5, attack=4, hp=4, rarity="BASE_COMMON",
+       text="Magic: Swap the ATK and HP of adjacent ally monsters. Delay: Give them +1/+1.")
+class MadjickHead(Monster):
+    swapped: Var[TargetSelector] = Var(TargetSelector)
+    magic = SetVar(var=swapped, value=ADJACENT(SELF)) >> swapped.swap_stats() >> SELF.schedule_delay_effect()
+    delay = (swapped & ALLY_MONSTERS).buff(attack=+1, hp=+1)
 
 
 # ================================================================== engine hooks (run once per session)

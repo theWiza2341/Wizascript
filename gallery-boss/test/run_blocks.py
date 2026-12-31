@@ -21,5 +21,5 @@ src = open(f'{here}/scenarios.py').read(); head = src[:src.index('# ------------
 head = head.replace("sys.path.insert(0, '/dc'); os.chdir('/dc')", '').replace("CAT = load(content_paths=[Path('/dc/custom_content')])", 'CAT = base').replace("M = next(m for m in list(sys.modules.values()) if hasattr(m, 'IDS') and hasattr(m, 'NOTES'))", '')
 tests = src[src.index('# ---------------------------------------------------------------- tests'):src.rindex("print('\\n'.join(out))")]
 exec(compile(head + tests, 'scenarios.py', 'exec'))
-for f in ('scen4a.py', 'scen4b.py', 'scen5.py'): exec(compile(open(f'{here}/{f}').read(), f, 'exec'))
+for f in ('scen4a.py', 'scen4b.py', 'scen5.py', 'scen6.py'): exec(compile(open(f'{here}/{f}').read(), f, 'exec'))
 print('\n'.join(out)); print(f"{sum(results)}/{len(results)} passed with blocks")

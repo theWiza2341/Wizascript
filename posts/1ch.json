@@ -1,0 +1,25 @@
+{
+  "id": "1ch",
+  "kind": "single",
+  "title": "Plugged Berdly",
+  "author": ":onu4head:",
+  "postedAt": 1798688666098,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Plugged Berdly",
+      "desc": "Haste. After this attacks and kills a monster, add a {Control Wire} to your hand.",
+      "cost": 6,
+      "atk": 5,
+      "hp": 5,
+      "rarity": "DELTARUNE_EPIC",
+      "tribes": [
+        {
+          "name": "PLUG",
+          "icon": "art/tribe-172dfb4325ce.png"
+        }
+      ],
+      "art": "art/1ch-0.png"
+    }
+  ]
+}

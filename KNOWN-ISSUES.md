@@ -25,6 +25,7 @@ Most of these come from the Deltacards engine. Fixes arrive by themselves, witho
 **Custom Cards**
 - Chef Ralsei - Triggering whenever a spell you own is played, not just on Shock.
 - Honeydew Vendor - Program effect triggers even when Honeydew Coffee can't be summoned on a full board.
+- Heal Prayer Kris - Doesn't actually give HP, only heals HP.
 
 ## Loading
 

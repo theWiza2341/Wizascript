@@ -8,11 +8,18 @@
     {
       "type": "Monster",
       "name": "Sporting Guard",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1bt-0-pic.png"
+      "desc": "Magic and Dust: Give a random Royal Guard in your hand -1 cost.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "BASE_COMMON",
+      "tribes": [
+        {
+          "name": "ROYAL_GUARD",
+          "icon": "art/tribe-0bed8c469e91.png"
+        }
+      ],
+      "art": "art/1bt-0-c9344d7e46f1.png"
     }
   ]
 }

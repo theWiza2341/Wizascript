@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Madjick Head",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1bw-0-pic.png"
+      "desc": "Magic: Swap the ATK and HP of adjacent ally monsters. Delay: Give them +1/+1.",
+      "cost": 5,
+      "atk": 4,
+      "hp": 4,
+      "rarity": "BASE_COMMON",
+      "art": "art/1bw-0-7c05b492e096.png"
     }
   ]
 }

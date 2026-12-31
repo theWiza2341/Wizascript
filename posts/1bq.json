@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "Golf Flag",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1bq-0-pic.png"
+      "desc": "Magic: If you played this on an enchanted slot, gain +2/+1.",
+      "cost": 2,
+      "atk": 2,
+      "hp": 3,
+      "rarity": "BASE_COMMON",
+      "art": "art/1bq-0-f50128a154f3.png"
     }
   ]
 }

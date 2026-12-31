@@ -8,11 +8,12 @@
     {
       "type": "Monster",
       "name": "White Mage",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1br-0-pic.png"
+      "desc": "Need: You healed an ally this turn. Magic: Look at 4 other random non-DT cards that heal. Choose one to add to your hand with -3 cost.",
+      "cost": 7,
+      "atk": 6,
+      "hp": 8,
+      "rarity": "BASE_LEGENDARY",
+      "art": "art/1br-0-a2e3e9bc3cc6.png"
     }
   ]
 }

@@ -8,11 +8,18 @@
     {
       "type": "Monster",
       "name": "Samurai Guard",
-      "desc": "",
-      "cost": null,
-      "atk": null,
-      "hp": null,
-      "picture": "art/1bs-0-pic.png"
+      "desc": "Magic: Look at all Dust Royal Guards in your dustpile and choose one. Erase it to trigger its Dust.",
+      "cost": 8,
+      "atk": 7,
+      "hp": 8,
+      "rarity": "BASE_COMMON",
+      "tribes": [
+        {
+          "name": "ROYAL_GUARD",
+          "icon": "art/tribe-0bed8c469e91.png"
+        }
+      ],
+      "art": "art/1bs-0-b3e989c5397a.png"
     }
   ]
 }

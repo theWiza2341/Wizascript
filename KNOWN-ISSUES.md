@@ -20,6 +20,7 @@ Most of these come from the Deltacards engine. Fixes arrive by themselves, witho
 - Sad Customer - Not working at all?
 - Snowman - Does not remove itself at base 1 hp.
 - Librarian - Does not reduce the cost of drawn cards by 1.
+- Miss Mizzle - Aura effect doesn't seem to be affecting Candy.
   
 **Custom Cards**
 - Chef Ralsei - Triggering whenever a spell you own is played, not just on Shock.

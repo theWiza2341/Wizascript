@@ -1,0 +1,22 @@
+{
+  "id": "1cn",
+  "kind": "set",
+  "title": "Warrent",
+  "author": "bagels5899",
+  "postedAt": 1798750194708,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Warrent",
+      "desc": "",
+      "cost": null,
+      "picture": "art/1cn-0-pic.png"
+    },
+    {
+      "type": "Enchantment",
+      "name": "Delicate Flowers",
+      "desc": "",
+      "picture": "art/1cn-1-pic.png"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "1cp",
+  "kind": "single",
+  "title": "You'll never leave!",
+  "author": "bagels5899",
+  "postedAt": 1798750194708,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "You'll never leave!",
+      "desc": "",
+      "cost": null,
+      "picture": "art/1cp-0-pic.png"
+    }
+  ]
+}

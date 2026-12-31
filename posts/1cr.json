@@ -1,0 +1,16 @@
+{
+  "id": "1cr",
+  "kind": "single",
+  "title": "Violet Tactics",
+  "author": "bagels5899",
+  "postedAt": 1798750194708,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Violet Tactics",
+      "desc": "",
+      "cost": null,
+      "picture": "art/1cr-0-pic.png"
+    }
+  ]
+}

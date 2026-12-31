@@ -1,0 +1,16 @@
+{
+  "id": "1co",
+  "kind": "single",
+  "title": "Royal Treatment",
+  "author": "bagels5899",
+  "postedAt": 1798750194708,
+  "parts": [
+    {
+      "type": "Spell",
+      "name": "Royal Treatment",
+      "desc": "",
+      "cost": null,
+      "picture": "art/1co-0-pic.png"
+    }
+  ]
+}

@@ -8,7 +8,7 @@
     {
       "type": "Monster",
       "name": "Broken Axis",
-      "desc": "Armor. Haste. After this takes DMG, gain ATK equal to missing HP.",
+      "desc": "Armor. Haste. After this takes DMG, gain ATK equal to DMG taken.",
       "cost": 5,
       "atk": 1,
       "hp": 7,

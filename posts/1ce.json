@@ -1,0 +1,19 @@
+{
+  "id": "1ce",
+  "kind": "single",
+  "title": "Dancing Santa",
+  "author": ":onu4head:",
+  "postedAt": 1798685498740,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Dancing Santa",
+      "desc": "Taunt. This can't attack while you have 1+ G.",
+      "cost": 4,
+      "atk": 3,
+      "hp": 7,
+      "rarity": "DELTARUNE_COMMON",
+      "art": "art/1ce-0.png"
+    }
+  ]
+}

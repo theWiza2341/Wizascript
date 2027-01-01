@@ -1,0 +1,25 @@
+{
+  "id": "1cw",
+  "kind": "set",
+  "title": "Frozen Over",
+  "author": "bagels5899",
+  "postedAt": 1798833845692,
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Winter",
+      "desc": "While this 1+ counters ALL cards wherever they are have +1 cost. Turn end: Lose 1 counter.",
+      "rarity": "TOKEN",
+      "art": "art/1cw-0.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Frozen Over",
+      "desc": "Equip _Winter_ and give it 4 counters.",
+      "cost": 8,
+      "rarity": "DELTARUNE_EPIC",
+      "soul": "PATIENCE",
+      "art": "art/1cw-1.png"
+    }
+  ]
+}

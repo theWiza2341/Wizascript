@@ -115,7 +115,7 @@
   "1011": {
    "contentId": "03772917-cd53-5f67-b51e-351ddb3be506",
    "fromPython": true,
-   "hash": "61c4a9c42354",
+   "hash": "a9da115efcf1",
    "kind": "monster",
    "loose": false,
    "name": "Hermit"
@@ -155,7 +155,7 @@
   "1026": {
    "contentId": "9f3a0e81-ce9d-5330-9885-1bf64564004d",
    "fromPython": false,
-   "hash": "73f3d54962eb",
+   "hash": "b87dbb34033c",
    "kind": "monster",
    "loose": false,
    "name": "Titan Hand"
@@ -223,6 +223,46 @@
    "kind": "monster",
    "loose": false,
    "name": "Muttler Tombstone"
+  },
+  "1034": {
+   "contentId": "32dc1308-87a3-5489-bd53-476d4cc22065",
+   "fromPython": false,
+   "hash": "f49ec5cfe617",
+   "kind": "monster",
+   "loose": false,
+   "name": "Chalkboard"
+  },
+  "1035": {
+   "contentId": "ed643d4d-8b83-58f1-9d73-2bc08e3cff14",
+   "fromPython": false,
+   "hash": "2aac24c56a5f",
+   "kind": "monster",
+   "loose": false,
+   "name": "Corn Picture"
+  },
+  "1036": {
+   "contentId": "16597279-a55f-55e3-a82d-85f924bc7b47",
+   "fromPython": false,
+   "hash": "90906aeae3c0",
+   "kind": "monster",
+   "loose": false,
+   "name": "Doge"
+  },
+  "1037": {
+   "contentId": "b6285a71-7f27-5628-8d08-2f97a1cc46d7",
+   "fromPython": true,
+   "hash": "cca48d7d8004",
+   "kind": "monster",
+   "loose": false,
+   "name": "Jandroid"
+  },
+  "1038": {
+   "contentId": "22d3fdc8-eca3-5cae-b081-d5b201b3c800",
+   "fromPython": false,
+   "hash": "2bebcbd8d155",
+   "kind": "monster",
+   "loose": false,
+   "name": "Rosa"
   },
   "104": {
    "contentId": "8013c434-71d6-5570-9616-4fab188978b4",
@@ -867,7 +907,7 @@
   "185": {
    "contentId": "e7853b72-b77c-5061-93a1-47de57428b24",
    "fromPython": false,
-   "hash": "cdc1e57b25e8",
+   "hash": "d03b972438db",
    "kind": "monster",
    "loose": false,
    "name": "Librarian"
@@ -1195,7 +1235,7 @@
   "24": {
    "contentId": "2d0f65ae-0de0-55a6-920c-9ebc4e278cca",
    "fromPython": false,
-   "hash": "fb1119b2419f",
+   "hash": "4f39780185c4",
    "kind": "monster",
    "loose": false,
    "name": "Final Froggit"
@@ -1403,7 +1443,7 @@
   "263": {
    "contentId": "248a607b-5a21-5623-8642-4ef18a3bb255",
    "fromPython": true,
-   "hash": "db180d02ab6b",
+   "hash": "771c6dffc954",
    "kind": "monster",
    "loose": false,
    "name": "Kris"
@@ -1603,7 +1643,7 @@
   "290": {
    "contentId": "59425133-d929-54a9-9f44-62d46760df30",
    "fromPython": false,
-   "hash": "485061d2f0de",
+   "hash": "df15feb5a76c",
    "kind": "monster",
    "loose": false,
    "name": "Snowy"
@@ -1755,7 +1795,7 @@
   "31": {
    "contentId": "ccd6be91-3550-5667-aa7d-6f14009b9e5b",
    "fromPython": false,
-   "hash": "c1687d8d397f",
+   "hash": "0817bc399197",
    "kind": "monster",
    "loose": false,
    "name": "Snowman"
@@ -1835,7 +1875,7 @@
   "32": {
    "contentId": "39c86256-0809-5b18-97ff-631b547a0134",
    "fromPython": false,
-   "hash": "61ec5fad193d",
+   "hash": "a5b3cc23a227",
    "kind": "monster",
    "loose": false,
    "name": "Memory Head"
@@ -2011,7 +2051,7 @@
   "37": {
    "contentId": "f4dfbd7c-2f62-57a0-b3ec-c4f3ce4ac591",
    "fromPython": false,
-   "hash": "f9e2c9d35852",
+   "hash": "5ed35f4d7248",
    "kind": "monster",
    "loose": false,
    "name": "Moldessa"
@@ -2075,7 +2115,7 @@
   "384": {
    "contentId": "9c0f0a07-1b26-5945-a27e-2468fdf4f139",
    "fromPython": false,
-   "hash": "2d7160a9c1c4",
+   "hash": "9b0cf57be4a8",
    "kind": "monster",
    "loose": false,
    "name": "Clover Head"
@@ -2147,7 +2187,7 @@
   "394": {
    "contentId": "c7fed046-4ffd-5b94-8022-1b76c9675adf",
    "fromPython": false,
-   "hash": "35d71e1fdb30",
+   "hash": "b958c1aefc6e",
    "kind": "monster",
    "loose": false,
    "name": "Mister Elegance"
@@ -2291,7 +2331,7 @@
   "412": {
    "contentId": "8f3545a3-21ff-52bb-8bc8-b57c72051175",
    "fromPython": false,
-   "hash": "9cb4ba7a9d74",
+   "hash": "daabfd03fe05",
    "kind": "monster",
    "loose": false,
    "name": "Evil Blueprints"
@@ -3019,7 +3059,7 @@
   "499": {
    "contentId": "9c31ef27-67d9-57d9-87ef-4d875eab76fc",
    "fromPython": false,
-   "hash": "2e4c88188032",
+   "hash": "684325d5e472",
    "kind": "monster",
    "loose": false,
    "name": "Anime Sword"
@@ -3307,7 +3347,7 @@
   "530": {
    "contentId": "68ff4320-3546-5f1f-8bf7-0f9eb8c00645",
    "fromPython": true,
-   "hash": "a86bb05799dc",
+   "hash": "d59c0dd4bda2",
    "kind": "monster",
    "loose": false,
    "name": "Piranhas"
@@ -3451,7 +3491,7 @@
   "547": {
    "contentId": "b57576a6-38fd-5ff9-a00f-968df7a74324",
    "fromPython": false,
-   "hash": "a380b3194134",
+   "hash": "6d777ff46692",
    "kind": "monster",
    "loose": false,
    "name": "Magic Lantern"
@@ -3715,7 +3755,7 @@
   "580": {
    "contentId": "eba193e1-66e8-5157-8c43-be11bbc02dc0",
    "fromPython": false,
-   "hash": "ef6758f082a2",
+   "hash": "0dda68b3cc7d",
    "kind": "monster",
    "loose": false,
    "name": "Totemic Guard"
@@ -4099,7 +4139,7 @@
   "626": {
    "contentId": "7a2fe188-9e43-5cd5-97e6-4e82b5933299",
    "fromPython": false,
-   "hash": "e1aa891f1ab1",
+   "hash": "a07dd746daed",
    "kind": "monster",
    "loose": false,
    "name": "Tasque Manager"
@@ -4640,6 +4680,14 @@
    "loose": false,
    "name": "Werewerewire"
   },
+  "688": {
+   "contentId": "8b786dc5-f341-523c-a8f1-4629033a3ab4",
+   "fromPython": false,
+   "hash": "5ffeaae6f19e",
+   "kind": "monster",
+   "loose": false,
+   "name": "Ultimathrash"
+  },
   "689": {
    "contentId": "2f59fc27-f11f-5883-9b7b-78323b78e3c7",
    "fromPython": false,
@@ -4843,7 +4891,7 @@
   "710": {
    "contentId": "570499e0-b1ce-5c3e-8fd4-47d98649f516",
    "fromPython": false,
-   "hash": "046c5beffa45",
+   "hash": "0e3a365b16b5",
    "kind": "monster",
    "loose": false,
    "name": "Snoelle"
@@ -5259,7 +5307,7 @@
   "758": {
    "contentId": "aaa68450-2f78-5039-8be6-c951d394efb1",
    "fromPython": false,
-   "hash": "cccfe0c36d66",
+   "hash": "a8e7fdce597d",
    "kind": "monster",
    "loose": false,
    "name": "Broken NEO"
@@ -5467,7 +5515,7 @@
   "782": {
    "contentId": "83cf5363-de2c-5896-aa32-e1fb7f5639c4",
    "fromPython": false,
-   "hash": "126f717838fa",
+   "hash": "9dc9db9c4462",
    "kind": "monster",
    "loose": true,
    "name": "Teacher Alphys"
@@ -5499,7 +5547,7 @@
   "786": {
    "contentId": "820d7616-8d06-50fc-b9f2-74cc8978aa4f",
    "fromPython": false,
-   "hash": "78c58a2f19bf",
+   "hash": "b3688096b7c9",
    "kind": "monster",
    "loose": false,
    "name": "Dusty Chest"
@@ -6155,7 +6203,7 @@
   "861": {
    "contentId": "663515a9-72cf-5bfa-a726-92182443f2db",
    "fromPython": false,
-   "hash": "13a975d693f2",
+   "hash": "c6f9b7f83335",
    "kind": "spell",
    "loose": false,
    "name": "Oasis"
@@ -6315,7 +6363,7 @@
   "880": {
    "contentId": "7d0eec3d-ceda-5a0e-a133-b55c4e1ecb14",
    "fromPython": false,
-   "hash": "521bf2da43f1",
+   "hash": "416ac808a1bc",
    "kind": "monster",
    "loose": false,
    "name": "Martlet"
@@ -6611,7 +6659,7 @@
   "916": {
    "contentId": "bcd1ca64-9ecf-50b8-993c-0cdc28272917",
    "fromPython": false,
-   "hash": "9a7cf8d9e4e9",
+   "hash": "5e8734822271",
    "kind": "spell",
    "loose": false,
    "name": "Food Stack"
@@ -6851,7 +6899,7 @@
   "948": {
    "contentId": "207a9ad1-78e1-5d08-9e3e-0db2ef6d9acd",
    "fromPython": false,
-   "hash": "8f65fb83a744",
+   "hash": "05c827a1acf3",
    "kind": "monster",
    "loose": false,
    "name": "Blackjack"
@@ -6955,7 +7003,7 @@
   "960": {
    "contentId": "04c19816-bae5-52ca-8e94-7adbf8899dfe",
    "fromPython": true,
-   "hash": "4ad901416247",
+   "hash": "ddcd5eb73486",
    "kind": "monster",
    "loose": false,
    "name": "Shinobeetle"
@@ -7091,7 +7139,7 @@
   "976": {
    "contentId": "56201ffd-9c5a-5aee-b2e6-8b088f51e0a7",
    "fromPython": false,
-   "hash": "264d8ab5c6a8",
+   "hash": "2c2dfc31df6b",
    "kind": "monster",
    "loose": false,
    "name": "Leafling"
@@ -7451,7 +7499,7 @@
   "a:36": {
    "contentId": "3aa1a2f5-eb3a-5b2f-bc60-25a5bf6d5903",
    "fromPython": true,
-   "hash": "fc2fb1f82a98",
+   "hash": "faee834968cf",
    "kind": "artifact",
    "loose": false,
    "name": "Evil Plan"
@@ -7495,14 +7543,6 @@
    "kind": "artifact",
    "loose": false,
    "name": "Blue Ribbon"
-  },
-  "a:43": {
-   "contentId": "5c83d8b4-5def-59d0-914a-7eb08727a461",
-   "fromPython": true,
-   "hash": "3991dc534c07",
-   "kind": "artifact",
-   "loose": true,
-   "name": "Ultimate Fusion"
   },
   "a:44": {
    "contentId": "bb93468c-4c16-503c-9d85-448b99b167d1",
@@ -7851,7 +7891,7 @@
   "a:91": {
    "contentId": "f2c89f94-be6b-590d-bbe3-0d85b1809d16",
    "fromPython": true,
-   "hash": "801e5973e763",
+   "hash": "d4ef94d31595",
    "kind": "artifact",
    "loose": false,
    "name": "Blade Prophecy"
@@ -7859,7 +7899,7 @@
   "a:92": {
    "contentId": "5567a879-e8e7-55e4-8f9c-8c31ee12e045",
    "fromPython": true,
-   "hash": "aae7edfea290",
+   "hash": "4f7915952c99",
    "kind": "artifact",
    "loose": false,
    "name": "Roots Prophecy"
@@ -7867,7 +7907,7 @@
   "a:93": {
    "contentId": "19635852-e94e-5ab0-a95c-4d49e71b6a2d",
    "fromPython": true,
-   "hash": "b1129e9d592a",
+   "hash": "12e2d763025f",
    "kind": "artifact",
    "loose": false,
    "name": "Lancer Prophecy"
@@ -7875,7 +7915,7 @@
   "a:94": {
    "contentId": "bd611237-ec93-5629-a750-15ae58626047",
    "fromPython": true,
-   "hash": "32fdbf737ea1",
+   "hash": "d33cfe503542",
    "kind": "artifact",
    "loose": false,
    "name": "Heroes Prophecy"
@@ -8018,10 +8058,10 @@
   }
  },
  "meta": {
-  "converted": 1002,
-  "engine": "rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae",
-  "liveData": "2026-12-18T02:21:52.536Z",
-  "notConverted": 0,
+  "converted": 1007,
+  "engine": "dc-update 44cfbf6+c9bf11a6",
+  "liveData": "2027-01-01T16:01:39.690Z",
+  "notConverted": 1,
   "packs": [
    "pack-01.json",
    "pack-02.json",

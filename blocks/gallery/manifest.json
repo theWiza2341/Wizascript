@@ -788,7 +788,7 @@
    "hash": "3f2f84dfba2f",
    "kind": "monster",
    "loose": false,
-   "name": "Jandroid"
+   "name": "Jandroid​"
   },
   "g:141:0": {
    "art": "141-0",
@@ -858,7 +858,7 @@
    "hash": "56d128be43a0",
    "kind": "monster",
    "loose": false,
-   "name": "Rosa"
+   "name": "Rosa​"
   },
   "g:14c:0": {
    "art": "14c-0",
@@ -2810,8 +2810,8 @@
    "fe9284a7-1dd4-5d86-8b89-974d0c0c5fd7": "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/art/19u-0.png"
   },
   "converted": 255,
-  "engine": "rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae",
-  "liveData": "2026-12-18T02:21:52.536Z",
+  "engine": "dc-update 44cfbf6+c9bf11a6",
+  "liveData": "2027-01-01T16:01:39.690Z",
   "notConverted": 0,
   "packs": [
    "pack-01.json",

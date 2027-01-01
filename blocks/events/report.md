@@ -1,7 +1,7 @@
 # Blocks export: Story and event pieces
 
-- Engine: `rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae`
-- Card data: 2026-12-18T02:21:52.536Z
+- Engine: `dc-update 44cfbf6+c9bf11a6`
+- Card data: 2027-01-01T16:01:39.690Z
 - Converted to blocks: **32**; not converted: **0**
 - Builds over the engine (after the sets before it): yes
 

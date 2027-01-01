@@ -112,10 +112,10 @@ class Piranhas(Monster):
         condition=EVENT.matches(EVENT.attacker_id == SELF.id, EVENT.defender_dead, EXISTS(EVENT.select('defender') & IS_MONSTER)),
         effect=(
             Check(EXISTS(ENEMY_MONSTERS)).to(
-                (ENEMY_MONSTERS >> RANDOM(1)).hit(1).store_result(bite)
+                (ENEMY_MONSTERS >> MIN(HP)).hit(1).store_result(bite)
                 >> W.CappedWhile(
                     EXISTS(ENEMY_MONSTERS) & (TOTAL(bite, 'killed') > 0),
-                    (ENEMY_MONSTERS >> RANDOM(1)).hit(1).store_result(bite),
+                    (ENEMY_MONSTERS >> MIN(HP)).hit(1).store_result(bite),
                 )
             )
         ),
@@ -170,18 +170,18 @@ class Freedom(Artifact):
 
 @port('LancerProphecy')
 class LancerProphecy(QuestArtifact):
+    red_flower: Var[Card] = Var(Card)
     on_spell_cast = on_event(
         SpellCastResult,
         condition=EVENT.matches(
             EXISTS(RESOLVE_ENTITY(EVENT.player_id) & YOU),
-            DETAIL(EVENT.select('card'), 'printedCost') >= 1,
             # the first time you cast this spell this game (this one included)
             COUNT(HistorySelector(SpellCastResult, player=YOU) & (TEMPLATE_ID == ATTR(EVENT.select('card'), 'template_id'))) == 1,
         ),
         effect=(
             SELF.update_artifact_counter(+1)
             >> Check(SELF.counter >= SELF.quest_goal).to(
-                ((HAND & (COST == MAXVAL(HAND, COST))) >> RANDOM(1)).buff(cost=-6)
+                For(2, SetVar(var=red_flower, value=GENERATE_CARD("Red Flower")) >> red_flower.buff(attack=+1, hp=+1) >> red_flower.summon())
                 >> SELF.toggle_artifact(False)
             )
         ),
@@ -410,7 +410,7 @@ class RootsProphecy(QuestArtifact):
         # Mid Season 125: damage to a player counts double
         effect=SELF.update_artifact_counter(LEAST((EVENT.amount - EVENT.excess_damage) * (1 + COUNT(EVENT.select('target') & ALL_PLAYERS)),
                                                   SELF.quest_goal - SELF.counter))
-        >> Check(SELF.counter >= SELF.quest_goal).to((HAND & IS_MONSTER).add_keyword(HASTE) >> SELF.toggle_artifact(False)))
+        >> Check(SELF.counter >= SELF.quest_goal).to(GENERATE_CARD("Final Pack").to_hand() * 2 >> SELF.toggle_artifact(False)))
 
 
 @port('TheDragon')
@@ -528,12 +528,14 @@ if W is not None and hasattr(W, 'PrintedKeywordPredicate'):
     @port('BladeProphecy')
     class BladeProphecy(QuestArtifact):
         reward_cards: Var[TargetSelector] = Var(TargetSelector)
+        last_attack_turn: StateVar[int | None] = StateVar(default=None)
         on_attack_resolved = on_event(AttackResolvedResult, condition=EVENT.matches(
             EXISTS(RESOLVE_ENTITY(EVENT.attacker_id) & IS_MONSTER & (_CAND('controller') == SELF.controller_id) & ~_PKW(CHARGE)),
             EXISTS(RESOLVE_ENTITY(EVENT.defender_id) & OPPONENT)),
-            effect=SELF.update_artifact_counter(+1) >> Check(SELF.counter >= SELF.quest_goal).to(
-                SetVar(var=reward_cards, value=(CARD_LIBRARY & IS_SPELL & NON_TOKEN) >> RANDOM(3) >> GENERATE_CARD())
-                >> reward_cards.buff(cost=-2) >> reward_cards.to_hand() >> SELF.toggle_artifact(False)))
+            effect=Check(last_attack_turn != YOU.turn).to(SetEntityState(state_var=last_attack_turn, value=YOU.turn)
+                >> SELF.update_artifact_counter(+1) >> Check(SELF.counter >= SELF.quest_goal).to(
+                SetVar(var=reward_cards, value=(CARD_LIBRARY & IS_SPELL & NON_TOKEN & (COST >= 3)) >> RANDOM(3) >> GENERATE_CARD())
+                >> reward_cards.buff(cost=-2) >> reward_cards.to_hand() >> SELF.toggle_artifact(False))))
 
 
 @port('CrossBomb')
@@ -920,7 +922,7 @@ KEEP = {
     'SavePoint': ('game_start', 'magic'), 'TheShadowMantle': ('shock',), 'TheBadGuy': ('spade', 'turn_end'), 'GalleryLancer': ('game_start',),
     'GalleryHymn': ('magic',),'MadDummy': ('iter_modifiers',), 'EchoFish': ('targets',), 'Seam': ('magic',), 'Freedom': ('turn_start',),
         'TheHeroine': ('magic',), 'Ralsei': ('game_start',), 'KillerCook': ('dust',), 'WaterfallSign': ('dust',),
-        'EvilPlan': ('game_start',), 'Science': ('game_start', 'turn_start', 'generated_card'),
+        'EvilPlan': (), 'Hermit': ('need',), 'Science': ('game_start', 'turn_start', 'generated_card'),
         'UltimateFusion': ('turn_start', 'turn_end', '_thrashing_parts')}
 
 
@@ -982,7 +984,7 @@ ORIGIN = {
 SOURCE = {
     'EchoFish': {'e81c0f53ef7d'},  # Mid Season 125 / PR #12
     'TemmieStatue': {'48e17d0950ea'},  # Mid Season 125 / PR #12
-    'BladeProphecy': {'7d935fe26f2d'},  # Mid Season 125 / PR #12
+    'BladeProphecy': {'7c97b5e9cbf8'},  # Mid Season 125 / PR #12
     'CrossBomb': {'68a0af29f9c1'},  # Mid Season 125 / PR #12
     'RudeBuster': {'fa8aab7f3dc9'},  # Mid Season 125 / PR #12
     'MadDummy': {'4e28e84eecf1'},  # Mid Season 125 version (Deltacards PR #12)
@@ -990,10 +992,10 @@ SOURCE = {
     'CoolBone': {'e9a59dce9527'},
     'Seam': {'4a4d14944d17'},
     'SpikeBand': {'bd5b9b9d7dc0'},
-    'Piranhas': {'74c72a885088'},
+    'Piranhas': {'66a4f65568c0'},
     'BlowingRabbick': {'398df2a3c77d'},
     'Freedom': {'5ba8160c4a59'},
-    'LancerProphecy': {'f0b64fd8f61c'},
+    'LancerProphecy': {'cefe33aeee24'},
     'UltimateFusion': {'c4000ed31f3f', '2a6b878336ee'},  # + the TOKEN rarity fix (same code)
     'Collection': {'4d10efd08f02'},
     'GersonsHammer': {'d3131fcd6a9a'},
@@ -1004,13 +1006,13 @@ SOURCE = {
     'WaterfallSign': {'25197c7f7569'},
     'RaincoatSpider': {'fd38af7b7fbb'},
     'Axis': {'594b026cee49'},
-    'Hermit': {'0b61bdabcd1e'},  # Mid Season 125 version (Deltacards PR #12)
+    'Hermit': {'8ab7d4afdc19'},  # Mid Season 125 version (Deltacards PR #12)
     'SilverWatch': {'7d7580c16112'},
-    'EvilPlan': {'9e66d1ea5b38'},
+    'EvilPlan': {'723b01606a53'},
     'Science': {'3ec9314a5522'},
     'DarkFountain': {'ffcd6ffda29c'},
     'GoldWidow': {'c70c3a041989'},  # Mid Season 125 version (Deltacards PR #12)
-    'RootsProphecy': {'182db2659ed6'},  # Mid Season 125 version (Deltacards PR #12)
+    'RootsProphecy': {'1e244567371a'},  # Mid Season 125 version (Deltacards PR #12)
     'TheDragon': {'1b62b84297b9'},  # Mid Season 125 version (Deltacards PR #12)
     'TheFinalTragedy': {'8d214eebe4fc'},
     'PhotoShoot': {'797be1c567e6'},

@@ -259,9 +259,9 @@
  },
  "meta": {
   "converted": 32,
-  "engine": "rashidsh/deltacards@3f79412d417a1e27fad41082278fa8efbd0601ae",
+  "engine": "dc-update 44cfbf6+c9bf11a6",
   "eventsLoaded": true,
-  "liveData": "2026-12-18T02:21:52.536Z",
+  "liveData": "2027-01-01T16:01:39.690Z",
   "notConverted": 0,
   "packs": [
    "pack-01.json"

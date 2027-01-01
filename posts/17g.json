@@ -8,7 +8,7 @@
     {
       "type": "Monster",
       "name": "Singer Pink",
-      "desc": "Magic: Catch a non-DT monster in your hand. Fill your board with {Cheering Dummies}.\nDust: Release it to your hand with it's ATK and HP halved.",
+      "desc": "Magic: Catch a non-DT monster in your hand. \nDelay: Fill your board with {Cheering Dummies}.\nDust: Release it to your hand with it's ATK and HP halved.",
       "cost": 8,
       "atk": 4,
       "hp": 5,

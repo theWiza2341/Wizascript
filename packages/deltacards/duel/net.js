@@ -163,8 +163,8 @@ async function take(W, path, body) {
 }
 // "Let Others Watch My Deltacards Matches" (Deltacards tab). A match can be watched when both players have it on (Worker 1.32.2).
 export const watchable = () => storedOn('deltacards.duel.watch', true);
-// title (and password): a game room in everyone's list. Without: a match for whoever has the link.
-export const openMatch = (W, bundle, look, altgen, title, password) => take(W, '/v1/duel/open', { bundle, look, altgen, watch: watchable(), title, password: password || undefined });
+// room (and password): a game room in everyone's list, which the server calls after its host. Without: a match for whoever has the link.
+export const openMatch = (W, bundle, look, altgen, room, password) => take(W, '/v1/duel/open', { bundle, look, altgen, watch: watchable(), title: room ? 'room' : undefined, password: password || undefined });
 export const joinMatch = (W, room, bundle, look, password) => take(W, '/v1/duel/join', { room, bundle, look, watch: watchable(), password: password || undefined });
 // pvp: { blocked, allow }, what you searched with (brokePromise)
 export const takeSeat = (room, token, pvp) => { try { sessionStorage.setItem(KEY(room), token); if (pvp) sessionStorage.setItem(`${KEY(room)}.pvp`, JSON.stringify(pvp)); } catch (e) { /* asked for a deck instead */ } };

@@ -189,7 +189,7 @@ const GUIDES = {
       '<b>✓ Check card</b> asks the engine. <b>▶ Test my Card</b> plays your cards against a CPU in a new tab, and the blocks light up as they run.',
       'Your cards are kept in this browser. <b>☰</b> has share codes, templates and earlier versions, <b>🎨</b> changes the colours. Double-click <b>Delete</b> to delete the open card.'
     ].concat(settingOn("deltacards.editor.advanced", false) ? [
-      '<b>Mode: Advanced</b> writes cards in Deltacards Python. Cards that can be blocks become normal cards; the rest stay single player.'
+      '<b>Mode: Advanced</b> writes cards in Deltacards Python. Cards that can be blocks become normal cards. The rest can\'t be played in any match.'
     ] : [])
   },
   dcPvp: {

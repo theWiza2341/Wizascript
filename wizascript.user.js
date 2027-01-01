@@ -12398,7 +12398,7 @@ def _blueprint_choice(ctx):
     return r;
   }
   var watchable = () => storedOn("deltacards.duel.watch", true);
-  var openMatch = (W, bundle, look2, altgen, title, password) => take(W, "/v1/duel/open", { bundle, look: look2, altgen, watch: watchable(), title, password: password || void 0 });
+  var openMatch = (W, bundle, look2, altgen, room, password) => take(W, "/v1/duel/open", { bundle, look: look2, altgen, watch: watchable(), title: room ? "room" : void 0, password: password || void 0 });
   var joinMatch = (W, room, bundle, look2, password) => take(W, "/v1/duel/join", { room, bundle, look: look2, watch: watchable(), password: password || void 0 });
   var takeSeat = (room, token, pvp) => {
     try {
@@ -12763,10 +12763,9 @@ def _blueprint_choice(ctx):
       version: VERSION2,
       log,
       debug: false,
-      status: () => ({ stage, engine: engineId, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
-      // Console/dev only: run Python in this match's engine (e.g. to try a boss dialogue line).
-      python: (code) => py ? py.runPython(String(code)) : void 0
+      status: () => ({ stage, engine: engineId, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) })
     };
+    if (bossId === "gallerytest") api.python = (code) => py ? py.runPython(String(code)) : void 0;
     W.wzBoss = api;
     let stage = "starting";
     let engineReady = false;
@@ -14947,7 +14946,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, " "), image: l.banner };
           looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o;
         });
-        const files = ["b36a5c71f120", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
+        const files = ["a6fd5ab9d696", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
         const r = JSON.parse(call2("wz_duel_start", JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, random: random ? { pool: random.pool, ids: random.records.filter((r2) => r2.wzRandom).map((r2) => r2.contentId) } : null, watch: s.watch, waits: matchWaits("uc"), files })));
         call2("wz_set_looks", JSON.stringify(looks));
         mineAt.set(0, r.hash);
@@ -16773,7 +16772,7 @@ Most of this comes with one new switch: **Enable Deltacards** (General tab).
 
 ### New
 - **Deltacards Decks:** build decks with custom cards. Press **DC** on the Decks page. Your real decks are never changed.
-- **200 Card Gallery cards** can be played, with their own spells, artifacts and a new soul, **Switch**. More arrive by themselves.
+- **205 Card Gallery cards** can be played, with their own spells, artifacts and a new soul, **Switch**. More arrive by themselves.
 - **Blacklist:** don't like a gallery card? Blacklist it in the gallery, on Crafting, or after a match.
 - **Deltacards PvP:** a button on the Play page finds you a random opponent. The search goes on in the background while you browse the site.
 - **Deltacards rooms:** on the Custom page, create a game with the type **DELTACARDS**. You can also play as a boss. Other players can watch.
@@ -19703,7 +19702,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
         "<b>\u2713 Check card</b> asks the engine. <b>\u25B6 Test my Card</b> plays your cards against a CPU in a new tab, and the blocks light up as they run.",
         "Your cards are kept in this browser. <b>\u2630</b> has share codes, templates and earlier versions, <b>\u{1F3A8}</b> changes the colours. Double-click <b>Delete</b> to delete the open card."
       ].concat(settingOn("deltacards.editor.advanced", false) ? [
-        "<b>Mode: Advanced</b> writes cards in Deltacards Python. Cards that can be blocks become normal cards; the rest stay single player."
+        "<b>Mode: Advanced</b> writes cards in Deltacards Python. Cards that can be blocks become normal cards. The rest can't be played in any match."
       ] : [])
     },
     dcPvp: {
@@ -42899,7 +42898,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     const edits = JSON.stringify(poolEdits(view2, asPosted(view2, index)));
     let h2 = 0;
     for (const c of edits === "{}" ? "" : edits) h2 = Math.imul(h2, 31) + c.charCodeAt(0) >>> 0;
-    return ["b36a5c71f120", engine.id, view2.built || 0, h2].join(".");
+    return ["a6fd5ab9d696", engine.id, view2.built || 0, h2].join(".");
   }
   async function deckMark(W2, refText) {
     const ref = parseRef(refText);
@@ -42935,7 +42934,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     return r;
   }
   var watchable = () => storedOn("deltacards.duel.watch", true);
-  var openMatch = (W2, bundle, look, altgen, title, password) => take(W2, "/v1/duel/open", { bundle, look, altgen, watch: watchable(), title, password: password || void 0 });
+  var openMatch = (W2, bundle, look, altgen, room, password) => take(W2, "/v1/duel/open", { bundle, look, altgen, watch: watchable(), title: room ? "room" : void 0, password: password || void 0 });
   var joinMatch = (W2, room, bundle, look, password) => take(W2, "/v1/duel/join", { room, bundle, look, watch: watchable(), password: password || void 0 });
   var takeSeat = (room, token2, pvp) => {
     try {
@@ -43049,6 +43048,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
   var ALT_NOTE = "Except cards on either player's Blacklist. Off: only the game's own cards";
   var WATCH = "Others can watch";
   var WATCH_NOTE = "A setting on Wizascript's Deltacards tab. Both players have to allow it.";
+  var roomName = (host2) => `${host2}'s room`;
   var el6 = (tag, attrs = {}, ...kids) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
@@ -43075,7 +43075,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         ev.preventDefault();
         askJoin(g);
       });
-      return el6("tr", { class: "wz-duel-row", "data-room": g.id }, ...[g.title, isBoss(g.boss) ? el6("span", {}, TYPE2, el6("br"), "vs ", bossLabel(g.boss)) : TYPE2, g.owner, `${g.n}/2`, g.locked ? t2("lobby-yes", "YES") : t2("lobby-no", "NO"), join3].map((x) => el6("td", {}, x)));
+      return el6("tr", { class: "wz-duel-row", "data-room": g.id }, ...[roomName(g.owner), isBoss(g.boss) ? el6("span", {}, TYPE2, el6("br"), "vs ", bossLabel(g.boss)) : TYPE2, g.owner, `${g.n}/2`, g.locked ? t2("lobby-yes", "YES") : t2("lobby-no", "NO"), join3].map((x) => el6("td", {}, x)));
     }
     function draw2() {
       const rows2 = [...table.querySelectorAll("tr")];
@@ -43192,6 +43192,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         if (localStorage.getItem(TYPE_KEY) === TYPE2) type.value = TYPE2;
       } catch (e) {
       }
+      const named2 = [name.previousElementSibling, name, name.nextElementSibling].filter((n) => n && (n === name || /^(P|BR|LABEL)$/.test(n.tagName)));
       let deck = null;
       const alt = checkbox("wz-duel-alt", true);
       const more = el6("div", { id: "wz-duel-more" });
@@ -43200,7 +43201,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
           deck = deckPicker("wz-duel-deck");
           more.append(el6("br"), el6("p", {}, "Deck : "), deck.sel, el6("label", { style: "font-weight:normal;margin:14px 0 0", title: ALT_NOTE }, alt, ALT), deck.err);
         }
-        more.style.display = type.value === TYPE2 ? "" : "none";
+        const ours = type.value === TYPE2;
+        more.style.display = ours ? "" : "none";
+        for (const n of named2) n.style.display = ours ? "none" : "";
       };
       type.addEventListener("change", () => {
         try {
@@ -43218,15 +43221,10 @@ ${main.outerHTML.slice(0, 6e4)}`);
         if (type.value !== TYPE2 || !buttons2[0] || !buttons2[0].contains(ev.target)) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        const title = name.value.trim();
-        if (!title) {
-          name.focus();
-          return;
-        }
         if (deck.sel.disabled) return;
         const ok = await run(deck.err, async () => {
           const ref = deck.sel.value;
-          const r = await openMatch(W2, await bundleFor(W2, ref), myLook(W2), alt.checked, title, pass.value);
+          const r = await openMatch(W2, await bundleFor(W2, ref), myLook(W2), alt.checked, true, pass.value);
           rememberDeck2(ref);
           enter(r.room, r.token, 0, deckLabel(deck.sel));
         });
@@ -43363,7 +43361,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         now = r;
         const other = r.names[1 - seat];
         const ours = !!r.ready;
-        ui.name.textContent = r.title;
+        ui.name.textContent = roomName(r.names[0]);
         ui.alt.textContent = r.altgen ? t2("lobby-yes", "YES") : t2("lobby-no", "NO");
         ui.watch.textContent = r.watch ? t2("lobby-yes", "YES") : t2("lobby-no", "NO");
         ui.opp.replaceChildren(other || "");
@@ -43744,9 +43742,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
           else setTimeout(connect2, WAITS3[Math.min(tries2++, WAITS3.length - 1)]);
         }
         async function lookAgain() {
-          if (Date.now() - rec.looked < LOOK && rec.code === "b36a5c71f120") return;
+          if (Date.now() - rec.looked < LOOK && rec.code === "a6fd5ab9d696") return;
           rec.looked = Date.now();
-          rec.code = "b36a5c71f120";
+          rec.code = "a6fd5ab9d696";
           keep();
           try {
             const rules = await matchRules(W2, true);
@@ -43889,7 +43887,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         put("seen", at2);
         put("alive", at2);
         for (const k of ["decks", "changed", "small", "waited"]) put(k, null);
-        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "b36a5c71f120" });
+        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "a6fd5ab9d696" });
         hold();
       },
       again() {
@@ -50832,7 +50830,7 @@ function wzMakeMyBlocks(W, { note }) {
 
   // Advanced mode (Wizascript test): write Deltacards Python (by hand, or paste what an AI wrote), check it with
 // the engine, and convert every card that can be blocks into a normal editor card. Python-only cards stay here
-// (single player): Python can run any code, so only block cards (plain data) are ever shared.
+// and never get into a match: Python can run any code, so only block cards (plain data) are played or shared.
 // eslint-disable-next-line no-unused-vars
 // 0.30.0: the "Copy AI brief" bar follows Wizascript's "Enable AI Compatibility" (PREFS.aiBrief)
 
@@ -50956,7 +50954,7 @@ class FinalKnight(Monster):
       el('div', { className: 'ed' }, A.gutter, A.code),
       el('div', { className: 'bar', id: 'wz-adv-aibar', style: PREFS.aiBrief() ? '' : 'display:none' }, A.idea,
         el('button', { className: 'wz-ce-btn', id: 'wz-adv-ai', textContent: 'Copy AI brief', title: 'Copies a prompt for an AI: the card format plus your idea. Paste its answer in here.', onclick: () => copyBrief() })),
-      el('div', { className: 'wz-ce-hint', textContent: 'For people who know some Python. Your code runs on your computer when you press Check, so only paste code you trust. Cards that convert to blocks become normal cards (Beginner mode, sharing). Python-only cards stay here, for single player.' }));
+      el('div', { className: 'wz-ce-hint', textContent: 'For people who know some Python. Your code runs on your computer when you press Check, so only paste code you trust. Cards that convert to blocks become normal cards (Beginner mode, sharing). Python-only cards stay here: they can\\'t be played in any match.' }));
     const right = el('div', { className: 'col', style: 'flex:2;min-width:300px' },
       el('b', { textContent: 'Cards in your code' }), A.results, el('div', { className: 'wz-ce-hint', id: 'wz-adv-pics-list' }));
     A.root = el('div', { id: 'wz-adv', style: 'display:none' }, left, right);

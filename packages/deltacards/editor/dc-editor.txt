@@ -6240,7 +6240,7 @@ function wzMakeMyBlocks(W, { note }) {
 
   // Advanced mode (Wizascript test): write Deltacards Python (by hand, or paste what an AI wrote), check it with
 // the engine, and convert every card that can be blocks into a normal editor card. Python-only cards stay here
-// (single player): Python can run any code, so only block cards (plain data) are ever shared.
+// and never get into a match: Python can run any code, so only block cards (plain data) are played or shared.
 // eslint-disable-next-line no-unused-vars
 // 0.30.0: the "Copy AI brief" bar follows Wizascript's "Enable AI Compatibility" (PREFS.aiBrief)
 
@@ -6364,7 +6364,7 @@ class FinalKnight(Monster):
       el('div', { className: 'ed' }, A.gutter, A.code),
       el('div', { className: 'bar', id: 'wz-adv-aibar', style: PREFS.aiBrief() ? '' : 'display:none' }, A.idea,
         el('button', { className: 'wz-ce-btn', id: 'wz-adv-ai', textContent: 'Copy AI brief', title: 'Copies a prompt for an AI: the card format plus your idea. Paste its answer in here.', onclick: () => copyBrief() })),
-      el('div', { className: 'wz-ce-hint', textContent: 'For people who know some Python. Your code runs on your computer when you press Check, so only paste code you trust. Cards that convert to blocks become normal cards (Beginner mode, sharing). Python-only cards stay here, for single player.' }));
+      el('div', { className: 'wz-ce-hint', textContent: 'For people who know some Python. Your code runs on your computer when you press Check, so only paste code you trust. Cards that convert to blocks become normal cards (Beginner mode, sharing). Python-only cards stay here: they can\'t be played in any match.' }));
     const right = el('div', { className: 'col', style: 'flex:2;min-width:300px' },
       el('b', { textContent: 'Cards in your code' }), A.results, el('div', { className: 'wz-ce-hint', id: 'wz-adv-pics-list' }));
     A.root = el('div', { id: 'wz-adv', style: 'display:none' }, left, right);

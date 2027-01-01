@@ -16,6 +16,8 @@ import { NOT_LINKED, bundleFor, connectRoom, deckLabel, duelUrl, errorText, fill
 const TYPE = 'DELTACARDS'; const TYPE_KEY = 'underscript.plugin.Wizascript.deltacards.duel.type'; const RETRY = [2000, 5000, 15000, 30000, 60000];
 const ALT = 'Random effects can make gallery cards'; const ALT_NOTE = 'Except cards on either player\'s Blacklist. Off: only the game\'s own cards';
 const WATCH = 'Others can watch'; const WATCH_NOTE = 'A setting on Wizascript\'s Deltacards tab. Both players have to allow it.';
+// a room is always called after its host (the user, 2026-12-31: nobody writes room names)
+const roomName = (host) => `${host}'s room`;
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v); for (const c of kids) if (c != null) n.append(c); return n; };
 
 export function startLobby(W) {
@@ -28,7 +30,7 @@ export function startLobby(W) {
   function row(g) {
     const join = el('a', { href: '#' }, t('lobby-join-game', 'Join Game'));
     join.addEventListener('click', (ev) => { ev.preventDefault(); askJoin(g); });
-    return el('tr', { class: 'wz-duel-row', 'data-room': g.id }, ...[g.title, isBoss(g.boss) ? el('span', {}, TYPE, el('br'), 'vs ', bossLabel(g.boss)) : TYPE, g.owner, `${g.n}/2`, g.locked ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'), join].map((x) => el('td', {}, x)));
+    return el('tr', { class: 'wz-duel-row', 'data-room': g.id }, ...[roomName(g.owner), isBoss(g.boss) ? el('span', {}, TYPE, el('br'), 'vs ', bossLabel(g.boss)) : TYPE, g.owner, `${g.n}/2`, g.locked ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'), join].map((x) => el('td', {}, x)));
   }
   // The page empties its table each time its own list changes, so our rows go back in (after the game's).
   function draw() {
@@ -77,19 +79,21 @@ export function startLobby(W) {
     if (!name || !pass || !foot || modal.querySelector('#wz-duel-type')) return !!name;
     const type = el('select', { id: 'wz-duel-type', class: 'form-control', style: FIELD }, el('option', { value: 'CUSTOM' }, 'CUSTOM'), el('option', { value: TYPE }, TYPE));
     try { if (localStorage.getItem(TYPE_KEY) === TYPE) type.value = TYPE; } catch (e) { /* no storage */ }
+    // the game's own name field (its label, the box, the line break after it): only for the game's own rooms
+    const named = [name.previousElementSibling, name, name.nextElementSibling].filter((n) => n && (n === name || /^(P|BR|LABEL)$/.test(n.tagName)));
     let deck = null; const alt = checkbox('wz-duel-alt', true); const more = el('div', { id: 'wz-duel-more' });
     const show = () => {
       if (type.value === TYPE && !deck) { deck = deckPicker('wz-duel-deck'); more.append(el('br'), el('p', {}, 'Deck : '), deck.sel, el('label', { style: 'font-weight:normal;margin:14px 0 0', title: ALT_NOTE }, alt, ALT), deck.err); }
-      more.style.display = type.value === TYPE ? '' : 'none';
+      const ours = type.value === TYPE; more.style.display = ours ? '' : 'none'; for (const n of named) n.style.display = ours ? 'none' : '';
     };
     type.addEventListener('change', () => { try { localStorage.setItem(TYPE_KEY, type.value); } catch (e) { /* no storage */ } show(); });
     const first = name.previousElementSibling || name; first.before(el('p', {}, `${t('lobby-game-type', 'Game Type')} : `), type, el('br')); pass.after(more); show();
     // The dialog's first button makes the room. Ours is caught before the game's own handler sees the click.
     foot.addEventListener('click', async (ev) => {
       const buttons = [...foot.querySelectorAll('button')]; if (type.value !== TYPE || !buttons[0] || !buttons[0].contains(ev.target)) return;
-      ev.preventDefault(); ev.stopImmediatePropagation(); const title = name.value.trim(); if (!title) { name.focus(); return; }
+      ev.preventDefault(); ev.stopImmediatePropagation(); 
       if (deck.sel.disabled) return;
-      const ok = await run(deck.err, async () => { const ref = deck.sel.value; const r = await openMatch(W, await bundleFor(W, ref), myLook(W), alt.checked, title, pass.value); rememberDeck(ref); enter(r.room, r.token, 0, deckLabel(deck.sel)); });
+      const ok = await run(deck.err, async () => { const ref = deck.sel.value; const r = await openMatch(W, await bundleFor(W, ref), myLook(W), alt.checked, true, pass.value); rememberDeck(ref); enter(r.room, r.token, 0, deckLabel(deck.sel)); });
       if (ok && buttons[1]) buttons[1].click();
     }, true);
     return true;
@@ -137,7 +141,7 @@ export function startLobby(W) {
     mine = leave; window.addEventListener('pagehide', bye);
     function fill(r) {
       const had = now && now.names[1]; const was = now && now.ready; now = r; const other = r.names[1 - seat]; const ours = !!r.ready;
-      ui.name.textContent = r.title; ui.alt.textContent = r.altgen ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.watch.textContent = r.watch ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.opp.replaceChildren(other || ''); const own = (other && r.own && r.own[1 - seat]) || 0; if (had !== r.names[1] && !seat) hideCards();
+      ui.name.textContent = roomName(r.names[0]); ui.alt.textContent = r.altgen ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.watch.textContent = r.watch ? t('lobby-yes', 'YES') : t('lobby-no', 'NO'); ui.opp.replaceChildren(other || ''); const own = (other && r.own && r.own[1 - seat]) || 0; if (had !== r.names[1] && !seat) hideCards();
       ui.cards.style.display = other ? '' : 'none'; see.textContent = `See ${own === 1 ? 'it' : 'them'} (${own})`; ui.cards.replaceChildren('Their own cards : ', own ? see : t('lobby-no', 'NO'));
       const foe = other && (r.bosses || [])[1 - seat]; ui.boss.style.display = isBoss(foe) ? '' : 'none'; ui.boss.replaceChildren('They play as : ', isBoss(foe) ? bossLabel(foe) : '');
       if (!seat && other) {

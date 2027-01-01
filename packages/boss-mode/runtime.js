@@ -85,9 +85,9 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   const api = {
     version: VERSION, log, debug: false,
     status: () => ({ stage, engine: engineId, engineReady, started, socketOpen: !!(fake && fake.readyState === 1) }),
-    // Console/dev only: run Python in this match's engine (e.g. to try a boss dialogue line).
-    python: (code) => (py ? py.runPython(String(code)) : undefined),
   };
+  // Console/dev only, and only in the card test (never against a boss or another player): run Python in this match's engine.
+  if (bossId === 'gallerytest') api.python = (code) => (py ? py.runPython(String(code)) : undefined);
   W.wzBoss = api;
 
   let stage = 'starting';

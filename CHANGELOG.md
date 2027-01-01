@@ -8,7 +8,7 @@ Most of this comes with one new switch: **Enable Deltacards** (General tab).
 
 ### New
 - **Deltacards Decks:** build decks with custom cards. Press **DC** on the Decks page. Your real decks are never changed.
-- **200 Card Gallery cards** can be played, with their own spells, artifacts and a new soul, **Switch**. More arrive by themselves.
+- **205 Card Gallery cards** can be played, with their own spells, artifacts and a new soul, **Switch**. More arrive by themselves.
 - **Blacklist:** don't like a gallery card? Blacklist it in the gallery, on Crafting, or after a match.
 - **Deltacards PvP:** a button on the Play page finds you a random opponent. The search goes on in the background while you browse the site.
 - **Deltacards rooms:** on the Custom page, create a game with the type **DELTACARDS**. You can also play as a boss. Other players can watch.

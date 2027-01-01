@@ -30,7 +30,8 @@ def _():
     w = W(); f = w.mon(2, 0, 1, 9); w.act(_DN(player=w.a)); w.act(_DN(player=w.a)); w.play('194:0', 0, target=f); eq('Aqua Kris: 3 drawn (with the turn\'s own)', f.hp, 6)
     w = W(); c = w.mon(1, 0, None, name='194:1'); w.mon(1, 1, 9, 1); f = w.mon(2, 0, 1, 3); g = w.mon(2, 1, 1, 9); a = w.a.board[1]; w.play('Overheat', target=a) if 0 else w.act(M.RESOLVE_ENTITY(c.id).trigger_ability(M.SHOCK)); eq('Yellow Kris: kills exactly: draws, Shock kept', (on(f), len(w.a.hand.cards), c.has_ability(M.SHOCK)), (False, 1, True))
     w.act(M.RESOLVE_ENTITY(c.id).trigger_ability(M.SHOCK)); eq('…no kill: Shock lost', (g.hp, c.has_ability(M.SHOCK)), (6, False)); f = w.mon(2, 2, 1, 3); c.add_keyword(CK.CHARGE); w.attack(c, f); check('…a Bullseye attack brings it back', c.has_ability(M.SHOCK))
-    w = W(); c = w.mon(1, 0, 2, 9, name='194:2', dmg=5); a = w.mon(1, 1, 1, 9, dmg=8); b_ = w.mon(1, 2, 1, 9, dmg=2); w.act(_Heal(target=c, amount=2)); eq('Heal Prayer Kris: heal passed on', (c.hp_missing, a.hp_missing, b_.hp_missing), (3, 6, 2)); w.end(); eq('…Candy too', (c.hp_missing, a.hp_missing), (0, 3)); w.back(); w.end(); eq('…not healed: nothing', a.hp_missing, 3)
+    w = W(); c = w.mon(1, 0, 2, 9, name='194:2', dmg=5); a = w.mon(1, 1, 1, 9, dmg=8); b_ = w.mon(1, 2, 1, 9, dmg=2); w.act(_Heal(target=c, amount=2)); eq('Heal Prayer Kris: HP passed on', (c.hp_missing, a.hp, a.hp_missing, b_.hp), (3, 3, 8, 7)); w.end(); eq('…Candy too', (c.hp_missing, a.hp), (0, 6)); w.back(); w.end(); eq('…not healed: nothing', a.hp, 6)
+    w = W(); c = w.mon(1, 0, 2, 9, name='194:2', dmg=5); a = w.mon(1, 1, 1, 3); w.act(_Heal(target=c, amount=2)); eq('…to an unhurt ally', (a.hp, a.hp_missing), (5, 0))
     w = W(); f = w.mon(2, 0, 1, 9); g = w.mon(2, 1, 1, 5); w.hand(1, F); c = w.play('194:3', 0); eq('Rude Buster Kris', (len(w.a.hand.cards), f.hp), (0, 5)); w.kill(c); eq('…Dust', f.hp + g.hp, 6)
 
 @T('Plugs / Sunshine 2 / buds / Ralsei / Manual / Casette / Jigsaw')

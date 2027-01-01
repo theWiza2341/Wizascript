@@ -306,7 +306,7 @@ NOTES = {
     "1bv:0": "The +1/+1 and Haste are there only while it is on the board and you hold exactly 7 cards (a full hand).",
     "1by:0": "A random empty enemy slot without an enchantment.",
     "1bz:0": "Rounded down: a 5 G card is 2 slots. Uses the card's current cost.",
-    "1c0:0": "It counts HP above the card's base HP.",
+    "1c0:0": "It counts HP above the card's base HP. \"It\" = the Food Stack this card made.",
     "1c1:0": "Counts the cards in your hand before you play this, itself included.",
     "1c3:0": "Molds of both players count.",
     "1c4:0": "Positive effects = keywords like Taunt, Candy or Dodge, not stat buffs.",
@@ -1322,7 +1322,8 @@ class ChefRalsei(Monster):
 
     @on_event(SpellCastResult)
     def on_spell(self, res, game, **kwargs):
-        if self.zone is not CardZone.BOARD or res.player_id != self.controller_id or not res.is_played:
+        # Shock: only spells you play, with a base cost of 2 or more
+        if self.zone is not CardZone.BOARD or res.player_id != self.controller_id or not res.is_played or res.card.base.cost < 2:
             return None
         t = game.entity(res.target.id) if getattr(res, 'target', None) is not None and hasattr(res.target, 'id') else None
         if isinstance(t, Monster) and t.zone is CardZone.BOARD and t.hp > 0:
@@ -2934,7 +2935,10 @@ class Insight(Spell):
        text="Shock: Summon a {Honeydew Coffee}. Program (2): Summon a {G.B Bear} instead.")
 class HoneydewVendor(Monster):
     program = NO_EFFECT   # (the Program icon)
-    shock = Program(2).to(_new("18l:2").summon(), else_=_new("18l:1").summon())
+    # (with a full board nothing can be summoned, so no G is spent)
+    shock = Check(EXISTS(ALLY_SLOTS & EMPTY_SLOT)).to(
+        Program(2).to(_new("18l:2").summon(), else_=_new("18l:1").summon())
+    )
 
 
 @gcard("18l:1", cost=1, attack=1, hp=2, rarity="UTY_TOKEN", keywords=TRANSPARENCY,
@@ -3009,13 +3013,13 @@ class HealPrayerKris(Monster):
     def on_healed(self, res, game, **kwargs):
         if res.target_id != self.id or res.amount <= 0 or self.zone is not CardZone.BOARD:
             return None
-        return HealPrayerKris._lowest.heal(res.amount)
+        return HealPrayerKris._lowest.buff(hp=res.amount)
 
     @on_event(WZ27.CandyHealed)
     def on_candy(self, res, game, **kwargs):
         if res.monster_id != self.id or self.zone is not CardZone.BOARD:
             return None
-        return HealPrayerKris._lowest.heal(res.amount)
+        return HealPrayerKris._lowest.buff(hp=res.amount)
 
 
 @gcard("194:3", cost=6, attack=4, hp=4, rarity="DELTARUNE_EPIC",
@@ -3671,8 +3675,12 @@ class ChefSusie2(Monster):
 @gcard("1c0:0", cost=7, attack=3, hp=8, rarity="DELTARUNE_EPIC",
        text="Magic: Add a {Food Stack} to your hand. Support: If the attacker has HP buffs, give it +1 Loop.")
 class ChefRalsei2(Monster):
+    stack: Var[Card] = Var(Card)
     magic = GENERATE_CARD("Food Stack").to_hand()
-    support = Check(ATTACKER.buffs.max_hp > 0).to(ATTACKER.set_status(LOOP, value=ATTACKER.status(LOOP) + 1))
+    # "it" = the Food Stack this card made, while it's in your hand (not the attacker)
+    support = Check(ATTACKER.buffs.max_hp > 0).to(
+        ForEach(HAND & (TEMPLATE_NAME == "Food Stack") & (CREATOR_ID == SELF.id), var=stack, effect=stack.set_status(LOOP, value=stack.status(LOOP) + 1))
+    )
 
 
 @gcard("1c1:0", cost=6, attack=4, hp=6, rarity="DELTARUNE_EPIC",

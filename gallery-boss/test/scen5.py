@@ -18,7 +18,8 @@ def _():
     w = W(); w.mon(2, 0); w.r.p1.play_monster(w.hand(1, '1by:0'), slot=0); c = w.a.board.cards[0]; E_ = lambda: [i for i in range(4) if w.ench(2, i) == 'The Flame']; eq('Server Kris', (len(E_()), 0 in E_()), (1, False)); w.act(Hit(target=c, damage=2), 2); eq('…after losing a Dodge', (len(E_()), st(c)), (2, (5, 3)))
     w = W(); w.hand(1, 'Armored Undyne'); w.play('1bz:0', 0); n = w.g.create_card(cid('Armored Undyne'), controller_id=P1).cost // 2; eq('Chef Susie 2', (w.h(), len([i for i in range(4) if w.ench(2, i)])), ([], min(4, n)))
     w = W(); x = w.hand(1, 'Spear'); x.buff(cost=2); w.play('1bz:0', 0); eq('…5 G: 2 slots', (x.cost, len([i for i in range(4) if w.ench(2, i)])), (5, 2))
-    w = W(); w.play('1c0:0', 0); eq('Chef Ralsei 2', w.h(), ['Food Stack']); a = w.mon(1, 1, kw=[CK.CHARGE]); b_ = w.mon(1, 2, kw=[CK.CHARGE]); f = w.mon(2, 0, 0, 30); a.buff(hp=2); w.attack(a, f); w.attack(b_, f); eq('…Support: only with HP buffs', (a.get_status(CS.LOOP), b_.get_status(CS.LOOP)), (1, 0))
+    w = W(); w.hand(1, 'Food Stack'); c = w.play('1c0:0', 0); eq('Chef Ralsei 2', w.h(), ['Food Stack'] * 2); a = w.mon(1, 1, kw=[CK.CHARGE]); b_ = w.mon(1, 2, kw=[CK.CHARGE]); f = w.mon(2, 0, 0, 90); loops = lambda: [x.get_status(CS.LOOP) for x in w.a.hand.cards if x.template_name == 'Food Stack']; w.attack(b_, f); eq('…Support: not without HP buffs', loops(), [0, 0]); a.buff(hp=2); w.attack(a, f); eq('…Support: its own Food Stack, not another one or the attacker', (loops(), a.get_status(CS.LOOP)), ([0, 1], 0)); w.round(); w.attack(a, f); eq('…again', loops()[:2], [0, 2])
+    w = W(); c = w.play('1c0:0', 0); w.act(w.a.hand.cards[0].actions.erase()); a = w.mon(1, 1, kw=[CK.CHARGE]); f = w.mon(2, 0, 0, 90); a.buff(hp=2); w.attack(a, f); eq('…Food Stack gone: nothing', (w.h(), a.get_status(CS.LOOP)), ([], 0))
 
 @T('Pixel Rouxls 2 / Micro Froggit / White Plants / Flier 2 / Scuffed Machine / Telly-Vis')
 def _():

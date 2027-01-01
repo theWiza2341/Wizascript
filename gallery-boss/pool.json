@@ -2439,7 +2439,7 @@
    "deck": true,
    "author": "Legacy_03",
    "sig": "2b99f029dead",
-   "note": "It counts HP above the card's base HP."
+   "note": "It counts HP above the card's base HP. \"It\" = the Food Stack this card made."
   },
   {
    "key": "1c1:0",

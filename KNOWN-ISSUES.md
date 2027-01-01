@@ -22,7 +22,9 @@ Most of these come from the Deltacards engine. Fixes arrive by themselves, witho
 - Librarian - Does not reduce the cost of drawn cards by 1.
 - Miss Mizzle - Aura effect doesn't seem to be affecting Candy.
 - Shinobeetle - Just doesn't work in general.. Needs confirmation?
-  
+- Businessplug - When summoning a card that has innate Haste, the card didn't gain Haste? What?
+- Gerson's Hammer - Resummon effect does NOT summon exact copy. Needs Confirmation.
+- 
 **Custom Cards**
 - Chef Ralsei - Triggering whenever a spell you own is played, not just on Shock.
 - Honeydew Vendor - Program effect triggers even when Honeydew Coffee can't be summoned on a full board.

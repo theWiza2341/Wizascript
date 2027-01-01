@@ -669,13 +669,7 @@ class TrashRudinn(Monster):
 
 @card(786)
 class DustyChest(Monster):
-    erased_count: Var[int] = Var(int)
-
-    magic = (
-        SetVar(var=erased_count, value=COUNT((DUSTPILE & IS_MONSTER)[:9]))
-        >> (DUSTPILE & IS_MONSTER)[:9].erase()
-        >> For(erased_count // 3, YOU.draw_next())
-    )
+    magic = Fade(3, YOU.draw_next(), repeat=2)
 
 
 @card(881)
@@ -867,31 +861,19 @@ class Terakota(Monster):
 
 @card(976)
 class Leafling(Monster):
-    erased_monsters: Var[TargetSelector] = Var(TargetSelector)
     generated_card: Var[Card] = Var(Card)
 
     support = Check(
         ATTACKER & (TEMPLATE_NAME != "Green Clover")
     ).to(
-        SetVar(
-            var=erased_monsters,
-            value=(
-                DUSTPILE
-                & IS_MONSTER
-                & NON_TOKEN
-            )[:2],
-        )
-        >> Check(
-            COUNT(erased_monsters) == 2
-        ).to(
-            erased_monsters.erase().to(
-                SetVar(
-                    var=generated_card,
-                    value=GENERATE_CARD("Green Clover")
-                )
-                >> generated_card.summon(attack=2, hp=2).to(
-                    generated_card.force_attack(DEFENDER)
-                )
+        Fade(
+            3,
+            SetVar(
+                var=generated_card,
+                value=GENERATE_CARD("Green Clover")
+            )
+            >> generated_card.summon(attack=2, hp=2).to(
+                generated_card.force_attack(DEFENDER)
             )
         )
     )

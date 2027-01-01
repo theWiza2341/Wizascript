@@ -206,3 +206,10 @@ class LostNoelle(Monster):
         >> generated_cards.set_stats(cost=2)
         >> generated_cards.to_hand()
     )
+
+
+@card(688)
+class Ultimathrash(Monster):
+    game_start = YOU.add_artifact(
+        ARTIFACT_BY_NAME("Ultimate Fusion")
+    )

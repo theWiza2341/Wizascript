@@ -512,12 +512,7 @@ class CrossBomb(Monster):
 
 @card(499)
 class AnimeSword(Monster):
-    magic = SELF.schedule_delay_effect()
-
-    delay = ((HAND & IS_MONSTER) >> RANDOM(1)).buff(
-        attack=SELF.attack,
-        hp=SELF.max_hp
-    )
+    dust = ((HAND & IS_MONSTER) >> RANDOM(2)).buff(attack=+1, hp=+1)
 
 
 @card(509)

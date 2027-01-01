@@ -1,3 +1,6 @@
+from functools import reduce
+from operator import and_, or_
+
 from deltacards.dsl.api import *
 
 
@@ -354,32 +357,23 @@ class Wheelvil(Monster):
 
 @card(782)
 class TeacherAlphys(Monster):
-    need = (
-        (COUNT(DUSTPILE & IS_MONSTER & (COST == 1)) >= 1)
-        & (COUNT(DUSTPILE & IS_MONSTER & (COST == 2)) >= 1)
-        & (COUNT(DUSTPILE & IS_MONSTER & (COST == 3)) >= 1)
-        & (COUNT(DUSTPILE & IS_MONSTER & (COST == 4)) >= 1)
-        & (COUNT(DUSTPILE & IS_MONSTER & (COST == 5)) >= 1)
-        & (COUNT(DUSTPILE & IS_MONSTER & (COST == 6)) >= 1)
-        & (COUNT(DUSTPILE & IS_MONSTER & (COST == 7)) >= 1)
-        & (COUNT(DUSTPILE & IS_MONSTER & (COST == 8)) >= 1)
-        & (COUNT(DUSTPILE & IS_MONSTER & (COST == 9)) >= 1)
-        & (COUNT(DUSTPILE & IS_MONSTER & (COST == 10)) >= 1)
+    _costs = range(1, 11)
+
+    _one_of_each = reduce(
+        and_,
+        (COUNT(DUSTPILE & IS_MONSTER & (COST == cost)) >= 1 for cost in _costs)
     )
 
-    magic = (
-        (DUSTPILE & IS_MONSTER & (COST == 1)).first()
-        | (DUSTPILE & IS_MONSTER & (COST == 2)).first()
-        | (DUSTPILE & IS_MONSTER & (COST == 3)).first()
-        | (DUSTPILE & IS_MONSTER & (COST == 4)).first()
-        | (DUSTPILE & IS_MONSTER & (COST == 5)).first()
-        | (DUSTPILE & IS_MONSTER & (COST == 6)).first()
-        | (DUSTPILE & IS_MONSTER & (COST == 7)).first()
-        | (DUSTPILE & IS_MONSTER & (COST == 8)).first()
-        | (DUSTPILE & IS_MONSTER & (COST == 9)).first()
-        | (DUSTPILE & IS_MONSTER & (COST == 10)).first()
-    ).erase().to(
-        GENERATE_CARD("Chalk").to_deck() * 3
+    need = _one_of_each
+
+    # "Erase them to ...": Flowery Power skips the Need, but not this.
+    magic = Check(_one_of_each).to(
+        reduce(
+            or_,
+            ((DUSTPILE & IS_MONSTER & (COST == cost)).first() for cost in _costs)
+        ).erase().to(
+            GENERATE_CARD("Chalk").to_hand() * 3
+        )
     )
 
 

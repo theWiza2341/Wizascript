@@ -604,9 +604,7 @@ class WildRevolver(Spell):
 class Blackjack(Monster):
     generated_card: Var[Card] = Var(Card)
 
-    magic = SELF.schedule_delay_effect()
-
-    delay = (
+    magic = (
         SetVar(
             var=generated_card,
             value=GENERATE_CARD("Wild Revolver")
@@ -703,6 +701,11 @@ class Sousborg(Monster):
 
 @card(1011)
 class Hermit(Monster):
+    need = (
+        COUNT(DECK & NON_GENERATED)
+        == COUNT_DISTINCT(DECK & NON_GENERATED, TEMPLATE_ID)
+    )
+
     def magic(self, ctx, **kwargs):
         spells = ((DECK | HAND) & IS_SPELL).eval(ctx=ctx)
         if not spells:
@@ -735,4 +738,44 @@ class TheShufflers(Monster):
     magic = (
         SetVar(var=copied_card, value=TARGET >> COPY())
         >> copied_card.summon(attack=3, hp=3)
+    )
+
+
+@card(1035)
+class CornPicture(Monster):
+    magic = (
+        GENERATE_CARD("Sweet Corn").summon()
+        >> GENERATE_CARD("Sweet Corn", controller=OPPONENT).summon(controller=OPPONENT)
+        >> Check(COUNT(ALLY_MONSTERS & HAS_TRIBE(Tribe.PLANT)) >= 3).to(
+            SELF.add_keyword(HASTE)
+        )
+    )
+
+
+@card(1037)
+class Jandroid(Monster):
+    @on_event(AttackDeclaredResult)
+    def on_attack_declared(self, res: AttackDeclaredResult, game, **kwargs):
+        if res.attacker_id != self.id:
+            return None
+
+        return (
+            ((ALLY_MONSTERS & ~SELF) >> RANDOM(1)).buff(attack=+1, hp=+1)
+            >> ((HAND & IS_MONSTER) >> RANDOM(1)).buff(attack=+1, hp=+1)
+        )
+
+
+@card(1038)
+class Rosa(Monster):
+    generated_card: Var[Card] = Var(Card)
+
+    magic = Fade(
+        4,
+        Check(COUNT(HAND) < MAX_HAND_SIZE).to(
+            SetVar(var=generated_card, value=GENERATE_CARD("Red Flower"))
+            >> generated_card.add_keyword(HASTE)
+            >> generated_card.to_hand(),
+            else_=(HAND & (CREATOR_ID == SELF.id)).buff(cost=-1, attack=+1, hp=+1)
+        ),
+        repeat=2
     )

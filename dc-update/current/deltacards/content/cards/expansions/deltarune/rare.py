@@ -134,10 +134,14 @@ class Catti(Monster):
 class CloverHead(Monster):
     targets = ALLIES | ENEMIES
 
+    draw_result: Var[StepResult] = Var(StepResult)
+
     magic = (
         TARGET.hit(1)
         >> YOU.heal(1)
-        >> YOU.draw_next()
+        >> YOU.draw_next().store_result(draw_result).to(
+            Buff(target=draw_result.card_id, cost=-1)
+        )
     )
 
 
@@ -212,7 +216,10 @@ class Animals(Monster):
 
 @card(412)
 class EvilBlueprints(Monster):
-    magic = GENERATE_CARD("Thrashing Machine").to_hand()
+    magic = Switch(
+        left=GENERATE_CARD("Thrashing Machine").to_hand(),
+        right=GENERATE_CARD("Create a Machine").to_hand()
+    )
 
 
 @card(413)
@@ -1016,4 +1023,29 @@ class MuttlerTombstone(Monster):
         >> SetVar(var=copied_cards, value=dustpile_cards >> COPY())
         >> dustpile_cards.erase()
         >> copied_cards.summon()
+    )
+
+
+@card(1034)
+class Chalkboard(Monster):
+    each: Var[Card] = Var(Card)
+    most_equal: Var[int] = Var(int)
+
+    _monsters = ALLY_MONSTERS & (TEMPLATE_ID != SELF.template_id)
+
+    magic = SELF.schedule_delay_effect()
+
+    delay = (
+        SetVar(var=most_equal, value=0)
+        >> ForEach(
+            _monsters,
+            var=each,
+            effect=SetVar(
+                var=most_equal,
+                value=GREATEST(most_equal, COUNT(_monsters & (COST == each.cost)))
+            )
+        )
+        >> Check(most_equal >= 3).to(
+            GENERATE_CARD("Chalk").to_hand()
+        )
     )

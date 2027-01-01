@@ -246,10 +246,6 @@ class EvilPlan(Artifact):
     X: Var[Card] = Var(Card)
     generated_card: Var[Card] = Var(Card)
 
-    game_start = Check((BOARD | HAND | DECK) & (TEMPLATE_NAME == "Ultimathrash")).to(
-        SELF.transform_artifact(ARTIFACT_BY_NAME("Ultimate Fusion"))
-    )
-
     @on_event(CardPlayedResult)
     def on_card_played(self, res: CardPlayedResult, game, **kwargs):
         if res.player_id != self.controller_id:

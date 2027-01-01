@@ -674,10 +674,7 @@ class Totem(Monster):
 class MagicLantern(Monster):
     targets = ALLIES | ENEMIES
 
-    magic = Check(COUNT(DUSTPILE) >= 6).to(
-        DUSTPILE[:6].erase()
-        >> TARGET.hit(4)
-    )
+    magic = Fade(6, TARGET.hit(4))
 
 
 @card(548)
@@ -751,13 +748,9 @@ class PinkLaser(Monster):
 
 @card(580)
 class TotemicGuard(Monster):
-    magic = SELF.schedule_delay_effect()
+    need = COUNT(DUSTPILE & IS_MONSTER & (COST == 7)) >= 3
 
-    delay = Check(
-        COUNT((HAND | DUSTPILE) & IS_MONSTER & (COST == 6)) >= 3
-    ).to(
-        YOU.heal(5)
-    )
+    magic = YOU.buff(hp=+6)
 
 
 @card(583)

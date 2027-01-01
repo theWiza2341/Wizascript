@@ -141,7 +141,9 @@ class BladeProphecy(QuestArtifact):
     name = "Blade Prophecy"
     rarity = ArtifactRarity.TOKEN
 
-    quest_goal = 7
+    quest_goal = 6
+
+    last_attack_turn: StateVar[int | None] = StateVar(default=None)
 
     reward_cards: Var[TargetSelector] = Var(TargetSelector)
 
@@ -157,12 +159,13 @@ class BladeProphecy(QuestArtifact):
         if attacker.template.has_keyword(CHARGE):
             return None
 
-        return (
-            SELF.update_artifact_counter(+1)
+        return Check(BladeProphecy.last_attack_turn != YOU.turn).to(
+            SetEntityState(state_var=BladeProphecy.last_attack_turn, value=YOU.turn)
+            >> SELF.update_artifact_counter(+1)
             >> Check(SELF.counter >= SELF.quest_goal).to(
                 SetVar(
                     var=BladeProphecy.reward_cards,
-                    value=(CARD_LIBRARY & IS_SPELL & NON_TOKEN) >> RANDOM(3) >> GENERATE_CARD(),
+                    value=(CARD_LIBRARY & IS_SPELL & NON_TOKEN & (COST >= 3)) >> RANDOM(3) >> GENERATE_CARD(),
                 )
                 >> BladeProphecy.reward_cards.buff(cost=-2)
                 >> BladeProphecy.reward_cards.to_hand()
@@ -176,7 +179,7 @@ class RootsProphecy(QuestArtifact):
     name = "Roots Prophecy"
     rarity = ArtifactRarity.TOKEN
 
-    quest_goal = 110
+    quest_goal = 150
 
     @on_event(EntityDamagedResult)
     def on_entity_damaged(self, res: EntityDamagedResult, game, **kwargs):
@@ -194,7 +197,7 @@ class RootsProphecy(QuestArtifact):
         return (
             SELF.update_artifact_counter(LEAST(dealt, SELF.quest_goal - SELF.counter))
             >> Check(SELF.counter >= SELF.quest_goal).to(
-                (HAND & IS_MONSTER).add_keyword(HASTE)
+                GENERATE_CARD("Final Pack").to_hand() * 2
                 >> SELF.toggle_artifact(False)
             )
         )
@@ -205,14 +208,13 @@ class LancerProphecy(QuestArtifact):
     name = "Lancer Prophecy"
     rarity = ArtifactRarity.TOKEN
 
-    quest_goal = 6
+    quest_goal = 10
+
+    red_flower: Var[Card] = Var(Card)
 
     @on_event(SpellCastResult)
     def on_spell_cast(self, res: SpellCastResult, game, **kwargs):
         if res.player_id != self.controller_id:
-            return None
-
-        if res.card.template.cost < 1:
             return None
 
         # Unique: the first time you cast this spell this game.
@@ -229,7 +231,12 @@ class LancerProphecy(QuestArtifact):
         return (
             SELF.update_artifact_counter(+1)
             >> Check(SELF.counter >= SELF.quest_goal).to(
-                ((HAND & (COST == MAXVAL(HAND, COST))) >> RANDOM(1)).buff(cost=-6)
+                For(
+                    2,
+                    SetVar(var=LancerProphecy.red_flower, value=GENERATE_CARD("Red Flower"))
+                    >> LancerProphecy.red_flower.buff(attack=+1, hp=+1)
+                    >> LancerProphecy.red_flower.summon()
+                )
                 >> SELF.toggle_artifact(False)
             )
         )
@@ -240,7 +247,9 @@ class HeroesProphecy(QuestArtifact):
     name = "Heroes Prophecy"
     rarity = ArtifactRarity.TOKEN
 
-    quest_goal = 5
+    quest_goal = 7
+
+    each: Var[Card] = Var(Card)
 
     @on_event(CardPlayedResult)
     def on_card_played(self, res: CardPlayedResult, game, **kwargs):
@@ -251,13 +260,14 @@ class HeroesProphecy(QuestArtifact):
         if not isinstance(played_card, Monster) or played_card.template.cost < 9:
             return None
 
-        if played_card.is_generated:
-            return None
-
         return (
             SELF.update_artifact_counter(+1)
             >> Check(SELF.counter >= SELF.quest_goal).to(
-                ((ENEMY_MONSTERS & (HP == MAXVAL(ENEMY_MONSTERS, HP))) >> RANDOM(1)).hit(10)
+                ForEach(
+                    ENEMY_MONSTERS,
+                    var=HeroesProphecy.each,
+                    effect=HeroesProphecy.each.hit(HeroesProphecy.each.hp)
+                )
                 >> SELF.toggle_artifact(False)
             )
         )
@@ -292,3 +302,61 @@ class TheDragon(QuestArtifact):
                 >> SELF.toggle_artifact(False)
             )
         )
+
+
+@artifact(43)
+class UltimateFusion(QuestArtifact):
+    name = "Ultimate Fusion"
+    rarity = ArtifactRarity.TOKEN
+
+    quest_goal = 7
+
+    summoned: StateVar[tuple] = StateVar(default=())
+    last_given: StateVar[int | None] = StateVar(default=None)
+
+    def _next_part(self, game):
+        """The next part after the last one given, from cheapest to most expensive, that hasn't been summoned yet."""
+        parts = [
+            template.id
+            for template in game.content.cards.ordered_templates
+            if Tribe.THRASHING_PART in template.tribes and Tribe.ALL not in template.tribes
+        ]
+        last = self.state.get('last_given')
+        start = parts.index(last) + 1 if last in parts else 0
+        done = self.state.get('summoned', ())
+        return next((part for part in parts[start:] + parts[:start] if part not in done), None)
+
+    def turn_start(self, ctx, **kwargs):
+        if ctx.game.player(self.controller_id).turn % 2 != 0:
+            return
+
+        part = self._next_part(ctx.game)
+        if part is None:
+            return
+
+        yield HAND.last().to_deck(pos='top')
+        yield SetEntityState(state_var=UltimateFusion.last_given, value=part)
+        yield ((CARD_LIBRARY & (TEMPLATE_ID == part)) >> GENERATE_CARD()).to_hand()
+
+    @on_event(MonsterSummonedResult)
+    def on_monster_summoned(self, res: MonsterSummonedResult, game, **kwargs):
+        part = res.monster.template
+        if res.monster.controller_id != self.controller_id or res.monster.creator_id != self.id:
+            return None
+
+        if Tribe.THRASHING_PART not in part.tribes or Tribe.ALL in part.tribes:
+            return None
+
+        def count_part(ctx, **kwargs):
+            done = self.state.get('summoned', ())
+            if part.id in done:
+                return
+
+            yield SetEntityState(state_var=UltimateFusion.summoned, value=(*done, part.id))
+            yield SELF.update_artifact_counter(+1)
+            yield Check(SELF.counter >= SELF.quest_goal).to(
+                GENERATE_CARD("Final Gambit!").to_hand()
+                >> SELF.toggle_artifact(False)
+            )
+
+        return count_part

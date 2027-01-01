@@ -1,6 +1,6 @@
 {
  "format": 1,
- "built": 1798759710074,
+ "built": 1798762279434,
  "cards": [
   {
    "key": "10f:0",
@@ -2537,7 +2537,7 @@
    "note": "The copy is made by Clay Specimen, so _AFTERLIFE_ gives it nothing. It stops when its base HP would be 0.",
    "ownTribes": [
     {
-     "name": "",
+     "name": "Specimen",
      "icon": "art/tribe-74e9e68c027f.png"
     }
    ]
@@ -2555,7 +2555,7 @@
    "note": "It takes only ATK the monster has.",
    "ownTribes": [
     {
-     "name": "",
+     "name": "Specimen",
      "icon": "art/tribe-74e9e68c027f.png"
     }
    ]
@@ -2572,7 +2572,7 @@
    "sig": "1cdeb0042588",
    "ownTribes": [
     {
-     "name": "",
+     "name": "Specimen",
      "icon": "art/tribe-74e9e68c027f.png"
     }
    ]
@@ -2589,7 +2589,7 @@
    "sig": "eeeabaf5a30e",
    "ownTribes": [
     {
-     "name": "",
+     "name": "Specimen",
      "icon": "art/tribe-74e9e68c027f.png"
     }
    ]
@@ -2606,7 +2606,7 @@
    "sig": "3578cc8457e8",
    "ownTribes": [
     {
-     "name": "",
+     "name": "Specimen",
      "icon": "art/tribe-74e9e68c027f.png"
     }
    ]
@@ -2623,7 +2623,7 @@
    "sig": "e3bb203dc00d",
    "ownTribes": [
     {
-     "name": "",
+     "name": "Specimen",
      "icon": "art/tribe-74e9e68c027f.png"
     }
    ]

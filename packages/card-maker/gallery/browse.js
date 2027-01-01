@@ -7,8 +7,9 @@
 // as many items as fit in the window, worked out from the items' real
 // sizes, so it never needs the scroll bar; ‹ › at the bottom right (or the
 // scroll wheel, a setting) turns the page.
-// Phones and touch screens (1.9.0): no pages; the list scrolls, so a large set
-// post is never cut off at the bottom of a short screen.
+// Phones and touch screens (1.9.0): the list scrolls, so a large set post is
+// never cut off at the bottom of a short screen. In pages of about 30 cards
+// (1.10.2): drawing all of them at once took a phone many seconds.
 
 import { h } from "./dom.js";
 import { tile, fitCard } from "./render.js";
@@ -18,6 +19,23 @@ import { attachShare } from "./share.js";
 export function scrollMode() {
   try { return window.matchMedia("(max-width: 700px), (pointer: coarse)").matches; } catch (e) { return false; }
 }
+
+// ---- a phone's pages: how many cards each item has -> the items of each page
+const ON_A_PAGE = 30;
+function phonePages(sizes) {
+  const pages = []; let n = Infinity;
+  sizes.forEach((size, i) => { if (n + size > ON_A_PAGE) { pages.push([]); n = 0; } pages[pages.length - 1].push(i); n += size; });
+  return pages;
+}
+// Draws a phone's page (only its items are made). The same page drawn again keeps its place. state: { page, top }
+function phonePage(area, state, pages, itemAt) {
+  const width = area.clientWidth; const old = area.querySelector(".wz-gl-grid"); const items = (pages[state.page] || []).map(itemAt);
+  if (old && old.__wzWidth === width && old.children.length === items.length && items.every((it, i) => old.children[i] === it)) return;
+  const grid = h("div", { class: "wz-gl-grid" }); grid.__wzWidth = width; grid.append(...items); area.replaceChildren(grid);
+  items.forEach((it) => { it.style.display = ""; it.querySelectorAll(".wz-gl-card:not(.wz-gl-pic), .wz-gl-artifact").forEach(fitCard); });
+  area.scrollTop = state.top || 0;
+}
+const keepPlace = (area, state) => area.addEventListener("scroll", () => { if (area.classList.contains("wz-gl-scroll") && area.isConnected) state.top = area.scrollTop; }, { passive: true });
 
 export const LISTS = [["new", "Newest"], ["week", "This Week"], ["month", "This Month"], ["all", "All Time"]];
 const DT = `"DTM-Mono", "DTM Mono", "WZ DTM Mono", monospace`;
@@ -156,7 +174,10 @@ export function browseView(ctx) {
     pagerEl);
   const el = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), collect ? collect.bulk(list, !!(state.find || state.mineOnly || state.likedOnly || state.playOnly || state.blackOnly)) : null, area, foot);
 
-  const items = list.map((e, i) => item(ctx, e, ranks ? ranks.get(e.key) : i + 1, state.list));
+  const made = []; const itemAt = (i) => (made[i] = made[i] || item(ctx, list[i], ranks ? ranks.get(list[i].key) : i + 1, state.list));
+  const same = `${state.list}|${state.find || ""}|${[state.mineOnly, state.likedOnly, state.playOnly, state.blackOnly].map(Number)}`; if (state.same !== same) { state.same = same; state.top = 0; }
+  let items = [];
+  keepPlace(area, state);
   let pages = [[]];
   let animate = dir;
 
@@ -168,7 +189,8 @@ export function browseView(ctx) {
     const H = area.clientHeight;
     const scrolling = scrollMode();
     area.classList.toggle("wz-gl-scroll", scrolling);
-    pagerEl.style.display = scrolling ? "none" : "";
+    if (scrolling && list.length) { pages = phonePages(list.map((e) => e.parts.length)); state.page = Math.max(0, Math.min(state.page || 0, pages.length - 1)); return show(); }
+    items = list.map((e, i) => itemAt(i));
     const grid = h("div", { class: "wz-gl-grid" });
     area.replaceChildren(grid);
     if (!items.length) {
@@ -197,16 +219,16 @@ export function browseView(ctx) {
       if (!page || r.bottom - pageTop > H) { page = []; pages.push(page); pageTop = r.top; }
       for (let i = r.start; i <= r.end; i++) page.push(i);
     });
-    if (scrolling) { pages = [items.map((_, i) => i)]; state.page = 0; }
     state.page = Math.max(0, Math.min(state.page || 0, pages.length - 1));
     show();
   }
 
   function show() {
+    if (area.classList.contains("wz-gl-scroll") && list.length) phonePage(area, state, pages, itemAt);
     const grid = area.querySelector(".wz-gl-grid");
     if (grid) {
       const on = new Set(pages[state.page] || []);
-      items.forEach((it, i) => { it.style.display = on.has(i) ? "" : "none"; });
+      if (!area.classList.contains("wz-gl-scroll")) items.forEach((it, i) => { it.style.display = on.has(i) ? "" : "none"; });
       grid.classList.remove("wz-gl-in-r", "wz-gl-in-l");
       if (animate) { void grid.offsetWidth; grid.classList.add("wz-gl-in-" + animate); animate = null; }
     }
@@ -218,7 +240,7 @@ export function browseView(ctx) {
   function turn(d) {
     const to = state.page + d;
     if (to < 0 || to >= pages.length) return false;
-    state.page = to;
+    state.page = to; state.top = 0;
     animate = d > 0 ? "r" : "l";
     ctx.onPage && ctx.onPage();
     show();
@@ -353,12 +375,13 @@ export function pagedGrid(items, { state, wheelPages = () => true, onPage, empty
   const pager = h("div", { class: "wz-gl-pager" }, prev, count, next);
   const pagerEl = pager;
   let pages = [[]];
+  keepPlace(area, state);
   let animate = null;
   function layout() {
     const H = area.clientHeight;
     const scrolling = scrollMode();
     area.classList.toggle("wz-gl-scroll", scrolling);
-    pagerEl.style.display = scrolling ? "none" : "";
+    if (scrolling && items.length) { pages = phonePages(items.map((it) => Math.max(1, it.querySelectorAll(".wz-gl-card, .wz-gl-artifact").length))); state.page = Math.max(0, Math.min(state.page || 0, pages.length - 1)); return show(); }
     const grid = h("div", { class: "wz-gl-grid" });
     area.replaceChildren(grid);
     if (!items.length) {
@@ -385,15 +408,15 @@ export function pagedGrid(items, { state, wheelPages = () => true, onPage, empty
       if (!page || r.bottom - pageTop > H) { page = []; pages.push(page); pageTop = r.top; }
       for (let i = r.start; i <= r.end; i++) page.push(i);
     });
-    if (scrolling) { pages = [items.map((_, i) => i)]; state.page = 0; }
     state.page = Math.max(0, Math.min(state.page || 0, pages.length - 1));
     show();
   }
   function show() {
+    if (area.classList.contains("wz-gl-scroll") && items.length) phonePage(area, state, pages, (i) => items[i]);
     const grid = area.querySelector(".wz-gl-grid");
     if (grid) {
       const on = new Set(pages[state.page] || []);
-      items.forEach((it, i) => { it.style.display = on.has(i) ? "" : "none"; });
+      if (!area.classList.contains("wz-gl-scroll")) items.forEach((it, i) => { it.style.display = on.has(i) ? "" : "none"; });
       grid.classList.remove("wz-gl-in-r", "wz-gl-in-l");
       if (animate) { void grid.offsetWidth; grid.classList.add("wz-gl-in-" + animate); animate = null; }
     }
@@ -404,7 +427,7 @@ export function pagedGrid(items, { state, wheelPages = () => true, onPage, empty
   function turn(d) {
     const to = (state.page || 0) + d;
     if (to < 0 || to >= pages.length) return false;
-    state.page = to;
+    state.page = to; state.top = 0;
     animate = d > 0 ? "r" : "l";
     if (onPage) onPage();
     show();

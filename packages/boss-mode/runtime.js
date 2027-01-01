@@ -42,6 +42,7 @@ import { openDeck, readMine } from '../deltacards/decks/store.js';
 import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from '../deltacards/duel/pictures.js';
 import { createDuelWatch } from '../deltacards/duel/watch.js';
 import { createFaced } from '../deltacards/duel/faced.js';
+import { hookKeywords, keywordKey } from '../deltacards/keywords.js';
 import { hookTribes, loadTribeTexts, readTribes, tribeCodes } from '../deltacards/tribes.js';
 import { askFor } from '../deltacards/ask.js';
 import { NOT_LINKED, brokePromise, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, runningMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool, withGalleryCards } from '../deltacards/duel/net.js';
@@ -1048,6 +1049,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   let pickedIds = new Set();   // their engine ids, once loaded
   const editorWords = { keywords: [], tribes: [] };   // names, for formatTexts
   const ownTribes = new Map();   // card number -> its tribes the game doesn't have (deltacards/tribes.js)
+  const ownKeywords = new Map();   // card number -> its custom keywords, for their icons (deltacards/keywords.js)
   let editorKeywords = {};   // translations for the editor's custom keywords (kw-wz-…), shown in card text
   // only: the content ids a deck needs (plus the cards those mention); without it, every card you have (card test).
   // given: a match between two players brings both players' cards ({ entities, mine: Map(id there -> your card's id) }).
@@ -1077,12 +1079,12 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
         if (canHaveTheme(r.kind, r.definition.rarity) && isTheme(r.wzTheme)) editorThemes.set(jingleKey(r.definition.name), URL.createObjectURL(themeBlob(r.wzTheme)));
         for (const t of (r.definition.wzCustomTribes || [])) if (t && t.name) editorWords.tribes.push(String(t.name));
         if (r.definition.wzCustomTribes) ownTribes.set(numericId(r.contentId), readTribes(r.definition.wzCustomTribes));
+        if ((r.definition.wzKeywords || []).length) ownKeywords.set(numericId(r.contentId), r.definition.wzKeywords);
         for (const k of (r.definition.wzKeywords || [])) {
           if (!k || !k.name) continue;
           editorWords.keywords.push(String(k.name));
-          const slug = String(k.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-          editorKeywords[`kw-wz-${slug}`] = String(k.name);
-          editorKeywords[`kw-wz-${slug}-desc`] = String(k.text || '');
+          editorKeywords[keywordKey(k.name)] = String(k.name);
+          editorKeywords[`${keywordKey(k.name)}-desc`] = String(k.text || '');
         }
       }
       const pack = { schemaVersion: 1, packId: '00000000-0000-4000-8000-00000000c0de', name: 'DC Editor',
@@ -1551,6 +1553,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       for (const c of cards) if (!have.has(c.fixedId)) W.allCards.push(c);
     }
     if (allTribes().length) { loadTribeTexts(W, allTribes()); hookTribes(W, { of: (c) => ownTribes.get(c.fixedId || c.id) || [] }); }
+    if (ownKeywords.size) hookKeywords(W, { of: (c) => ownKeywords.get(c.fixedId || c.id) || [] });
     note('custom content', customView.contentIds);
   }
 

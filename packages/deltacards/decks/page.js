@@ -21,6 +21,7 @@ const EMPTY = '\u200b';
 import { dressSoulSelect } from '../soul-select.js';
 import { blendName, SOUL_KEY, addRecords, cleanDef, cleanName, isIcon, isReady, isSoul, noDollar, numericId, poolSouls, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
 import { cardTextFormatter } from '../card-text.js';
+import { addKeywordIcons, keywordKey } from '../keywords.js';
 import { addTribeIcons, hookTribes, loadTribeTexts, readTribes, tribeCodes } from '../tribes.js';
 import { deckCheck, galleryCards, poolPicture, poolSoulPictures, setBlacklisted } from '../collection.js';
 import { askedFor } from '../ask.js';
@@ -71,7 +72,6 @@ export function startDeckPages(W, plugin) {
       #wzdc-arts { float: right; margin-top: 4px; }
       .btn-storage.wzdc-slot { margin-top: 5px; margin-right: 6px; width: 30px; padding: 5px 0; }
       #wzdc-win ul { margin: 8px 0; padding-left: 20px; max-height: 40vh; overflow: auto; } #wzdc-win img.pic { display: block; margin: 0 auto; max-width: 100%; max-height: 62vh; } #wzdc-win .err { min-height: 1.4em; margin: 10px 0 0; }
-      .wzdc-kw { display: inline-block; position: relative; } .wzdc-kw img { width: 20px; height: 20px; } .wzdc-kw b { position: absolute; right: 0; bottom: 0; font-size: 11px; }
       .wzdc-craft .cardQuantity, .wzdc-craft #quantity, .wzdc-craft .quantity { font-size: 0 !important; }
       .wzdc-craft .cardQuantity::after, .wzdc-craft #quantity::after, .wzdc-craft .quantity::after { content: 'CUSTOM'; font-size: 16px; color: #35d0e0; }
       .wzdc-craft.wzdc-black .cardQuantity::after, .wzdc-craft.wzdc-black #quantity::after, .wzdc-craft.wzdc-black .quantity::after { content: 'BLACKLISTED'; color: #ff5b5b; }
@@ -80,7 +80,6 @@ export function startDeckPages(W, plugin) {
 
   // ------------------------------------------------------------------ your cards (read only)
   const pascal = (k) => (k === 'KR' ? 'KR' : k.toLowerCase().split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(''));
-  const slug = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   function programAmount(n) {
     if (!n || typeof n !== 'object') return 0;
     if (n.node === 'effect.program' && n.amount && typeof n.amount.value === 'number') return n.amount.value;
@@ -94,7 +93,6 @@ export function startDeckPages(W, plugin) {
     const abilities = ((impl && impl.abilities) || []).map((a) => a && a.ability);
     for (const k of ['support', 'shock', 'bullseye']) if (abilities.includes(k)) add(pascal(k), 1, false);
     const p = programAmount(impl); if (p) add('Program', p, true);
-    for (const k of d.wzKeywords || []) add('WZKW_' + slug(k.name), k.x ?? 1, k.x != null);
     return out;
   }
   const within = (promise, ms) => Promise.race([promise, new Promise((ok) => setTimeout(ok, ms, null))]);
@@ -120,7 +118,7 @@ export function startDeckPages(W, plugin) {
       if (d.image && d.image.source === 'existing' && d.image.name) image = d.image.name;
       else if (d.image && d.image.source === 'client' && picOf(d.image.assetId)) S.art.set(mark, picOf(d.image.assetId));
       const name = d.name;
-      for (const k of d.wzKeywords || []) { tr[`kw-wz-${slug(k.name)}`] = esc(k.name); texts.push([`kw-wz-${slug(k.name)}-desc`, k.text]); words.keywords.add(k.name); }
+      for (const k of d.wzKeywords || []) { tr[keywordKey(k.name)] = esc(k.name); texts.push([`${keywordKey(k.name)}-desc`, k.text]); words.keywords.add(k.name); }
       for (const t of d.wzCustomTribes || []) if (t.name) words.tribes.add(t.name);
       if (isArt) {
         if (S.artById.has(id)) continue;
@@ -148,7 +146,16 @@ export function startDeckPages(W, plugin) {
     const tribes = [...new Map(S.cards.flatMap(tribesOf).map((t) => [t.code, t])).values()]; loadTribeTexts(W, tribes);
     // what players typed -> the game's codes (coloured G, underlined keywords…), as the Card Gallery shows it
     const format = cardTextFormatter(W, { cards: S.cards, artifacts: S.artifacts, keywords: [...words.keywords], tribes: [...words.tribes], tribeCodes: tribeCodes(tribes), switchSoul: (S.souls.find((s) => s.pool && s.name === 'SWITCH') || {}).key });
-    for (const [k, text, post] of texts) tr[k] = format(text, post) || EMPTY; loadTexts();
+    for (const [k, text, post] of texts) tr[k] = format(text, post) || EMPTY; loadTexts(); tellOthers();
+  }
+  // For other scripts: once our cards are here they're in allCards, like Deltacards' own are, with their names and texts where the game
+  // has its own ($.i18n(`card-name-${card.fixedId}`), $.i18n(`card-${card.fixedId}`)). `custom` tells them apart. The page's own list
+  // stays the same array. window.wizascriptCards.load() reads them without a click; "wizascript:cards" says that they're there.
+  function tellOthers() {
+    const all = W.allCards; if (!Array.isArray(all) || !all.length) return;
+    for (let i = all.length - 1; i >= 0; i--) if (all[i] && all[i].custom === true) all.splice(i, 1);
+    for (const c of S.cards) if (!c.wzBlack) all.push({ ...c, custom: true });
+    doc.dispatchEvent(new W.Event('wizascript:cards'));
   }
   // A gallery card's text as its post has it, or as it was made for the engine when it has none.
   const typedOf = (x) => (x.typed ? [x.typed.text, x.typed] : [x.text, x.pool ? {} : null]);
@@ -193,18 +200,11 @@ export function startDeckPages(W, plugin) {
   function fixNode(n) {
     if (n.nodeType !== 1) return;
     if (n.tagName === 'IMG') { const m = markOf(n.getAttribute('src')); if (m) paint(n, m); }
+    // drawn before, and its picture came while it wasn't on the page (a window made from text, like the list of a tribe)
+    const was = n.dataset.wzart; if (was) { const u = pictureNow(S.art.get(was)); if (u && !(n.tagName === 'IMG' ? n.getAttribute('src') : n.style.backgroundImage || '').includes(u)) put(n, u); return; }
     const st = n.getAttribute('style');
     if (st && st.includes(MARK)) paint(n, markOf(st));
     if (n.classList.contains('card') && isCustom(n.id) && !n.dataset.wzdc) dressCard(n);
-  }
-  function swapMarked(root, mark, url, title) {
-    let hit = false;
-    for (const n of root.querySelectorAll('*')) {
-      if (![...n.attributes].some((a) => a.value.toLowerCase().includes(mark.toLowerCase()))) continue;
-      hit = true; if (title) n.title = title;
-      if (n.tagName === 'IMG') { n.onerror = null; n.src = url || BLANK; n.style.visibility = ''; } else if (n.style.backgroundImage) n.style.backgroundImage = `url("${url || BLANK}")`;
-    }
-    return hit;
   }
   const tribesOf = (c) => { const x = c && S.byId.get(Number(c.id)); return x && x.wzDef ? (x.wzTribes = x.wzTribes || readTribes(x.wzDef.wzCustomTribes)) : []; };   // the ones the game doesn't have
   function dressCard(c) {
@@ -223,9 +223,9 @@ export function startDeckPages(W, plugin) {
     const tribes = c.querySelector('.cardTribes');
     addTribeIcons(tribes, tribesOf(card));
     const powers = c.querySelector('.cardStatus');
-    for (const k of d.wzKeywords || []) if (!swapMarked(c, 'WZKW_' + slug(k.name), k.icon, k.name) && powers) powers.append(el('span', { className: 'wzdc-kw', title: k.name }, el('img', { src: k.icon || BLANK, alt: k.name }), k.x != null ? el('b', { textContent: k.x }) : null));
+    addKeywordIcons(powers, d.wzKeywords);
   }
-  const PICS = `img[src*="${MARK}"], [style*="${MARK}"], .card`;
+  const PICS = `img[src*="${MARK}"], [style*="${MARK}"], [data-wzart], .card`;
   const fixAll = (root) => root.querySelectorAll(PICS).forEach(fixNode);
   function watchPictures() {
     new W.MutationObserver((list) => {
@@ -267,6 +267,7 @@ export function startDeckPages(W, plugin) {
   // UC's own preview: displayCardDeck / displayCardHelp -> showCardHover -> getCard(id) -> appendCard. getCard only knows
   // the game's cards, so it answers for custom ones here; the preview itself is all UC's.
   function wrapCards() {
+    W.wizascriptCards = { load: async () => { if (!S.cards.length) await loadContent(); return (W.allCards || []).filter((c) => c && c.custom === true); } };
     hookTribes(W, { of: tribesOf, more: () => S.cards.filter((c) => !c.wzBlack) });
     const get = W.getCard;
     if (typeof get === 'function') W.getCard = function (id, ...a) { return isCustom(id) ? JSON.parse(JSON.stringify(S.byId.get(Number(id)))) : get.call(this, id, ...a); };

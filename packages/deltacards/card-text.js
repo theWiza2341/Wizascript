@@ -13,7 +13,7 @@ export const keywordCode = (name) => 'WZ_' + String(name || '').toLowerCase().re
 const enc = (s, inCode) => String(s).replace(/&(?!(?:#\d{1,6}|amp|lt|gt|quot);)|[<>"{}[\]$\\]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[|=]/g, (c) => (inCode ? `&#${c.charCodeAt(0)};` : c));
 const STAT = { ATK: 'atk-color', HP: 'hp-color', DMG: 'dmg-color', G: 'yellow', cost: 'cost-color' };   // the game's classes for them
 const fuzzy = (k) => k.replace(/0/g, 'o');   // (PR0TOC0L and PR0TOCOL are the same artifact)
-const realNames = (l) => (Array.isArray(l) ? l : []).filter((c) => c && c.name);
+const realNames = (l) => (Array.isArray(l) ? l : []).filter((c) => c && c.name && c.custom !== true);   // (ours are in allCards too: decks/page.js tellOthers)
 
 // The game's card names of several words, which count without {braces}. Read again when the page has another list.
 let from = null; let several = [];

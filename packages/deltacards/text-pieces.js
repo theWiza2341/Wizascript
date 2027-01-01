@@ -13,7 +13,7 @@ import { UC_ARTIFACTS, UC_ARTIFACT_NAMES } from './uc-artifacts.js';
 
 const list = (s) => s.split(', ');
 // what the game explains when you click it (its translation keys kw-…), and three words players use as one
-export const KEYWORDS = list('Turn start, Turn end, Magic, Dust, Charge, Haste, Armor, Disarmed, Candy, Fatigue, Turbo, Support, Paralyze, Silence, Transparency, Invulnerable, Taunt, Dodge, Burn, Synergy, Shock, Delay, Generated, Need, Loop, Program, Switch, Catch, Bullseye, Wanted, Erase, Darkspawn, Flowery Power, Mold Spore, Prophecy Murals, Quest, Goal, Reward, Cycle, Kill, Overflow');
+export const KEYWORDS = list('Turn start, Turn end, Magic, Dust, Charge, Haste, Armor, Disarmed, Candy, Fatigue, Turbo, Support, Paralyze, Silence, Transparency, Invulnerable, Taunt, Dodge, Burn, Synergy, Shock, Delay, Generated, Need, Loop, Program, Switch, Catch, Bullseye, Wanted, Erase, Darkspawn, Flowery Power, Mold Spore, Fade, Prophecy Murals, Quest, Goal, Reward, Cycle, Kill, Overflow');
 export const TRIBES = { Tem: 'TEMMIE', Temmie: 'TEMMIE', Dog: 'DOG', Amalgamate: 'AMALGAMATE', 'G Follower': 'G_FOLLOWER', 'Lost Soul': 'LOST_SOUL', Frog: 'FROGGIT', Mold: 'MOLD', Snail: 'SNAIL', Bomb: 'BOMB', Plant: 'PLANT', 'Royal Guard': 'ROYAL_GUARD', 'Chaos Weapon': 'CHAOS_WEAPON',
   Piece: 'PIECE', Arachnid: 'ARACHNID', 'Royal Invention': 'ROYAL_INVENTION', Plug: 'PLUG', 'Thrashing Part': 'THRASHING_PART', Bargain: 'BARGAIN', Dance: 'DANCE', 'Giga Attack': 'GIGA_ATTACK', Round: 'ROUND', Pack: 'PACK' };
 export const SOULS = list('DETERMINATION, PATIENCE, BRAVERY, INTEGRITY, PERSEVERANCE, KINDNESS, JUSTICE');

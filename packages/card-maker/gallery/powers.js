@@ -23,6 +23,7 @@ const POWERS = [
   { word: "Dodge", icon: "dodge", counter: true },
   { word: "Loop", icon: "loop", counter: true },
   { word: "Program", icon: "program", counter: true },
+  { word: "Fade", icon: "fade", counter: true },
   { word: "Wanted", icon: "wanted" },
   { word: "Darkspawn", icon: "darkspawn" },
   { word: "KR", icon: "kr", game: "KR" }
@@ -32,7 +33,7 @@ const TRIGGERS = [
   { word: "Shock", icon: "shock" },
   { word: "Bullseye", icon: "bullseye" }
 ];
-const ORDER = ["charge", "haste", "taunt", "kr", "candy", "armor", "transparency", "disarmed", "invulnerable", "wanted", "darkspawn", "dodge", "loop", "bullseye", "program", "shock", "support"];
+const ORDER = ["charge", "haste", "taunt", "kr", "candy", "armor", "transparency", "disarmed", "invulnerable", "wanted", "darkspawn", "dodge", "loop", "bullseye", "program", "fade", "shock", "support"];
 const BY_WORD = new Map(POWERS.map((p) => [p.word.toLowerCase(), p]));
 
 // The card's text without editor markup: {ref}, _u_, [[switch]], {colour;text}, \ escapes.
@@ -91,6 +92,9 @@ export function powersFor(part) {
   // "Program (2): ..." is a power with its number, like "Loop (1)."
   const program = heads.flat().map((w) => /^Program \((\d+)\)$/.exec(w)).find(Boolean);
   if (program) add({ ...BY_WORD.get("program"), count: Number(program[1]) });
+  // "Magic: Fade (3): ..." (1.10.2): always inside an effect, and shown with its number
+  const fade = /\bFade \((\d+)\):/.exec(text);
+  if (fade) add({ ...BY_WORD.get("fade"), count: Number(fade[1]) });
   return found.sort((a, b) => ORDER.indexOf(a.icon) - ORDER.indexOf(b.icon));
 }
 

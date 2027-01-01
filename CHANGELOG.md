@@ -2,6 +2,27 @@
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
 
+## 1.10.2
+
+### New
+- **Fade** in the Deltacards Editor: the game's new keyword as one block, and under **Powers & tribes**. The Card Gallery, Patch Maker and Card History know it too.
+- **Custom keywords:** right-click one on a card, its icon or its name, to read what it does.
+
+### Changes
+- **Home page:** live Deltacards and boss matches are listed above the CPU games now.
+
+### Fixes
+- **Deltacards Editor:** it opens now if you also have the original Deltacards userscript installed.
+- **Deltacards Editor:** it opens in the UnderScript App, and on networks that block its block library's first address.
+- **Custom tribes:** the list you get with a right click shows the cards' pictures.
+- **Card Gallery on phones:** it opens faster, one page at a time, and missing pictures load from a second address.
+- **After a Deltacards match:** hover a gallery card you faced to see it big.
+- **Play page:** our buttons no longer cover the "Ranked unlock progress" bar. It's in the locked Ranked tile now.
+- **Other scripts:** the gallery's cards are in the page's own card list now, so scripts for the Decks page can find them.
+- **Usage Statistics:** the History page no longer shows your Ranked and Standard games twice.
+- **Legacy Boss Mode:** Sans spends one Quick Step for DMG at the end of a turn, not all of them.
+- **Deltacards Editor:** a card you open shows its own Program number on its icon, not the last card's.
+
 ## 1.10.1
 
 Most of this comes with one new switch: **Enable Deltacards** (General tab).

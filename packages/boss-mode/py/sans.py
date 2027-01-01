@@ -201,15 +201,14 @@ class QuickStep(Artifact):
         return self._spend(game)
 
 
-# In a match between two players (py/duel.py), DMG at the end of a turn doesn't end that turn a second time: against another
-# Sans on Bad Time, each new end dealt its DMG again until all 10 counters were gone.
+# DMG at the end of a turn doesn't end that turn a second time: each new end dealt its DMG again, until all the counters were gone
+# (a monster with an end-of-turn DMG effect could take every Quick Step at once).
 import deltacards.actions.standard as _std
 if not getattr(_std.PlayerEndTurnAction.execute, '_wz_hooked', False):
     _wz_orig_end = _std.PlayerEndTurnAction.execute
 
     def _wz_end(self, player, *, ctx, **kwargs):
-        if hasattr(ctx.game, 'wz_boss_hps'):
-            ctx.game.wz_ending = (player.id, player.turn)
+        ctx.game.wz_ending = (player.id, player.turn)
         return _wz_orig_end(self, player, ctx=ctx, **kwargs)
 
     _wz_end._wz_hooked = True

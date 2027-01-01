@@ -1,7 +1,7 @@
 // packages/boss-mode/watch-home.js (1.9.2)
 //
 // Spectating on the home page: Wizascript players' live boss matches as rows in UC's own list of games,
-// right above Story Mode (after the CPU games), newest first. Same markup and classes as UC's rows, so
+// under the Ranked and Standard games and above the CPU ones (1.10.2), newest first. Same markup and classes as UC's rows, so
 // UC's styles apply; the timer is WZ red. Left cell: the player (banner, avatar, deck soul, name, LV);
 // right cell: the boss (LV 999, Wiza LV ???). Clicking a cell watches from that side
 // (/Spectate?wzWatch=<room>&side=player|boss, watch-view.js). UC's own "Games N" count is left alone.
@@ -130,7 +130,7 @@ function homeBody() {
   return (t && t.closest("tbody")) || document.querySelector('tbody[style*="648px"]');
 }
 
-// Our rows go right before the first Story row; with no Story rows, at the end of the list.
+// Our rows go right after the Ranked and Standard ones, so above CPU, Story and Custom; with none of those, at the end of the list.
 const rows = new Map(); // id → its row, kept while the match runs
 const shows = (r) => (r.duel ? duelsOn && Array.isArray(r.players) && r.players.length === 2 : bossesOn && bossById(r.boss) && !bossById(r.boss).test);
 let bossesOn = true, duelsOn = true;
@@ -141,7 +141,7 @@ function place() {
     .sort((a, b) => !!b.duel - !!a.duel || (b.startedAt || 0) - (a.startedAt || 0));
   const want = list.map((r) => r.id);
   const have = [...body.querySelectorAll("tr.wz-boss-live")];
-  const anchor = [...body.querySelectorAll("tr")].find((tr) => !tr.classList.contains("wz-boss-live") && tr.querySelector("td.home-match-time.STORY")) || null;
+  const anchor = [...body.querySelectorAll("tr")].find((tr) => !tr.classList.contains("wz-boss-live") && tr.querySelector("td.home-match-time:not(.RANKED):not(.STANDARD)")) || null;
   const inOrder = have.length === want.length && have.every((tr, i) => tr.dataset.room === want[i]
     && tr.nextElementSibling === (i < have.length - 1 ? have[i + 1] : anchor));
   if (!inOrder) {

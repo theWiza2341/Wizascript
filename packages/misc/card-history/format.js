@@ -12,7 +12,7 @@ import { getRules } from "./data.js";
 import { allCards, artifacts, ensureCards, escHtml, hasI18n, knownKeys, norm, render, tr } from "./game.js";
 
 const DEFAULTS = {
-  keywords: ["determination", "charge", "haste", "armor", "disarmed", "candy", "support", "transparency", "invulnerable", "taunt", "dodge", "shock", "loop", "bullseye", "wanted", "darkspawn", "magic", "dust", "turn-start", "turn-end", "fatigue", "turbo", "paralyze", "silence", "synergy", "delay", "generated", "need", "program", "erase", "switch", "catch", "mold-spore", "flowery-power"],
+  keywords: ["determination", "charge", "haste", "armor", "disarmed", "candy", "support", "transparency", "invulnerable", "taunt", "dodge", "shock", "loop", "bullseye", "wanted", "darkspawn", "magic", "dust", "turn-start", "turn-end", "fatigue", "turbo", "paralyze", "silence", "synergy", "delay", "generated", "need", "program", "erase", "switch", "catch", "mold-spore", "flowery-power", "fade"],
   tribes: ["tem", "dog", "amalgamate", "g-follower", "lost-soul", "frog", "mold", "snail", "bomb", "plant", "royal-guard", "all-monster-tribes", "chaos-weapon", "piece", "arachnid", "royal-invention", "plug", "thrashing-part", "bargain", "dance", "giga-attack", "round", "pack", "spider", "turbo"],
   souls: ["determination", "patience", "bravery", "integrity", "perseverance", "kindness", "justice"],
   enchantments: ["the-flame"],

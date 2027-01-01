@@ -6,7 +6,8 @@
 // didn't record (other modes, games from another device without the plugin), newest
 // first, 20 a page. A site row and a recorded game are the same game when the result
 // matches and the times are within a few minutes (the site only shows minutes); the
-// recorded row is shown, with the opponent's name from the site's row.
+// site's row is shown, with the recorded Elo in it (1.10.2: since the Ranked and Standard
+// modes came, those weren't seen as PvP, and each game was there twice).
 // With the setting off, page 1 is the site's own 20 rows, untouched, and pages 2+
 // are the older recorded games (as in 1.8). Opponents' names from recorded games
 // only show on the device that recorded them (names never leave it, 1.8.0). The pager sits above
@@ -60,17 +61,14 @@ export function startHistory({ wheelPaging, mergePageOne = () => false }) {
   let player = null, players = [], main = true;
   const own = () => (self ? !!player && player.toLowerCase() === self.toLowerCase() : main);
 
-  // What a site row says: PvP or not, won or lost, the opponent (name + soul colour class), when.
+  // What a site row says: a game against another player or not, won or lost, when.
   const siteInfo = (row) => {
     const cells = row.children;
     const html = (i) => (cells[i] ? cells[i].outerHTML : "");
-    const opp = cells[2] && cells[2].querySelector("span[class]");
     return {
       row,
-      pvp: /game-type-pvp/i.test(html(3)) || /\bPvP\b/.test(cells[3] ? cells[3].textContent : ""),
+      pvp: /game-type-(pvp|standard|fun|ranked)/i.test(html(3)) || /^\s*(PvP|Standard|Ranked)\s*$/i.test(cells[3] ? cells[3].textContent : ""),
       win: /history-victory/i.test(html(0)) || (cells[0] && cells[0].classList.contains("green")),
-      name: cells[2] ? cells[2].textContent.trim() : "",
-      nameClass: opp ? opp.getAttribute("class") : "",
       at: Date.now() - ageOf(row) * 60e3
     };
   };
@@ -82,20 +80,24 @@ export function startHistory({ wheelPaging, mergePageOne = () => false }) {
     return t("history-time", `${d} days ${hh} hours ${m} minutes`, d, hh, m);
   };
   const divIcon = (d) => t(`{{DIVISION:${d}}}`, "");
-  const rowFor = (g, site) => {
+  const isRanked = (g) => !!g.rankedUnlocked && g.oldElo !== null && g.oldElo !== undefined;
+  const rowFor = (g) => {
     const tr = document.createElement("tr"); tr.className = "wz-hist-row";
-    const ranked = g.rankedUnlocked && g.oldElo !== null && g.oldElo !== undefined;
-    const delta = ranked ? g.newElo - g.oldElo : 0;
-    const moved = ranked && g.oldDivision !== g.newDivision;
+    const ranked = isRanked(g);
     tr.innerHTML = `
       <td class="${g.win ? "green" : "red"}">${g.win ? t("history-victory", "VICTORY") : t("history-defeat", "DEFEAT")}</td>
       <td>${soulHtml(g.soul)}</td>
-      <td>${(() => { const n = opponentOf(g.gameId) || (site && site.name); return n ? `<span class="${esc(g.enemySoul || (site && site.nameClass) || "")}">${esc(n)}</span>` : `<span style="color:#888" title="Opponents' names stay on the device that recorded the game">${g.enemySoul ? `<span class="${esc(g.enemySoul)}">?</span>` : "—"}</span>`; })()}</td>
-      <td>${t("game-type-pvp", "PvP")}</td>
+      <td>${(() => { const n = opponentOf(g.gameId); return n ? `<span class="${esc(g.enemySoul || "")}">${esc(n)}</span>` : `<span style="color:#888" title="Opponents' names stay on the device that recorded the game">${g.enemySoul ? `<span class="${esc(g.enemySoul)}">?</span>` : "—"}</span>`; })()}</td>
+      <td>${ranked ? t("game-type-ranked", "RANKED") : t("game-type-standard", "STANDARD")}</td>
       <td>${timeText(g.at)}</td>
-      ${!ranked ? `<td class="wz-div-cell">${g.gameType === "STANDARD" ? "Standard" : t("pvp-unranked", "Unranked")}</td>`
-        : `<td class="wz-div-cell" title="${esc(DIV_NAMES[g.oldDivision] || g.oldDivision)}${moved ? " → " + esc(DIV_NAMES[g.newDivision] || g.newDivision) : ""}">${divIcon(g.oldDivision)}<span>${g.oldElo} → ${g.newElo}</span> <span class="${delta >= 0 ? "green" : "red"}">(${delta >= 0 ? "+" : ""}${delta})</span></td>`}`;
+      ${eloCell(g)}`;
     return tr;
+  };
+  const eloCell = (g) => {
+    const ranked = isRanked(g); const delta = ranked ? g.newElo - g.oldElo : 0;
+    const moved = ranked && g.oldDivision !== g.newDivision;
+    return `${!ranked ? `<td class="wz-div-cell">${t("pvp-unranked", "Unranked")}</td>`
+        : `<td class="wz-div-cell" title="${esc(DIV_NAMES[g.oldDivision] || g.oldDivision)}${moved ? " → " + esc(DIV_NAMES[g.newDivision] || g.newDivision) : ""}">${divIcon(g.oldDivision)}<span>${g.oldElo} → ${g.newElo}</span> <span class="${delta >= 0 ? "green" : "red"}">(${delta >= 0 ? "+" : ""}${delta})</span></td>`}`;
   };
 
   const pager = document.createElement("div"); pager.id = "wz-hist-pager";
@@ -118,27 +120,30 @@ export function startHistory({ wheelPaging, mergePageOne = () => false }) {
       // The closest recorded game in time with the same result (a few minutes either way).
       let g = null;
       if (s.pvp) for (const x of left) if (!!x.win === !!s.win && Math.abs(x.at - s.at) <= MATCH_MS && (!g || Math.abs(x.at - s.at) < Math.abs(g.at - s.at))) g = x;
-      if (g) { left.delete(g); list.push({ game: g, site: s, at: g.at }); } else list.push({ site: s, at: s.at });
+      if (g) { left.delete(g); list.push({ game: g, site: s, at: s.at }); } else list.push({ site: s, at: s.at });
     }
     for (const g of left) list.push({ game: g, at: g.at });
     return list.sort((a, b) => b.at - a.at);
   }
   const body = table.tBodies[0] || table;
-  // Site rows shown inside the merged list get an empty Elo cell, so the columns line up.
-  const eloFiller = new Map();
-  const filler = (row) => { if (!eloFiller.has(row)) { const td = document.createElement("td"); td.className = "wz-elo-empty"; eloFiller.set(row, td); } return eloFiller.get(row); };
+  // The Elo cell of the site's own rows in the merged list: what Wizascript recorded of that game, or empty.
+  const eloCells = new Map();
+  const addElo = (row, g) => {
+    const x = document.createElement("tr"); x.innerHTML = g ? eloCell(g) : '<td class="wz-elo-empty"></td>';
+    eloCells.set(row, x.firstElementChild); row.classList.toggle("wz-hist-row", !!g); row.append(x.firstElementChild);
+  };
 
   function render() {
     added.forEach((r) => r.remove()); added = [];
-    eloFiller.forEach((td) => td.remove());
+    eloCells.forEach((td, row) => { td.remove(); row.classList.remove("wz-hist-row"); }); eloCells.clear();
     if (merging()) {
       merged = merged || buildMerged();
       header.appendChild(eloHead);
       siteRows.forEach((r) => { r.style.display = "none"; });
       const slice = merged.slice((page - 1) * PER_PAGE, page * PER_PAGE);
       for (const e of slice) {
-        if (e.game) { const tr = rowFor(e.game, e.site); added.push(tr); body.append(tr); }
-        else { e.site.row.style.display = ""; e.site.row.append(filler(e.site.row)); body.append(e.site.row); }
+        if (e.site) { e.site.row.style.display = ""; addElo(e.site.row, e.game); body.append(e.site.row); }
+        else { const tr = rowFor(e.game); added.push(tr); body.append(tr); }
       }
     } else {
       // The site's own order back (rows may have been moved while merged).

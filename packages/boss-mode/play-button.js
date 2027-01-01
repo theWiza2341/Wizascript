@@ -78,12 +78,33 @@ const THINGS = /^(IMG|BUTTON|SELECT|INPUT|TEXTAREA|A|CANVAS|SVG|TABLE|LABEL|H[1-
 const hasLook = (el) => { const s = getComputedStyle(el); return s.backgroundImage !== "none" || !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(s.backgroundColor) || parseFloat(s.borderTopWidth) > 0; };
 const isThing = (el) => THINGS.test(el.tagName) || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || hasLook(el);
 const isOverlay = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === "fixed") return !n.matches("nav, header, .navbar"); return false; };   // windows, messages, chats
+// "Ranked unlock progress" (players who can't join Ranked yet) sits in the deck row, right where our buttons go. It belongs to
+// Ranked, so it moves into that tile, under LOCKED: the game's own label and bar, so it keeps showing the real progress.
+// Without the bar, the tile or the lock, nothing changes.
+function moveUnlockBar() {
+  const label = document.getElementById("rankedUnlockLabel"); const bar = document.getElementById("rankedUnlockBar"); const tile = document.getElementById("ranked-mode");
+  if (!bar || !tile || !tile.classList.contains("locked") || tile.contains(bar)) return;
+  const box = document.createElement("div"); box.className = "ranked-unlock-header wz-unlock";   // (the game's class: its look for the bar)
+  if (!document.getElementById("wz-unlock-style")) {
+    const s = document.createElement("style"); s.id = "wz-unlock-style";
+    s.textContent = `
+    #ranked-mode .wz-unlock { position: absolute !important; left: 50% !important; top: 148px !important; transform: translateX(-50%); z-index: 3; display: block !important;
+      box-sizing: border-box; width: 236px !important; height: auto !important; margin: 0 !important; padding: 6px 10px 9px !important; background: rgba(0,0,0,.8); border-radius: 10px; text-align: center; pointer-events: none; }
+    #ranked-mode .wz-unlock #rankedUnlockLabel { margin: 0 0 5px !important; font-size: 12px; line-height: 16px; color: #fff; white-space: normal; }
+    #ranked-mode .wz-unlock #rankedUnlockBar { display: block !important; width: 100% !important; height: 12px; margin: 0 !important; }`;
+    document.head.appendChild(s);
+  }
+  if (label) box.appendChild(label);
+  box.appendChild(bar); tile.appendChild(box);
+}
+
 export function placeButtons(row) {
+  moveUnlockBar();
   const pvp = row.querySelector(".wz-pvp-play"); const boss = row.querySelector(".wz-boss-play"); const say = row.querySelector(".wz-boss-say");
   if (!row.isConnected || (!pvp && !boss)) return;
   const select = document.getElementById("playDecks"); const at = row.getBoundingClientRect(); const of = select && select.offsetHeight ? select.getBoundingClientRect() : at;
   // the Ranked tile, if it's where we know it; it's in the middle of the page like the row
-  const mode = document.querySelector('[onclick*="sendJoinRankedQueue"]'); const tile = mode && mode.getBoundingClientRect(); const middle = at.left + at.width / 2; const center = tile && tile.width > 60 ? tile.left + tile.width / 2 : middle;
+  const mode = document.querySelector('[onclick*="sendJoinRankedQueue"], #ranked-mode'); const tile = mode && mode.getBoundingClientRect(); const middle = at.left + at.width / 2; const center = tile && tile.width > 60 ? tile.left + tile.width / 2 : middle;
   const x = Math.abs(center - middle) < 80 ? center : middle, y = of.top + of.height / 2, off = x - middle;
   const covers = (el) => { const r = el.getBoundingClientRect(); return r.left <= at.left && r.right >= at.right && r.top <= at.top && r.bottom >= at.bottom; };   // (what's behind, or over, everything)
   const free = (dx, dy) => !document.elementsFromPoint(x + dx, y + dy).some((el) => el !== row && !el.contains(row) && !el.closest(OURS) && !covers(el) && isThing(el) && !isOverlay(el));

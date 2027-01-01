@@ -48,7 +48,7 @@ export function hookTribes(W, { of, more = () => [] }) {
       const all = W.allCards; if (!Array.isArray(all) || !all.length) return show.call(this, tribe, ...a);
       const has = (c) => !!c && ((c.tribes || []).includes(tribe) || (TRIBE.test(tribe) && of(c).some((t) => t.code === tribe))); const id = (c) => c.fixedId || c.id;
       const there = new Set(all.map((c) => c && id(c))); const ours = more().filter((c) => has(c) && !there.has(id(c)));
-      if (!ours.length && !TRIBE.test(tribe)) return show.call(this, tribe, ...a);
+      if (!ours.length && !TRIBE.test(tribe) && !all.some((c) => has(c) && id(c) >= 1500000)) return show.call(this, tribe, ...a);
       // (cheapest first, as the game's list is)
       const list = [...all.filter(has), ...ours].map((c) => ((c.tribes || []).includes(tribe) ? c : { ...c, tribes: [...(c.tribes || []), tribe] })).sort((x, y) => x.cost - y.cost);
       W.allCards = list; try { return show.call(this, tribe, ...a); } finally { W.allCards = all; }

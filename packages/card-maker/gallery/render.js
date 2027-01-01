@@ -47,11 +47,15 @@ const blend = (souls) => { const c = souls.map((s) => (/^#[0-9a-f]{6}$/.test(s) 
 export const isSwitchSoul = (s) => String(s || "").toUpperCase() === "SWITCH";
 const soulColor = (s) => SPECIAL[s] || (/^#[0-9a-f]{3,8}$/i.test(s || "") ? s : "");
 
-// A gallery picture. GitHub sometimes doesn't answer when a page asks for many at once: it's asked for again, twice.
+// A gallery picture. GitHub sometimes doesn't answer when a page asks for many at once: then jsDelivr's copy of the branch is asked,
+// and GitHub again after that. Only asked for when it's about to be on screen.
+const ON_GITHUB = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
+const MIRROR = "https://cdn.jsdelivr.net/gh/theWiza2341/Wizascript@gallery/";
 function pic(props, gone) {
-  const img = h("img", props); let n = 0;
+  const img = h("img", { loading: "lazy", ...props }); let n = 0;
   img.addEventListener("error", () => {
-    if (n < 2 && /^https:/.test(props.src)) { n++; setTimeout(() => { img.src = `${props.src}?again=${n}`; }, n * 4000); } else if (gone) gone(img);
+    if (n >= 3 || !/^https:/.test(props.src)) { if (gone) gone(img); return; }
+    n++; const other = n === 1 && props.src.startsWith(ON_GITHUB) ? MIRROR + props.src.slice(ON_GITHUB.length) : `${props.src}?again=${n}`; setTimeout(() => { img.src = other; }, n === 1 ? 300 : n * 2000);
   });
   return img;
 }

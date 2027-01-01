@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wizascript
 // @namespace    https://github.com/theWiza2341/Wizascript
-// @version      1.10.1
+// @version      1.10.2
 // @description  All-in-one UnderScript plugin suite for Undercards.
 // @author       TheWiza2341
 // @match        https://undercards.net/*
@@ -842,7 +842,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
 
   // packages/deltacards/text-pieces.js
   var list = (s) => s.split(", ");
-  var KEYWORDS = list("Turn start, Turn end, Magic, Dust, Charge, Haste, Armor, Disarmed, Candy, Fatigue, Turbo, Support, Paralyze, Silence, Transparency, Invulnerable, Taunt, Dodge, Burn, Synergy, Shock, Delay, Generated, Need, Loop, Program, Switch, Catch, Bullseye, Wanted, Erase, Darkspawn, Flowery Power, Mold Spore, Prophecy Murals, Quest, Goal, Reward, Cycle, Kill, Overflow");
+  var KEYWORDS = list("Turn start, Turn end, Magic, Dust, Charge, Haste, Armor, Disarmed, Candy, Fatigue, Turbo, Support, Paralyze, Silence, Transparency, Invulnerable, Taunt, Dodge, Burn, Synergy, Shock, Delay, Generated, Need, Loop, Program, Switch, Catch, Bullseye, Wanted, Erase, Darkspawn, Flowery Power, Mold Spore, Fade, Prophecy Murals, Quest, Goal, Reward, Cycle, Kill, Overflow");
   var TRIBES = {
     Tem: "TEMMIE",
     Temmie: "TEMMIE",
@@ -1123,7 +1123,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var enc = (s, inCode) => String(s).replace(/&(?!(?:#\d{1,6}|amp|lt|gt|quot);)|[<>"{}[\]$\\]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[|=]/g, (c) => inCode ? `&#${c.charCodeAt(0)};` : c);
   var STAT2 = { ATK: "atk-color", HP: "hp-color", DMG: "dmg-color", G: "yellow", cost: "cost-color" };
   var fuzzy = (k) => k.replace(/0/g, "o");
-  var realNames = (l) => (Array.isArray(l) ? l : []).filter((c) => c && c.name);
+  var realNames = (l) => (Array.isArray(l) ? l : []).filter((c) => c && c.name && c.custom !== true);
   var from = null;
   var several = [];
   function gameNames(W) {
@@ -1318,6 +1318,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     { word: "Dodge", icon: "dodge", counter: true },
     { word: "Loop", icon: "loop", counter: true },
     { word: "Program", icon: "program", counter: true },
+    { word: "Fade", icon: "fade", counter: true },
     { word: "Wanted", icon: "wanted" },
     { word: "Darkspawn", icon: "darkspawn" },
     { word: "KR", icon: "kr", game: "KR" }
@@ -9009,15 +9010,14 @@ class QuickStep(Artifact):
         return self._spend(game)
 
 
-# In a match between two players (py/duel.py), DMG at the end of a turn doesn't end that turn a second time: against another
-# Sans on Bad Time, each new end dealt its DMG again until all 10 counters were gone.
+# DMG at the end of a turn doesn't end that turn a second time: each new end dealt its DMG again, until all the counters were gone
+# (a monster with an end-of-turn DMG effect could take every Quick Step at once).
 import deltacards.actions.standard as _std
 if not getattr(_std.PlayerEndTurnAction.execute, '_wz_hooked', False):
     _wz_orig_end = _std.PlayerEndTurnAction.execute
 
     def _wz_end(self, player, *, ctx, **kwargs):
-        if hasattr(ctx.game, 'wz_boss_hps'):
-            ctx.game.wz_ending = (player.id, player.turn)
+        ctx.game.wz_ending = (player.id, player.turn)
         return _wz_orig_end(self, player, ctx=ctx, **kwargs)
 
     _wz_end._wz_hooked = True
@@ -11766,6 +11766,66 @@ def _blueprint_choice(ctx):
     return { saw, show };
   }
 
+  // packages/deltacards/keywords.js
+  var keywordSlug = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  var keywordKey = (name) => `kw-wz-${keywordSlug(name)}`;
+  function addKeywordIcons(box2, list2) {
+    if (!box2 || box2.querySelector(".wz-kw")) return;
+    const shown2 = (list2 || []).filter((k) => k && k.name && k.icon);
+    if (!shown2.length) return;
+    const doc = box2.ownerDocument;
+    const icons = [...box2.querySelectorAll("img.infoPowers")];
+    const numbers = new Map(icons.map((i) => [i, [...box2.querySelectorAll(".infoPowersDetails")].filter((n) => n.style.right === i.style.right)]));
+    for (const k of shown2) {
+      const open = `displayStringKeyMessage('${keywordKey(k.name)}'); return false;`;
+      const img = doc.createElement("img");
+      img.className = "infoPowers helpPointer wz-kw";
+      img.alt = k.name;
+      img.title = k.name;
+      img.setAttribute("oncontextmenu", open);
+      img.src = k.icon;
+      icons.push(img);
+      numbers.set(img, []);
+      box2.append(img);
+      if (k.x != null && Number(k.x) > 0) {
+        const n = doc.createElement("span");
+        n.className = "infoPowersDetails helpPointer wz-kw";
+        n.textContent = String(k.x);
+        n.setAttribute("oncontextmenu", open);
+        numbers.get(img).push(n);
+        box2.append(n);
+      }
+    }
+    const step = (icons.length - 1) * 20 > 135 ? 135 / (icons.length - 1) : 20;
+    icons.forEach((i, at2) => {
+      for (const n of [i, ...numbers.get(i)]) n.style.right = `${at2 * step}px`;
+    });
+  }
+  function hookKeywords(W, { of }) {
+    const hook = () => {
+      const power = W.setInfoPowers;
+      if (typeof power !== "function") return false;
+      if (power.__wzKw) return true;
+      W.setInfoPowers = function(box2, card, ...a) {
+        const out = power.call(this, box2, card, ...a);
+        try {
+          const list2 = card && !(card.statuses || []).some((s) => /^silenced?$/i.test(s && s.name)) ? of(card) : [];
+          if (list2 && list2.length) addKeywordIcons((box2.jquery ? box2[0] : box2).querySelector(".cardStatus"), list2);
+        } catch (e) {
+        }
+        return out;
+      };
+      W.setInfoPowers.__wzKw = true;
+      return true;
+    };
+    if (!hook()) {
+      const t = setInterval(() => {
+        if (hook()) clearInterval(t);
+      }, 200);
+      setTimeout(() => clearInterval(t), 6e4);
+    }
+  }
+
   // packages/deltacards/tribes.js
   var TRIBE = /^WZT[0-9A-F]{8}$/;
   var label = (name) => cleanName(name, 24).replace(/[|$[\]\\]/g, "").trim();
@@ -11836,7 +11896,7 @@ def _blueprint_choice(ctx):
         const id = (c) => c.fixedId || c.id;
         const there = new Set(all2.map((c) => c && id(c)));
         const ours = more().filter((c) => has(c) && !there.has(id(c)));
-        if (!ours.length && !TRIBE.test(tribe)) return show.call(this, tribe, ...a);
+        if (!ours.length && !TRIBE.test(tribe) && !all2.some((c) => has(c) && id(c) >= 15e5)) return show.call(this, tribe, ...a);
         const list2 = [...all2.filter(has), ...ours].map((c) => (c.tribes || []).includes(tribe) ? c : { ...c, tribes: [...c.tribes || [], tribe] }).sort((x, y) => x.cost - y.cost);
         W.allCards = list2;
         try {
@@ -14034,6 +14094,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     let pickedIds = /* @__PURE__ */ new Set();
     const editorWords = { keywords: [], tribes: [] };
     const ownTribes = /* @__PURE__ */ new Map();
+    const ownKeywords = /* @__PURE__ */ new Map();
     let editorKeywords = {};
     async function prepareEditorCards(only, given, random) {
       try {
@@ -14080,12 +14141,12 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (canHaveTheme(r.kind, r.definition.rarity) && isTheme(r.wzTheme)) editorThemes.set(jingleKey(r.definition.name), URL.createObjectURL(themeBlob(r.wzTheme)));
           for (const t of r.definition.wzCustomTribes || []) if (t && t.name) editorWords.tribes.push(String(t.name));
           if (r.definition.wzCustomTribes) ownTribes.set(numericId(r.contentId), readTribes(r.definition.wzCustomTribes));
+          if ((r.definition.wzKeywords || []).length) ownKeywords.set(numericId(r.contentId), r.definition.wzKeywords);
           for (const k of r.definition.wzKeywords || []) {
             if (!k || !k.name) continue;
             editorWords.keywords.push(String(k.name));
-            const slug = String(k.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-            editorKeywords[`kw-wz-${slug}`] = String(k.name);
-            editorKeywords[`kw-wz-${slug}-desc`] = String(k.text || "");
+            editorKeywords[keywordKey(k.name)] = String(k.name);
+            editorKeywords[`${keywordKey(k.name)}-desc`] = String(k.text || "");
           }
         }
         const pack = {
@@ -14705,6 +14766,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         loadTribeTexts(W, allTribes());
         hookTribes(W, { of: (c) => ownTribes.get(c.fixedId || c.id) || [] });
       }
+      if (ownKeywords.size) hookKeywords(W, { of: (c) => ownKeywords.get(c.fixedId || c.id) || [] });
       note("custom content", customView.contentIds);
     }
     let pointsBox = null;
@@ -15056,7 +15118,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, " "), image: l.banner };
           looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o;
         });
-        const files = ["25d7fcd1f5d9", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
+        const files = ["91dafc83d0fb", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
         const r = JSON.parse(call2("wz_duel_start", JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, random: random ? { pool: random.pool, ids: random.records.filter((r2) => r2.wzRandom).map((r2) => r2.contentId) } : null, watch: s.watch, waits: matchWaits("uc"), files })));
         call2("wz_set_looks", JSON.stringify(looks));
         mineAt.set(0, r.hash);
@@ -15867,7 +15929,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       return;
     }
     if (duel) {
-      startBossRuntime(getPageWindow(), { bossId: "duel", mode: "normal", deckRef: null, duelRoom: duel, version: "1.10.1" });
+      startBossRuntime(getPageWindow(), { bossId: "duel", mode: "normal", deckRef: null, duelRoom: duel, version: "1.10.2" });
       return;
     }
     const mode = params.get("mode") === "badtime" ? "badtime" : "normal";
@@ -15876,7 +15938,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       mode,
       // which deck: a real one ("PATIENCE") or a Deltacards one ("dc:PATIENCE:3"); "deck" = links from before 1.9.0-dev17
       deckRef: parseRef(params.get("wzDeck") || params.get("deck")),
-      version: "1.10.1"
+      version: "1.10.2"
     });
   }
   function offNotice() {
@@ -15902,7 +15964,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   }
 
   // packages/core/version.js
-  var SUITE_VERSION = "1.10.1";
+  var SUITE_VERSION = "1.10.2";
 
   // packages/core/bootstrap.js
   var SUITE_NAME = "Wizascript";
@@ -16887,6 +16949,27 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   var CHANGELOG_default = `# Changelog
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
+
+## 1.10.2
+
+### New
+- **Fade** in the Deltacards Editor: the game's new keyword as one block, and under **Powers & tribes**. The Card Gallery, Patch Maker and Card History know it too.
+- **Custom keywords:** right-click one on a card, its icon or its name, to read what it does.
+
+### Changes
+- **Home page:** live Deltacards and boss matches are listed above the CPU games now.
+
+### Fixes
+- **Deltacards Editor:** it opens now if you also have the original Deltacards userscript installed.
+- **Deltacards Editor:** it opens in the UnderScript App, and on networks that block its block library's first address.
+- **Custom tribes:** the list you get with a right click shows the cards' pictures.
+- **Card Gallery on phones:** it opens faster, one page at a time, and missing pictures load from a second address.
+- **After a Deltacards match:** hover a gallery card you faced to see it big.
+- **Play page:** our buttons no longer cover the "Ranked unlock progress" bar. It's in the locked Ranked tile now.
+- **Other scripts:** the gallery's cards are in the page's own card list now, so scripts for the Decks page can find them.
+- **Usage Statistics:** the History page no longer shows your Ranked and Standard games twice.
+- **Legacy Boss Mode:** Sans spends one Quick Step for DMG at the end of a turn, not all of them.
+- **Deltacards Editor:** a card you open shows its own Program number on its icon, not the last card's.
 
 ## 1.10.1
 
@@ -20880,6 +20963,7 @@ html, body { overflow-x: hidden !important; }
     "generated",
     "need",
     "program",
+    "fade",
     "erase",
     "switch",
     "catch",
@@ -20945,6 +21029,7 @@ html, body { overflow-x: hidden !important; }
     "Generated",
     "Need",
     "Program",
+    "Fade",
     "Erase",
     "Switch",
     "Catch",
@@ -28908,7 +28993,7 @@ Version: v${version}`;
 
   // packages/deltacards/text-pieces.js
   var list = (s) => s.split(", ");
-  var KEYWORDS = list("Turn start, Turn end, Magic, Dust, Charge, Haste, Armor, Disarmed, Candy, Fatigue, Turbo, Support, Paralyze, Silence, Transparency, Invulnerable, Taunt, Dodge, Burn, Synergy, Shock, Delay, Generated, Need, Loop, Program, Switch, Catch, Bullseye, Wanted, Erase, Darkspawn, Flowery Power, Mold Spore, Prophecy Murals, Quest, Goal, Reward, Cycle, Kill, Overflow");
+  var KEYWORDS = list("Turn start, Turn end, Magic, Dust, Charge, Haste, Armor, Disarmed, Candy, Fatigue, Turbo, Support, Paralyze, Silence, Transparency, Invulnerable, Taunt, Dodge, Burn, Synergy, Shock, Delay, Generated, Need, Loop, Program, Switch, Catch, Bullseye, Wanted, Erase, Darkspawn, Flowery Power, Mold Spore, Fade, Prophecy Murals, Quest, Goal, Reward, Cycle, Kill, Overflow");
   var TRIBES = {
     Tem: "TEMMIE",
     Temmie: "TEMMIE",
@@ -29189,7 +29274,7 @@ Version: v${version}`;
   var enc = (s, inCode) => String(s).replace(/&(?!(?:#\d{1,6}|amp|lt|gt|quot);)|[<>"{}[\]$\\]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[|=]/g, (c) => inCode ? `&#${c.charCodeAt(0)};` : c);
   var STAT2 = { ATK: "atk-color", HP: "hp-color", DMG: "dmg-color", G: "yellow", cost: "cost-color" };
   var fuzzy = (k) => k.replace(/0/g, "o");
-  var realNames = (l) => (Array.isArray(l) ? l : []).filter((c) => c && c.name);
+  var realNames = (l) => (Array.isArray(l) ? l : []).filter((c) => c && c.name && c.custom !== true);
   var from = null;
   var several = [];
   function gameNames(W2) {
@@ -29433,6 +29518,7 @@ Version: v${version}`;
     { word: "Dodge", icon: "dodge", counter: true },
     { word: "Loop", icon: "loop", counter: true },
     { word: "Program", icon: "program", counter: true },
+    { word: "Fade", icon: "fade", counter: true },
     { word: "Wanted", icon: "wanted" },
     { word: "Darkspawn", icon: "darkspawn" },
     { word: "KR", icon: "kr", game: "KR" }
@@ -29442,7 +29528,7 @@ Version: v${version}`;
     { word: "Shock", icon: "shock" },
     { word: "Bullseye", icon: "bullseye" }
   ];
-  var ORDER = ["charge", "haste", "taunt", "kr", "candy", "armor", "transparency", "disarmed", "invulnerable", "wanted", "darkspawn", "dodge", "loop", "bullseye", "program", "shock", "support"];
+  var ORDER = ["charge", "haste", "taunt", "kr", "candy", "armor", "transparency", "disarmed", "invulnerable", "wanted", "darkspawn", "dodge", "loop", "bullseye", "program", "fade", "shock", "support"];
   var BY_WORD = new Map(POWERS.map((p) => [p.word.toLowerCase(), p]));
   function plainText(desc) {
     return String(desc || "").replace(/\{\{stats:([^}]*)\}\}/gi, (m, a) => a.split("|").join("/")).replace(/\{\{[^}]*\}\}/g, "").replace(/\{#?[A-Za-z0-9]+[;|]([^{}]*)\}/g, "$1").replace(/\{([^{}]+)\}/g, "$1").replace(/\[\[([^\]]+)\]\]/g, "$1").replace(/_(.+?)_/g, "$1").replace(/\\(.)/g, "$1");
@@ -29489,6 +29575,8 @@ Version: v${version}`;
     }
     const program = heads.flat().map((w) => /^Program \((\d+)\)$/.exec(w)).find(Boolean);
     if (program) add2({ ...BY_WORD.get("program"), count: Number(program[1]) });
+    const fade = /\bFade \((\d+)\):/.exec(text);
+    if (fade) add2({ ...BY_WORD.get("fade"), count: Number(fade[1]) });
     return found2.sort((a, b) => ORDER.indexOf(a.icon) - ORDER.indexOf(b.icon));
   }
   function powerSources(p, { uce, uc }) {
@@ -30586,16 +30674,21 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   };
   var isSwitchSoul = (s) => String(s || "").toUpperCase() === "SWITCH";
   var soulColor2 = (s) => SPECIAL[s] || (/^#[0-9a-f]{3,8}$/i.test(s || "") ? s : "");
+  var ON_GITHUB = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
+  var MIRROR = "https://cdn.jsdelivr.net/gh/theWiza2341/Wizascript@gallery/";
   function pic(props, gone) {
-    const img = h("img", props);
+    const img = h("img", { loading: "lazy", ...props });
     let n = 0;
     img.addEventListener("error", () => {
-      if (n < 2 && /^https:/.test(props.src)) {
-        n++;
-        setTimeout(() => {
-          img.src = `${props.src}?again=${n}`;
-        }, n * 4e3);
-      } else if (gone) gone(img);
+      if (n >= 3 || !/^https:/.test(props.src)) {
+        if (gone) gone(img);
+        return;
+      }
+      n++;
+      const other = n === 1 && props.src.startsWith(ON_GITHUB) ? MIRROR + props.src.slice(ON_GITHUB.length) : `${props.src}?again=${n}`;
+      setTimeout(() => {
+        img.src = other;
+      }, n === 1 ? 300 : n * 2e3);
     });
     return img;
   }
@@ -31328,7 +31421,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   var AT_ONCE = 6;
   var WAITS = [600, 1800, 5e3];
   var KEEP = 2e3;
-  var MIRROR = "https://cdn.jsdelivr.net/gh/theWiza2341/Wizascript@gallery/";
+  var MIRROR2 = "https://cdn.jsdelivr.net/gh/theWiza2341/Wizascript@gallery/";
   var here = /* @__PURE__ */ new Map();
   var asked = /* @__PURE__ */ new Map();
   var todo = [];
@@ -31395,7 +31488,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   async function download(u) {
     for (let i = 0; ; i++) {
       let why;
-      for (const from2 of [u, MIRROR + u.slice(GALLERY_RAW.length)]) {
+      for (const from2 of [u, MIRROR2 + u.slice(GALLERY_RAW.length)]) {
         const stop = new AbortController();
         const timer2 = setTimeout(() => stop.abort(), 15e3);
         try {
@@ -32873,6 +32966,38 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       return false;
     }
   }
+  var ON_A_PAGE = 30;
+  function phonePages(sizes) {
+    const pages = [];
+    let n = Infinity;
+    sizes.forEach((size, i) => {
+      if (n + size > ON_A_PAGE) {
+        pages.push([]);
+        n = 0;
+      }
+      pages[pages.length - 1].push(i);
+      n += size;
+    });
+    return pages;
+  }
+  function phonePage(area, state4, pages, itemAt) {
+    const width = area.clientWidth;
+    const old = area.querySelector(".wz-gl-grid");
+    const items = (pages[state4.page] || []).map(itemAt);
+    if (old && old.__wzWidth === width && old.children.length === items.length && items.every((it, i) => old.children[i] === it)) return;
+    const grid = h("div", { class: "wz-gl-grid" });
+    grid.__wzWidth = width;
+    grid.append(...items);
+    area.replaceChildren(grid);
+    items.forEach((it) => {
+      it.style.display = "";
+      it.querySelectorAll(".wz-gl-card:not(.wz-gl-pic), .wz-gl-artifact").forEach(fitCard);
+    });
+    area.scrollTop = state4.top || 0;
+  }
+  var keepPlace = (area, state4) => area.addEventListener("scroll", () => {
+    if (area.classList.contains("wz-gl-scroll") && area.isConnected) state4.top = area.scrollTop;
+  }, { passive: true });
   var LISTS = [["new", "Newest"], ["week", "This Week"], ["month", "This Month"], ["all", "All Time"]];
   var DT = `"DTM-Mono", "DTM Mono", "WZ DTM Mono", monospace`;
   var BROWSE_CSS = `
@@ -33017,7 +33142,15 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       pagerEl
     );
     const el9 = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), collect ? collect.bulk(list3, !!(state4.find || state4.mineOnly || state4.likedOnly || state4.playOnly || state4.blackOnly)) : null, area, foot);
-    const items = list3.map((e, i) => item(ctx, e, ranks ? ranks.get(e.key) : i + 1, state4.list));
+    const made = [];
+    const itemAt = (i) => made[i] = made[i] || item(ctx, list3[i], ranks ? ranks.get(list3[i].key) : i + 1, state4.list);
+    const same3 = `${state4.list}|${state4.find || ""}|${[state4.mineOnly, state4.likedOnly, state4.playOnly, state4.blackOnly].map(Number)}`;
+    if (state4.same !== same3) {
+      state4.same = same3;
+      state4.top = 0;
+    }
+    let items = [];
+    keepPlace(area, state4);
     let pages = [[]];
     let animate = dir;
     function layout2() {
@@ -33030,7 +33163,12 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const H2 = area.clientHeight;
       const scrolling = scrollMode();
       area.classList.toggle("wz-gl-scroll", scrolling);
-      pagerEl.style.display = scrolling ? "none" : "";
+      if (scrolling && list3.length) {
+        pages = phonePages(list3.map((e) => e.parts.length));
+        state4.page = Math.max(0, Math.min(state4.page || 0, pages.length - 1));
+        return show2();
+      }
+      items = list3.map((e, i) => itemAt(i));
       const grid = h("div", { class: "wz-gl-grid" });
       area.replaceChildren(grid);
       if (!items.length) {
@@ -33064,18 +33202,15 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         }
         for (let i = r.start; i <= r.end; i++) page2.push(i);
       });
-      if (scrolling) {
-        pages = [items.map((_, i) => i)];
-        state4.page = 0;
-      }
       state4.page = Math.max(0, Math.min(state4.page || 0, pages.length - 1));
       show2();
     }
     function show2() {
+      if (area.classList.contains("wz-gl-scroll") && list3.length) phonePage(area, state4, pages, itemAt);
       const grid = area.querySelector(".wz-gl-grid");
       if (grid) {
         const on2 = new Set(pages[state4.page] || []);
-        items.forEach((it, i) => {
+        if (!area.classList.contains("wz-gl-scroll")) items.forEach((it, i) => {
           it.style.display = on2.has(i) ? "" : "none";
         });
         grid.classList.remove("wz-gl-in-r", "wz-gl-in-l");
@@ -33093,6 +33228,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const to = state4.page + d;
       if (to < 0 || to >= pages.length) return false;
       state4.page = to;
+      state4.top = 0;
       animate = d > 0 ? "r" : "l";
       ctx.onPage && ctx.onPage();
       show2();
@@ -33262,12 +33398,17 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     const pager = h("div", { class: "wz-gl-pager" }, prev, count, next2);
     const pagerEl = pager;
     let pages = [[]];
+    keepPlace(area, state4);
     let animate = null;
     function layout2() {
       const H2 = area.clientHeight;
       const scrolling = scrollMode();
       area.classList.toggle("wz-gl-scroll", scrolling);
-      pagerEl.style.display = scrolling ? "none" : "";
+      if (scrolling && items.length) {
+        pages = phonePages(items.map((it) => Math.max(1, it.querySelectorAll(".wz-gl-card, .wz-gl-artifact").length)));
+        state4.page = Math.max(0, Math.min(state4.page || 0, pages.length - 1));
+        return show2();
+      }
       const grid = h("div", { class: "wz-gl-grid" });
       area.replaceChildren(grid);
       if (!items.length) {
@@ -33301,18 +33442,15 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         }
         for (let i = r.start; i <= r.end; i++) page2.push(i);
       });
-      if (scrolling) {
-        pages = [items.map((_, i) => i)];
-        state4.page = 0;
-      }
       state4.page = Math.max(0, Math.min(state4.page || 0, pages.length - 1));
       show2();
     }
     function show2() {
+      if (area.classList.contains("wz-gl-scroll") && items.length) phonePage(area, state4, pages, (i) => items[i]);
       const grid = area.querySelector(".wz-gl-grid");
       if (grid) {
         const on2 = new Set(pages[state4.page] || []);
-        items.forEach((it, i) => {
+        if (!area.classList.contains("wz-gl-scroll")) items.forEach((it, i) => {
           it.style.display = on2.has(i) ? "" : "none";
         });
         grid.classList.remove("wz-gl-in-r", "wz-gl-in-l");
@@ -33330,6 +33468,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const to = (state4.page || 0) + d;
       if (to < 0 || to >= pages.length) return false;
       state4.page = to;
+      state4.top = 0;
       animate = d > 0 ? "r" : "l";
       if (onPage) onPage();
       show2();
@@ -33581,9 +33720,9 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       const body = c.status === "archived" ? archiveView(c) : runningView(c);
       return h("div", { class: "wz-gl-cv wz-gl-cvp" }, nav(cur, archived), body);
     }
-    function enterButton(c, s, big) {
+    function enterButton(c, s, big2) {
       const label3 = !ctx.acct.account ? "Link your account to enter" : s && !s.left ? "No entries left" : "Enter cards";
-      const b = button2(label3, () => ctx.startEntry(c.id), { primary: true, cls: big ? "wz-gl-big" : "", title: "Pick cards in Submit and upload them to this contest" });
+      const b = button2(label3, () => ctx.startEntry(c.id), { primary: true, cls: big2 ? "wz-gl-big" : "", title: "Pick cards in Submit and upload them to this contest" });
       b.disabled = !ctx.acct.account || !s || !s.left;
       return b;
     }
@@ -40016,7 +40155,29 @@ ${NOTES_CSS}
     for (let n = el9; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === "fixed") return !n.matches("nav, header, .navbar");
     return false;
   };
+  function moveUnlockBar() {
+    const label3 = document.getElementById("rankedUnlockLabel");
+    const bar = document.getElementById("rankedUnlockBar");
+    const tile2 = document.getElementById("ranked-mode");
+    if (!bar || !tile2 || !tile2.classList.contains("locked") || tile2.contains(bar)) return;
+    const box2 = document.createElement("div");
+    box2.className = "ranked-unlock-header wz-unlock";
+    if (!document.getElementById("wz-unlock-style")) {
+      const s = document.createElement("style");
+      s.id = "wz-unlock-style";
+      s.textContent = `
+    #ranked-mode .wz-unlock { position: absolute !important; left: 50% !important; top: 148px !important; transform: translateX(-50%); z-index: 3; display: block !important;
+      box-sizing: border-box; width: 236px !important; height: auto !important; margin: 0 !important; padding: 6px 10px 9px !important; background: rgba(0,0,0,.8); border-radius: 10px; text-align: center; pointer-events: none; }
+    #ranked-mode .wz-unlock #rankedUnlockLabel { margin: 0 0 5px !important; font-size: 12px; line-height: 16px; color: #fff; white-space: normal; }
+    #ranked-mode .wz-unlock #rankedUnlockBar { display: block !important; width: 100% !important; height: 12px; margin: 0 !important; }`;
+      document.head.appendChild(s);
+    }
+    if (label3) box2.appendChild(label3);
+    box2.appendChild(bar);
+    tile2.appendChild(box2);
+  }
   function placeButtons(row2) {
+    moveUnlockBar();
     const pvp = row2.querySelector(".wz-pvp-play");
     const boss = row2.querySelector(".wz-boss-play");
     const say2 = row2.querySelector(".wz-boss-say");
@@ -40024,7 +40185,7 @@ ${NOTES_CSS}
     const select = document.getElementById("playDecks");
     const at2 = row2.getBoundingClientRect();
     const of = select && select.offsetHeight ? select.getBoundingClientRect() : at2;
-    const mode = document.querySelector('[onclick*="sendJoinRankedQueue"]');
+    const mode = document.querySelector('[onclick*="sendJoinRankedQueue"], #ranked-mode');
     const tile2 = mode && mode.getBoundingClientRect();
     const middle = at2.left + at2.width / 2;
     const center2 = tile2 && tile2.width > 60 ? tile2.left + tile2.width / 2 : middle;
@@ -40443,7 +40604,7 @@ ${NOTES_CSS}
     const list3 = [...rooms.values()].filter(shows).sort((a, b) => !!b.duel - !!a.duel || (b.startedAt || 0) - (a.startedAt || 0));
     const want = list3.map((r) => r.id);
     const have = [...body.querySelectorAll("tr.wz-boss-live")];
-    const anchor = [...body.querySelectorAll("tr")].find((tr2) => !tr2.classList.contains("wz-boss-live") && tr2.querySelector("td.home-match-time.STORY")) || null;
+    const anchor = [...body.querySelectorAll("tr")].find((tr2) => !tr2.classList.contains("wz-boss-live") && tr2.querySelector("td.home-match-time:not(.RANKED):not(.STANDARD)")) || null;
     const inOrder = have.length === want.length && have.every((tr2, i) => tr2.dataset.room === want[i] && tr2.nextElementSibling === (i < have.length - 1 ? have[i + 1] : anchor));
     if (!inOrder) {
       have.forEach((tr2) => tr2.remove());
@@ -40985,6 +41146,42 @@ ${html2.replace(/<[^>]+>/g, "")}`);
     });
   }
 
+  // packages/deltacards/keywords.js
+  var keywordSlug = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  var keywordKey = (name) => `kw-wz-${keywordSlug(name)}`;
+  function addKeywordIcons(box2, list3) {
+    if (!box2 || box2.querySelector(".wz-kw")) return;
+    const shown2 = (list3 || []).filter((k) => k && k.name && k.icon);
+    if (!shown2.length) return;
+    const doc = box2.ownerDocument;
+    const icons = [...box2.querySelectorAll("img.infoPowers")];
+    const numbers = new Map(icons.map((i) => [i, [...box2.querySelectorAll(".infoPowersDetails")].filter((n) => n.style.right === i.style.right)]));
+    for (const k of shown2) {
+      const open = `displayStringKeyMessage('${keywordKey(k.name)}'); return false;`;
+      const img = doc.createElement("img");
+      img.className = "infoPowers helpPointer wz-kw";
+      img.alt = k.name;
+      img.title = k.name;
+      img.setAttribute("oncontextmenu", open);
+      img.src = k.icon;
+      icons.push(img);
+      numbers.set(img, []);
+      box2.append(img);
+      if (k.x != null && Number(k.x) > 0) {
+        const n = doc.createElement("span");
+        n.className = "infoPowersDetails helpPointer wz-kw";
+        n.textContent = String(k.x);
+        n.setAttribute("oncontextmenu", open);
+        numbers.get(img).push(n);
+        box2.append(n);
+      }
+    }
+    const step = (icons.length - 1) * 20 > 135 ? 135 / (icons.length - 1) : 20;
+    icons.forEach((i, at2) => {
+      for (const n of [i, ...numbers.get(i)]) n.style.right = `${at2 * step}px`;
+    });
+  }
+
   // packages/deltacards/tribes.js
   var TRIBE = /^WZT[0-9A-F]{8}$/;
   var label2 = (name) => cleanName(name, 24).replace(/[|$[\]\\]/g, "").trim();
@@ -41055,7 +41252,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
         const id = (c) => c.fixedId || c.id;
         const there = new Set(all.map((c) => c && id(c)));
         const ours = more().filter((c) => has(c) && !there.has(id(c)));
-        if (!ours.length && !TRIBE.test(tribe)) return show2.call(this, tribe, ...a);
+        if (!ours.length && !TRIBE.test(tribe) && !all.some((c) => has(c) && id(c) >= 15e5)) return show2.call(this, tribe, ...a);
         const list3 = [...all.filter(has), ...ours].map((c) => (c.tribes || []).includes(tribe) ? c : { ...c, tribes: [...c.tribes || [], tribe] }).sort((x, y) => x.cost - y.cost);
         W2.allCards = list3;
         try {
@@ -41255,14 +41452,12 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       #wzdc-arts { float: right; margin-top: 4px; }
       .btn-storage.wzdc-slot { margin-top: 5px; margin-right: 6px; width: 30px; padding: 5px 0; }
       #wzdc-win ul { margin: 8px 0; padding-left: 20px; max-height: 40vh; overflow: auto; } #wzdc-win img.pic { display: block; margin: 0 auto; max-width: 100%; max-height: 62vh; } #wzdc-win .err { min-height: 1.4em; margin: 10px 0 0; }
-      .wzdc-kw { display: inline-block; position: relative; } .wzdc-kw img { width: 20px; height: 20px; } .wzdc-kw b { position: absolute; right: 0; bottom: 0; font-size: 11px; }
       .wzdc-craft .cardQuantity, .wzdc-craft #quantity, .wzdc-craft .quantity { font-size: 0 !important; }
       .wzdc-craft .cardQuantity::after, .wzdc-craft #quantity::after, .wzdc-craft .quantity::after { content: 'CUSTOM'; font-size: 16px; color: #35d0e0; }
       .wzdc-craft.wzdc-black .cardQuantity::after, .wzdc-craft.wzdc-black #quantity::after, .wzdc-craft.wzdc-black .quantity::after { content: 'BLACKLISTED'; color: #ff5b5b; }
     ` }));
     }
     const pascal = (k) => k === "KR" ? "KR" : k.toLowerCase().split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("");
-    const slug2 = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     function programAmount(n) {
       if (!n || typeof n !== "object") return 0;
       if (n.node === "effect.program" && n.amount && typeof n.amount.value === "number") return n.amount.value;
@@ -41273,7 +41468,6 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       return 0;
     }
     function statusesOf(d, impl) {
-      var _a;
       const out = [];
       const add2 = (name, counter, shown2) => out.push({ statusType: "POSITIVE", name, statusBehavior: shown2 ? "STACKABLE" : "UNIQUE", counter, displayCounter: shown2 });
       for (const k of d.keywords || []) add2(pascal(k), 1, false);
@@ -41282,7 +41476,6 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       for (const k of ["support", "shock", "bullseye"]) if (abilities.includes(k)) add2(pascal(k), 1, false);
       const p = programAmount(impl);
       if (p) add2("Program", p, true);
-      for (const k of d.wzKeywords || []) add2("WZKW_" + slug2(k.name), (_a = k.x) != null ? _a : 1, k.x != null);
       return out;
     }
     const within = (promise, ms) => Promise.race([promise, new Promise((ok) => setTimeout(ok, ms, null))]);
@@ -41348,8 +41541,8 @@ ${html2.replace(/<[^>]+>/g, "")}`);
         else if (d.image && d.image.source === "client" && picOf(d.image.assetId)) S.art.set(mark, picOf(d.image.assetId));
         const name = d.name;
         for (const k of d.wzKeywords || []) {
-          tr2[`kw-wz-${slug2(k.name)}`] = esc5(k.name);
-          texts2.push([`kw-wz-${slug2(k.name)}-desc`, k.text]);
+          tr2[keywordKey(k.name)] = esc5(k.name);
+          texts2.push([`${keywordKey(k.name)}-desc`, k.text]);
           words5.keywords.add(k.name);
         }
         for (const t2 of d.wzCustomTribes || []) if (t2.name) words5.tribes.add(t2.name);
@@ -41422,6 +41615,14 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       const format = cardTextFormatter(W2, { cards: S.cards, artifacts: S.artifacts, keywords: [...words5.keywords], tribes: [...words5.tribes], tribeCodes: tribeCodes(tribes), switchSoul: (S.souls.find((s) => s.pool && s.name === "SWITCH") || {}).key });
       for (const [k, text, post2] of texts2) tr2[k] = format(text, post2) || EMPTY;
       loadTexts();
+      tellOthers();
+    }
+    function tellOthers() {
+      const all = W2.allCards;
+      if (!Array.isArray(all) || !all.length) return;
+      for (let i = all.length - 1; i >= 0; i--) if (all[i] && all[i].custom === true) all.splice(i, 1);
+      for (const c of S.cards) if (!c.wzBlack) all.push({ ...c, custom: true });
+      doc.dispatchEvent(new W2.Event("wizascript:cards"));
     }
     const typedOf = (x) => x.typed ? [x.typed.text, x.typed] : [x.text, x.pool ? {} : null];
     function addPool(pool, tr2, texts2, got2, may) {
@@ -41534,23 +41735,15 @@ ${html2.replace(/<[^>]+>/g, "")}`);
         const m = markOf(n.getAttribute("src"));
         if (m) paint(n, m);
       }
+      const was = n.dataset.wzart;
+      if (was) {
+        const u = pictureNow(S.art.get(was));
+        if (u && !(n.tagName === "IMG" ? n.getAttribute("src") : n.style.backgroundImage || "").includes(u)) put2(n, u);
+        return;
+      }
       const st = n.getAttribute("style");
       if (st && st.includes(MARK)) paint(n, markOf(st));
       if (n.classList.contains("card") && isCustom(n.id) && !n.dataset.wzdc) dressCard(n);
-    }
-    function swapMarked(root, mark, url, title) {
-      let hit = false;
-      for (const n of root.querySelectorAll("*")) {
-        if (![...n.attributes].some((a) => a.value.toLowerCase().includes(mark.toLowerCase()))) continue;
-        hit = true;
-        if (title) n.title = title;
-        if (n.tagName === "IMG") {
-          n.onerror = null;
-          n.src = url || BLANK;
-          n.style.visibility = "";
-        } else if (n.style.backgroundImage) n.style.backgroundImage = `url("${url || BLANK}")`;
-      }
-      return hit;
     }
     const tribesOf = (c) => {
       const x = c && S.byId.get(Number(c.id));
@@ -41583,9 +41776,9 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       const tribes = c.querySelector(".cardTribes");
       addTribeIcons(tribes, tribesOf(card));
       const powers = c.querySelector(".cardStatus");
-      for (const k of d.wzKeywords || []) if (!swapMarked(c, "WZKW_" + slug2(k.name), k.icon, k.name) && powers) powers.append(el9("span", { className: "wzdc-kw", title: k.name }, el9("img", { src: k.icon || BLANK, alt: k.name }), k.x != null ? el9("b", { textContent: k.x }) : null));
+      addKeywordIcons(powers, d.wzKeywords);
     }
-    const PICS = `img[src*="${MARK}"], [style*="${MARK}"], .card`;
+    const PICS = `img[src*="${MARK}"], [style*="${MARK}"], [data-wzart], .card`;
     const fixAll = (root) => root.querySelectorAll(PICS).forEach(fixNode);
     function watchPictures() {
       new W2.MutationObserver((list3) => {
@@ -41647,6 +41840,10 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       };
     }
     function wrapCards() {
+      W2.wizascriptCards = { load: async () => {
+        if (!S.cards.length) await loadContent();
+        return (W2.allCards || []).filter((c) => c && c.custom === true);
+      } };
       hookTribes(W2, { of: tribesOf, more: () => S.cards.filter((c) => !c.wzBlack) });
       const get3 = W2.getCard;
       if (typeof get3 === "function") W2.getCard = function(id, ...a) {
@@ -42711,7 +42908,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       return true;
     }
     async function report() {
-      const parts = [`Wizascript ${"1.10.1"} Deltacards Decks \xB7 ${location.pathname} \xB7 ${navigator.userAgent}`, `state ${JSON.stringify({ cards: S.cards.length, artifacts: S.artifacts.length, filter: S.filter, deck: S.deck, us: !!W2.underscript, pretty: !!W2.prettycards })}`];
+      const parts = [`Wizascript ${"1.10.2"} Deltacards Decks \xB7 ${location.pathname} \xB7 ${navigator.userAgent}`, `state ${JSON.stringify({ cards: S.cards.length, artifacts: S.artifacts.length, filter: S.filter, deck: S.deck, us: !!W2.underscript, pretty: !!W2.prettycards })}`];
       for (const s of doc.querySelectorAll("script[src]")) {
         const u = new URL(s.src, location.href);
         if (u.origin !== location.origin) continue;
@@ -43119,7 +43316,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     const edits = JSON.stringify(poolEdits(view2, asPosted(view2, index)));
     let h2 = 0;
     for (const c of edits === "{}" ? "" : edits) h2 = Math.imul(h2, 31) + c.charCodeAt(0) >>> 0;
-    return ["25d7fcd1f5d9", engine.id, view2.built || 0, h2].join(".");
+    return ["91dafc83d0fb", engine.id, view2.built || 0, h2].join(".");
   }
   async function deckMark(W2, refText) {
     const ref = parseRef(refText);
@@ -43963,9 +44160,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
           else setTimeout(connect2, WAITS3[Math.min(tries2++, WAITS3.length - 1)]);
         }
         async function lookAgain() {
-          if (Date.now() - rec.looked < LOOK && rec.code === "25d7fcd1f5d9") return;
+          if (Date.now() - rec.looked < LOOK && rec.code === "91dafc83d0fb") return;
           rec.looked = Date.now();
-          rec.code = "25d7fcd1f5d9";
+          rec.code = "91dafc83d0fb";
           keep();
           try {
             const rules = await matchRules(W2, true);
@@ -43974,7 +44171,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
             keep();
             state4.old = false;
             share();
-            send({ t: "rules", rules, version: "1.10.1" });
+            send({ t: "rules", rules, version: "1.10.2" });
           } catch (e) {
           }
         }
@@ -44097,7 +44294,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       async start(ref, allow) {
         const [{ bundle, keys, blocked, name }, rules, mark] = await Promise.all([searchBundle(W2, ref), matchRules(W2), deckMark(W2, ref)]);
         put("starting", Date.now());
-        const r = await authed("POST", "/v1/duel/search", { bundle, keys, blocked, allow, watch: watchable(), look: myLook(W2), rules, version: "1.10.1" });
+        const r = await authed("POST", "/v1/duel/search", { bundle, keys, blocked, allow, watch: watchable(), look: myLook(W2), rules, version: "1.10.2" });
         rememberDeck2(ref);
         try {
           localStorage.setItem(ALLOW, String(allow));
@@ -44108,7 +44305,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         put("seen", at2);
         put("alive", at2);
         for (const k of ["decks", "changed", "small", "waited"]) put(k, null);
-        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "25d7fcd1f5d9" });
+        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "91dafc83d0fb" });
         hold();
       },
       again() {
@@ -44809,9 +45006,11 @@ ${main.outerHTML.slice(0, 6e4)}`);
   }
 
   // packages/deltacards/editor/dc-editor.txt
-  var dc_editor_default = `// Wizascript's Deltacards Editor 0.34.2 (the DC Editor), run in the page by packages/deltacards/index.js.
+  var dc_editor_default = `// Wizascript's Deltacards Editor 0.34.3 (the DC Editor), run in the page by packages/deltacards/index.js.
 // Built outside this repo (claude/editor/README.md in the Wizascript project); replace this file whole, don't edit it.
 
+// 0.34.3: opens next to rashidsh's own Deltacards userscript. Its block library also loads where unpkg is blocked.
+// Fade (X): the keyword Undercards got on 2027-01-01, as one block and as a power on the card.
 // 0.34.2: blocks for the newest gallery cards (wz_ir_ext 28): when a card is Erased from a hand, straight to the dust pile, remove positive
 // effects, exact copies of what died, switching your SOUL off, and two rules (extra healing becomes HP, no card at your turn start).
 // 0.34.1: inside Wizascript the way in is DCE in the footer (packages/deltacards/index.js), so the button here is only for the dev
@@ -45146,12 +45345,30 @@ ${main.outerHTML.slice(0, 6e4)}`);
     }
   };
 
+  // ---- Blockly, before rashidsh's editor looks for it. His own addresses (unpkg) don't work everywhere: the Underscript App, ad blockers
+  // and some networks stop them. So jsDelivr next, and last as text, for a page that takes scripts from a few addresses only.
+  // Blockly comes from cdnjs first: the UnderScript App only runs scripts from there (its page rules allow *.cloudflare.com). cdnjs
+  // doesn't have the two small add-ons, so those are read as text, which is allowed. The other addresses are for blocked networks.
+  const BLOCKLY_FILES = [['blockly@13.2.1/blockly_compressed.js', true], ['blockly@13.2.1/msg/en.js', true], ['@blockly/theme-dark/dist/index.js'], ['@blockly/toolbox-search/dist/index.js']];
+  async function blocklyReady() {
+    if (W.Blockly) return;
+    const asText = async (u) => { const r = await realFetch(u); if (!r.ok) throw new Error(\`\${r.status} for \${u}\`); const s = document.createElement('script'); s.textContent = \`\${await r.text()}\\n//# sourceURL=\${u}\`; document.head.appendChild(s); };
+    for (const [f, onCdnjs] of BLOCKLY_FILES) {
+      const npm = [\`https://cdn.jsdelivr.net/npm/\${f}\`, \`https://unpkg.com/\${f}\`]; let done = false; let why;
+      const ways = [...(onCdnjs ? [() => loadScript(\`https://cdnjs.cloudflare.com/ajax/libs/\${f.replace('@', '/')}\`)] : []), ...npm.map((u) => () => asText(u)), ...npm.map((u) => () => loadScript(u))];
+      for (const way of ways) { if (done) break; try { await way(); done = true; } catch (e) { why = e; } }
+      if (!done || !W.Blockly) { note('Blockly not loaded', f, String(why)); throw new Error('Your browser can\\'t reach the block library (cdnjs.cloudflare.com or cdn.jsdelivr.net).'); }
+    }
+  }
+
   // ---- the editor itself (rashidsh's code, unchanged)
-  let editorPromise = null;
+  // 0.34.3: the page can have his editor already, unchanged, from rashidsh's own Deltacards userscript. Ours has our changes, so it's
+  // always loaded; his stays where it was for his script.
+  let editorPromise = null, editorModule = null;
   function editor() {
     if (editorPromise) return editorPromise;
     editorPromise = (async () => {
-      if (!W.deltacardsContentEditor) {
+      if (!editorModule) {
         status('Loading the editor\u2026');
         const src = await fetchText(BRIDGE_PATH);
         const at = src.indexOf(EDITOR_MARKER);
@@ -45160,13 +45377,16 @@ ${main.outerHTML.slice(0, 6e4)}`);
         if (patched.missing.length) note('editor changed upstream; not applied:', patched.missing.join(', '));
         const s = document.createElement('script');
         s.textContent = patched.code + '\\n//# sourceURL=deltacards-content-editor.js';
-        document.head.appendChild(s);
-        if (!W.deltacardsContentEditor) throw new Error('the editor did not start');
+        const his = W.deltacardsContentEditor;
+        W.deltacardsContentEditor = undefined;
+        try { document.head.appendChild(s); editorModule = W.deltacardsContentEditor || null; } finally { if (his) W.deltacardsContentEditor = his; }
+        if (!editorModule || !W.__wzDcEditorInternals) { editorModule = null; throw new Error('the editor did not start'); }
         note('editor module loaded', src.length - at, 'bytes');
         const I = W.__wzDcEditorInternals;
         if (I) {
           // new blocks and fixes go in before the editor registers its blocks
           wzExtendEditor(W, I);
+          await blocklyReady();
           await I.loadBlockly();
           I.registerBlocklyBlocks();
           wzDefineEditorBlocks(W, I);
@@ -45179,7 +45399,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
           W.wzToolboxCategory = wzToolboxCategory;
         }
       }
-      const ed = W.deltacardsContentEditor.create({
+      const ed = editorModule.create({
         httpUrl: (p) => new URL(p, FAKE_SERVER + '/').href,
         getDeck: () => localStorage.getItem(DECK_KEY) || '',
         isCustomContentEverywhereEnabled: () => false,
@@ -45855,7 +46075,7 @@ function wzMakeMacros(W, I) {
 // keyword_refs_test.py: each set of blocks builds on the engine, and Dodge, Armor, Invulnerable, Darkspawn, Candy,
 // Wanted and KR built from them play like the real keyword). A rule no block can make is a read-only "Rule:" block.
 // eslint-disable-next-line no-unused-vars
-const WZ_KEYWORD_REFS = {"DODGE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [], "reactions": [{"event": "damage_blocked", "condition": {"node": "condition.event_is", "role": "target", "operator": "is", "who": "this"}, "effect": {"node": "action.set_status", "target": {"node": "selector.self"}, "status_id": "DODGE", "value": {"node": "value.math", "operator": "subtract", "left": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "DODGE"}, "right": {"node": "value.literal", "value": 1}}}}], "auras": [{"stat": "damage", "op": "prevent", "amount": null, "affects": {"node": "predicate.is_this"}, "from": null, "damageKind": "any", "condition": {"node": "predicate.compare", "left": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "DODGE"}, "operator": "ge", "right": {"node": "value.literal", "value": 1}}, "while": "board", "unique": false}]}, "rule": "Each Dodge stops one hit, then goes away."}, "ARMOR": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [], "reactions": [], "auras": [{"stat": "damage", "op": "add", "amount": {"node": "value.literal", "value": -1}, "affects": {"node": "predicate.is_this"}, "from": null, "damageKind": "any", "condition": null, "while": "board", "unique": false}]}, "rule": ""}, "INVULNERABLE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [], "reactions": [], "auras": [{"stat": "damage", "op": "prevent", "amount": null, "affects": {"node": "predicate.is_this"}, "from": null, "damageKind": "any", "condition": null, "while": "board", "unique": false}]}, "rule": ""}, "DARKSPAWN": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [], "reactions": [], "auras": [{"stat": "damage", "op": "prevent", "amount": null, "affects": {"node": "predicate.is_this"}, "from": {"node": "predicate.is_spell"}, "damageKind": "any", "condition": null, "while": "board", "unique": false}]}, "rule": "Spells can't target it either (a rule blocks can't make)."}, "CANDY": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "turn_end", "effect": {"node": "action.heal", "target": {"node": "selector.self"}, "amount": {"node": "value.literal", "value": 3}}}], "reactions": []}, "rule": ""}, "WANTED": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "dust", "effect": {"node": "action.earn_gold", "player": {"node": "selector.opponent"}, "amount": {"node": "value.literal", "value": 1}}}], "reactions": []}, "rule": ""}, "KR": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "dust", "effect": {"node": "action.buff", "target": {"node": "selector.random", "selector": {"node": "selector.enemy_monsters"}, "count": {"node": "value.literal", "value": 1}}, "attack": {"node": "value.literal", "value": 1}, "hp": {"node": "value.literal", "value": 1}}}], "reactions": []}, "rule": "If a monster killed it and is still on the board, that monster gets the +1/+1 instead."}, "MOLD_SPORE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "dust", "effect": {"node": "action.summon", "card": {"node": "selector.generate", "selector": {"node": "selector.card_by_name", "name": "Moldsmal"}, "controller": {"node": "selector.opponent"}, "count": {"node": "value.literal", "value": 1}}, "controller": {"node": "selector.opponent"}, "attack": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "MOLD_SPORE"}, "hp": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "MOLD_SPORE"}}}, {"ability": "turn_end", "effect": {"node": "action.set_status", "target": {"node": "selector.self"}, "status_id": "MOLD_SPORE", "value": {"node": "value.math", "operator": "add", "left": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "MOLD_SPORE"}, "right": {"node": "value.literal", "value": 1}}}}], "reactions": []}, "rule": ""}, "TRANSPARENCY": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "turn_start", "effect": {"node": "action.remove_keyword", "target": {"node": "selector.self"}, "keyword": "TRANSPARENCY"}}], "reactions": []}, "rule": "Enemies can't attack it or target it until then (a rule blocks can't make)."}, "HASTE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "turn_end", "effect": {"node": "action.remove_keyword", "target": {"node": "selector.self"}, "keyword": "HASTE"}}], "reactions": []}, "rule": "It can attack the turn it's played (a rule blocks can't make). It wears off at turn end."}, "CHARGE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "turn_end", "effect": {"node": "action.remove_keyword", "target": {"node": "selector.self"}, "keyword": "CHARGE"}}], "reactions": []}, "rule": "It can attack monsters the turn it's played (a rule blocks can't make). It wears off at turn end."}, "PROGRAM": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "magic", "effect": {"node": "effect.program", "amount": {"node": "value.literal", "value": 2}, "effect": {"node": "action.draw_next", "player": {"node": "selector.you"}}}}], "reactions": []}, "rule": "Program (X) is a block in the Magic tab: if you have X gold, you spend it and what's inside happens."}, "TAUNT": {"impl": null, "rule": "Enemy monsters must attack it first."}, "DISARMED": {"impl": null, "rule": "It can't attack."}, "SILENCE": {"impl": null, "rule": "A silenced card loses all its powers."}, "FLOWERY_POWER": {"impl": null, "rule": "Its Need always counts as met."}, "LOOP": {"impl": null, "rule": "When played, a copy with 1 less Loop goes to your hand."}, "PARALYZE": {"impl": null, "rule": "It can't attack for that many turns."}};
+const WZ_KEYWORD_REFS = {"DODGE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [], "reactions": [{"event": "damage_blocked", "condition": {"node": "condition.event_is", "role": "target", "operator": "is", "who": "this"}, "effect": {"node": "action.set_status", "target": {"node": "selector.self"}, "status_id": "DODGE", "value": {"node": "value.math", "operator": "subtract", "left": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "DODGE"}, "right": {"node": "value.literal", "value": 1}}}}], "auras": [{"stat": "damage", "op": "prevent", "amount": null, "affects": {"node": "predicate.is_this"}, "from": null, "damageKind": "any", "condition": {"node": "predicate.compare", "left": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "DODGE"}, "operator": "ge", "right": {"node": "value.literal", "value": 1}}, "while": "board", "unique": false}]}, "rule": "Each Dodge stops one hit, then goes away."}, "ARMOR": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [], "reactions": [], "auras": [{"stat": "damage", "op": "add", "amount": {"node": "value.literal", "value": -1}, "affects": {"node": "predicate.is_this"}, "from": null, "damageKind": "any", "condition": null, "while": "board", "unique": false}]}, "rule": ""}, "INVULNERABLE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [], "reactions": [], "auras": [{"stat": "damage", "op": "prevent", "amount": null, "affects": {"node": "predicate.is_this"}, "from": null, "damageKind": "any", "condition": null, "while": "board", "unique": false}]}, "rule": ""}, "DARKSPAWN": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [], "reactions": [], "auras": [{"stat": "damage", "op": "prevent", "amount": null, "affects": {"node": "predicate.is_this"}, "from": {"node": "predicate.is_spell"}, "damageKind": "any", "condition": null, "while": "board", "unique": false}]}, "rule": "Spells can't target it either (a rule blocks can't make)."}, "CANDY": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "turn_end", "effect": {"node": "action.heal", "target": {"node": "selector.self"}, "amount": {"node": "value.literal", "value": 3}}}], "reactions": []}, "rule": ""}, "WANTED": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "dust", "effect": {"node": "action.earn_gold", "player": {"node": "selector.opponent"}, "amount": {"node": "value.literal", "value": 1}}}], "reactions": []}, "rule": ""}, "KR": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "dust", "effect": {"node": "action.buff", "target": {"node": "selector.random", "selector": {"node": "selector.enemy_monsters"}, "count": {"node": "value.literal", "value": 1}}, "attack": {"node": "value.literal", "value": 1}, "hp": {"node": "value.literal", "value": 1}}}], "reactions": []}, "rule": "If a monster killed it and is still on the board, that monster gets the +1/+1 instead."}, "MOLD_SPORE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "dust", "effect": {"node": "action.summon", "card": {"node": "selector.generate", "selector": {"node": "selector.card_by_name", "name": "Moldsmal"}, "controller": {"node": "selector.opponent"}, "count": {"node": "value.literal", "value": 1}}, "controller": {"node": "selector.opponent"}, "attack": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "MOLD_SPORE"}, "hp": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "MOLD_SPORE"}}}, {"ability": "turn_end", "effect": {"node": "action.set_status", "target": {"node": "selector.self"}, "status_id": "MOLD_SPORE", "value": {"node": "value.math", "operator": "add", "left": {"node": "value.status", "selector": {"node": "selector.self"}, "status": "MOLD_SPORE"}, "right": {"node": "value.literal", "value": 1}}}}], "reactions": []}, "rule": ""}, "TRANSPARENCY": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "turn_start", "effect": {"node": "action.remove_keyword", "target": {"node": "selector.self"}, "keyword": "TRANSPARENCY"}}], "reactions": []}, "rule": "Enemies can't attack it or target it until then (a rule blocks can't make)."}, "HASTE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "turn_end", "effect": {"node": "action.remove_keyword", "target": {"node": "selector.self"}, "keyword": "HASTE"}}], "reactions": []}, "rule": "It can attack the turn it's played (a rule blocks can't make). It wears off at turn end."}, "CHARGE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "turn_end", "effect": {"node": "action.remove_keyword", "target": {"node": "selector.self"}, "keyword": "CHARGE"}}], "reactions": []}, "rule": "It can attack monsters the turn it's played (a rule blocks can't make). It wears off at turn end."}, "FADE": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "magic", "effect": {"node": "effect.if", "condition": {"node": "predicate.compare", "left": {"node": "value.count", "selector": {"node": "selector.filter", "selector": {"node": "selector.zone", "player": {"node": "selector.you"}, "zone": "DUSTPILE"}, "predicate": {"node": "predicate.is_monster"}}}, "operator": "ge", "right": {"node": "value.literal", "value": 3}}, "then": {"node": "effect.then", "effect": {"node": "action.erase", "target": {"node": "selector.min", "selector": {"node": "selector.filter", "selector": {"node": "selector.zone", "player": {"node": "selector.you"}, "zone": "DUSTPILE"}, "predicate": {"node": "predicate.is_monster"}}, "key": {"node": "value.candidate_attribute", "attribute": "cost"}, "count": {"node": "value.literal", "value": 3}}}, "then": {"node": "action.draw_next", "player": {"node": "selector.you"}}, "else": null}, "else": null}}], "reactions": []}, "rule": "Fade (X) is a block in the Magic tab: with X monsters in your dustpile, the X cheapest are erased and what's inside happens."}, "PROGRAM": {"impl": {"irVersion": 1, "variables": [], "targets": null, "need": null, "abilities": [{"ability": "magic", "effect": {"node": "effect.program", "amount": {"node": "value.literal", "value": 2}, "effect": {"node": "action.draw_next", "player": {"node": "selector.you"}}}}], "reactions": []}, "rule": "Program (X) is a block in the Magic tab: if you have X gold, you spend it and what's inside happens."}, "TAUNT": {"impl": null, "rule": "Enemy monsters must attack it first."}, "DISARMED": {"impl": null, "rule": "It can't attack."}, "SILENCE": {"impl": null, "rule": "A silenced card loses all its powers."}, "FLOWERY_POWER": {"impl": null, "rule": "Its Need always counts as met."}, "LOOP": {"impl": null, "rule": "When played, a copy with 1 less Loop goes to your hand."}, "PARALYZE": {"impl": null, "rule": "It can't attack for that many turns."}};
 // eslint-disable-next-line no-unused-vars
 const WZ_KEYWORD_TABS = {"MAGIC": "magic", "DUST": "dust", "TURN_START": "turn_start", "TURN_END": "turn_end", "SUPPORT": "support", "SHOCK": "shock", "BULLSEYE": "bullseye", "DELAY": "delay", "SYNERGY": "synergy", "TURBO": "turbo"};
 // eslint-disable-next-line no-unused-vars
@@ -46857,6 +47077,9 @@ function wzMakeMech(W, I) {
       slots: { WHAT: ['dd', [['cards played by', 'card_played|player'], ['spells cast by', 'spell_cast|player'], ['monsters that died, owned by', 'monster_killed|controller'], ['cards drawn by', 'card_drawn|player']]],
         WHO: ['dd', WHO], WHEN: ['dd', [['this turn', 'this_turn'], ['this game', 'this_game']]] },
       compile: (b, f) => { const [ev, who] = f('WHAT').split('|'); return { node: 'selector.history', event: ev, scope: f('WHEN'), whoField: who, who: { node: f('WHO') } }; } },
+    // ---- 1.10.2: Fade (X), Undercards' keyword of 2027-01. Made of the engine's own pieces (as Deltacards' Fade helper is), so any Wizascript plays it
+    { type: 'dc_wz_m_fade', kind: 'effect', msg: 'Fade (%N): %DO repeat up to %R times', colour: 45, tip: 'Erases the X cheapest monsters in your dustpile to do this. Each repeat pays again.',
+      slots: { N: ['int', 3, 1, 99], DO: ['stmt'], R: ['int', 0, 0, 20] }, compile: fadeCode },
     // ---- cards, deck, board
     { type: 'dc_wz_m_take_control', kind: 'effect', msg: 'take control of %M', colour: 45, tip: 'The monster moves to your board (first free slot).', slots: { M: ['in', SEL] },
       ir: { node: 'action.take_control', target: '$M', player: YOU } },
@@ -46910,6 +47133,7 @@ function wzMakeMech(W, I) {
       if (sl[0] === 'text' || sl[0] === 'textv') args.push({ type: 'field_input', name, text: sl[1] });
       else if (sl[0] === 'dd') args.push({ type: 'field_dropdown', name, options: sl[1] });
       else if (sl[0] === 'check') args.push({ type: 'field_checkbox', name, checked: !!sl[1] });
+      else if (sl[0] === 'int') args.push({ type: 'field_number', name, value: sl[1], min: sl[2], max: sl[3], precision: 1 });
       else if (sl[0] === 'stmt') args.push({ type: 'input_statement', name, check: 'Effect' });
       else args.push({ type: 'input_value', name, check: sl[0] === 'num' ? NUM : sl[1] });
       return \`%\${i}\`;
@@ -46933,6 +47157,7 @@ function wzMakeMech(W, I) {
     if (sl[0] === 'textv') { const v = String(b.getFieldValue(name) || '').trim(); if (!v) fail(b, 'Type a name in the block.'); return txt(v); }
     if (sl[0] === 'text') { const v = String(b.getFieldValue(name) || '').trim(); if (!v) fail(b, 'Type a name in the block.'); return v; }
     if (sl[0] === 'check') return lit(b.getFieldValue(name) === 'TRUE');
+    if (sl[0] === 'int') return Number(b.getFieldValue(name));
     return b.getFieldValue(name);
   };
   function fill(t, f) {
@@ -46946,6 +47171,24 @@ function wzMakeMech(W, I) {
     const f = reader(b);
     const out = s.compile ? s.compile(b, f) : fill(s.ir, f);
     return Object.assign({ nodeId: b.id }, out);
+  }
+  // Fade: with X monsters in your dustpile, erase the X cheapest, then the effect. fadeOf reads it back: { n, repeat, effect }, or null.
+  const dustMonsters = () => ({ node: 'selector.filter', selector: { node: 'selector.zone', player: YOU, zone: 'DUSTPILE' }, predicate: { node: 'predicate.is_monster' } });
+  const fadeOnce = (need, pay, effect) => ({ node: 'effect.if', condition: { node: 'predicate.compare', left: { node: 'value.count', selector: dustMonsters() }, operator: 'ge', right: lit(need) },
+    then: { node: 'effect.then', effect: { node: 'action.erase', target: { node: 'selector.min', selector: dustMonsters(), key: { node: 'value.candidate_attribute', attribute: 'cost' }, count: lit(pay) } }, then: effect, else: null }, else: null });
+  function fadeCode(b, f) { const n = f('N'); const r = f('R'); const once = fadeOnce(n, n, f('DO')); return r ? { node: 'effect.for', count: lit(r + 1), effect: once } : once; }
+  const FADE_IR = fadeOnce('$N', '$PAY', '$DO'); delete FADE_IR.else; delete FADE_IR.then.else;
+  function fadeOf(n) {
+    if (!n || (n.node !== 'effect.if' && n.node !== 'effect.for')) return null;
+    let once = n; let times = 1;
+    if (n.node === 'effect.for') { const c = n.count; if (n.indexVariable || !c || c.node !== 'value.literal' || !Number.isInteger(c.value) || c.value < 2 || c.value > 21) return null; times = c.value; once = n.effect; if (!once || once.node !== 'effect.if') return null; }
+    const g = {}; if (!unify(FADE_IR, once, g) || g.N !== g.PAY || !Number.isInteger(g.N) || g.N < 1 || g.N > 99 || !g.DO || typeof g.DO !== 'object') return null;
+    return { n: g.N, repeat: times - 1, effect: g.DO };
+  }
+  // the X of a card's first Fade, 0 without one (its status on the card)
+  function fadeIn(x) {
+    if (!x || typeof x !== 'object') return 0; const f = typeof x.node === 'string' ? fadeOf(x) : null; if (f) return f.n;
+    for (const v of Object.values(x)) { const n = fadeIn(v); if (n) return n; } return 0;
   }
   function forRange(b, f) {
     const v = \`num_\${idTag(b.id)}\`;
@@ -47083,7 +47326,7 @@ function wzMakeMech(W, I) {
     ...group('Card memory, counters, shared numbers', ['dc_wz_m_set_tag', 'dc_wz_m_change_tag', 'dc_wz_m_tag', 'dc_wz_m_tag_check', 'dc_wz_m_set_shared', 'dc_wz_m_change_shared', 'dc_wz_m_shared']),
     ...group('Damage, healing, "instead of"', ['dc_wz_m_amount', 'dc_wz_m_excess', 'dc_wz_m_instead_source']),
     ...group('Changes that last', ['dc_wz_m_buff_for', 'dc_wz_m_keyword_for', 'dc_wz_m_cost', 'dc_wz_m_grant', 'dc_wz_m_take_less', 'dc_wz_m_no_positive', 'dc_wz_m_copy_keywords', 'dc_wz_m_copy_stats', 'dc_wz_m_tribe', 'dc_wz_m_no_tribe', 'dc_wz_m_transform']),
-    ...group('Cards, deck, board', ['dc_wz_m_take_control', 'dc_wz_m_steal', 'dc_wz_m_revive', 'dc_wz_m_as_was', 'dc_wz_m_to_dust', 'dc_wz_m_shuffle', 'dc_wz_m_look_top', 'dc_wz_m_move_slot', 'dc_wz_m_push', 'dc_wz_m_artifacts', 'dc_wz_m_remove_artifact', 'dc_wz_m_soul_off', 'dc_wz_m_random_magic']),
+    ...group('Cards, deck, board', ['dc_wz_m_fade', 'dc_wz_m_take_control', 'dc_wz_m_steal', 'dc_wz_m_revive', 'dc_wz_m_as_was', 'dc_wz_m_to_dust', 'dc_wz_m_shuffle', 'dc_wz_m_look_top', 'dc_wz_m_move_slot', 'dc_wz_m_push', 'dc_wz_m_artifacts', 'dc_wz_m_remove_artifact', 'dc_wz_m_soul_off', 'dc_wz_m_random_magic']),
     ...group('What happened, game facts', ['dc_wz_m_history', 'dc_wz_m_turn', 'dc_wz_m_attacks', 'dc_wz_m_fatigue', 'dc_wz_m_creator', 'dc_wz_m_silenced']),
   ] });
   // ---- 0.29.1: engine code -> these blocks (for the converter; each one is checked to compile to the same code)
@@ -47144,7 +47387,7 @@ function wzMakeMech(W, I) {
   }
   const effectCandidates = (n, ctx) => candidates(n, ['effect', 'end'], ctx);
   const exprCandidates = (n, expr) => candidates(n, ['expr'], { expr, stmt: () => { throw new Error('no statements in a value'); } });
-  return { effectCandidates, exprCandidates, nodeOf: (t) => (BY[t] && BY[t].ir && typeof BY[t].ir.node === 'string' && !BY[t].ir.node.startsWith('$') ? BY[t].ir.node : null), category, choiceCards, TYPES: [...SPECS.map((s) => s.type), 'dc_wz_m_choose'], HATS: ['dc_wz_m_on_signal', 'dc_wz_m_watch', 'dc_wz_m_rule_lends', 'dc_wz_m_rule_pays', 'dc_wz_m_rule_locks', 'dc_wz_m_rule_overheal', 'dc_wz_m_rule_nodraw', 'dc_wz_m_rule_hand'] };
+  return { fadeOf, fadeIn, effectCandidates, exprCandidates, nodeOf: (t) => (BY[t] && BY[t].ir && typeof BY[t].ir.node === 'string' && !BY[t].ir.node.startsWith('$') ? BY[t].ir.node : null), category, choiceCards, TYPES: [...SPECS.map((s) => s.type), 'dc_wz_m_choose'], HATS: ['dc_wz_m_on_signal', 'dc_wz_m_watch', 'dc_wz_m_rule_lends', 'dc_wz_m_rule_pays', 'dc_wz_m_rule_locks', 'dc_wz_m_rule_overheal', 'dc_wz_m_rule_nodraw', 'dc_wz_m_rule_hand'] };
 }
 
 // 0.29.0: quality of life. Everything here works on the open card's blocks and the player's own saved cards;
@@ -49589,6 +49832,8 @@ function wzMakeIrToBlocks(Blockly, I) {
   function effect(n) {
     n = withDefaults(n);
     const keys = Object.keys(n).filter((k) => !CONTROL.has(k));
+    const fade = I.wzMech && I.wzMech.fadeOf ? I.wzMech.fadeOf(n) : null;   // 1.10.2
+    if (fade) return { type: 'dc_wz_m_fade', fields: { N: fade.n, R: fade.repeat }, inputs: { DO: stmt(fade.effect) } };
     if (I.wzFlow) {  // 0.27.0: if / else if, depending on, chance, until, lists
       let fc = [];
       try { fc = I.wzFlow.effectCandidates(n, { stmt, expr }); } catch (e) { if (!(e instanceof Untranslatable)) throw e; }
@@ -51402,13 +51647,14 @@ Check(COUNT(HAND) == 0).to(YOU.draw_next(), else_=YOU.heal(2))
 Check(EXISTS(ENEMY_MONSTERS & HAS_KEYWORD(TAUNT))).to(SELF.add_keyword(CHARGE))
 Check((SELF.hp >= 5) & (COUNT(DUSTPILE) >= 3)).to(OPPONENT.hit(3))
 Program(2).to(YOU.draw_next())
+Fade(3, YOU.draw_next(), repeat=2)
 Switch(left=SELF.buff(hp=2), right=SELF.buff(attack=2))
 For(3, effect=(ENEMIES >> RANDOM(1)).hit(1))
 SELF.buff(attack=COUNT(DUSTPILE & IS_MONSTER))
 OPPONENT.hit(SELF.attack)
 SELF.buff(hp=COUNT(SPELLS_CAST(player=YOU, scope=THIS_TURN)))
 SELF.buff(hp=COUNT(MONSTERS_DIED(scope=THIS_TURN)))
-Program(2) spends 2 gold if you have it. Switch picks by where the monster stands (positions 0 and 1 are left). A card's numbers: .attack .hp .max_hp .cost .status(DODGE). Numbers can use + - * and LEAST(a, b), GREATEST(a, b).
+Program(2) spends 2 gold if you have it. Fade(3, ...) erases the 3 cheapest monsters in your dustpile to do it (nothing happens with fewer); repeat=2 does it up to 2 more times, each one pays again. Switch picks by where the monster stands (positions 0 and 1 are left). A card's numbers: .attack .hp .max_hp .cost .status(DODGE). Numbers can use + - * and LEAST(a, b), GREATEST(a, b).
 Naming something, to use it twice (the first line stands above magic in the class):
     made: Var[Card] = Var(Card)
     magic = SetVar(var=made, value=GENERATE_CARD("Froggit")) >> made.buff(attack=2) >> made.summon()
@@ -51849,6 +52095,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     S.textSegs = segs;
     // the card text can't hold < or > (Save refuses them): compares written by blocks ("counter > 0") become words
     return out.join(' ').replace(/\\bProgram \\((\\d+)\\) to do:? ?/g, '{{KW:PROGRAM}} ($1): ')  // 0.25.0: as UC writes it
+      .replace(/\\bFade \\( ?(\\d+) ?\\) ?: ?(\\S)/g, (m, x, c) => \`{{KW:FADE}} (\${x}): \${c.toUpperCase()}\`).replace(/\\.? *\\brepeat up to (\\d+) times/g, (m, x) => (x === '0' ? '' : \`. Repeat up to \${x} times\`))
       .replace(/\\s*>=\\s*/g, ' \u2265 ').replace(/\\s*<=\\s*/g, ' \u2264 ').replace(/\\s+>\\s+/g, ' more than ')
       .replace(/\\s+<\\s+/g, ' less than ').replace(/</g, '\u2039').replace(/>/g, '\u203A');
   }
@@ -52133,9 +52380,9 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   // custom tribes sit in UC's own tribe slot; custom keywords; no message boxes (a second untick / a double-click).
   const POWERS = {
     monster: [['HASTE', 'k'], ['CHARGE', 'k'], ['LOOP', 's'], ['TAUNT', 'k'], ['DODGE', 's'], ['DETERMINATION', 'dt'], ['MOLD_SPORE', 's'],
-      ['SUPPORT', 'a'], ['SHOCK', 'a'], ['WANTED', 'k'], ['BULLSEYE', 'a'], ['PROGRAM', 'p'], ['ARMOR', 'k'], ['DARKSPAWN', 'k'],
+      ['SUPPORT', 'a'], ['SHOCK', 'a'], ['WANTED', 'k'], ['BULLSEYE', 'a'], ['PROGRAM', 'p'], ['FADE', 'p'], ['ARMOR', 'k'], ['DARKSPAWN', 'k'],
       ['TRANSPARENCY', 'k'], ['CANDY', 'k'], ['FLOWERY_POWER', 'k'], ['DISARMED', 'k'], ['KR', 'k'], ['SILENCED', 'k'], ['INVULNERABLE', 'k']],
-    spell: [['LOOP', 's'], ['BULLSEYE', 'a'], ['PROGRAM', 'p']],
+    spell: [['LOOP', 's'], ['BULLSEYE', 'a'], ['PROGRAM', 'p'], ['FADE', 'p']],
   };
   const pascal = (k) => (k === 'KR' ? 'KR' : k.toLowerCase().split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(''));
   const POWER_ICON = (k) => powerIcon(pascal(k));
@@ -52144,18 +52391,26 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   // UC's codes for keywords in card text (the game writes {{KW:SILENCE}} and {{KR}})
   const KW_TEXT = { SILENCED: 'SILENCE', PARALYZED: 'PARALYZE' };
   const kwTextCode = (k) => (k === 'KR' ? '{{KR}}' : \`{{KW:\${KW_TEXT[k] || k}}}\`);
-  const programBlocks = () => (S.ws ? S.ws.getAllBlocks(false).filter((b) => b.type === 'dc_effect_program') : []);
-  const programAmount = () => {
-    const b = programBlocks()[0]; const v = b && b.getInputTargetBlock('AMOUNT');
-    return v && v.type === 'dc_value_number' ? Number(v.getFieldValue('VALUE')) || 1 : b ? 1 : 0;
+  const numbered = (n) => Math.max(1, Math.min(99, n || 1));
+  // the powers that are a block with a number: its type, its number, where its effect goes
+  const BLOCK_POWERS = {
+    PROGRAM: { type: 'dc_effect_program', body: 'EFFECT', json: (n) => ({ inputs: { AMOUNT: { block: { type: 'dc_value_number', fields: { VALUE: numbered(n) } } } } }),
+      get: (b) => { const v = b.getInputTargetBlock('AMOUNT'); return v && v.type === 'dc_value_number' ? Number(v.getFieldValue('VALUE')) || 1 : 1; },
+      set: (b, n) => { const v = b.getInputTargetBlock('AMOUNT'); if (v && v.type === 'dc_value_number') v.setFieldValue(numbered(n), 'VALUE'); } },
+    FADE: { type: 'dc_wz_m_fade', body: 'DO', json: (n) => ({ fields: { N: numbered(n) } }), get: (b) => Number(b.getFieldValue('N')) || 1, set: (b, n) => b.setFieldValue(numbered(n), 'N') },
   };
+  const powerBlocks = (k) => (S.ws ? S.ws.getAllBlocks(false).filter((b) => b.type === BLOCK_POWERS[k].type) : []);
+  const blockAmount = (k) => { const b = powerBlocks(k)[0]; return b ? BLOCK_POWERS[k].get(b) : 0; };
+  // Fade is also a status of the card, as in the game's own data: that's its icon in a match. Here it follows the blocks; only a card copied
+  // with an older Wizascript (the same pieces, not as one block) has just the status.
+  const fadeAmount = () => blockAmount('FADE') || ((def().statuses || {}).FADE || 0);
   const powerTab = (k) => (S.ws ? S.ws.getTopBlocks(false).find((b) => b.type === 'dc_ability' && b.getFieldValue('ABILITY') === k.toLowerCase()) : null);
   function powerState(k, how) {
     const d = def();
     if (how === 'k') return { on: (d.keywords || []).includes(k) };
     if (how === 's') return { on: k in (d.statuses || {}), n: (d.statuses || {})[k] || 1 };
     if (how === 'a') return { on: !!powerTab(k) };
-    if (how === 'p') { const n = programAmount(); return { on: n > 0, n: n || 1 }; }
+    if (how === 'p') { const n = k === 'FADE' ? fadeAmount() : blockAmount(k); return { on: n > 0, n: n || 1 }; }
     return { on: d.rarity === 'DETERMINATION', fixed: true };
   }
   // what UC's card draws in its power row: keywords, statuses with their number (displayCounter, as in the game's
@@ -52164,9 +52419,10 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   function cardStatuses() {
     const d = def(); const out = [];
     for (const k of d.keywords || []) out.push(stObj(pascal(k), 1, false, NEGATIVE_POWERS.has(k) ? 'NEGATIVE' : 'POSITIVE'));
-    for (const [k, n] of Object.entries(d.statuses || {})) out.push(stObj(pascal(k), n, true, NEGATIVE_POWERS.has(k) ? 'NEGATIVE' : 'POSITIVE'));
+    for (const [k, n] of Object.entries(d.statuses || {})) if (k !== 'FADE') out.push(stObj(pascal(k), n, true, NEGATIVE_POWERS.has(k) ? 'NEGATIVE' : 'POSITIVE'));
     for (const k of ['SUPPORT', 'SHOCK', 'BULLSEYE']) if (powerTab(k)) out.push(stObj(pascal(k), 1, false, 'POSITIVE'));
-    const n = programAmount(); if (n) out.push(stObj('Program', n, true, 'NEUTRAL'));
+    const n = blockAmount('PROGRAM'); if (n) out.push(stObj('Program', n, true, 'NEUTRAL'));
+    const f = fadeAmount(); if (f) out.push(stObj('Fade', f, true, 'NEUTRAL'));
     for (const kw of d.wzKeywords || []) out.push(stObj(KW_MARK + kwSlug(kw.name), kw.x ?? 1, kw.x != null, 'POSITIVE'));
     return out;
   }
@@ -52174,7 +52430,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   function keywordText() {
     const d = def(); const kws = d.keywords || []; const sts = d.statuses || {}; const parts = []; const seen = new Set();
     for (const k of [...(POWERS[S.rec.kind] || []).map(([x]) => x), ...kws, ...Object.keys(sts)]) {
-      if (seen.has(k)) continue;
+      if (seen.has(k) || k === 'FADE') continue;   // (Fade is in the text where it happens: "Magic: Fade (3): \u2026")
       if (kws.includes(k)) { parts.push(kwTextCode(k) + '.'); seen.add(k); } else if (k in sts) { parts.push(\`\${kwTextCode(k)} (\${sts[k]}).\`); seen.add(k); }
     }
     for (const kw of d.wzKeywords || []) parts.push(\`{{KW:\${kwCode2(kw.name)}}}\${kw.x != null ? \` (\${kw.x})\` : ''}.\`);
@@ -52209,7 +52465,11 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   function placeKeywordIcons(c, d) {
     const box = c.querySelector('.cardStatus');
     for (const kw of d.wzKeywords || []) {
-      if (swapMarked(c, KW_MARK + kwSlug(kw.name), kw.icon, kw.name) || !box) continue;
+      if (swapMarked(c, KW_MARK + kwSlug(kw.name), kw.icon, kw.name)) {   // a right-click says what it does, as on the game's own icons (with a number, it lowers the number)
+        if (kw.x == null) for (const n of c.querySelectorAll('.infoPowers')) if (marks(n).includes((KW_MARK + kwSlug(kw.name)).toLowerCase())) n.setAttribute('oncontextmenu', \`displayStringKeyMessage('kw-wz-\${kwSlug(kw.name)}'); return false;\`);
+        continue;
+      }
+      if (!box) continue;
       box.append(el('span', { className: 'wz-ce-kwicon', title: kw.name, dataset: { kw: kwSlug(kw.name) } }, el('img', { src: kw.icon || BLANK, alt: '' }), kw.x != null ? el('b', { textContent: String(kw.x) }) : ''));
     }
   }
@@ -52255,18 +52515,18 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
         hat.dispose(false);
       }
     } else if (how === 'p') {
-      const have = programBlocks();
+      const have = powerBlocks(k); const P = BLOCK_POWERS[k]; d.statuses = Object.assign({}, d.statuses);
+      if (k === 'FADE') { if (on) d.statuses.FADE = numbered(n); else delete d.statuses.FADE; }
       if (on && !have.length) {
         let magic = powerTab('MAGIC');
         if (!magic) { magic = B.serialization.blocks.append({ type: 'dc_ability', fields: { ABILITY: 'magic' }, x: 30, y: 30 }, S.ws); S.hats.add(magic.id); }
         let last = magic; while (last.getNextBlock()) last = last.getNextBlock();
-        const p = B.serialization.blocks.append({ type: 'dc_effect_program', inputs: { AMOUNT: { block: { type: 'dc_value_number', fields: { VALUE: Math.max(1, n || 1) } } } } }, S.ws);
+        const p = B.serialization.blocks.append({ type: P.type, ...P.json(n) }, S.ws);
         last.nextConnection.connect(p.previousConnection);
       } else if (on && have.length) {
-        const v = have[0].getInputTargetBlock('AMOUNT');
-        if (v && v.type === 'dc_value_number') v.setFieldValue(Math.max(1, Math.min(99, n || 1)), 'VALUE');
+        P.set(have[0], n);
       } else if (!on && have.length) {
-        if (have.some((b) => b.getInputTargetBlock('EFFECT')) && S.sure !== k) { S.sure = k; return 'ask'; }
+        if (have.some((b) => b.getInputTargetBlock(P.body)) && S.sure !== k) { S.sure = k; return 'ask'; }
         for (const b of have) b.dispose(true);
       }
     }
@@ -52301,7 +52561,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
   // the game's keywords (UC's kw-<name> translations), plus the powers on the checklist
   const BUILTIN_KWS = ['MAGIC', 'DUST', 'CHARGE', 'HASTE', 'ARMOR', 'DISARMED', 'CANDY', 'TURN_START', 'TURN_END', 'FUTURE', 'FATIGUE', 'TURBO',
     'SUPPORT', 'PARALYZE', 'SILENCE', 'TRANSPARENCY', 'INVULNERABLE', 'TAUNT', 'DODGE', 'THORNS', 'BURN', 'SYNERGY', 'SHOCK', 'DELAY', 'GENERATED',
-    'NEED', 'LOOP', 'PROGRAM', 'SWITCH', 'CATCH', 'BULLSEYE', 'WANTED', 'ERASE', 'DARKSPAWN', 'QUEST', 'FLOWERY_POWER', 'MOLD_SPORE', 'KR'];
+    'NEED', 'LOOP', 'PROGRAM', 'SWITCH', 'CATCH', 'BULLSEYE', 'WANTED', 'ERASE', 'DARKSPAWN', 'QUEST', 'FLOWERY_POWER', 'MOLD_SPORE', 'FADE', 'KR'];
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   function isBuiltinKw(name) {
     const n = norm(name);
@@ -52532,7 +52792,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
         } });
       const num = how === 's' || how === 'p' ? el('input', { type: 'number', min: 1, max: 99, value: st.n, disabled: !st.on, ariaLabel: \`\${nice(k)} amount\`,
         onchange: async (e) => { setPower(k, how, true, Number(e.target.value) || 1); await reopen(); } }) : null;
-      return el('label', { className: 'wz-pw', title: how === 'dt' ? 'Comes with the DETERMINATION rarity' : how === 'a' ? \`Adds the \${nice(k)} power tab\` : how === 'p' ? 'Adds a Program block to Magic' : nice(k) },
+      return el('label', { className: 'wz-pw', title: how === 'dt' ? 'Comes with the DETERMINATION rarity' : how === 'a' ? \`Adds the \${nice(k)} power tab\` : how === 'p' ? \`Adds a \${nice(k)} block to Magic\` : nice(k) },
         box, el('img', { src: POWER_ICON(k), alt: '', onerror: (e) => { e.target.style.visibility = 'hidden'; } }), el('span', { textContent: nice(k) + (num ? ' (X)' : '') }), num);
     };
     const tribeRow = (t) => el('label', { className: 'wz-pw' },
@@ -53057,6 +53317,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     if (S.ws) {
       rec.workspace = W.Blockly.serialization.workspaces.save(S.ws);
       try { rec.wzOwnImplementation = I().workspaceProgram(S.ws, rec.kind); rec.workspaceValid = true; } catch (e) { rec.workspaceValid = false; }
+      if (rec.workspaceValid && rec.definition.statuses) { const n = W.wzMech.fadeIn(rec.wzOwnImplementation); if (n) rec.definition.statuses.FADE = n; else delete rec.definition.statuses.FADE; }
       // 0.25.0: what the engine runs = the card's own blocks + its custom keywords' blocks
       if (rec.workspaceValid) {
         let own = rec.wzOwnImplementation;
@@ -53134,9 +53395,10 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     S.autoText = !S.rec.definition.description; S.lastText = S.rec.definition.description || '';
     S.issue = null;
     if (S.ui.pop) { S.ui.pop.remove(); S.ui.pop = null; }
-    await drawCard();
+    const icons = JSON.stringify(cardStatuses()); await drawCard();
     injectWorkspace();
-    const pr = doc.getElementById('wz-ce-powersrow'); if (pr) pr.replaceWith(powersRow());   // (it was drawn with the last card's blocks)
+    if (JSON.stringify(cardStatuses()) !== icons) await drawCard();   // (the icons of powers that are blocks were the last card's)
+    const pr = doc.getElementById('wz-ce-powersrow'); if (pr) pr.replaceWith(powersRow());
     if (!S.autoText) { try { S.autoText = W.wzQol ? W.wzQol.textMatches(S.rec.definition.description) : S.rec.definition.description === powersText(); } catch (e) { /* keep */ } }  // 0.25.0, 0.29.0
     if (S.autoText) syncText();
     if (draft) draft.sig = signature();
@@ -53511,7 +53773,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     } };
     W2.wzDeltacardsEngine = () => findEngine(W2);
     const script = document.createElement("script");
-    script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${"1.10.1"}`)};
+    script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${"1.10.2"}`)};
 ${dc_editor_default}
 //# sourceURL=wizascript-deltacards-editor.js`;
     (document.head || document.documentElement).appendChild(script);
@@ -53526,6 +53788,7 @@ ${dc_editor_default}
 #wz-faced .row_ { display: grid; justify-content: center; gap: 12px; margin-top: 10px; padding: 0 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #888 #000; } #wz-faced .row_[hidden] { display: none; } #wz-faced .one { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #wz-faced .pic { position: relative; zoom: .62; } #wz-faced .black .pic > :first-child { opacity: .5; }
 #wz-faced .black .pic::after { content: ""; position: absolute; left: 50%; top: 129px; margin-left: -39px; width: 78px; height: 78px; background: url(/images/cardAssets/silence.png) no-repeat; } #wz-faced .black .pic.mid::after { top: 84px; }
+#wz-faced-big { position: fixed; z-index: 1070; pointer-events: none; zoom: 1.25; }
 #wz-faced button { background: #000; border: 1px solid #aaa; color: #fff; font-family: inherit; font-size: 13px; line-height: 20px; padding: 0 8px; cursor: pointer; white-space: nowrap; } #wz-faced button:hover { border-color: #fff; }
 #wz-faced .black button { border-color: #ff5b5b; color: #ff8585; }`;
   function shareFaced(plugin2) {
@@ -53590,6 +53853,7 @@ ${dc_editor_default}
       draw2();
       Promise.all([checkFrameImages(), whenFontsReady()]).then(draw2);
     });
+    row2.addEventListener("scroll", hideBig, { passive: true });
     window.addEventListener("resize", fit2);
     const float = () => {
       box2.classList.add("float");
@@ -53605,8 +53869,34 @@ ${dc_editor_default}
     for (let i = 0; i < 30 && !box2.getClientRects().length; i++) await new Promise((ok) => setTimeout(ok, 200));
     if (!box2.getClientRects().length) float();
   }
+  var big = null;
+  function hideBig() {
+    if (big) {
+      big.remove();
+      big = null;
+    }
+  }
+  function showBig(from2, part2, parts) {
+    hideBig();
+    big = h("div", { id: "wz-faced-big" }, tile(part2, parts));
+    document.body.append(big);
+    fitText(big);
+    const a = from2.getBoundingClientRect();
+    const b = big.getBoundingClientRect();
+    const left = a.right + 10 + b.width <= innerWidth ? a.right + 10 : Math.max(4, a.left - 10 - b.width);
+    const top = Math.max(4, Math.min(a.top + a.height / 2 - b.height / 2, innerHeight - b.height - 4));
+    big.style.left = `${left}px`;
+    big.style.top = `${top}px`;
+    const at2 = big.getBoundingClientRect();
+    if (Math.abs(at2.left - left) > 2) {
+      const z = at2.left / left;
+      big.style.left = `${left / z}px`;
+      big.style.top = `${top / z}px`;
+    }
+  }
   function one2({ ref, part: part2, parts }) {
-    const n = h("div", { class: "one" }, h("div", { class: `pic${part2.type === "Artifact" || part2.picture ? " mid" : ""}` }, tile(part2, parts)));
+    const pic2 = h("div", { class: `pic${part2.type === "Artifact" || part2.picture ? " mid" : ""}`, onmouseenter: () => showBig(pic2, part2, parts), onmouseleave: hideBig }, tile(part2, parts));
+    const n = h("div", { class: "one" }, pic2);
     const mark = () => {
       const on2 = readBlacklist().has(ref);
       n.classList.toggle("black", on2);
@@ -54468,13 +54758,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const siteInfo = (row2) => {
       const cells = row2.children;
       const html2 = (i) => cells[i] ? cells[i].outerHTML : "";
-      const opp = cells[2] && cells[2].querySelector("span[class]");
       return {
         row: row2,
-        pvp: /game-type-pvp/i.test(html2(3)) || /\bPvP\b/.test(cells[3] ? cells[3].textContent : ""),
+        pvp: /game-type-(pvp|standard|fun|ranked)/i.test(html2(3)) || /^\s*(PvP|Standard|Ranked)\s*$/i.test(cells[3] ? cells[3].textContent : ""),
         win: /history-victory/i.test(html2(0)) || cells[0] && cells[0].classList.contains("green"),
-        name: cells[2] ? cells[2].textContent.trim() : "",
-        nameClass: opp ? opp.getAttribute("class") : "",
         at: Date.now() - ageOf(row2) * 6e4
       };
     };
@@ -54486,23 +54773,28 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       return t("history-time", `${d} days ${hh} hours ${m} minutes`, d, hh, m);
     };
     const divIcon = (d) => t(`{{DIVISION:${d}}}`, "");
-    const rowFor = (g, site) => {
+    const isRanked = (g) => !!g.rankedUnlocked && g.oldElo !== null && g.oldElo !== void 0;
+    const rowFor = (g) => {
       const tr2 = document.createElement("tr");
       tr2.className = "wz-hist-row";
-      const ranked2 = g.rankedUnlocked && g.oldElo !== null && g.oldElo !== void 0;
-      const delta = ranked2 ? g.newElo - g.oldElo : 0;
-      const moved = ranked2 && g.oldDivision !== g.newDivision;
+      const ranked2 = isRanked(g);
       tr2.innerHTML = `
       <td class="${g.win ? "green" : "red"}">${g.win ? t("history-victory", "VICTORY") : t("history-defeat", "DEFEAT")}</td>
       <td>${soulHtml(g.soul)}</td>
       <td>${(() => {
-        const n = opponentOf(g.gameId) || site && site.name;
-        return n ? `<span class="${esc3(g.enemySoul || site && site.nameClass || "")}">${esc3(n)}</span>` : `<span style="color:#888" title="Opponents' names stay on the device that recorded the game">${g.enemySoul ? `<span class="${esc3(g.enemySoul)}">?</span>` : "\u2014"}</span>`;
+        const n = opponentOf(g.gameId);
+        return n ? `<span class="${esc3(g.enemySoul || "")}">${esc3(n)}</span>` : `<span style="color:#888" title="Opponents' names stay on the device that recorded the game">${g.enemySoul ? `<span class="${esc3(g.enemySoul)}">?</span>` : "\u2014"}</span>`;
       })()}</td>
-      <td>${t("game-type-pvp", "PvP")}</td>
+      <td>${ranked2 ? t("game-type-ranked", "RANKED") : t("game-type-standard", "STANDARD")}</td>
       <td>${timeText(g.at)}</td>
-      ${!ranked2 ? `<td class="wz-div-cell">${g.gameType === "STANDARD" ? "Standard" : t("pvp-unranked", "Unranked")}</td>` : `<td class="wz-div-cell" title="${esc3(DIV_NAMES[g.oldDivision] || g.oldDivision)}${moved ? " \u2192 " + esc3(DIV_NAMES[g.newDivision] || g.newDivision) : ""}">${divIcon(g.oldDivision)}<span>${g.oldElo} \u2192 ${g.newElo}</span> <span class="${delta >= 0 ? "green" : "red"}">(${delta >= 0 ? "+" : ""}${delta})</span></td>`}`;
+      ${eloCell(g)}`;
       return tr2;
+    };
+    const eloCell = (g) => {
+      const ranked2 = isRanked(g);
+      const delta = ranked2 ? g.newElo - g.oldElo : 0;
+      const moved = ranked2 && g.oldDivision !== g.newDivision;
+      return `${!ranked2 ? `<td class="wz-div-cell">${t("pvp-unranked", "Unranked")}</td>` : `<td class="wz-div-cell" title="${esc3(DIV_NAMES[g.oldDivision] || g.oldDivision)}${moved ? " \u2192 " + esc3(DIV_NAMES[g.newDivision] || g.newDivision) : ""}">${divIcon(g.oldDivision)}<span>${g.oldElo} \u2192 ${g.newElo}</span> <span class="${delta >= 0 ? "green" : "red"}">(${delta >= 0 ? "+" : ""}${delta})</span></td>`}`;
     };
     const pager = document.createElement("div");
     pager.id = "wz-hist-pager";
@@ -54526,26 +54818,29 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         }
         if (g) {
           left.delete(g);
-          list3.push({ game: g, site: s, at: g.at });
+          list3.push({ game: g, site: s, at: s.at });
         } else list3.push({ site: s, at: s.at });
       }
       for (const g of left) list3.push({ game: g, at: g.at });
       return list3.sort((a, b) => b.at - a.at);
     }
     const body = table.tBodies[0] || table;
-    const eloFiller = /* @__PURE__ */ new Map();
-    const filler = (row2) => {
-      if (!eloFiller.has(row2)) {
-        const td = document.createElement("td");
-        td.className = "wz-elo-empty";
-        eloFiller.set(row2, td);
-      }
-      return eloFiller.get(row2);
+    const eloCells = /* @__PURE__ */ new Map();
+    const addElo = (row2, g) => {
+      const x = document.createElement("tr");
+      x.innerHTML = g ? eloCell(g) : '<td class="wz-elo-empty"></td>';
+      eloCells.set(row2, x.firstElementChild);
+      row2.classList.toggle("wz-hist-row", !!g);
+      row2.append(x.firstElementChild);
     };
     function render3() {
       added.forEach((r) => r.remove());
       added = [];
-      eloFiller.forEach((td) => td.remove());
+      eloCells.forEach((td, row2) => {
+        td.remove();
+        row2.classList.remove("wz-hist-row");
+      });
+      eloCells.clear();
       if (merging()) {
         merged = merged || buildMerged();
         header.appendChild(eloHead);
@@ -54554,14 +54849,14 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         });
         const slice = merged.slice((page2 - 1) * PER_PAGE, page2 * PER_PAGE);
         for (const e of slice) {
-          if (e.game) {
-            const tr2 = rowFor(e.game, e.site);
+          if (e.site) {
+            e.site.row.style.display = "";
+            addElo(e.site.row, e.game);
+            body.append(e.site.row);
+          } else {
+            const tr2 = rowFor(e.game);
             added.push(tr2);
             body.append(tr2);
-          } else {
-            e.site.row.style.display = "";
-            e.site.row.append(filler(e.site.row));
-            body.append(e.site.row);
           }
         }
       } else {
@@ -58531,7 +58826,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
 
   // packages/misc/card-history/format.js
   var DEFAULTS = {
-    keywords: ["determination", "charge", "haste", "armor", "disarmed", "candy", "support", "transparency", "invulnerable", "taunt", "dodge", "shock", "loop", "bullseye", "wanted", "darkspawn", "magic", "dust", "turn-start", "turn-end", "fatigue", "turbo", "paralyze", "silence", "synergy", "delay", "generated", "need", "program", "erase", "switch", "catch", "mold-spore", "flowery-power"],
+    keywords: ["determination", "charge", "haste", "armor", "disarmed", "candy", "support", "transparency", "invulnerable", "taunt", "dodge", "shock", "loop", "bullseye", "wanted", "darkspawn", "magic", "dust", "turn-start", "turn-end", "fatigue", "turbo", "paralyze", "silence", "synergy", "delay", "generated", "need", "program", "erase", "switch", "catch", "mold-spore", "flowery-power", "fade"],
     tribes: ["tem", "dog", "amalgamate", "g-follower", "lost-soul", "frog", "mold", "snail", "bomb", "plant", "royal-guard", "all-monster-tribes", "chaos-weapon", "piece", "arachnid", "royal-invention", "plug", "thrashing-part", "bargain", "dance", "giga-attack", "round", "pack", "spider", "turbo"],
     souls: ["determination", "patience", "bravery", "integrity", "perseverance", "kindness", "justice"],
     enchantments: ["the-flame"],

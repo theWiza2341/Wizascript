@@ -1,0 +1,25 @@
+{
+  "id": "1cv",
+  "kind": "set",
+  "title": "Contractual Agreement",
+  "author": "bagels5899",
+  "postedAt": 1798833845692,
+  "parts": [
+    {
+      "type": "Artifact",
+      "name": "Contract",
+      "desc": "_Turn Start_: Lose 1 G and lose a counter.",
+      "rarity": "TOKEN",
+      "art": "art/1cv-0.png"
+    },
+    {
+      "type": "Spell",
+      "name": "Contractual agreement",
+      "desc": "Deal 5 DMG to a monster and equip the _Contract_. Give it 3 counters",
+      "cost": 2,
+      "rarity": "DELTARUNE_RARE",
+      "soul": "INTEGRITY",
+      "art": "art/1cv-1.png"
+    }
+  ]
+}

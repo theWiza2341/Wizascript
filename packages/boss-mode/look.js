@@ -67,6 +67,14 @@ export const bossLevel = (bossId) => (bossId === 'gallery' ? '???' : 999);
 // UC's audio player routes music through Web Audio: a file from another site (GitHub) plays as silence
 // ("MediaElementAudioSource outputs zeroes due to CORS"). A blob: URL of a downloaded copy counts as
 // this page's own, so the music is fetched once here and played from that.
+// Most bosses have no picture or music of their own: a "not there" is remembered for a day, so each match doesn't put
+// the same two 404s in the console.
+const NONE_KEY = 'underscript.plugin.Wizascript.bossMode.noLook';
+const readNone = () => { try { return JSON.parse(localStorage.getItem(NONE_KEY)) || {}; } catch { return {}; } };
+function rememberNone(url) {
+  const now = Date.now(); const m = Object.fromEntries(Object.entries(readNone()).filter(([, t]) => t > now)); m[url] = now + 86400000;
+  try { localStorage.setItem(NONE_KEY, JSON.stringify(m)); } catch { /* no space */ }
+}
 export async function resolveCustomLook(look, artBase, note = () => {}) {
   const out = { background: null, music: null };
   if (!look) return out;
@@ -74,7 +82,8 @@ export async function resolveCustomLook(look, artBase, note = () => {}) {
   const check = async (path) => {
     if (!path) return null;
     const u = /^https?:/.test(path) ? path : base + path.replace(/^\.?\/+/, '');
-    try { const r = await fetch(u, { method: 'HEAD', cache: 'no-cache' }); return r.ok && !/text\/html/i.test(r.headers.get('content-type') || '') ? u : null; } catch { return null; }
+    if (readNone()[u] > Date.now()) return null;
+    try { const r = await fetch(u, { method: 'HEAD', cache: 'no-cache' }); if (r.status === 404) rememberNone(u); return r.ok && !/text\/html/i.test(r.headers.get('content-type') || '') ? u : null; } catch { return null; }
   };
   [out.background, out.music] = await Promise.all([check(look.customBackground), check(look.customMusic)]);
   if (out.music) {
@@ -104,4 +113,37 @@ export function stripBossArtifacts(action, text, hide, bossIsYou = false) {
     }
     return JSON.stringify(m);
   } catch { return text; }
+}
+
+// Only this match's theme plays, whatever game.js asks for (music = a theme's name; url = a custom file, played the same way,
+// so the page's music switch and volume work). Returns { played() }.
+export function oneTheme(W, music, url, note = () => {}) {
+  let n = 0; const orig = W.playBackgroundMusic;
+  if (typeof orig === 'function') W.playBackgroundMusic = function (name, volume = 0.5) {
+    n++; if (!url) return orig.call(this, music, volume);
+    if (!W.musicEnabled) return undefined;
+    try {
+      if (W.UCAudio !== undefined) { W.UCAudio.playTrack('game-music', url, { volume, loop: true, muted: !W.musicEnabled, queueUntilInteraction: true }); return undefined; }
+      const m = W.music; m.pause(); m.src = url; m.volume = Math.min(1, volume * (W.musicVolumePercent ?? 100) / 100); m.loop = true; m.load();
+      const p = m.play(); if (p && p.catch) p.catch(() => {});
+    } catch (e) { note('custom music failed', String(e)); }
+    return undefined;
+  };
+  return { played: () => n > 0 };
+}
+
+// The "Spectate link" in the game's settings window: game.js builds it from its own match number, which a match of ours
+// doesn't have. url() gives the link other Wizascript players can open, or null when this match can't be watched.
+export function spectateLink(W, url) {
+  const open = W.openSettings; if (typeof open !== "function" || open.__wzLink) return;
+  W.openSettings = function (...a) {
+    const out = open.apply(this, a); let tries = 0;
+    const put = () => {
+      const box = W.document.getElementById("gameLink"); if (!box) { if (tries++ < 20) setTimeout(put, 50); return; }
+      const link = url(); box.value = link || "This match can't be watched."; box.setAttribute("value", box.value);
+      const copy = box.parentElement && box.parentElement.querySelector('[onclick*="copyLink"]'); if (copy) copy.disabled = !link;
+    };
+    put(); return out;
+  };
+  W.openSettings.__wzLink = true;
 }

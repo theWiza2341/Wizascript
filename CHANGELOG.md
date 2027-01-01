@@ -2,6 +2,38 @@
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
 
+## 1.10.1
+
+Most of this comes with one new switch: **Enable Deltacards** (General tab).
+
+### New
+- **Deltacards Decks:** build decks with custom cards. Press **DC** on the Decks page. Your real decks are never changed.
+- **205 Card Gallery cards** can be played, with their own spells, artifacts and a new soul, **Switch**. More arrive by themselves.
+- **Blacklist:** don't like a gallery card? Blacklist it in the gallery, on Crafting, or after a match.
+- **Deltacards PvP:** a button on the Play page finds you a random opponent. The search goes on in the background while you browse the site.
+- **Deltacards rooms:** on the Custom page, create a game with the type **DELTACARDS**. You can also play as a boss. Other players can watch.
+- **Deltacards Editor:** make cards, artifacts, quests, enchantments and souls with blocks, no code needed. Open it with **DCE** in the footer (or F8), start with **Help me**, and try your cards with **Test my Card**.
+- **Card Gallery:** submit cards from the editor, edit your own posts with **✎**, search, and add a theme to your Legendary and DETERMINATION monsters.
+- **Flairs:** when you vote on a gallery card, you can say why, with up to 3 flairs like **Fresh idea** or **Too strong**. Authors see the top 3 of each side under their own posts, never who picked them.
+- **Dynamic Spectators in your Matches** (Miscellaneous tab, off by default): an eye above the timer shows how many Wizascript players are watching you, in all your matches.
+- **Known Issues** (General tab): bugs that are already known.
+
+### Changes
+- **Boss Mode** is now **Legacy Boss Mode**, on the Deltacards tab. If you had it on, it stays on. Bosses can be fought with Deltacards decks.
+- **Matches** start much faster after your first one, and play at Undercards' own pace, with its own effects.
+- **New game cards** reach boss and Deltacards matches without a Wizascript update.
+- **Card Gallery:** a new post starts with your own upvote. All cards now have real text and stats, so they can be searched.
+- **Settings:** the **Miscellaneous** list has its own tab.
+- **Deltacards** matches are just for fun: no rank, gold or XP. Playing others needs a linked account.
+
+### Fixes
+- **Boss matches** no longer end in "Disconnected" when the page loads before Wizascript does.
+- **Boss matches:** a download that doesn't arrive is tried again, and if something blocks it, the message says what.
+- **Watching a match:** cards that can attack or be played glow, as they do for the player. When it ends, you get the usual message with **Return Home**, after a surrender too. Also a working **Spectate link**, and rows on the home page that no longer blink. In chat, the **Spectate** button on a player's card works for Deltacards and boss matches too.
+- **Boss matches:** effects that only give or take G no longer look like they hit a player.
+- **Text boxes:** what you type in Wizascript's windows is no longer invisible.
+- **Card Gallery:** missing power icons, colours and underlines in card texts, and pictures that didn't arrive.
+
 ## 1.9.2
 
 ### Changes

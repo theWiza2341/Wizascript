@@ -14,6 +14,8 @@
 // core/account.js (any plugin can use them); re-exported here for the gallery.
 import { workerUrl, ApiError, request, call, authed, getMe, linkStart, linkCheck } from "../../core/account.js";
 import { http } from "../../core/http.js";
+import { mergeBlocks } from "../../deltacards/submit.js";
+import { THEMES_RAW, canHaveTheme, isTheme, readThemes } from "../../deltacards/theme.js";
 export { workerUrl, ApiError, getMe, linkStart, linkCheck };
 export const GALLERY_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizascript/gallery/";
 
@@ -22,10 +24,20 @@ export const GALLERY_RAW = "https://raw.githubusercontent.com/theWiza2341/Wizasc
 export const UPLOAD_MAX_ENTRIES = 10;
 export const UPLOAD_MAX_PICTURES = 40;
 export const UPLOAD_MAX_BYTES = 1.4 * 1024 * 1024;
+export const UPLOAD_MAX_THEMES = 1.1 * 1024 * 1024;
+export const BLOCKS_MAX = 480000;
 export const PICTURE_MAX_BYTES = 150 * 1024;
 
-export const sendVotes = (votes) => authed("POST", "/v1/votes", { votes });
+export const sendVotes = (votes, flairs) => authed("POST", "/v1/votes", { votes, ...(flairs && Object.keys(flairs).length ? { flairs } : {}) });
+// Why people voted (Worker 1.35): your own post, or any with a reviewer's / the owner's key.
+export const postFlairs = (id, key) => (key ? admin("GET", `/v1/flairs?id=${encodeURIComponent(id)}`, key) : authed("GET", `/v1/flairs?id=${encodeURIComponent(id)}`));
 export const deleteOwnPost = (id) => authed("POST", "/v1/posts/delete", { id });
+// Card themes (Worker 1.22): yours ({ data, name, seconds } from deltacards/theme.js), and review (only the owner decides).
+export const themeAdd = (post, part, t) => authed("POST", "/v1/themes", { post, part, theme: { data: t.data, name: t.name } });
+export const themeDelete = (id) => authed("POST", "/v1/themes/delete", { id });
+export const reviewTheme = (key, id) => admin("GET", `/v1/admin/theme?id=${encodeURIComponent(id)}`, key);
+export const reviewThemeDecide = (key, id, action, reason) => admin("POST", "/v1/admin/theme", key, { id, action, reason: reason || "" });
+export const reviewThemeDown = (key, post, part, reason) => admin("POST", "/v1/admin/theme", key, { post, part, action: "remove", reason: reason || "" });
 export const getTotals = () => call("GET", "/v1/totals");
 // The server's status, incl. how many days the GitHub key has left.
 export const getHealth = () => call("GET", "/v1/health");
@@ -51,6 +63,9 @@ export const manageContest = (key, body) => admin("POST", "/v1/admin/contests", 
 // 1.8.0: the kill switches (owner): { gallery, stats, note }
 export const pauseGet = (key) => admin("GET", "/v1/admin/pause", key);
 export const pauseSet = (key, body) => admin("POST", "/v1/admin/pause", key, body);
+// 1.10.0: Deltacards multiplayer (owner): { games: [{ id, title, names, live, at }] }, and closing one of them.
+export const duelsGet = (key) => admin("GET", "/v1/admin/duel", key);
+export const duelClose = (key, id) => admin("POST", "/v1/admin/duel", key, { close: id });
 // 1.9.0: the Boss Mode pool (owner): which gallery cards a boss fight may use.
 // full: the ticked posts in full (the list handed over to be turned into cards).
 export const bossTags = (key, full) => admin("GET", "/v1/admin/boss" + (full ? "?full=1" : ""), key);
@@ -73,7 +88,19 @@ export const getContests = () => call("GET", "/v1/contests");
 export const reviewPending = (key) => admin("GET", "/v1/admin/pending", key);
 export const reviewPost = (key, id) => admin("GET", `/v1/admin/post?id=${encodeURIComponent(id)}`, key);
 // edits (owner, Worker 1.18): { title?, parts: [null | { name, desc, cost, atk, hp, rarity, soul, art, picture }] }
-export const reviewDecide = (key, id, approve, reason, edits) => admin("POST", "/v1/admin/decide", key, { id, approve: !!approve, reason: reason || "", ...(edits ? { edits } : {}) });
+// 1.10.0 (Worker 1.31): cards with block code: their file on the gallery branch, and what they may be used for (owner)
+export const postBlocks = (path) => request("GET", GALLERY_RAW + path);
+export const reviewPlayMany = (key, posts) => admin("POST", "/v1/admin/play", key, { posts });
+export const reviewPlay = (key, id, play) => admin("POST", "/v1/admin/play", key, { id, play });
+export const reviewDecide = (key, id, approve, reason, edits, play) => admin("POST", "/v1/admin/decide", key, { id, approve: !!approve, reason: reason || "", ...(edits ? { edits } : {}), ...(play ? { play } : {}) });
+// 1.10.0 (owner, Worker 1.21): change posts that are in the gallery: [{ id, edits, reason }], up to 10 at a time
+export const reviewEdit = (key, posts) => admin("POST", "/v1/admin/edit", key, { posts });
+// 1.10.0 (Worker 1.30): authors change their own posts, the owner accepts it
+export const ownEditGet = (id) => authed("GET", `/v1/posts/edit?id=${encodeURIComponent(id)}`);
+export const ownEditSend = (id, edits, note) => authed("POST", "/v1/posts/edit", { id, edits, note: note || "" });
+export const ownEditCancel = (id) => authed("POST", "/v1/posts/edit/cancel", { id });
+export const reviewChange = async (key, id) => { const r = await admin("GET", `/v1/admin/change?id=${encodeURIComponent(id)}`, key); return { ...r, post: withArt({ id, ...r.post }) }; };
+export const reviewChangeDecide = (key, id, approve, at, reason, edits) => admin("POST", "/v1/admin/change", key, { id, approve: !!approve, at, reason: reason || "", ...(edits ? { edits } : {}) });
 export const reviewRemove = (key, id) => admin("POST", "/v1/admin/remove", key, { id });
 // 1.9 post notes (Worker 1.9): staff side ...
 export const notesList = (key, closed) => admin("GET", "/v1/admin/threads" + (closed ? "?status=closed" : ""), key);
@@ -104,19 +131,31 @@ export function withArt(p) {
   };
 }
 
+// The approved themes (sounds branch): part.theme = { url, seconds } on the cards that have one. None yet, or not
+// reachable: the gallery just shows without them.
+let themesAt = 0, themesGot = null;
+function getThemes() {
+  if (!themesGot || Date.now() - themesAt > 60e3) { themesAt = Date.now(); themesGot = request("GET", `${THEMES_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`).then(readThemes, () => ({})); }
+  return themesGot;
+}
+const withThemes = (themes) => (p) => ({ ...p, parts: p.parts.map(({ theme: _, ...c }, i) => (themes[`${p.id}-${i}`] && canHaveTheme(c.type, c.rarity) ? { ...c, theme: themes[`${p.id}-${i}`] } : c)) });
+
 // The approved posts (gallery branch), with art paths made into URLs.
 export async function getIndex() {
-  const idx = await request("GET", `${GALLERY_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`);
-  return (idx && Array.isArray(idx.posts) ? idx.posts : []).filter(validId).map(withArt);
+  const [idx, themes] = await Promise.all([request("GET", `${GALLERY_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`), getThemes()]);
+  return (idx && Array.isArray(idx.posts) ? idx.posts : []).filter(validId).map(withArt).map(withThemes(themes));
 }
+
+// Posts their author deleted whose cards players may still have (Worker 1.32), for Review.
+export async function getKept() { const x = await request("GET", `${GALLERY_RAW}index.json?t=${Math.floor(Date.now() / 60000)}`); return (x && Array.isArray(x.kept) ? x.kept : []).filter(validId).map(withArt); }
 
 // contests.json (gallery branch): each contest's approved entries, and the
 // results of archived ones.
 export async function getContestsFile() {
-  const f = await request("GET", `${GALLERY_RAW}contests.json?t=${Math.floor(Date.now() / 60000)}`);
+  const [f, themes] = await Promise.all([request("GET", `${GALLERY_RAW}contests.json?t=${Math.floor(Date.now() / 60000)}`), getThemes()]);
   return (f && Array.isArray(f.contests) ? f.contests : []).filter((c) => c && /^c[0-9a-z]{1,8}$/.test(c.id)).map((c) => ({
     ...c,
-    entries: (Array.isArray(c.entries) ? c.entries : []).filter(validId).map(withArt)
+    entries: (Array.isArray(c.entries) ? c.entries : []).filter(validId).map(withArt).map(withThemes(themes))
   }));
 }
 
@@ -130,10 +169,12 @@ export function toUploadPart(p) {
   ["cost", "atk", "hp"].forEach((k) => { if (Number.isInteger(p[k])) out[k] = p[k]; });
   if (p.rarity) out.rarity = p.rarity;
   if (p.soul) out.soul = p.soul;
+  if (p.type === "Spell" && !p.soul && (p.souls || []).length) out.souls = p.souls;
   if (p.picture) out.picture = p.picture;
   else if (p.art) out.art = p.art;
   const tribes = (p.tribes || []).filter((t) => t && typeof t.icon === "string" && t.icon.startsWith("data:image/png"));
   if (tribes.length) out.tribes = tribes.map((t) => ({ name: t.name || "", icon: t.icon }));
+  if (canHaveTheme(p.type, p.rarity) && isTheme(p.theme)) out.theme = { data: p.theme.data, name: p.theme.name };
   return out;
 }
 const pictures = (u) => [u.art, u.picture, ...(u.tribes || []).map((t) => t.icon)].filter(Boolean);
@@ -149,22 +190,28 @@ export function uploadProblems(entries) {
     });
     if (!u.art && !u.picture && p.type !== "Enchantment") out.push(`${p.name || "A card"}: no art.`);
   }));
+  entries.forEach((e) => {
+    const blocks = mergeBlocks(e.parts); if (blocks && JSON.stringify(blocks).length > BLOCKS_MAX) out.push(`${e.title || "A set"}: its blocks are too big together. Make the set smaller.`);
+    if (e.parts.reduce((n, p) => { const u = toUploadPart(p); return n + (u.theme ? dataBytes(u.theme.data) : 0); }, 0) > UPLOAD_MAX_THEMES) out.push(`${e.title || "A set"}: its themes are too big together. Add some after it's uploaded (♪ under it in Browse).`);
+  });
   return [...new Set(out)];
 }
 
 // Entries -> batches that each fit one upload.
 export function splitUploads(entries) {
   const batches = [];
-  let cur = [], pics = 0, bytes = 0;
+  let cur = [], pics = 0, bytes = 0, sounds = 0;
   for (const e of entries) {
     const parts = e.parts.map(toUploadPart);
     const ePics = parts.reduce((n, u) => n + pictures(u).length, 0);
-    const eBytes = parts.reduce((n, u) => n + pictures(u).reduce((m, s) => m + dataBytes(s), 0), 0);
-    if (cur.length && (cur.length >= UPLOAD_MAX_ENTRIES || pics + ePics > UPLOAD_MAX_PICTURES || bytes + eBytes > UPLOAD_MAX_BYTES)) {
-      batches.push(cur); cur = []; pics = 0; bytes = 0;
+    const blocks = mergeBlocks(e.parts); // (cards from the Deltacards Editor bring their code)
+    const eBytes = parts.reduce((n, u) => n + pictures(u).reduce((m, s) => m + dataBytes(s), 0), 0) + (blocks ? JSON.stringify(blocks).length : 0);
+    const eSounds = parts.reduce((n, u) => n + (u.theme ? dataBytes(u.theme.data) : 0), 0);
+    if (cur.length && (cur.length >= UPLOAD_MAX_ENTRIES || pics + ePics > UPLOAD_MAX_PICTURES || bytes + eBytes > UPLOAD_MAX_BYTES || sounds + eSounds > UPLOAD_MAX_THEMES)) {
+      batches.push(cur); cur = []; pics = 0; bytes = 0; sounds = 0;
     }
-    cur.push({ kind: e.kind, title: e.title || "", parts, local: e });
-    pics += ePics; bytes += eBytes;
+    cur.push({ kind: e.kind, title: e.title || "", parts, ...(blocks ? { blocks } : {}), local: e });
+    pics += ePics; bytes += eBytes; sounds += eSounds;
   }
   if (cur.length) batches.push(cur);
   return batches;
@@ -195,10 +242,10 @@ export async function uploadEntries(entries, onProgress, contest) {
 // Votes wait in a queue and go in one request: 2 seconds after the last
 // click, or at once when the player leaves Browse or closes/minimises the
 // Card Maker (flush()). A vote clicked again before sending just replaces
-// the queued one.
+// the queued one. Flairs (flairs.js) go with their vote.
 
 export function createVoteQueue({ onSent, onError }) {
-  let queue = {};
+  let queue = {};           // post -> { v, f }: the vote, and its flairs if they were picked (or taken off) just now
   let timer = null;
   let sending = null;
   const flush = async () => {
@@ -212,11 +259,11 @@ export function createVoteQueue({ onSent, onError }) {
       for (let i = 0; i < ids.length; i += 100) {
         const part = Object.fromEntries(ids.slice(i, i + 100).map((id) => [id, batch[id]]));
         try {
-          const r = await sendVotes(part);
+          const r = await sendVotes(Object.fromEntries(Object.entries(part).map(([id, x]) => [id, x.v])), Object.fromEntries(Object.entries(part).filter(([, x]) => x.f && x.v).map(([id, x]) => [id, x.f])));
           if (onSent) onSent(part, r);
         } catch (e) {
           // put back what didn't go, unless a newer vote replaced it
-          Object.entries(part).forEach(([id, v]) => { if (!(id in queue)) queue[id] = v; });
+          Object.entries(part).forEach(([id, x]) => { if (!(id in queue)) queue[id] = x; });
           if (onError) onError(e);
           return;
         }
@@ -226,7 +273,7 @@ export function createVoteQueue({ onSent, onError }) {
     sending = null;
   };
   return {
-    add(id, v) { queue[id] = v; clearTimeout(timer); timer = setTimeout(flush, 2000); },
+    add(id, v, f) { queue[id] = { v, f }; clearTimeout(timer); timer = setTimeout(flush, 2000); },
     flush,
     pending: () => ({ ...queue })
   };

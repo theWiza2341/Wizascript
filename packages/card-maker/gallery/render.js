@@ -17,6 +17,8 @@ import { h, esc } from "./dom.js";
 import { formatText } from "./format.js";
 import { powersFor, powerSources } from "./powers.js";
 import { artPicTile, onArtPicsChange } from "./artpic.js";
+import { canHaveTheme, playTheme, playingTheme } from "../../deltacards/theme.js";
+import { dropSoulNames, soulsNamed } from "../../deltacards/content.js";
 export { onArtPicsChange };
 
 export const CARD_W = 176;
@@ -39,7 +41,20 @@ export const SPECIAL = { cost: "#00d0ff", ATK: "#f0003c", HP: "#0dd000", DMG: "g
 export { formatText };
 
 export const rarityColor = (r) => SPECIAL[(r || "").split("_").pop()] || "#fff";
+// A Switch spell's name (a soul idea from the gallery): half PATIENCE, half DETERMINATION, as the soul looks in UT/DR.
+// a spell of several souls (or custom ones): its name in all their colours
+const blend = (souls) => { const c = souls.map((s) => (/^#[0-9a-f]{6}$/.test(s) ? s : soulColor(s) || "#fff")); return c.length < 2 ? { color: c[0] } : { background: `linear-gradient(90deg, ${c.join(", ")})`, webkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }; };
+export const isSwitchSoul = (s) => String(s || "").toUpperCase() === "SWITCH";
 const soulColor = (s) => SPECIAL[s] || (/^#[0-9a-f]{3,8}$/i.test(s || "") ? s : "");
+
+// A gallery picture. GitHub sometimes doesn't answer when a page asks for many at once: it's asked for again, twice.
+function pic(props, gone) {
+  const img = h("img", props); let n = 0;
+  img.addEventListener("error", () => {
+    if (n < 2 && /^https:/.test(props.src)) { n++; setTimeout(() => { img.src = `${props.src}?again=${n}`; }, n * 4000); } else if (gone) gone(img);
+  });
+  return img;
+}
 
 let frameImages = null; // null = not checked yet; true/false after
 let checking = null;
@@ -75,8 +90,16 @@ function powerIcons(p) {
   }));
 }
 
+// A card with an approved theme: click its art to hear it, again to stop. ♪ says it has one.
+function themeSpot(p) {
+  const t = p.theme; if (!t || !t.url || !canHaveTheme(p.type, p.rarity)) return null;
+  const mark = (on) => document.querySelectorAll(".wz-gl-theme").forEach((x) => { if (x.dataset.theme === t.url) x.classList.toggle("on", on); });
+  return h("div", { class: `wz-gl-theme${playingTheme() === t.url ? " on" : ""}`, "data-theme": t.url, role: "button", title: "Click to play its theme",
+    onclick: (e) => { e.stopPropagation(); if (playTheme(t, t.url, () => mark(false))) mark(true); } }, h("span", { text: "♪" }));
+}
+
 // A rarity icon: the game's, then UC Editor's copy, then nothing (no broken image).
-function rarityImage(name) {
+export function rarityImage(name) {
   if (!/^[A-Za-z0-9_]{1,40}$/.test(String(name || ""))) return null;
   const tries = [assetBase, ...ASSET_BASES.filter((b) => b !== assetBase)].filter(Boolean).map((b) => `${b}rarity/${name}.png`);
   const img = h("img", { class: "wz-gl-rar", alt: "" });
@@ -88,16 +111,18 @@ function rarityImage(name) {
 
 // parts: the post's parts (optional), so a card's text can highlight the others' names.
 export function tile(p, parts = null) {
-  // Artifacts (and quests) are referenced underlined, cards in blue.
-  const names = (parts || []).filter((x) => x !== p && x && x.name).map((x) => (x.type === "Artifact" ? { name: String(x.name), underline: true } : String(x.name)));
+  // Artifacts, quests and enchantments are referenced underlined, cards in blue.
+  const names = (parts || []).filter((x) => x !== p && x && x.name).map((x) => (x.type === "Artifact" || x.type === "Enchantment" ? { name: String(x.name), underline: true } : String(x.name)));
+  // A spell whose text starts with the names of several souls is a spell of all of them: its name says so, as in the game.
+  const named = p.type === "Spell" && !p.soul && !(p.souls || []).length ? soulsNamed(p.desc) : [];
+  const souls = named.length ? named : p.souls || [], desc = named.length ? dropSoulNames(p.desc) : p.desc;
   if (p.picture && p.type === "Artifact") return artPicTile(h, p.picture); // redrawn card-shaped, see artpic.js
-  if (p.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, h("img", { src: p.picture, alt: "" }));
+  if (p.picture) return h("div", { class: "wz-gl-card wz-gl-pic" }, pic({ src: p.picture, alt: "" }));
   if (p.type === "Artifact") {
     const colour = rarityColor(p.rarity);
     // A card's space (176 x 246); fitCard() makes it two spaces wide when
     // its text won't fit one at a readable size.
-    const icon = h("img", { class: "wz-gl-icon", src: p.art || "", alt: "" });
-    icon.addEventListener("error", () => { icon.style.visibility = "hidden"; }, { once: true });
+    const icon = pic({ class: "wz-gl-icon", src: p.art || "", alt: "" }, (n) => { n.style.visibility = "hidden"; });
     return h("div", { class: "wz-gl-artifact", style: { borderColor: colour } },
       h("div", { class: "wz-gl-arthead" },
         icon,
@@ -106,7 +131,9 @@ export function tile(p, parts = null) {
       h("div", { class: "wz-gl-arttext" }, h("div", { html: formatText(p.desc, names) })));
   }
   const kind = p.type === "Enchantment" ? "enchant" : p.type.toLowerCase();
-  const name = h("div", { class: "wz-gl-name" }, h("span", { text: p.name || "(no name)", style: { color: p.type === "Spell" ? soulColor(p.soul) : "" } }));
+  const name = h("div", { class: "wz-gl-name" }, p.type === "Spell" && souls.length ? h("span", { class: souls.length > 1 ? "many" : "", text: p.name || "(no name)", style: blend(souls) }) : p.type === "Spell" && isSwitchSoul(p.soul)
+    ? h("span", {}, h("b", { class: "wz-gl-switch", text: p.name || "(no name)" }))
+    : h("span", { text: p.name || "(no name)", style: { color: p.type === "Spell" ? soulColor(p.soul) : "" } }));
   const tribes = h("div", { class: "wz-gl-tribes" }, (p.tribes || []).map((t, i) => h("img", { src: t.icon, title: t.name || "", alt: "", style: { right: i * 17 + "px" } })));
   let rarity = null;
   if (p.type !== "Enchantment") {
@@ -120,7 +147,7 @@ export function tile(p, parts = null) {
   const framed = frameImages && kind !== "enchant";
   return h("div", { class: `wz-gl-card t-${kind}${framed ? " framed" : ""}` },
     h("div", { class: "wz-gl-bg" }),
-    p.art ? h("img", { class: "wz-gl-art", src: p.art, alt: "" }) : null,
+    p.art ? pic({ class: "wz-gl-art", src: p.art, alt: "" }) : null,
     h("div", { class: "wz-gl-shade" }),
     h("div", { class: "wz-gl-frame", style: framed ? { backgroundImage: `url(${FRAME(kind)})` } : {} }),
     ["l1", "l2", "l3", "v1", "v2", "v3"].map((c) => h("i", { class: c })),
@@ -128,19 +155,20 @@ export function tile(p, parts = null) {
     h("div", { class: "wz-gl-cost", text: p.type === "Enchantment" ? "" : String(p.cost ?? "") }),
     tribes,
     p.type === "Monster" ? powerIcons(p) : null,
-    h("div", { class: "wz-gl-text" }, h("div", { html: formatText(p.desc, names) })),
+    themeSpot(p),
+    h("div", { class: "wz-gl-text" }, h("div", { html: formatText(desc, names) })),
     p.type === "Monster" ? h("div", { class: "wz-gl-atk", text: String(p.atk ?? "") }) : null,
     rarity,
     p.type === "Monster" ? h("div", { class: "wz-gl-hp", text: String(p.hp ?? "") }) : null);
 }
 
-// Fit names and text the way UC Editor does (sernon158's getResizedFontSize,
-// used with his permission): measure a copy of the card at 100%, and while
-// the text is as tall as its box or taller, take 0.5px off the font size,
-// at most 12 times. Text starts at 12px (box 81px, enchantments 184px);
-// names start at 14px and must stay on one line (box 25px). Results are
-// cached by card, so a page of cards is measured once.
-const FIT_STEPS = 12;
+// Fit names and text the way the game does (its getResizedFontSize, which UC
+// Editor has too): measure a copy of the card at 100%, and while the text is
+// as tall as its box or taller, take 0.5px off the font size, at most 10
+// times. Both start at 12px (text: box 81px, enchantments 184px; names stay on
+// one line, box 25px). Results are cached by card, so a page of cards is
+// measured once.
+const FIT_STEPS = 10;
 const fitCache = new Map();
 let measureHost = null;
 function host() {
@@ -183,7 +211,7 @@ export function fitCard(card) {
     host().appendChild(c);
     r = {};
     const n = c.querySelector(".wz-gl-name");
-    if (n) r.name = shrink(n, n.firstElementChild || n, 14, 25, n);
+    if (n) r.name = shrink(n, n.firstElementChild || n, 12, 25, n);
     const t = c.querySelector(".wz-gl-text > div");
     if (t) r.text = shrink(t, t, 12, card.classList.contains("t-enchant") ? 184 : 81);
     if (isArt) {
@@ -231,7 +259,7 @@ export const TILE_CSS = `
 .wz-gl-card, .wz-gl-artifact { font-family: ${CARD_FONT}; }
 /* Like the game (Bootstrap): sizes include padding and borders, inside or outside the window. */
 .wz-gl-card, .wz-gl-card *, .wz-gl-artifact, .wz-gl-artifact * { box-sizing: border-box; }
-.wz-gl-card { position: relative; width: ${CARD_W}px; height: ${CARD_H}px; color: #fff; font-size: 12px; line-height: 1.42857; text-align: center; overflow: hidden; flex: none; }
+.wz-gl-card { position: relative; width: ${CARD_W}px; height: ${CARD_H}px; color: #fff; font-size: 12px; line-height: 1.42857; text-align: center; overflow: hidden; flex: none; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; }
 .wz-gl-card > * { position: absolute; }
 .wz-gl-bg { left: 8px; top: 8px; width: 160px; height: 230px; background: #000; }
 .wz-gl-art { left: 8px; top: 36px; width: 160px; height: 90px; image-rendering: pixelated; }
@@ -249,12 +277,19 @@ export const TILE_CSS = `
 .t-monster .v2 { left: 49px; top: 210px; width: 2px; height: 30px; }
 .t-monster .v3 { left: 125px; top: 210px; width: 2px; height: 30px; }
 .t-enchant .l2 { left: 6px; top: 52px; width: 164px; height: 2px; }
-.wz-gl-name { left: 8px; top: 9px; width: 116px; height: 24px; line-height: 24px; font-size: 14px; padding: 0 5px; overflow: hidden; text-align: left; z-index: 5; }
+.wz-gl-name { left: 8px; top: 9px; width: 116px; height: 24px; line-height: 24px; font-size: 12px; padding: 0 5px; overflow: hidden; text-align: left; z-index: 5; }
 .wz-gl-name > span { display: block; min-height: 100%; overflow-wrap: normal; }
+.wz-gl-name > .many { width: fit-content; text-shadow: none; }
+.wz-gl-switch { font-weight: inherit; color: transparent; text-shadow: none; background: linear-gradient(90deg, ${SPECIAL.PATIENCE} 50%, ${SPECIAL.DETERMINATION} 50%); -webkit-background-clip: text; background-clip: text; }
 .t-enchant .wz-gl-name { width: 160px; }
 .wz-gl-cost { left: 128px; top: 9px; width: 40px; height: 24px; line-height: 24px; font-size: 20px; color: #00d0ff; z-index: 5; }
 .wz-gl-tribes { right: 12px; top: 106px; height: 16px; width: 80px; z-index: 6; }
 .wz-gl-tribes img { position: absolute; top: 0; max-width: 16px; max-height: 16px; }
+.wz-gl-theme { left: 8px; top: 36px; width: 160px; height: 90px; z-index: 5; cursor: pointer; }
+.wz-gl-theme span { position: absolute; left: 3px; bottom: 3px; width: 18px; height: 18px; border-radius: 9px; background: rgba(0, 0, 0, .7); color: #ffd84a; font: 13px/18px "Segoe UI", Arial, sans-serif; }
+.wz-gl-theme:hover span, .wz-gl-theme.on span { background: #ffd84a; color: #000; }
+.wz-gl-theme.on { box-shadow: inset 0 0 0 2px #ffd84a; }
+.shot .wz-gl-theme { display: none; }
 .wz-gl-powers { left: 164px; top: 40px; width: 0; height: 16px; z-index: 6; }
 .wz-gl-powers > span { position: absolute; top: 0; width: 16px; height: 16px; }
 .wz-gl-powers img { position: absolute; top: 0; right: 0; max-width: 16px; max-height: 16px; image-rendering: pixelated; }

@@ -1,24 +1,28 @@
 // packages/boss-mode/index.js
 //
 // Boss Mode (1.9.0): UC's old monthly bosses (Seasons 42-47, 2020) as local matches against your own
-// decks. This file is the "Boss Mode" settings tab: pick a deck, see each boss (avatar, soul, passive)
+// decks. Since 1.10.0 its switch is "Legacy Boss Mode" on the Deltacards tab. This file is the "Boss Mode" settings tab: pick a deck, see each boss (avatar, soul, passive)
 // and press Normal or Bad Time. The match itself runs on /Spectate?wzBoss=... (runtime.js, started early
 // by early.js). Nothing here is sent to Undercards; the engine runs in the browser.
 
+import { BASE_WORD_COLORS } from "../patch-maker/formatting.js";
 import { createFeatureSettings } from "../core/settings.js";
 import { isPluginEnabled } from "../core/plugins.js";
 import { registerSettingWidget } from "../core/setting-widgets.js";
 import { getPageWindow } from "../core/page-window.js";
+import { getReadyWhenSeen } from "./ahead.js";
 import { BOSSES, BOSS_TEXT, SECRET_BOSSES } from "./bosses.js";
+import { matchUrl, playableDecks, rememberDeck } from "./decks.js";
+import { parseRef } from "../deltacards/decks/store.js";
+import { dressSoulSelect } from "../deltacards/soul-select.js";
 import { initSecretBoss, isUnlocked } from "./secret.js";
 import { initPlayButton } from "./play-button.js";
 import { initWatchHome } from "./watch-home.js";
+import { initWatchChat } from "./watch-chat.js";
 import { initSelfLook } from "../core/self-look.js";
 import WIZA_AVATAR from "./assets/wiza-avatar.png";
 
 const TAB = "Boss Mode";
-const LAST_DECK = "underscript.plugin.Wizascript.bossMode.lastDeck";
-const SOULS = ["DETERMINATION", "BRAVERY", "JUSTICE", "KINDNESS", "PATIENCE", "INTEGRITY", "PERSEVERANCE"];
 
 let styleAdded = false;
 function addStyle() {
@@ -85,54 +89,43 @@ function showPassive(boss) {
   }
 }
 
-async function readDecks() {
-  const us = getPageWindow().underscript;
-  if (!us || !us.user || typeof us.user.getDecks !== "function") return { error: "Boss Mode needs UnderScript 0.65 or newer to read your decks." };
-  try {
-    const decks = await us.user.getDecks();
-    const valid = [];
-    for (const soul of SOULS) {
-      const d = decks && decks[soul];
-      if (!d) continue;
-      const cards = Array.isArray(d.cards) ? d.cards : JSON.parse(d.cards || "[]");
-      const arts = Array.isArray(d.artifacts) ? d.artifacts : JSON.parse(d.artifacts || "[]");
-      if (cards.length === 25 && arts.length > 0) valid.push(soul);
-    }
-    return { valid };
-  } catch (e) {
-    return { error: `Couldn't read your decks: ${e && e.message || e}` };
-  }
-}
-
-function startMatch(bossId, mode, soul) {
-  localStorage.setItem(LAST_DECK, soul);
-  location.href = `/Spectate?wzBoss=${encodeURIComponent(bossId)}&mode=${mode}&wzDeck=${encodeURIComponent(soul)}`;
+function startMatch(bossId, mode, ref, hadDeltacards) {
+  rememberDeck(ref, hadDeltacards);
+  location.href = matchUrl(bossId, mode, ref);
 }
 
 // opts.settings: the "Settings" heading under the list (the settings tab); off in the Play page's window.
-// opts.preferDeck: a deck to pick first if it's complete (the Play page's selected deck).
+// opts.preferDeck: the soul to pick first if it has a complete deck (the Play page's selected deck).
 export function buildPicker(box, opts = {}) {
   addStyle();
   const W = getPageWindow();
   const $ = W.jQuery;
+  const own = new Map();   // custom souls: key -> { name, color }
   const soulName = (soul) => {
+    if (own.has(soul)) return own.get(soul).name;
     try { const t = $ && $.i18n ? $.i18n(`soul-${soul.toLowerCase()}`) : ""; return t && !/^soul-/.test(t) ? t : soul; } catch (e) { return soul; }
   };
 
   // Like UC's own deck picker on the Play page (select#playDecks.form-control.<SOUL>).
   const select = el("select", { class: "form-control", id: "wz-boss-deck" });
   const note = el("span", { class: "wz-boss-note" }, "Reading your decks…");
-  const setSoulClass = () => { select.className = `form-control ${select.value || ""}`; };
-  select.addEventListener("change", () => { setSoulClass(); localStorage.setItem(LAST_DECK, select.value); syncButtons(); });
+  let hadDeltacards = false;
+  // Each deck in its soul's colour (Patch Maker's list). Set on the element itself: page styles colour every <option>.
+  const paint = (node, soul) => { const c = (own.get(soul) || {}).color || BASE_WORD_COLORS[soul]; if (c) node.style.setProperty("color", c, "important"); else node.style.removeProperty("color"); };
+  const setSoulClass = () => { const r = parseRef(select.value); select.className = `form-control ${r ? r.soul : ""}`; paint(select, r && r.soul); };
+  select.addEventListener("change", () => { setSoulClass(); rememberDeck(select.value, hadDeltacards); syncButtons(); });
+  // a soul of two colours (Switch) needs its own list
+  const twoOf = (o) => { const r = parseRef(o.value); const c = r && own.get(r.soul); return c && c.color2 ? [c.color, c.color2] : null; };
   box.append(el("div", { class: "wz-boss-deck" }, el("b", {}, "Play deck"), select, note));
+  const soulList = dressSoulSelect(select, twoOf);
 
   const buttons = [];
   const syncButtons = () => buttons.forEach((b) => { b.disabled = !select.value; });
   const addRow = (boss, avatarSrc) => {
     const normal = el("input", { type: "button", class: "btn btn-sm btn-success", value: "Normal", title: `Fight ${boss.name}` });
     const bad = el("input", { type: "button", class: "btn btn-sm btn-danger", value: "Bad Time", title: `Fight ${boss.name} on Bad Time` });
-    normal.addEventListener("click", () => select.value && startMatch(boss.id, "normal", select.value));
-    bad.addEventListener("click", () => select.value && startMatch(boss.id, "badtime", select.value));
+    normal.addEventListener("click", () => select.value && startMatch(boss.id, "normal", select.value, hadDeltacards));
+    bad.addEventListener("click", () => select.value && startMatch(boss.id, "badtime", select.value, hadDeltacards));
     buttons.push(normal, bad);
     const who = el("div", { class: "wz-boss-who", title: "Show this boss's passive", role: "button", tabindex: "0" },
       el("img", { src: "/images/souls/MONSTER.png", alt: "" }),
@@ -149,7 +142,7 @@ export function buildPicker(box, opts = {}) {
     // Wiza, once unlocked from chat; then the card test (a normal CPU match with + Custom card).
     addRow(SECRET_BOSSES.find((b) => b.id === "gallery"), WIZA_AVATAR);
     const play = el("input", { type: "button", class: "btn btn-sm btn-primary", value: "Play", title: "A normal match where you can spawn any card or gallery artifact" });
-    play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value));
+    play.addEventListener("click", () => select.value && startMatch("gallerytest", "normal", select.value, hadDeltacards));
     buttons.push(play);
     box.append(el("div", { class: "wz-boss-row", "data-boss": "gallerytest" },
       el("div", { class: "wz-boss-who", style: "cursor:default" }, el("span", { style: "text-decoration:none" }, "Test gallery cards"),
@@ -158,15 +151,27 @@ export function buildPicker(box, opts = {}) {
   }
   if (opts.settings !== false) box.append(el("div", { class: "wz-boss-settings" }, "Settings"));
   syncButtons();
+  getReadyWhenSeen(box);
 
-  readDecks().then((r) => {
+  playableDecks(opts.preferDeck).then((r) => {
+    hadDeltacards = r.dc.length > 0;
+    for (const d of r.dc) if (d.custom) own.set(d.soul, d.custom);
     if (r.error) { note.textContent = r.error; return; }
-    if (!r.valid.length) { note.textContent = "No complete deck yet: build one on the Decks page."; return; }
+    if (!r.dc.length && !r.uc.length) { note.textContent = "No complete deck yet: build one on the Decks page."; return; }
     note.textContent = "";
-    for (const soul of r.valid) select.append(el("option", { class: soul, value: soul }, soulName(soul)));
-    const last = localStorage.getItem(LAST_DECK);
-    select.value = r.valid.includes(opts.preferDeck) ? opts.preferDeck : r.valid.includes(last) ? last : r.valid[0];
-    setSoulClass();
+    const real = r.uc.map((soul) => el("option", { class: soul, value: soul }, soulName(soul)));
+    if (!r.dc.length) select.append(...real);
+    else {
+      // "Patience" (the one you're on), "Patience 3: Aggro" (a save slot); one that can't be played says why
+      const mine = r.dc.map((d) => el("option", { class: d.soul, value: d.ref, ...(d.problem ? { disabled: "" } : {}) },
+        `${soulName(d.soul)}${d.slot ? ` ${d.slot}` : ""}${d.name ? `: ${d.name}` : ""}${d.problem ? ` (${d.problem})` : ""}`));
+      select.append(el("optgroup", { label: "Deltacards decks" }, ...mine));
+      if (real.length) select.append(el("optgroup", { label: "Undercards decks" }, ...real));
+    }
+    for (const o of select.querySelectorAll("option")) { const p = parseRef(o.value); if (!o.disabled) paint(o, p && p.soul); }
+    for (const g of select.querySelectorAll("optgroup")) g.style.setProperty("color", "#fff", "important");   // (or it takes the picked deck's)
+    select.value = r.selected || "";
+    setSoulClass(); soulList.refresh();
     syncButtons();
   });
 }
@@ -175,8 +180,16 @@ export function initBossMode(plugin) {
   initSecretBoss(plugin);
   if (isPluginEnabled("bossMode")) {
     initPlayButton(plugin);
-    initSelfLook();   // your avatar and banner for your boss matches (1.9.2)
-    initWatchHome();  // live boss matches on the home page (1.9.2)
+  }
+  if (isPluginEnabled("bossMode") || isPluginEnabled("deltacards")) {
+    initSelfLook();   // your avatar and banner for your boss matches (1.9.2) and Deltacards matches (1.10.0)
+    initWatchHome();  // live matches on the home page (1.9.2; two players: 1.10.0)
+    initWatchChat();  // ...and on UnderScript's player card in chat (1.10.0)
+  }
+  // 1.10.0: the DC Editor's "Test my Card" looks for this before opening the card test (early.js runs that page
+  // with Legacy Boss Mode on, or with just the Deltacards Editor on)
+  if (isPluginEnabled("bossMode") || isPluginEnabled("dcEditor")) {
+    try { document.documentElement.dataset.wzBossTest = "1"; } catch (e) { /* no page */ }
   }
   const settings = createFeatureSettings(plugin, "bossMode", {
     tab: TAB,
@@ -185,7 +198,13 @@ export function initBossMode(plugin) {
   settings.add("picker", { name: "Bosses", type: "text", default: "" });
   settings.add("disableAnimations", {
     name: "Disable Boss Animations",
-    note: "Sans's wave blackout and Omega Flowey's file save/load animations.",
+    note: "Sans's blackout and Omega Flowey's save/load animations.",
+    type: "boolean",
+    default: false
+  });
+  settings.add("originalPacing", {
+    name: "Original Match Pacing",
+    note: "Undercards' own timing, without Wizascript's smoother steps in between.",
     type: "boolean",
     default: false
   });

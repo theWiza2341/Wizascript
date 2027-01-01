@@ -69,7 +69,9 @@ export const BROWSE_CSS = `
 
 /* list bar */
 .wz-gl-listbar { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; flex: none; }
-.wz-gl-filters { display: flex; gap: 6px; }
+.wz-gl-filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.wz-gl-find { width: 190px; height: 32px; box-sizing: border-box; background: #000; color: #fff; border: 2px solid #777; border-radius: 0; padding: 0 8px; font: 13px ${DT}; }
+.wz-gl-find:focus { border-color: #fff; outline: none; }
 .wz-gl-filter { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; background: #000; border: 2px solid #777; color: #bbb; font: 13px ${DT}; cursor: pointer; }
 .wz-gl-filter:hover { border-color: #fff; color: #fff; }
 .wz-gl-filter .box { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; font-size: 10px; line-height: 9px; text-align: center; }
@@ -99,7 +101,7 @@ export function allEntries({ approved, own, totals, baseVotes, current, account 
   const server = approved.map((p) => {
     const t = totals[p.id] || [0, 0];
     const vote = current[p.id] || 0;
-    return { key: p.id, id: p.id, kind: p.kind, title: p.title, parts: p.parts, author: p.author, status: "approved", ...(p.contest ? { contest: p.contest } : {}),
+    return { key: p.id, id: p.id, kind: p.kind, title: p.title, parts: p.parts, author: p.author, status: "approved", ...(p.contest ? { contest: p.contest } : {}), ...(p.blocks ? { blocks: p.blocks } : {}),
       mine: !!account && p.author === account, days: days(p.approvedAt || p.postedAt), vote, score: t[0] - t[1] - (baseVotes[p.id] || 0) + vote };
   });
   const waiting = own.map((p) => ({ key: p.id, id: p.id, kind: p.kind, title: p.title, parts: p.parts, author: account, status: p.status, reason: p.reason,
@@ -108,8 +110,20 @@ export function allEntries({ approved, own, totals, baseVotes, current, account 
 }
 
 // My posts / Liked: narrow any list, separately or together.
-export function filtered(entries, { mineOnly, likedOnly }) {
-  return entries.filter((e) => (!mineOnly || e.mine) && (!likedOnly || e.vote === 1));
+// collect (collect.js, on Undercards): Playable and Blacklisted too.
+export function filtered(entries, { mineOnly, likedOnly, playOnly, blackOnly, find }, collect) {
+  const words = plainWords(find).split(" ").filter(Boolean);
+  return entries.filter((e) => (!mineOnly || e.mine) && (!likedOnly || e.vote === 1) && (!playOnly || !collect || collect.can(e)) && (!blackOnly || !collect || collect.isBlack(e)) && (!words.length || found(e, words)));
+}
+// Search: every word typed has to be somewhere in the post: a card's name or text, the set's name, a tribe, or the author.
+// The marks in a card's text don't count ("{Mine}", "{red;hot}", "[[left]]" are Mine, hot and left).
+const plainWords = (t) => String(t || "").replace(/\{\{stats:([^}]*)\}\}/gi, (m, a) => a.split("|").join("/")).replace(/\{#?[A-Za-z0-9]+[;|]([^{}]*)\}/g, "$1").replace(/[{}[\]_\\]/g, "")
+  .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+const texts = new WeakMap(); // a post's parts -> its searchable text
+function found(e, words) {
+  let t = texts.get(e.parts);
+  if (t === undefined) { t = plainWords([e.kind === "set" ? e.title : "", e.author, ...e.parts.flatMap((p) => [p.name, p.desc, ...(p.tribes || []).map((x) => x.name)])].join(" \n ")); texts.set(e.parts, t); }
+  return words.every((w) => t.includes(w));
 }
 
 export function listFor(entries, key) {
@@ -124,26 +138,31 @@ export function listFor(entries, key) {
 // when the window is resized.
 export function browseView(ctx) {
   const { state } = ctx;
-  const list = listFor(filtered(ctx.entries, state), state.list);
+  const collect = ctx.collect && ctx.collect.on ? ctx.collect : null;
+  const list = listFor(filtered(ctx.entries, state, collect), state.list);
+  // While searching, a post keeps its rank in the whole list.
+  const ranks = state.find && state.list !== "new" ? new Map(listFor(filtered(ctx.entries, { ...state, find: "" }, collect), state.list).map((e, i) => [e.key, i + 1])) : null;
   const dir = state.dir; state.dir = null;
   const area = h("div", { class: "wz-gl-pagearea" });
   const count = h("span", { class: "n" });
   const prev = h("button", { title: "Previous page", text: "‹", onclick: () => turn(-1) });
   const next = h("button", { title: "Next page", text: "›", onclick: () => turn(1) });
   const pagerEl = h("div", { class: "wz-gl-pager" }, prev, count, next);
-  // ↻ sits by the pager (1.8.2): the bottom left belongs to the ⚿ / 📱 buttons.
+  // ↻ sits by the pager (1.8.2).
   const foot = h("div", { class: "wz-gl-foot" },
     h("span", { class: "note", text: ctx.note || "" }),
     h("span", { class: "grow" }),
     ctx.onRefresh ? h("button", { type: "button", class: "wz-gl-refresh", title: "Load the latest posts and votes", text: "↻", onclick: () => ctx.onRefresh() }) : null,
     pagerEl);
-  const el = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), area, foot);
+  const el = h("div", { class: "wz-gl-browse" }, h("div", { class: "wz-gl-listbar" }, segBar(ctx, dir), filterButtons(ctx)), collect ? collect.bulk(list, !!(state.find || state.mineOnly || state.likedOnly || state.playOnly || state.blackOnly)) : null, area, foot);
 
-  const items = list.map((e, i) => item(ctx, e, i + 1, state.list));
+  const items = list.map((e, i) => item(ctx, e, ranks ? ranks.get(e.key) : i + 1, state.list));
   let pages = [[]];
   let animate = dir;
 
   function layout() {
+    // (typing in the search draws the list again: the box keeps the focus)
+    if (typeof state.finding === "number") { const b = el.querySelector(".wz-gl-find"), at = state.finding; state.finding = false; b.focus({ preventScroll: true }); b.setSelectionRange(at, at); }
     // Lay every item out once in the real width, read the rows, then cut
     // the rows into pages that fit the height.
     const H = area.clientHeight;
@@ -153,7 +172,7 @@ export function browseView(ctx) {
     const grid = h("div", { class: "wz-gl-grid" });
     area.replaceChildren(grid);
     if (!items.length) {
-      area.replaceChildren(h("div", { class: "wz-gl-empty wz-gl-dt", text: ctx.emptyText ? ctx.emptyText : state.mineOnly && !ctx.entries.some((e) => e.mine) ? "* You haven't uploaded anything yet." : state.likedOnly ? "* Nothing you've liked here yet." : "* Nothing here yet." }));
+      area.replaceChildren(h("div", { class: "wz-gl-empty wz-gl-dt", text: ctx.emptyText ? ctx.emptyText : state.find ? `* Nothing found for "${state.find}"${state.list === "week" || state.list === "month" ? " in this list. Try All Time" : ""}.` : state.mineOnly && !ctx.entries.some((e) => e.mine) ? "* You haven't uploaded anything yet." : state.likedOnly ? "* Nothing you've liked here yet." : state.blackOnly ? "* Nothing on your Blacklist here." : "* Nothing here yet." }));
       pages = [[]];
       return show();
     }
@@ -223,9 +242,15 @@ function filterButtons(ctx) {
   const { state } = ctx;
   const toggle = (key, label, title) => h("button", { type: "button", class: `wz-gl-filter${state[key] ? " on" : ""}`, title, "aria-pressed": state[key] ? "true" : "false",
     onclick: () => { state[key] = !state[key]; state.page = 0; ctx.rerender(); } }, h("span", { class: "box", text: state[key] ? "✓" : "" }), label);
-  return h("div", { class: "wz-gl-filters" },
+  let timer = null;
+  const go = () => { clearTimeout(timer); if (!box.isConnected || box.value.trim() === (state.find || "").trim()) return; state.find = box.value; state.page = 0; state.finding = box.selectionStart ?? box.value.length; ctx.rerender(); };
+  const box = h("input", { type: "search", class: "wz-gl-find", placeholder: "Search", title: "Card names, set names, card text, tribes and authors", "aria-label": "Search the gallery", maxLength: 60, value: state.find || "",
+    oninput: (e) => { clearTimeout(timer); if (!e.isComposing) timer = setTimeout(go, 250); }, oncompositionend: () => { timer = setTimeout(go, 250); },
+    onkeydown: (e) => { e.stopPropagation(); if (e.key === "Enter") go(); if (e.key === "Escape") { box.value = ""; go(); } } });
+  return h("div", { class: "wz-gl-filters" }, box,
     toggle("mineOnly", "My posts", "Only what you've uploaded"),
-    toggle("likedOnly", "Liked", "Only what you've liked"));
+    toggle("likedOnly", "Liked", "Only what you've liked"),
+    ctx.collect && ctx.collect.on ? [toggle("playOnly", "Playable", "Only cards you can put in Deltacards decks or meet in matches"), toggle("blackOnly", `Blacklisted (${ctx.collect.count()})`, "Only cards on your Blacklist")] : null);
 }
 
 function segBar(ctx, dir) {
@@ -274,18 +299,23 @@ function item(ctx, e, rank, listKey) {
   const canVote = e.status === "approved";
   return h("div", { class: `wz-gl-item${isSet ? " set" : ""}`, "data-key": e.key },
     isSet ? h("div", { class: "wz-gl-sethead" }, h("div", { class: "wz-gl-setname", text: e.title || "(no name)", title: e.title || "" }), tag) : null,
-    h("div", { class: "wz-gl-row" }, e.parts.map((p, i) => attachShare(ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e), e, i))),
+    h("div", { class: "wz-gl-row" }, e.parts.map((p, i) => { const node = attachShare(ctx.hoverable(h("div", { class: "wz-gl-zoom" }, tile(p, e.parts)), p, e), e, i); return ctx.collect ? ctx.collect.card(e, i, node) : node; })),
     h("div", { class: "wz-gl-votes" },
       listKey !== "new" ? h("span", { class: "wz-gl-rank", title: "Rank", text: "# " + rank }) : null,
       isSet ? null : tag,
       canVote ? [
         h("button", { type: "button", class: `wz-gl-vote up${e.vote === 1 ? " on" : ""}`, title: "Like", text: "▲", onclick: () => vote(1) }),
         h("span", { class: `wz-gl-score${e.score > 0 ? " pos" : e.score < 0 ? " neg" : ""}`, text: String(e.score) }),
-        h("button", { type: "button", class: `wz-gl-vote down${e.vote === -1 ? " on" : ""}`, title: "Dislike", text: "▼", onclick: () => vote(-1) })
+        h("button", { type: "button", class: `wz-gl-vote down${e.vote === -1 ? " on" : ""}`, title: "Dislike", text: "▼", onclick: () => vote(-1) }),
+        ctx.flairs ? ctx.flairs.buttons(e) : null
       ] : null,
+      ctx.collect ? ctx.collect.postButton(e) : null,
       ctx.onRemove && e.status === "approved" ? removeButton(ctx, e) : null,
       noteButton(ctx, e),
-      ctx.onDelete && e.mine ? ownButton(ctx, e) : null));
+      ctx.themeButton ? ctx.themeButton(e) : null,
+      ctx.editButton ? ctx.editButton(e) : null,
+      ctx.onDelete && e.mine ? ownButton(ctx, e) : null),
+    ctx.flairs ? ctx.flairs.box(e) : null);
 }
 
 // ✉ (1.7.4 post notes): the staff start a note with a post's author; an author
@@ -303,7 +333,7 @@ function noteButton(ctx, e) {
 function ownButton(ctx, e) {
   const run = ctx.onDelete;
   if (e.status === "pending") return removeButton(ctx, e, { label: "Cancel", confirm: "Cancel upload?", title: "Take this upload back before it's reviewed", run });
-  if (e.status === "approved" && !e.contest) return removeButton(ctx, e, { label: "Delete", confirm: "Delete for everyone?", title: "Take your post out of the gallery (its votes go with it)", run });
+  if (e.status === "approved" && !e.contest) return removeButton(ctx, e, { label: "Delete", confirm: "Delete for everyone?", title: e.blocks ? "Take it out of the gallery. Players can still use its cards" : "Take your post out of the gallery (its votes go with it)", run });
   if (e.status === "rejected") return removeButton(ctx, e, { label: "Delete", confirm: "Delete for good?", title: "Delete this post: it wasn't approved, so it's only taking up space", run });
   return null;
 }

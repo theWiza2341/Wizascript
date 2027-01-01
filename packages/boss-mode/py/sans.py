@@ -180,13 +180,14 @@ class QuickStep(Artifact):
             return None
 
         # Anything that lowered his max HP is undone too (else he'd "survive" at 0/0).
-        entity.max_hp = max(entity.max_hp, getattr(game, 'wz_boss_max_hp', 1))
+        entity.max_hp = max(entity.max_hp, getattr(game, 'wz_boss_hps', {}).get(self.controller_id, getattr(game, 'wz_boss_max_hp', 1)))
         return [entity.actions.set_hp(entity.max_hp), *self._spend(game)]
 
     def _spend(self, game):
         self.pending_wave = self.counter - 1
         actions = [SELF.update_artifact_counter(-1)]
-        if game.turn_player.id != self.controller_id:
+        tp = game.turn_player
+        if tp.id != self.controller_id and getattr(game, 'wz_ending', None) != (tp.id, tp.turn):
             actions.append(PlayerEndTurnAction(player=game.turn_player))
         return actions
 
@@ -198,6 +199,21 @@ class QuickStep(Artifact):
         if min(player.hp, max(player.max_hp + hp, 0)) > 0:
             return None
         return self._spend(game)
+
+
+# In a match between two players (py/duel.py), DMG at the end of a turn doesn't end that turn a second time: against another
+# Sans on Bad Time, each new end dealt its DMG again until all 10 counters were gone.
+import deltacards.actions.standard as _std
+if not getattr(_std.PlayerEndTurnAction.execute, '_wz_hooked', False):
+    _wz_orig_end = _std.PlayerEndTurnAction.execute
+
+    def _wz_end(self, player, *, ctx, **kwargs):
+        if hasattr(ctx.game, 'wz_boss_hps'):
+            ctx.game.wz_ending = (player.id, player.turn)
+        return _wz_orig_end(self, player, ctx=ctx, **kwargs)
+
+    _wz_end._wz_hooked = True
+    _std.PlayerEndTurnAction.execute = _wz_end
 
 
 # Hook for the above: Buff on a player asks that player's artifacts first. Installed once per Python

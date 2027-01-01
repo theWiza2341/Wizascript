@@ -8,6 +8,7 @@ import { registerBackupSection } from "./packages/core/backup.js";
 import { registerDebugSetting } from "./packages/core/debug.js";
 import { registerPluginGuides } from "./packages/core/plugin-guides.js";
 import { initTabBar } from "./packages/core/tab-bar.js";
+import { initDarkInputs } from "./packages/core/dark-inputs.js";
 
 import { initPatchMaker } from "./packages/patch-maker/index.js";
 import { initTrueHubBridge } from "./packages/true-hub-bridge/index.js";
@@ -19,10 +20,13 @@ import { initTierList } from "./packages/misc/tier-list/index.js";
 import { initCardMaker } from "./packages/card-maker/index.js";
 import { initFloweryMode } from "./packages/flowery-mode/index.js";
 import { initBossMode } from "./packages/boss-mode/index.js";
+import { initDeltacards, initDeltacardsDecks, initDeltacardsLobby, initDeltacardsPvp } from "./packages/deltacards/index.js";
+import { shareFaced } from "./packages/deltacards/duel/faced-view.js";
 import { initUsageStats } from "./packages/usage-stats/index.js";
 import { initMisc } from "./packages/misc/index.js";
 import { initWishlist } from "./packages/misc/wishlist/index.js";
 import { initCardHistory } from "./packages/misc/card-history/index.js";
+import { initViewers } from "./packages/misc/viewers.js";
 import { initBog } from "./packages/misc/bog.js";
 import { initController } from "./packages/controller/index.js";
 
@@ -39,15 +43,22 @@ import { initController } from "./packages/controller/index.js";
 // are regular entries in the Plugins list rather than "Miscellaneous"
 // toggles.
 
-// 1.5.0 settings layout (see packages/core/plugins.js):
-//   General tab     - "Plugins" + "Miscellaneous" lists (one on/off per feature) + "Wizascript" (version, changelog)
+// Settings layout (see packages/core/plugins.js; 1.10.0 moved Miscellaneous to its own tab and added Deltacards):
+//   General tab     - "Plugins" list + "Deltacards (Custom UC Content)" (Enable Deltacards) + "Wizascript" (version, changelog)
+//   Miscellaneous   - the small extras (Notepad, Card Tags, Cosmetic Wishlist, Card History, Dynamic Spectators, Bog)
+//   Deltacards      - only while Enable Deltacards is on: Deltacards Decks, Deltacards PvP, Legacy Boss Mode, Deltacards Editor (+ their options)
 //                     (UnderScript names it "Wizascript"; core/tab-bar.js renames it; on UnderScript 0.64 it also adds paging arrows, 0.65+ has its own)
 //   one tab per ENABLED plugin, in the order registered below
 //   Keybinds tab    - only while a keybind-using plugin is enabled
 //   Controller tab  - only while Controller Support is enabled
 // Tabs appear in the order their first setting is registered, so the
 // order of calls here is the order players see.
+// 1.10.0: dark text boxes in every Wizascript window (light text on a white box looked empty)
+initDarkInputs();
+shareFaced(); // what a match page needs of this part of the script (1.10.0)
+
 bootstrap(plugin => {
+  shareFaced(plugin);
   // Must run before anything reads a plugin toggle.
   const installState = runMigrations();
 
@@ -65,11 +76,16 @@ bootstrap(plugin => {
   initTierList(plugin);
   initCardMaker(plugin);
   initFloweryMode(plugin);
-  initBossMode(plugin);
+  initBossMode(plugin); // "Legacy Boss Mode" on the Deltacards tab (1.10.0)
+  initDeltacards(plugin); // the Deltacards Editor, and the first steps after turning Deltacards on (1.10.0)
+  initDeltacardsLobby(plugin); // Deltacards rooms on the Custom page (1.10.0)
+  initDeltacardsPvp(plugin); // Deltacards PvP, random opponents (1.10.0)
+  initDeltacardsDecks(plugin); // your cards on the Decks, Crafting and Artifacts pages (1.10.0)
   initUsageStats(plugin);
   const miscSettings = initMisc(plugin);
   initWishlist(plugin); // Miscellaneous, but with its own tab
   initCardHistory(plugin); // Miscellaneous, no tab
+  initViewers(plugin); // Miscellaneous, no tab: how many Wizascript players watch your match
   initBog(); // Miscellaneous joke toggle, live
   initKeybinds(plugin); // creates the Keybinds tab ahead of Controller Support's
   initController(plugin, miscSettings.enableController);

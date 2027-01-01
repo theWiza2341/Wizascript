@@ -7,7 +7,7 @@
 //     "Haste. Magic: ..." has Haste, "Magic: Gain Haste." doesn't;
 //   - each sentence before that must be powers only ("Taunt." / "Dodge (2)." / "Can't attack.");
 //   - Support, Shock and Bullseye show when the card has that keyword as an effect ("Shock: ...");
-//   - Determination cards get the DT icon.
+//   - they're in the order a match shows them (the engine's, not the text's).
 // Pictures (PNG posts) already show whatever their editor drew, so they're left alone.
 
 // icon: UC Editor's file name (images/powers/<icon>.png); game: the game's own name.
@@ -32,6 +32,7 @@ const TRIGGERS = [
   { word: "Shock", icon: "shock" },
   { word: "Bullseye", icon: "bullseye" }
 ];
+const ORDER = ["charge", "haste", "taunt", "kr", "candy", "armor", "transparency", "disarmed", "invulnerable", "wanted", "darkspawn", "dodge", "loop", "bullseye", "program", "shock", "support"];
 const BY_WORD = new Map(POWERS.map((p) => [p.word.toLowerCase(), p]));
 
 // The card's text without editor markup: {ref}, _u_, [[switch]], {colour;text}, \ escapes.
@@ -71,7 +72,6 @@ export function powersFor(part) {
   const found = [];
   const seen = new Set();
   const add = (p) => { if (!seen.has(p.icon)) { seen.add(p.icon); found.push(p); } };
-  if (/DETERMINATION$/i.test(part.rarity || "")) add({ icon: "determination", game: "Determination" });
   // Everything before the first keyworded effect, sentence by sentence.
   const head = text.split(":")[0];
   const hasColon = text.includes(":");
@@ -83,10 +83,15 @@ export function powersFor(part) {
     if (ps === null) break;
     ps.forEach(add);
   }
-  for (const t of TRIGGERS) {
-    if (new RegExp(`(^|[.\\n]\\s*)${t.word}\\s*:`).test(text)) add({ ...t });
-  }
-  return found;
+  // An effect's keywords: "Shock: ...", also several at once ("Turn Start, Shock, Support and Magic: ...").
+  const heads = [...text.matchAll(/(?:^|[.\n:]\s*)([A-Z][^.:\n]{0,80}):/g)].map((m) => m[1].split(/\s*(?:,|\band\b)\s*/).map((w) => w.trim()));
+  for (const t of TRIGGERS) if (heads.some((ws) => ws.includes(t.word))) add({ ...t });
+  // "Transparency, Support: ..." has both.
+  for (const ws of heads) if (ws.length > 1) for (const w of ws) { const p = BY_WORD.get(w.toLowerCase()); if (p && !p.counter && p.word === w) add({ ...p }); }
+  // "Program (2): ..." is a power with its number, like "Loop (1)."
+  const program = heads.flat().map((w) => /^Program \((\d+)\)$/.exec(w)).find(Boolean);
+  if (program) add({ ...BY_WORD.get("program"), count: Number(program[1]) });
+  return found.sort((a, b) => ORDER.indexOf(a.icon) - ORDER.indexOf(b.icon));
 }
 
 // Where the icons come from: UC Editor's copies (lower case) first, then the game's.

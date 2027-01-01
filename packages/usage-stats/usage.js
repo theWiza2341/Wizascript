@@ -1,7 +1,7 @@
 // packages/usage-stats/usage.js
 //
-// The Usage Statistics window, opened from the 📊 footer button (left of the Card
-// Maker's, or in its spot). It shows what the Wizascript server publishes from
+// The Usage Statistics window, opened from the 📊 footer button (its place in the
+// bar: core/footer.js). It shows what the Wizascript server publishes from
 // every opted-in player's games (Worker 1.8 /v1/stats; format in
 // claude/worker-1.8.md): which cards, artifacts and souls are played, and how
 // they do, by time range and division. Nobody's own deck is ever shown: a
@@ -14,6 +14,7 @@ import { SOULS, LADDER, TRUE_HUB_ELO, t, esc, soulHtml, divHtml, seasonOf, seaso
 import { createMine } from "./mine.js";
 import { sampleFiles, sampleGames } from "./preview.js";
 import { allCards, ensureCards, artifacts } from "../misc/card-history/game.js";
+import { addFooterIcon, footerIcon } from "../core/footer.js";
 
 const WIN_KEY = "wizascript.usageStats.window"; // { x, y, w, h }
 const STYLE_ID = "wz-us-usage-style";
@@ -98,18 +99,13 @@ const CSS = `
 let footerItem = null;
 let toggleWindow = () => {};
 export function addUsageButton() {
-  if (document.getElementById("wz-usage-btn")) return true;
-  const cm = document.getElementById("wz-cardmaker-btn");
-  const friends = document.querySelector("a span.nbFriends");
-  const before = cm || (friends && friends.closest("li"));
-  if (!before) return false;
-  injectStyle();
-  footerItem = document.createElement("li");
-  footerItem.id = "wz-usage-btn";
-  footerItem.innerHTML = `<a href="#" title="Usage Statistics" aria-label="Usage Statistics" role="button" aria-pressed="false">${ICON}</a>`;
-  footerItem.querySelector("a").addEventListener("click", (e) => { e.preventDefault(); toggleWindow(); });
-  before.parentNode.insertBefore(footerItem, before);
-  return true;
+  addFooterIcon("wz-usage-btn", () => {
+    injectStyle();
+    const icon = document.createElement("span"); icon.innerHTML = ICON;
+    footerItem = footerIcon("Usage Statistics", icon.firstElementChild, () => toggleWindow());
+    footerItem.querySelector("a").setAttribute("aria-pressed", String(!!win && win.style.display !== "none"));
+    return footerItem;
+  });
 }
 function injectStyle() {
   if (document.getElementById(STYLE_ID)) return;

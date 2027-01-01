@@ -8,7 +8,14 @@ export function isBossPage(loc = location) {
   const path = loc.pathname.replace(/\/+$/, "").toLowerCase();
   if (path !== "/spectate") return false;
   const params = new URLSearchParams(loc.search);
-  return params.has("wzBoss") && !params.has("gameId");
+  return (params.has("wzBoss") || params.has("wzDuel")) && !params.has("gameId");
+}
+
+// A Deltacards match against another player (1.10.0): /Spectate?wzDuel=new, or the match's room. Drawn like a Boss Mode
+// match, so everything that leaves those alone leaves these alone too.
+export function duelPage(loc = location) {
+  const params = new URLSearchParams(loc.search);
+  return isBossPage(loc) && !params.has("wzBoss") ? params.get("wzDuel") || "new" : null;
 }
 
 // Spectating a Boss Mode match (1.9.2): /Spectate?wzWatch=<room>&side=player|boss, fed by the gallery

@@ -42,6 +42,7 @@ import { reviewerKey, forgetKey as dropKey, recheckKey, keyButton, openKeyOverla
 import { mountGalleryNav } from "./gallery/nav.js";
 import { newNoteAlerts, alertText } from "./gallery/notes.js";
 import { toastClick } from "../core/toast.js";
+import { addFooterIcon, footerIcon } from "../core/footer.js";
 import PACK_ICON from "../../assets/pack.png";
 
 // No word from Wizascript inside feildmaster's editor this long after it
@@ -57,7 +58,7 @@ let settings = null;
 let editorSetting = null;
 let gallerySetting = null;
 let wheelSetting = null;
-// A review/judge key the player redeemed (the ⚿ button at the bottom left of
+// A review/judge key the player redeemed (the ⚿ button at the top right of
 // the gallery, gallery/keybox.js; GM storage, never in backups).
 let mounted = null; // { controller, win, frames, ... } | null - built on each open
 let footerButton = null;
@@ -186,18 +187,17 @@ function mount() {
         return null;
       },
       editorLabel: (key) => EDITORS[key || currentEditor()].label,
+      canCollect: isPluginEnabled("deltacards"), // the Blacklist in Browse
       wheelPages: () => !wheelSetting || !!wheelSetting.value(),
+      // ⚿ and 📱, in the gallery's top row
+      tools: [
+        keyButton(() => openKeyOverlay(win.body, { reviewWhere: "in the title bar" })),
+        deviceButton(() => openDeviceOverlay(win.body, { notLinked: "Link your account first (Link my account, or Wizascript tab → Undercards Account), then make the code here." }))
+      ],
       reviewerKey,
       onKeyRejected: (code) => forgetKey(code === "key_expired" ? "Your gallery key has expired, so it was removed." : "Your gallery key was revoked, so it was removed.")
     });
     win.body.appendChild(gallery.el);
-    // The key and 📱 buttons, while a gallery view is open (not over the editor).
-    const kb = keyButton(() => openKeyOverlay(win.body, { reviewWhere: "in the title bar" }));
-    const db = deviceButton(() => openDeviceOverlay(win.body, { notLinked: "Link your account first (Link my account, or Wizascript tab → Undercards Account), then make the code here." }));
-    const syncKb = () => { kb.style.display = db.style.display = gallery.view() === "editor" ? "none" : ""; };
-    win.body.append(kb, db);
-    gallery.onChange(syncKb);
-    syncKb();
     mountGalleryNav({ win, gallery });
     gallery.opened();
   }
@@ -333,32 +333,22 @@ function updateFooterButton() {
   footerButton.querySelector("a").setAttribute("aria-pressed", String(isCardMakerOpen()));
 }
 
+// (its place in the bar: core/footer.js)
 function addFooterButton() {
-  const friends = document.querySelector("a span.nbFriends");
-  const item = friends && friends.closest("li");
-  if (!item) return false;
-  injectCardMakerStyle();
-  footerButton = document.createElement("li");
-  footerButton.id = "wz-cardmaker-btn";
-  const a = document.createElement("a");
-  a.href = "#";
-  a.title = "Card Maker";
-  a.setAttribute("aria-label", "Card Maker");
-  a.setAttribute("role", "button");
-  a.setAttribute("aria-pressed", "false");
-  const img = document.createElement("img");
-  img.src = PACK_ICON;
-  img.alt = "";
-  a.appendChild(img);
-  a.addEventListener("click", (e) => { e.preventDefault(); toggleCardMaker(); });
-  footerButton.appendChild(a);
-  item.parentNode.insertBefore(footerButton, item);
-  return true;
+  addFooterIcon("wz-cardmaker-btn", () => {
+    injectCardMakerStyle();
+    const img = document.createElement("img");
+    img.src = PACK_ICON;
+    img.alt = "";
+    footerButton = footerIcon("Card Maker", img, () => toggleCardMaker());
+    updateFooterButton();
+    return footerButton;
+  });
 }
 
 // ---- gallery keys (review and contest judging) ------------------------------------
 // The owner makes keys in Review -> Reviewers and gives them out. A player
-// redeems one with the ⚿ button at the bottom left of the gallery (1.7.4; it
+// redeems one with the ⚿ button at the top right of the gallery (1.7.4; it
 // was Redeem Key on the Card Maker tab), which also takes device codes
 // (WZL-…). The server checks every request against the key, so a revoked or
 // expired key stops working at once; Wizascript then forgets it.
@@ -393,6 +383,22 @@ export function openNote(id) {
   if (!isPluginEnabled("cardMaker")) return;
   if (!mounted) showCardMaker();
   if (mounted && mounted.gallery) mounted.gallery.openNote(id);
+}
+
+// The Card Gallery's Browse tab, from elsewhere in Wizascript. what: "blacklist" for only the cards on yours.
+export const canOpenGallery = () => isPluginEnabled("cardMaker") && !!gallerySetting && !!gallerySetting.value();
+export function openGallery(what) {
+  if (!canOpenGallery()) return;
+  if (!mounted) showCardMaker();
+  if (mounted && mounted.gallery) { if (what === "blacklist") mounted.gallery.showBlacklist(); else mounted.gallery.setView("browse"); }
+}
+
+// Opens Submit with cards from the Deltacards Editor. -> null, or why it can't.
+export function openSubmit(cards) {
+  if (!canOpenGallery()) return "Turn on Card Maker and its Card Gallery in Wizascript's settings first.";
+  if (!mounted) showCardMaker();
+  if (!mounted || !mounted.gallery) return "The Card Gallery couldn't be opened.";
+  mounted.gallery.addOwn(cards); return null;
 }
 
 export function initCardMaker(plugin) {
@@ -440,10 +446,5 @@ export function initCardMaker(plugin) {
   // (not during a match), at most one check every 5 minutes.
   if (!gallerySetting || gallerySetting.value()) setTimeout(() => announceNotes(plugin), 5000);
 
-  if (!addFooterButton()) {
-    // Footer drawn later than us on some pages: watch briefly for it.
-    const watch = new MutationObserver(() => { if (addFooterButton()) watch.disconnect(); });
-    watch.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(() => watch.disconnect(), 10000);
-  }
+  addFooterButton();
 }

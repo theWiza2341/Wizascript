@@ -298,7 +298,7 @@ export function deviceCodeBox(el, { onClose } = {}) {
       r.carries ? el("p", { textContent: `It also brings your gallery key (${r.carries.name}, ${r.carries.role}) to that device.` }) : null,
       r.keyDropped ? el("p", { textContent: "Your gallery key isn't valid anymore, so the code doesn't bring it.", style: "color:#f77" }) : null,
       el("p", {}, left, " ", again),
-      el("p", { textContent: "On the other device, while logged in as this account: Wizascript tab → Undercards Account, or the 📱 button at the bottom left of the Card Gallery (Card Maker, or the gallery website) → Redeem a code." }),
+      el("p", { textContent: "On the other device, while logged in as this account: Wizascript tab → Undercards Account, or the 📱 button at the top right of the Card Gallery (Card Maker, or the gallery website) → Redeem a code." }),
       status);
   };
   make();

@@ -153,11 +153,69 @@ const GUIDES = {
     pages: "the Play page (the Wizascript button above Ranked) or the Boss Mode tab here; the match opens on its own page",
     summary: "Play UC's old monthly bosses (2020) against your own decks, on Normal or Bad Time. Nothing is sent to Undercards.",
     points: () => [
-      'Pick a <b>Play deck</b> (a full 25-card deck with artifacts), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.',
+      'Pick a <b>Play deck</b> (a full 25-card deck with artifacts; your Deltacards decks come first), then press <b>Normal</b> or <b>Bad Time</b> next to a boss.',
       'Click a boss\'s name to read its soul passive. Bad Time bosses have extra HP and a Bad Time effect.',
-      'The first match loads the game engine (about 30 MB, then cached). Press <b>Play</b> when the bar is done.',
+      'The first match downloads the game engine (about 6 MB, then it\'s kept), so later ones start in about a second. Press <b>Play</b> when the bar is done.',
       'Matches use the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0) and never count for quests, Elo or rewards.',
-      'With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it.'
+      'With a linked account, other Wizascript players can <b>watch</b> your boss matches from their home page. Click a live boss match there to watch it. A deck with custom cards can\'t be watched.'
+    ]
+  },
+  // 1.10.0: the switch on General, and the editor on the Deltacards tab
+  deltacards: {
+    tab: null,
+    pages: "the Deltacards tab, once it's on",
+    summary: "Custom UC content, run in your browser by rashidsh's Deltacards engine. One switch turns all of it on.",
+    points: () => [
+      '<b>Deltacards Decks</b>: press <b>DC</b> on the Decks page and build a deck with every card in the Card Gallery, and with cards you made.',
+      '<b>Deltacards PvP</b>: fight random players. The button is on the Play page.',
+      '<b>Legacy Boss Mode</b>: fight UC\'s old monthly bosses again, with your own decks.',
+      '<b>Deltacards Editor</b>: make your own cards with blocks, then try them in a test match. Not for you? Right-click <b>DCE</b> in the footer to turn it off.',
+      '<b>Playing with a friend</b>: on the Custom page, <b>Create game</b> with Game Type <b>DELTACARDS</b>. You need a linked account. With Legacy Boss Mode on, you can host a game as a boss.',
+      '<b>Blacklist</b>: for gallery cards you don\'t want to play with. They\'re gone from your Decks page, and random effects don\'t make them. The button is in the gallery\'s <b>Browse</b>, on <b>Crafting</b> (click the card) and <b>Artifacts</b> (click CUSTOM), and on the screen after a match.',
+      '<b>Watching</b>: live matches are on the home page. Click a player to watch their side. Only their friends see their hand. <b>Let Others Watch</b> on the Deltacards tab turns it off for your own matches.',
+      'Nothing here is sent to Undercards, and nothing counts for quests, Elo or rewards.',
+      'It uses the <a href="https://github.com/rashidsh/deltacards" target="_blank" rel="noopener">Deltacards</a> engine (GPL-3.0). The first time downloads about 6 MB, then it\'s kept.'
+    ]
+  },
+  dcEditor: {
+    tab: "Deltacards",
+    pages: "every page but matches: DCE in the footer, or F8",
+    summary: "Make your own cards, artifacts, quests, enchantments and souls with blocks. The Deltacards engine checks them.",
+    points: () => [
+      'New to it? <b>? Help me</b> at the top has short lessons: make a card, test it, build one from other cards.',
+      '<b>New:</b> starts a card. Click its name, numbers, text, picture or rarity to change them. Artifacts and quests use a small sprite (64×64, like the game\'s).',
+      '<b>♪ Theme</b> (Legendary and DT monsters): a sound for when the card is played, up to 10 seconds.',
+      'Each power is a tab of blocks: drag them in from the menu, or type <b>/</b> to add one by name. <b>Find a card ▸</b> shows any game card as blocks to copy.',
+      '<b>✓ Check card</b> asks the engine. <b>▶ Test my Card</b> plays your cards against a CPU in a new tab, and the blocks light up as they run.',
+      'Your cards are kept in this browser. <b>☰</b> has share codes, templates and earlier versions, <b>🎨</b> changes the colours. Double-click <b>Delete</b> to delete the open card.'
+    ].concat(settingOn("deltacards.editor.advanced", false) ? [
+      '<b>Mode: Advanced</b> writes cards in Deltacards Python. Cards that can be blocks become normal cards. The rest can\'t be played in any match.'
+    ] : [])
+  },
+  dcPvp: {
+    tab: "Deltacards",
+    pages: "the Play page; the search goes on in the background, on every page",
+    summary: "Matches against random players with Wizascript, with your real decks or Deltacards decks. No Elo, no quests, no rewards.",
+    points: () => [
+      'Press <b>Deltacards PvP</b> on the Play page and pick a deck. Decks with cards you made yourself are for the Custom page: here everybody only plays cards from the game and the Card Gallery.',
+      'You can do other things while you wait: fight a boss or the CPU, build a deck, watch a match. During matches against other players the search is paused.',
+      'You\'re only paired when neither deck has a card from the other player\'s <b>Blacklist</b>. In the search window you can allow a few.',
+      'When somebody is found you both have 30 seconds to press <b>Enter Match</b>. It ends by itself after 30 minutes away from the game.',
+      'You need a linked Undercards account. The first time, the window shows how.'
+    ]
+  },
+  dcDecks: {
+    tab: "Deltacards",
+    pages: "Decks, Crafting and Artifacts",
+    summary: "Your custom cards on the game's own pages, and decks to play them in. Your real decks are never changed.",
+    points: () => [
+      'The <b>card icon</b> left of the filters (Decks, Crafting) shows only custom cards: your own and the <b>Card Gallery</b>\'s. Search and the other filters work with it.',
+      '<b>DC</b>, next to your passive on Decks, switches to a <b>Deltacards deck</b>. Add custom and real cards (the usual limits), pick artifacts, and use the numbered slots: click saves or loads, Shift saves over, Ctrl deletes, right-click renames.',
+      'With DC on, <b>share</b> gives a code that carries your custom cards, so other players can load the deck. <b>Load</b> asks before adding cards to yours.',
+      'Don\'t want a gallery card? On Crafting, click it, then <b>Blacklist</b>: it\'s gone from Decks, and shows the Silence icon on Crafting. The gallery\'s <b>Browse</b> has the same button.',
+      'Souls you made in the editor are in the soul list while DC is on, each with its own deck and slots. Click the passive to read it.',
+      'Play them in <b>Legacy Boss Mode</b>: Deltacards decks come first in its deck list. If a card can\'t be loaded, the match tells you which one.',
+      'On Artifacts, the <b>Deltacards</b> button adds custom artifacts and quests to the list.'
     ]
   },
   usageStats: {
@@ -169,6 +227,17 @@ const GUIDES = {
       `<b>📊</b> in the footer (or ${key("toggleUsageStats", "KeyI")}): <b>Community</b> shows what everyone plays (trends this week, soul + artifact combos); <b>My Stats</b> shows your decks, card win rates, matchups and streaks.`,
       '<b>Profile</b>: your stats per division and True Hub (1820+ Elo), earlier seasons with ◀ ▶, the <b>Elo Graph</b>, and a switcher for your alts.',
       '<b>History</b>: every PvP game this season, 20 a page. <b>Download My Data</b> / <b>Delete My Data</b>: everything you\'ve sent. <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">Privacy</a>'
+    ]
+  },
+  viewers: {
+    tab: null,
+    pages: "your matches",
+    summary: "See when Wizascript players are watching you.",
+    points: () => [
+      'An <b>eye</b> with a number shows up above the turn timer while somebody watches (or above your avatar, if there\'s no timer). Nobody watching: no eye.',
+      'It only counts players with Wizascript, and it never says who they are.',
+      'Works in every match: the game\'s own, boss matches and Deltacards matches.',
+      'When you watch a match, you\'re counted the same way: no name, no account.'
     ]
   },
   cardHistory: {
@@ -210,9 +279,12 @@ const GUIDES = {
       '<b>Browse</b> / <b>Submit</b> (title bar) open the Card Gallery. First press <b>Link my account</b>: it types a one-time line into void (chat room 0) for you to send, so your posts and votes count as your Undercards account.',
       'In Submit, <b>Read from this editor</b> lists the cards you\'ve made; tick the ones to add, link them into sets, then <b>Review upload</b> and <b>Upload to Gallery</b>. Uploads show to everyone once approved. Check the <b>Guidelines</b> there first.',
       'Changed your mind? In Browse, <b>Cancel</b> a waiting upload of yours or <b>Delete</b> one from the gallery.',
+      'After a vote you can pick up to 3 <b>flairs</b> that say why (optional). The icon next to the score on your own posts shows the top flairs, never who picked them.',
+      'A card with <b>♪</b> has a theme: click its art to hear it. Your own Legendary and DT monsters can have one: add it in Submit, or with <b>♪</b> under your post.',
       'Right-click a card in Browse to <b>Share</b> it: the link shows the card as a picture in Discord and opens it in the gallery.',
+      ...(isPluginEnabled("deltacards") ? ['<b>Blacklist</b> under a card: you won\'t play with it. It\'s gone from your Decks page, and random effects don\'t make it. Search or filter first to do many at once.'] : []),
       '<b>Contest</b> shows the running contest (theme, rules, deadline) and past results. <b>Enter cards</b> takes you to Submit, to enter up to 3 designs.',
-      'Given a gallery key? Press the <b>⚿</b> button at the bottom left of the gallery and enter it. The <b>📱</b> next to it links your phone or another browser to the same account.'
+      'Given a gallery key? Press the <b>⚿</b> button at the top right of the gallery and enter it. The <b>📱</b> next to it links your phone or another browser to the same account.'
     ] : [])
   }
 };

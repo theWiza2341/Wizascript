@@ -8,18 +8,18 @@
     {
       "type": "Monster",
       "name": "Scuffed Machine",
-      "desc": "Synergy: Add a copy of the last non-DT monster with a Tribe you played this turn to your hand.",
+      "desc": "Synergy: Add a copy of the last non-DT monster with a Tribe (except {Scuffed Machine}) you played this turn to your hand.",
       "cost": 4,
       "atk": 4,
       "hp": 3,
       "rarity": "DELTARUNE_EPIC",
+      "art": "art/1c7-0.png",
       "tribes": [
         {
           "name": "ALL",
           "icon": "art/tribe-c1d90c3df9bb.png"
         }
-      ],
-      "art": "art/1c7-0.png"
+      ]
     }
   ]
 }

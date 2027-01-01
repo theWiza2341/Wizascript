@@ -9,7 +9,7 @@
 
 Check each one against the patch notes.
 
-- `g:16g:0` Broken Axis (from Python: play-test it)
+- `g:1c0:0` Chef Ralsei​
 
 ## New (0)
 

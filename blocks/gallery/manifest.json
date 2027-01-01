@@ -1315,7 +1315,7 @@
    "bossId": 7100047,
    "contentId": "6b506d94-5b5a-54a2-8ab5-b41eb1277b75",
    "fromPython": true,
-   "hash": "c0ee9b15f553",
+   "hash": "8711bb7addb6",
    "kind": "monster",
    "loose": false,
    "name": "Chef Ralsei"
@@ -1605,7 +1605,7 @@
    "bossId": 7100168,
    "contentId": "a93b286d-fb88-5295-961d-f257fec2afcd",
    "fromPython": false,
-   "hash": "260c9df15ca6",
+   "hash": "4220d87b2b26",
    "kind": "monster",
    "loose": false,
    "name": "Honeydew Vendor"
@@ -1685,7 +1685,7 @@
    "bossId": 7100176,
    "contentId": "c54d93b4-b763-556e-956a-14a924e1785e",
    "fromPython": true,
-   "hash": "feeeec433ecd",
+   "hash": "f82e174f6db1",
    "kind": "monster",
    "loose": false,
    "name": "Heal Prayer Kris"
@@ -2345,7 +2345,7 @@
    "bossId": 7100239,
    "contentId": "ee7c85ad-4592-5243-aae8-cb209af14517",
    "fromPython": false,
-   "hash": "8f2c3d20930e",
+   "hash": "e19e355841db",
    "kind": "monster",
    "loose": false,
    "name": "Chef Ralsei​"

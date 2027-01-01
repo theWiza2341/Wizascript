@@ -117,7 +117,8 @@ class Bomb(Monster):
 class Snowman(Monster):
     generated_card: Var[Card] = Var(Card)
 
-    dust = (
+    # At 1 base HP there's no copy any more: it would have 0 HP.
+    dust = Check(SELF.base.hp > 1).to(
         SetVar(var=generated_card, value=SELF >> COPY())
         >> generated_card.set_base_stats(
             cost=SELF.base.cost - 1,

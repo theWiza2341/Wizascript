@@ -283,19 +283,24 @@ class CaptainRouxls(Monster):
 class Snoelle(Monster):
     targets = ALL_MONSTERS
 
+    new_attack: Var[int] = Var(int)
+
     magic = (
         TARGET.paralyze()
         >> SELF.schedule_delay_effect()
     )
 
+    # Leaving the board resets its stats, so the new base ATK is given once it's back in the deck.
     delay = Check(TARGET.dead).to(
         Check(SELF & BOARD).to(
-            SELF.set_base_stats(attack=SELF.base.attack + 1)
-            >> Check(SELF.base.attack >= 5).to(
+            SetVar(var=new_attack, value=SELF.base.attack + 1)
+            >> Check(new_attack >= 5).to(
                 SELF.erase().to(
                     GENERATE_CARD("Snowgrave").to_hand()
                 ),
-                else_=SELF.to_deck()
+                else_=SELF.to_deck().to(
+                    SELF.set_base_stats(attack=new_attack)
+                )
             )
         )
     )

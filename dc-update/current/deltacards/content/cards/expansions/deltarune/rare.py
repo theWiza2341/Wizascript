@@ -81,7 +81,7 @@ class RedWagon(Monster):
 
 @card(290)
 class Snowy(Monster):
-    targets = ALL_MONSTERS
+    targets = ALL_MONSTERS | ALL_PLAYERS
 
     hit_result: Var[StepResult] = Var(StepResult)
 
@@ -831,11 +831,26 @@ class MausHand(Monster):
 
 @card(960)
 class Shinobeetle(Monster):
+    attack_again: StateVar[bool] = StateVar(default=False)
+
     bullseye = (
         SELF.buff(hp=+1)
         >> SELF.add_keyword(HASTE)
         >> SELF.refresh_attacks()
+        >> SetEntityState(state_var=attack_again, value=True)
     )
+
+    # Attacking uses up Haste after its Bullseye, so it gets it back once the attack is over.
+    @on_event(AttackResolvedResult)
+    def on_attack_resolved(self, res: AttackResolvedResult, game, **kwargs):
+        if self.id not in (res.attacker_id, res.defender_id):
+            return None
+
+        effect = SetEntityState(state_var=Shinobeetle.attack_again, value=False)
+        if res.attacker_id == self.id and not res.attacker_dead:
+            effect = effect >> SELF.add_keyword(HASTE)
+
+        return Check(Shinobeetle.attack_again).to(effect)
 
     def iter_modifiers(self, game):
         if self.zone is not CardZone.BOARD:

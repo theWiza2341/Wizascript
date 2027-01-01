@@ -289,6 +289,7 @@ class DiamondReceptionist(Monster):
 
 @card(185)
 class Librarian(Monster):
+    draw_result: Var[StepResult] = Var(StepResult)
     generated_cards: Var[TargetSelector] = Var(TargetSelector)
 
     need = (
@@ -297,7 +298,12 @@ class Librarian(Monster):
     )
 
     magic = (
-        (YOU.draw_next() * 3)
+        For(
+            3,
+            YOU.draw_next().store_result(draw_result).to(
+                Buff(target=draw_result.card_id, cost=-1)
+            )
+        )
         >> SetVar(
             var=generated_cards,
             value=(CARD_LIBRARY & NON_TOKEN) >> RANDOM(3) >> GENERATE_CARD(),

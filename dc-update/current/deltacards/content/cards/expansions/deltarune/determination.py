@@ -20,9 +20,11 @@ class Kris(Monster):
             >> defender.actions.silence()
             >> SetVar(var=Kris.drawn_monster, value=(DECK & IS_MONSTER).first())
             >> YOU.draw(Kris.drawn_monster).to(
+                # Only buffs: a higher cost, or less ATK or HP, isn't passed on
                 Kris.drawn_monster.buff(
-                    attack=SELF.buffs.attack,
-                    hp=SELF.buffs.max_hp
+                    cost=LEAST(SELF.buffs.cost, 0),
+                    attack=GREATEST(SELF.buffs.attack, 0),
+                    hp=GREATEST(SELF.buffs.max_hp, 0)
                 )
             )
         )

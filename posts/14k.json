@@ -8,7 +8,7 @@
     {
       "type": "Spell",
       "name": "Heartbreak",
-      "desc": "Halve an enemy monster's HP. Switch: Heal HP lost [[as HP to you]] or [[randomly split among all allies]].",
+      "desc": "Halve an enemy monster's HP. Switch: Heal HP lost [[as HP to you]] or [[randomly split among all ally monsters]].",
       "cost": 2,
       "rarity": "DELTARUNE_BASE",
       "soul": "SWITCH",
@@ -35,8 +35,8 @@
     {
       "type": "Spell",
       "name": "Cleave",
-      "desc": "Halve an ally monsters ATK and HP. Switch: Give stats lost as buffs to a random [[other ally monster]] or [[monster in your hand]].",
-      "cost": 3,
+      "desc": "Halve an ally monsters ATK and HP. Switch: Give stats lost as buffs to a random [[Other ally monster]] or [[Monster in your hand]].",
+      "cost": 2,
       "rarity": "DELTARUNE_COMMON",
       "soul": "SWITCH",
       "art": "art/14k-3-ec547b3f6d50.png"
@@ -72,7 +72,7 @@
       "type": "Spell",
       "name": "Mean Face",
       "desc": "Choose an ally monster. If it costs 4+ G, give it +2 HP and Taunt. Otherwise, give it +1 HP and Armor.",
-      "cost": 3,
+      "cost": 2,
       "rarity": "DELTARUNE_RARE",
       "soul": "SWITCH",
       "art": "art/14k-7-05309b317a7a.png"
@@ -99,7 +99,7 @@
       "type": "Spell",
       "name": "Dance Battle",
       "desc": "Give all ally monsters +1 Dodge. They attack the monsters in front of them.",
-      "cost": 8,
+      "cost": 7,
       "rarity": "BASE_EPIC",
       "soul": "SWITCH",
       "art": "art/14k-10-39de705e10d9.png"
@@ -118,15 +118,15 @@
       "name": "Switch Doors",
       "desc": "Dust: Release the caught monster and halve its stats.",
       "cost": 4,
-      "atk": 1,
-      "hp": 4,
+      "atk": 2,
+      "hp": 3,
       "rarity": "BASE_TOKEN",
       "art": "art/14k-12-c51cf51bc9ea.png"
     },
     {
       "type": "Artifact",
       "name": "Switch Soul Passive",
-      "desc": "Every other turn, the first time you summon a monster: Switch: Give it [[+1 ATK]] or [[+1 HP]].",
+      "desc": "The first time you summon a monster each turn: Switch: Give it [[+1 ATK]] or [[+1 HP]].\n--------------------Upgraded Soul (Dual Controllers):\nAlso give [[Haste]] or [[Taunt]].",
       "rarity": "COMMON",
       "art": "art/14k-13.png"
     },

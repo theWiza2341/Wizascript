@@ -1,7 +1,8 @@
 # Blocks branch: keeps blocks/ (the card block code the DC Editor reads) up to date. Lives on the `blocks` branch;
 # copy it to `main` too if you want the "Run workflow" button (GitHub only shows it for workflows on main).
-#  - a new card dump (blocks/source/uc-live*.json) or engine commit (blocks/source/engine.txt), or a change in
-#    blocks/tools/: exports every game card, story/event piece and Card Gallery card again (blocks/tools/export.py)
+#  - a new card dump (blocks/source/uc-live*.json) or a change in blocks/tools/: exports every game card, story/event
+#    piece and Card Gallery card again (blocks/tools/export.py), from the engine on the dc-update branch. Upload
+#    dc-update and boss first, and wait for dc-update's own Action.
 #  - a file dropped into blocks/inbox/ (a DC Editor export): added to the hand-made set (blocks/tools/add_pack.py)
 #  - always: rebuilds blocks/index.json, then commits what changed
 name: Blocks branch
@@ -58,18 +59,24 @@ jobs:
       - name: Export the game cards
         if: steps.what.outputs.full == 'true'
         run: |
-          read -r REPO SHA < <(grep -vE '^\s*(#|$)' blocks/source/engine.txt | head -1)
-          echo "Engine: $REPO @ $SHA"
-          git init -q /tmp/dc
-          git -C /tmp/dc fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
-          git -C /tmp/dc checkout -q FETCH_HEAD
+          # The engine players use: the `dc-update` branch's engine.json. Without that branch: blocks/source/engine.txt.
+          if git fetch -q origin dc-update && git show FETCH_HEAD:dc-update/engine.json > /tmp/engine.json; then
+            ENGINE=$(python blocks/tools/unpack_engine.py /tmp/engine.json /tmp/dc)
+          else
+            read -r REPO SHA < <(grep -vE '^\s*(#|$)' blocks/source/engine.txt | head -1)
+            ENGINE="$REPO@$SHA"
+            git init -q /tmp/dc
+            git -C /tmp/dc fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+            git -C /tmp/dc checkout -q FETCH_HEAD
+          fi
+          echo "Engine: $ENGINE"
           LIVE=$(ls blocks/source/uc-live*.json | sort | tail -1)
           echo "Card data: $LIVE"
           GALLERY=()
           if git fetch -q origin boss && git show origin/boss:gallery-boss/cards.py > /tmp/gallery-cards.py; then
             GALLERY=(--gallery /tmp/gallery-cards.py)
           fi
-          python blocks/tools/export.py --dc /tmp/dc --live "$LIVE" --out blocks --engine "$REPO@$SHA" "${GALLERY[@]}"
+          python blocks/tools/export.py --dc /tmp/dc --live "$LIVE" --out blocks --engine "$ENGINE" "${GALLERY[@]}"
           for r in blocks/*/report.md; do echo "::group::$r"; cat "$r"; echo "::endgroup::"; done
 
       - name: Rebuild the index

@@ -33,7 +33,7 @@ function colorClass(W, color) {
 }
 
 // all: { cards: [{ id, name }] (custom ones; the game's own are found by themselves), artifacts: [{ id, name }],
-//        keywords: [name] (made in the editor), tribes: [name], switchSoul: the Switch soul's key }
+//        keywords: [name] (made in the editor), tribes: [name], tribeCodes: Map(name -> code) (tribes.js), switchSoul: the Switch soul's key }
 // -> (text, post) -> text. post: only for a card of a gallery post, { names: [{ name, underline, id, code }] of its other parts,
 //    was: the text it was made for the engine with (its codes say which cards its names mean) }; both can be left out
 export function cardTextFormatter(W, all = {}) {
@@ -62,13 +62,14 @@ export function cardTextFormatter(W, all = {}) {
     const first = (n) => nameKey(n).split(' ')[0]; const like = (n) => (first(n).length > 3 && made.find((c) => first(c.name) === first(n))) || {};   // (Thrashing Machine: the game's own card is "Thrashing M")
     const say = (code, s) => `{{${code}|override=${enc(s, true)}}}`; const style = (cls, s) => `{{STYLE:${cls}|${s}}}`; const line = (s, inside) => style('underlined', enc(s, true));
     const thing = (s) => { for (const x of forms(s)) { if (things.has(x)) return things.get(x); const id = arts.get(x) || ucArts.get(x); if (id) return `ARTIFACT:${id}`; const e = enchant(x); if (e) return `ENCHANT:${e}|1`; } return null; };
+    const tribe = (s) => { if (all.tribeCodes) for (const x of forms(s)) if (all.tribeCodes.has(x)) return `TRIBE:${all.tribeCodes.get(x)}|1`; return null; };   // (one the game doesn't have)
     const one = (p, inside) => {
       switch (p.t) {
         case 'text': return enc(p.s, inside); case 'br': return '<br>'; case 'stats': return `{{STATS:${p.v.map((x) => enc(x, true)).join('|')}}}`; case 'code': return p.code;
         case 'name': { if (p.code) return p.code; if (p.as === 'thing') { const c = thing(p.s); return c ? say(c, p.s) : line(p.s); } const id = find(p.s, tables) || like(p.s).id; return id ? say(`CARD:${id}|1`, p.s) : style('PATIENCE', enc(p.s, true)); }
-        case 'under': { const plain = p.in.map((x) => x.s || '').join(''); const c = ownKeyword.has(nameKey(plain)) ? `KW:${keywordCode(plain)}` : thing(plain); return c ? say(c, plain) : style('underlined', write(p.in, true)); }
+        case 'under': { const plain = p.in.map((x) => x.s || '').join(''); const c = ownKeyword.has(nameKey(plain)) ? `KW:${keywordCode(plain)}` : thing(plain) || tribe(plain); return c ? say(c, plain) : style('underlined', write(p.in, true)); }
         case 'word': {
-          if (p.kind === 'tribe') return p.key && known(`tribe-${p.key.toLowerCase().replace(/_/g, '-')}`) ? say(`TRIBE:${p.key}|${p.many ? 2 : 1}`, p.s) : line(p.s);
+          if (p.kind === 'tribe') return p.key && known(`tribe-${p.key.toLowerCase().replace(/_/g, '-')}`) ? say(`TRIBE:${p.key}|${p.many ? 2 : 1}`, p.s) : tribe(p.s) ? say(tribe(p.s), p.s) : line(p.s);
           if (p.own || /^WZ_/.test(p.key || '')) { if (ownKeyword.has(nameKey(p.own))) return say(`KW:${keywordCode(p.own)}`, p.s); if (p.code) return p.code; }
           return p.key && known(`kw-${p.key.toLowerCase().replace(/_/g, '-')}`) ? say(`KW:${p.key}`, p.s) : line(p.s);
         }

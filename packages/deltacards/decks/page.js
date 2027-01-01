@@ -21,6 +21,7 @@ const EMPTY = '\u200b';
 import { dressSoulSelect } from '../soul-select.js';
 import { blendName, SOUL_KEY, addRecords, cleanDef, cleanName, isIcon, isReady, isSoul, noDollar, numericId, poolSouls, readSouls, soulCss, soulSprites, soulsOf } from '../content.js';
 import { cardTextFormatter } from '../card-text.js';
+import { addTribeIcons, hookTribes, loadTribeTexts, readTribes, tribeCodes } from '../tribes.js';
 import { deckCheck, galleryCards, poolPicture, poolSoulPictures, setBlacklisted } from '../collection.js';
 import { askedFor } from '../ask.js';
 import { loadPicture, pictureBlob, pictureNow } from '../pictures.js';
@@ -70,7 +71,6 @@ export function startDeckPages(W, plugin) {
       #wzdc-arts { float: right; margin-top: 4px; }
       .btn-storage.wzdc-slot { margin-top: 5px; margin-right: 6px; width: 30px; padding: 5px 0; }
       #wzdc-win ul { margin: 8px 0; padding-left: 20px; max-height: 40vh; overflow: auto; } #wzdc-win img.pic { display: block; margin: 0 auto; max-width: 100%; max-height: 62vh; } #wzdc-win .err { min-height: 1.4em; margin: 10px 0 0; }
-      .wzdc-tribe { height: 20px; }
       .wzdc-kw { display: inline-block; position: relative; } .wzdc-kw img { width: 20px; height: 20px; } .wzdc-kw b { position: absolute; right: 0; bottom: 0; font-size: 11px; }
       .wzdc-craft .cardQuantity, .wzdc-craft #quantity, .wzdc-craft .quantity { font-size: 0 !important; }
       .wzdc-craft .cardQuantity::after, .wzdc-craft #quantity::after, .wzdc-craft .quantity::after { content: 'CUSTOM'; font-size: 16px; color: #35d0e0; }
@@ -133,7 +133,7 @@ export function startDeckPages(W, plugin) {
       const spell = r.kind === 'spell'; const cost = Number.isInteger(d.cost) ? d.cost : 0;
       const c = { id, fixedId: id, name, image, baseImage: image, extension: d.wzExtension || 'BASE', rarity: d.rarity || 'COMMON', typeCard: spell ? 1 : 0, typeSkin: 0, shiny: false,
         cost, originalCost: cost, ownerId: 0, target: null, frameSkinName: 'undertale',
-        tribes: [...(d.tribes || []), ...(d.wzCustomTribes || []).map((t, i) => `WZCT${i}_`)], statuses: statusesOf(d, r.implementation), quantity: MAX_COPIES[d.rarity || 'COMMON'] || 1, wzCustom: r.contentId, wzReady: isReady(r), wzNoDeck: !may(r.contentId), wzBlack: may.black(r.contentId), wzRef: d.wzGallery };
+        tribes: d.tribes || [], statuses: statusesOf(d, r.implementation), quantity: MAX_COPIES[d.rarity || 'COMMON'] || 1, wzCustom: r.contentId, wzReady: isReady(r), wzNoDeck: !may(r.contentId), wzBlack: may.black(r.contentId), wzRef: d.wzGallery };
       if (spell) { const l = soulsOf(d).filter((x) => !SOUL_KEY.test(x) || ourSouls.has(x)); if (l.length) { c.soul = { name: l[0] }; if (l.length > 1) c.wzSouls = l; } } else { c.attack = c.originalAttack = d.attack ?? 0; c.hp = c.maxHp = c.originalHp = d.hp ?? 1; }
       Object.defineProperty(c, 'wzDef', { value: d, enumerable: false });
       S.cards.push(c); S.byId.set(id, c);
@@ -145,8 +145,9 @@ export function startDeckPages(W, plugin) {
     S.cards.sort(order); S.artifacts.sort((a, b) => a.name.localeCompare(b.name));
     // names first: the texts look them up
     for (const k of Object.keys(tr)) tr[k] = noDollar(tr[k]); S.tr = tr; loadTexts();
+    const tribes = [...new Map(S.cards.flatMap(tribesOf).map((t) => [t.code, t])).values()]; loadTribeTexts(W, tribes);
     // what players typed -> the game's codes (coloured G, underlined keywords…), as the Card Gallery shows it
-    const format = cardTextFormatter(W, { cards: S.cards, artifacts: S.artifacts, keywords: [...words.keywords], tribes: [...words.tribes], switchSoul: (S.souls.find((s) => s.pool && s.name === 'SWITCH') || {}).key });
+    const format = cardTextFormatter(W, { cards: S.cards, artifacts: S.artifacts, keywords: [...words.keywords], tribes: [...words.tribes], tribeCodes: tribeCodes(tribes), switchSoul: (S.souls.find((s) => s.pool && s.name === 'SWITCH') || {}).key });
     for (const [k, text, post] of texts) tr[k] = format(text, post) || EMPTY; loadTexts();
   }
   // A gallery card's text as its post has it, or as it was made for the engine when it has none.
@@ -160,12 +161,11 @@ export function startDeckPages(W, plugin) {
     for (const [k, t] of Object.entries(pool.text || {})) if (/-desc$/.test(k)) { const x = (pool.notes || {})[k.slice(8, -5).toUpperCase().replace(/-/g, '_')]; texts.push([k, ...typedOf({ typed: x, text: t, pool: true })]); } else tr[k] = t;
     for (const p of pool.cards) {
       if (S.byId.has(p.id) || !show(p, p.rarity === 'TOKEN')) continue;
-      const own = (p.ownTribes || []).slice(0, 4).filter((t) => t && isIcon(t.icon)).map((t) => ({ name: cleanName(t.name, 24), icon: t.icon }));   // its author's own tribe
       const image = MARK + p.id; S.art.set(image, poolPicture(got.index, p.art)); const attack = p.attack; const hp = p.hp;
       const c = { id: p.id, fixedId: p.id, name: p.name, image, baseImage: image, extension: p.extension || 'BASE', rarity: p.rarity, typeCard: p.typeCard, typeSkin: 0, shiny: false, cost: p.cost, originalCost: p.cost,
-        ownerId: 0, target: null, frameSkinName: 'undertale', tribes: [...(p.tribes || []), ...own.map((t, i) => `WZCT${i}_`)], statuses: p.statuses || [], quantity: MAX_COPIES[p.rarity] || 1, wzPool: true, wzReady: true, ...mark_(p) };
+        ownerId: 0, target: null, frameSkinName: 'undertale', tribes: p.tribes || [], statuses: p.statuses || [], quantity: MAX_COPIES[p.rarity] || 1, wzPool: true, wzReady: true, ...mark_(p) };
       if (p.soul) c.soul = p.soul; if (p.souls) c.wzSouls = p.souls; if (attack != null) { c.attack = c.originalAttack = attack; c.hp = c.maxHp = c.originalHp = hp; }
-      Object.defineProperty(c, 'wzDef', { value: { wzAuthor: p.author, wzCustomTribes: own }, enumerable: false });
+      Object.defineProperty(c, 'wzDef', { value: { wzAuthor: p.author, wzCustomTribes: p.ownTribes }, enumerable: false });
       S.cards.push(c); S.byId.set(p.id, c); tr[`card-name-${p.id}`] = esc(p.name); texts.push([`card-${p.id}`, ...typedOf({ ...p, pool: true })]);
     }
     for (const p of pool.artifacts) {
@@ -206,6 +206,7 @@ export function startDeckPages(W, plugin) {
     }
     return hit;
   }
+  const tribesOf = (c) => { const x = c && S.byId.get(Number(c.id)); return x && x.wzDef ? (x.wzTribes = x.wzTribes || readTribes(x.wzDef.wzCustomTribes)) : []; };   // the ones the game doesn't have
   function dressCard(c) {
     c.dataset.wzdc = '1';
     const card = S.byId.get(Number(c.id)); const d = card.wzDef;
@@ -220,7 +221,7 @@ export function startDeckPages(W, plugin) {
     // a spell of several souls has its name in all their colours
     const nm = card.wzSouls && c.querySelector('.cardName'); if (nm) { blendName(nm, card.wzSouls.map(colorOf)); nm.title = card.wzSouls.map(soulName).join(' + '); }
     const tribes = c.querySelector('.cardTribes');
-    (d.wzCustomTribes || []).forEach((t, i) => { if (!swapMarked(c, `WZCT${i}_`, t.icon, t.name) && tribes) tribes.append(el('img', { src: t.icon || BLANK, alt: t.name, title: t.name, className: 'wzdc-tribe' })); });
+    addTribeIcons(tribes, tribesOf(card));
     const powers = c.querySelector('.cardStatus');
     for (const k of d.wzKeywords || []) if (!swapMarked(c, 'WZKW_' + slug(k.name), k.icon, k.name) && powers) powers.append(el('span', { className: 'wzdc-kw', title: k.name }, el('img', { src: k.icon || BLANK, alt: k.name }), k.x != null ? el('b', { textContent: k.x }) : null));
   }
@@ -266,6 +267,7 @@ export function startDeckPages(W, plugin) {
   // UC's own preview: displayCardDeck / displayCardHelp -> showCardHover -> getCard(id) -> appendCard. getCard only knows
   // the game's cards, so it answers for custom ones here; the preview itself is all UC's.
   function wrapCards() {
+    hookTribes(W, { of: tribesOf, more: () => S.cards.filter((c) => !c.wzBlack) });
     const get = W.getCard;
     if (typeof get === 'function') W.getCard = function (id, ...a) { return isCustom(id) ? JSON.parse(JSON.stringify(S.byId.get(Number(id)))) : get.call(this, id, ...a); };
     // drawn with a picture that exists, then given its own at once: UC is never asked for one it doesn't have

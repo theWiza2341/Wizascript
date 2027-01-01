@@ -13,6 +13,7 @@
 // that match goes back to it. Everything another player's browser sent is cleaned first (watch-clean.js).
 // Clicks on the board do nothing: game.js's messages are never sent anywhere.
 
+import { hookTribes, loadTribeTexts, readTribes } from '../deltacards/tribes.js';
 import { authed, call, hasInstall, server } from "../core/account.js";
 import { bossById } from "./bosses.js";
 import { BOSS_LOOK, BOSS_SOULS, DEFAULT_ART_BASE, hiddenBossArtifacts, oneTheme, resolveCustomLook, spectateLink, stripBossArtifacts } from "./look.js";
@@ -191,6 +192,11 @@ export function startWatchView(W, { room, side, duelSeat = null }) {
     // Pictures: gallery cards from the gallery branch, downloaded when they're shown (paths the player's page served from the engine).
     const ok = (u) => typeof u === "string" && /^https:\/\/raw\.githubusercontent\.com\/theWiza2341\/Wizascript\//.test(u);
     for (const [path, url] of Object.entries(c.art || {})) if (/^\/images\//.test(path) && ok(url)) artSwap.registerArt(path, url);
+    // tribes the gallery cards' authors made up: icon, and the list of their cards on a right-click
+    if ((c.cards || []).some((x) => isPoolId(x.fixedId))) readPool().then((view) => {
+      const own = new Map(((view && view.cards) || []).filter((x) => x.ownTribes).map((x) => [x.id, readTribes(x.ownTribes)])); if (!own.size) return;
+      whenJq(() => { try { loadTribeTexts(W, [...own.values()].flat()); } catch (e) { note("tribes failed", String(e)); } }); hookTribes(W, { of: (x) => own.get(x.fixedId || x.id) || [] });
+    });
     // the souls that come with the gallery cards (Switch): sprite, breaking animation, colours
     if ((c.cards || []).some((x) => x.fixedId > 7100000 && x.fixedId < 7100900)) Promise.all([readPool(), galleryIndex()]).then(async ([view, index]) => {
       const souls = poolSouls(view, await poolSoulPictures(view, index)); if (!souls.length) return;

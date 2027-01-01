@@ -2,7 +2,7 @@
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
 
-## 1.10.0
+## 1.10.1
 
 Most of this comes with one new switch: **Enable Deltacards** (General tab).
 

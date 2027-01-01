@@ -486,6 +486,8 @@ def _wz_add_editor_cards(base):
     limits = ScriptedContentLimits(max_pack_bytes=64 * 1024 * 1024, max_entities=20_000, max_ir_nodes_per_pack=5_000_000)
     pack = dict(WZ_EDITOR['pack'])
     ents = [e for e in pack.get('entities') or [] if isinstance(e, dict)]
+    # A soul that's already there (the gallery's Switch) stays the one it is: a copy with its number would stop the match from loading.
+    ents = [e for e in ents if not ((e.get('definition') or {}).get('wzSoul') is not None and wz_ir_ext.soul_key(str(e.get('contentId'))) in base.souls)]
     names = {e.get('contentId'): (e.get('definition') or {}).get('name', '?') for e in ents}
     skipped, marks, build = [], {}, None
     tr = getattr(wz_ir_ext, 'TRACE', None) if WZ_EDITOR['trace'] else None

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wizascript
 // @namespace    https://github.com/theWiza2341/Wizascript
-// @version      1.10.0
+// @version      1.10.1
 // @description  All-in-one UnderScript plugin suite for Undercards.
 // @author       TheWiza2341
 // @match        https://undercards.net/*
@@ -1239,6 +1239,12 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         }
         return null;
       };
+      const tribe = (s) => {
+        if (all2.tribeCodes) {
+          for (const x of forms(s)) if (all2.tribeCodes.has(x)) return `TRIBE:${all2.tribeCodes.get(x)}|1`;
+        }
+        return null;
+      };
       const one = (p, inside) => {
         switch (p.t) {
           case "text":
@@ -1260,11 +1266,11 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           }
           case "under": {
             const plain = p.in.map((x) => x.s || "").join("");
-            const c = ownKeyword.has(nameKey(plain)) ? `KW:${keywordCode(plain)}` : thing(plain);
+            const c = ownKeyword.has(nameKey(plain)) ? `KW:${keywordCode(plain)}` : thing(plain) || tribe(plain);
             return c ? say(c, plain) : style("underlined", write(p.in, true));
           }
           case "word": {
-            if (p.kind === "tribe") return p.key && known(`tribe-${p.key.toLowerCase().replace(/_/g, "-")}`) ? say(`TRIBE:${p.key}|${p.many ? 2 : 1}`, p.s) : line(p.s);
+            if (p.kind === "tribe") return p.key && known(`tribe-${p.key.toLowerCase().replace(/_/g, "-")}`) ? say(`TRIBE:${p.key}|${p.many ? 2 : 1}`, p.s) : tribe(p.s) ? say(tribe(p.s), p.s) : line(p.s);
             if (p.own || /^WZ_/.test(p.key || "")) {
               if (ownKeyword.has(nameKey(p.own))) return say(`KW:${keywordCode(p.own)}`, p.s);
               if (p.code) return p.code;
@@ -2668,6 +2674,8 @@ def _wz_add_editor_cards(base):
     limits = ScriptedContentLimits(max_pack_bytes=64 * 1024 * 1024, max_entities=20_000, max_ir_nodes_per_pack=5_000_000)
     pack = dict(WZ_EDITOR['pack'])
     ents = [e for e in pack.get('entities') or [] if isinstance(e, dict)]
+    # A soul that's already there (the gallery's Switch) stays the one it is: a copy with its number would stop the match from loading.
+    ents = [e for e in ents if not ((e.get('definition') or {}).get('wzSoul') is not None and wz_ir_ext.soul_key(str(e.get('contentId'))) in base.souls)]
     names = {e.get('contentId'): (e.get('definition') or {}).get('name', '?') for e in ents}
     skipped, marks, build = [], {}, None
     tr = getattr(wz_ir_ext, 'TRACE', None) if WZ_EDITOR['trace'] else None
@@ -11758,6 +11766,96 @@ def _blueprint_choice(ctx):
     return { saw, show };
   }
 
+  // packages/deltacards/tribes.js
+  var TRIBE = /^WZT[0-9A-F]{8}$/;
+  var label = (name) => cleanName(name, 24).replace(/[|$[\]\\]/g, "").trim();
+  function hash2(s) {
+    let h2 = 2166136261;
+    for (const c of s) {
+      h2 ^= c.codePointAt(0);
+      h2 = Math.imul(h2, 16777619) >>> 0;
+    }
+    return h2.toString(16).toUpperCase().padStart(8, "0");
+  }
+  function readTribes(list2) {
+    const out = /* @__PURE__ */ new Map();
+    for (const t of (Array.isArray(list2) ? list2 : []).slice(0, 8)) {
+      if (!t) continue;
+      const name = label(t.name);
+      const icon = isIcon(t.icon) ? t.icon : null;
+      if (!name && !icon) continue;
+      const code = `WZT${hash2(name ? nameKey(name) : icon)}`;
+      if (!out.has(code)) out.set(code, { code, name, icon });
+    }
+    return [...out.values()];
+  }
+  function loadTribeTexts(W, tribes) {
+    const $ = W.jQuery;
+    if (!$ || !$.i18n || !tribes.length) return;
+    const texts = Object.fromEntries(tribes.map((t) => [`tribe-${t.code.toLowerCase()}`, t.name ? `{{PLURAL:$1|${t.name}|${/s$/i.test(t.name) ? t.name : `${t.name}s`}}}` : "Custom tribe"]));
+    $.i18n().load(Object.fromEntries([...new Set(["en", $.i18n().locale].filter(Boolean))].map((l) => [l, texts])));
+  }
+  var tribeCodes = (tribes) => new Map(tribes.filter((t) => t.name).map((t) => [nameKey(t.name), t.code]));
+  function addTribeIcons(box2, tribes) {
+    if (!box2 || box2.querySelector(".wz-tribe")) return;
+    let at2 = box2.querySelectorAll(".tribe").length;
+    for (const t of tribes) {
+      if (!t.icon) continue;
+      const img = box2.ownerDocument.createElement("img");
+      img.className = "tribe helpPointer wz-tribe";
+      img.style.right = `${20 * at2++}px`;
+      if (t.name) {
+        img.alt = t.name;
+        img.title = t.name;
+      }
+      img.setAttribute("oncontextmenu", `showTribeCards('${t.code}'); return false;`);
+      img.src = t.icon;
+      box2.append(img);
+    }
+  }
+  function hookTribes(W, { of, more = () => [] }) {
+    const hook = () => {
+      const power = W.setInfoPowers;
+      const show = W.showTribeCards;
+      if (typeof show !== "function" || !Array.isArray(W.allCards)) return false;
+      if (show.__wz) return true;
+      if (typeof power === "function") W.setInfoPowers = function(box2, card, ...a) {
+        const plain = card && (card.tribes || []).some((t) => TRIBE.test(t)) ? { ...card, tribes: card.tribes.filter((t) => !TRIBE.test(t)) } : card;
+        const out = power.call(this, box2, plain, ...a);
+        try {
+          const own = card ? of(card) : [];
+          if (own.length) addTribeIcons((box2.jquery ? box2[0] : box2).querySelector(".cardTribes"), own);
+        } catch (e) {
+        }
+        return out;
+      };
+      W.showTribeCards = function(tribe, ...a) {
+        const all2 = W.allCards;
+        if (!Array.isArray(all2) || !all2.length) return show.call(this, tribe, ...a);
+        const has = (c) => !!c && ((c.tribes || []).includes(tribe) || TRIBE.test(tribe) && of(c).some((t) => t.code === tribe));
+        const id = (c) => c.fixedId || c.id;
+        const there = new Set(all2.map((c) => c && id(c)));
+        const ours = more().filter((c) => has(c) && !there.has(id(c)));
+        if (!ours.length && !TRIBE.test(tribe)) return show.call(this, tribe, ...a);
+        const list2 = [...all2.filter(has), ...ours].map((c) => (c.tribes || []).includes(tribe) ? c : { ...c, tribes: [...c.tribes || [], tribe] }).sort((x, y) => x.cost - y.cost);
+        W.allCards = list2;
+        try {
+          return show.call(this, tribe, ...a);
+        } finally {
+          W.allCards = all2;
+        }
+      };
+      W.showTribeCards.__wz = true;
+      return true;
+    };
+    if (!hook()) {
+      const t = setInterval(() => {
+        if (hook()) clearInterval(t);
+      }, 200);
+      setTimeout(() => clearInterval(t), 6e4);
+    }
+  }
+
   // packages/deltacards/ask.js
   var ASK = "wizascript.deltacards.open";
   var askFor = (what, page) => {
@@ -12186,10 +12284,10 @@ def _blueprint_choice(ctx):
       if (c) node.style.setProperty("color", c, "important");
     };
     const colors = /* @__PURE__ */ new Map();
-    const group = (label, items) => {
+    const group = (label2, items) => {
       if (!items.length) return;
       const g = document.createElement("optgroup");
-      g.label = label;
+      g.label = label2;
       color(g, "#fff");
       for (const [v, t, soul, own, off] of items) {
         const o = document.createElement("option");
@@ -12917,11 +13015,11 @@ def _blueprint_choice(ctx):
       }
     }
     function traceAudio() {
-      const wrap = (obj, name, label) => {
+      const wrap = (obj, name, label2) => {
         const fn = obj && obj[name];
         if (typeof fn !== "function" || fn.__wzWrapped) return;
         const w = function(...args) {
-          stats.audio.push({ t: Math.round(performance.now() - t0), call: label, arg: typeof args[0] === "object" ? JSON.stringify(args[0]) : String(args[0]).slice(0, 80) });
+          stats.audio.push({ t: Math.round(performance.now() - t0), call: label2, arg: typeof args[0] === "object" ? JSON.stringify(args[0]) : String(args[0]).slice(0, 80) });
           if (stats.audio.length > 300) stats.audio.shift();
           return fn.apply(this, args);
         };
@@ -13935,6 +14033,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     let editorPick = [];
     let pickedIds = /* @__PURE__ */ new Set();
     const editorWords = { keywords: [], tribes: [] };
+    const ownTribes = /* @__PURE__ */ new Map();
     let editorKeywords = {};
     async function prepareEditorCards(only, given, random) {
       try {
@@ -13980,6 +14079,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         for (const r of entities) {
           if (canHaveTheme(r.kind, r.definition.rarity) && isTheme(r.wzTheme)) editorThemes.set(jingleKey(r.definition.name), URL.createObjectURL(themeBlob(r.wzTheme)));
           for (const t of r.definition.wzCustomTribes || []) if (t && t.name) editorWords.tribes.push(String(t.name));
+          if (r.definition.wzCustomTribes) ownTribes.set(numericId(r.contentId), readTribes(r.definition.wzCustomTribes));
           for (const k of r.definition.wzKeywords || []) {
             if (!k || !k.name) continue;
             editorWords.keywords.push(String(k.name));
@@ -14208,19 +14308,19 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       let picked2 = null;
       const search = el("input", { type: "text", placeholder: "Search cards\u2026", style: SP_INPUT });
       const results = resultsBox();
-      const label = el("div", { style: "margin-bottom:8px;color:#9ab" }, "No card selected.");
+      const label2 = el("div", { style: "margin-bottom:8px;color:#9ab" }, "No card selected.");
       const field = (name) => {
         const input = el("input", { type: "text", inputmode: "numeric", placeholder: "default", style: "flex:1;padding:5px 7px;background:#111;color:#eee;border:1px solid #444;border-radius:4px" });
         ui2.body.append(el("div", { style: "display:flex;align-items:center;gap:8px;margin-bottom:6px" }, el("label", { style: "width:60px;flex-shrink:0;color:#aaa" }, name), input));
         return input;
       };
-      ui2.body.append(search, results, label);
+      ui2.body.append(search, results, label2);
       const cost = field("Cost"), atk = field("Attack"), hp = field("HP");
       const go = el("button", { type: "button", style: "width:100%;padding:8px;margin-top:4px;background:#2e7d32;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600" }, "Spawn");
       ui2.body.append(go, ui2.log);
       const pick = (c) => {
         picked2 = c;
-        label.textContent = `Selected: ${c.name} (${c.monster ? "Monster" : "Spell"})`;
+        label2.textContent = `Selected: ${c.name} (${c.monster ? "Monster" : "Spell"})`;
         for (const i of [atk, hp]) {
           i.disabled = !c.monster;
           i.style.opacity = c.monster ? "1" : "0.4";
@@ -14327,7 +14427,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     }
     function addCustomButton() {
       if (!document.body) return;
-      const btn = (label, title, color) => el("button", { type: "button", title, style: `padding:6px 10px;background:${color};color:#000;border:0;font-weight:bold;cursor:pointer` }, label);
+      const btn = (label2, title, color) => el("button", { type: "button", title, style: `padding:6px 10px;background:${color};color:#000;border:0;font-weight:bold;cursor:pointer` }, label2);
       const b = btn("+ Custom card", "Choose a gallery card for your hand (your turn only)", "#ff0");
       b.id = "wzb-add";
       const ba = btn("+ Custom artifact", "Add a gallery artifact to yours (your turn only)", "#ff0");
@@ -14522,7 +14622,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           }
         }
         const post2 = new Set([...galleryIn].filter(([, ref]) => ref).map(([id]) => numericId(id)));
-        const format = cardTextFormatter(W, { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes, switchSoul: (gallerySouls.find((s) => s.name === "SWITCH") || {}).key });
+        const format = cardTextFormatter(W, { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes, tribeCodes: tribeCodes(allTribes()), switchSoul: (gallerySouls.find((s) => s.name === "SWITCH") || {}).key });
         if (posted && W.jQuery && W.jQuery.i18n) W.jQuery.i18n().load({ en: Object.fromEntries(Object.entries(tr).filter(([k]) => /^enchant-/.test(k) && !/-desc$/.test(k)).map(([k, n]) => [k, String(n).replace(/\$/g, "\uFF04")])) });
         for (const k of Object.keys(tr)) {
           const id = Number((/^(?:card|artifact)-(\d+)$/.exec(k) || [])[1]);
@@ -14543,6 +14643,12 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
         note("card texts not formatted", String(e));
       }
     }
+    const allTribes = () => {
+      if (posted) {
+        for (const c of posted.cards) if (c.ownTribes) ownTribes.set(c.id, readTribes(c.ownTribes));
+      }
+      return [...new Map([...ownTribes.values()].flat().map((t) => [t.code, t])).values()];
+    };
     function multiNames(built) {
       const color = (s) => soulColor(s) || ([...gallerySouls, ...editorSouls].find((x) => x.key === s) || {}).color || "#ffffff";
       const tr = built.translations || {};
@@ -14594,6 +14700,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       if (Array.isArray(W.allCards)) {
         const have = new Set(W.allCards.map((c) => c.fixedId));
         for (const c of cards) if (!have.has(c.fixedId)) W.allCards.push(c);
+      }
+      if (allTribes().length) {
+        loadTribeTexts(W, allTribes());
+        hookTribes(W, { of: (c) => ownTribes.get(c.fixedId || c.id) || [] });
       }
       note("custom content", customView.contentIds);
     }
@@ -14946,7 +15056,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
           if (l.banner) o.profileSkin = { name: l.banner.replace(/_/g, " "), image: l.banner };
           looks[i === seat ? 1 : 2] = duelBosses[i] ? bossDress(duelBosses[i]) : o;
         });
-        const files = ["a6fd5ab9d696", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
+        const files = ["25d7fcd1f5d9", "random effects: both lists", engineId, setup_default, match_default, duel_default, wz_ir_ext_default, shared, ...files_].join("\n");
         const r = JSON.parse(call2("wz_duel_start", JSON.stringify({ seat, decks, bosses: duelBosses, names: s.names, seed: s.seed, random: random ? { pool: random.pool, ids: random.records.filter((r2) => r2.wzRandom).map((r2) => r2.contentId) } : null, watch: s.watch, waits: matchWaits("uc"), files })));
         call2("wz_set_looks", JSON.stringify(looks));
         mineAt.set(0, r.hash);
@@ -15401,6 +15511,18 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       }
       const ok = (u) => typeof u === "string" && /^https:\/\/raw\.githubusercontent\.com\/theWiza2341\/Wizascript\//.test(u);
       for (const [path, url] of Object.entries(c.art || {})) if (/^\/images\//.test(path) && ok(url)) artSwap.registerArt(path, url);
+      if ((c.cards || []).some((x) => isPoolId(x.fixedId))) readPool().then((view) => {
+        const own2 = new Map((view && view.cards || []).filter((x) => x.ownTribes).map((x) => [x.id, readTribes(x.ownTribes)]));
+        if (!own2.size) return;
+        whenJq(() => {
+          try {
+            loadTribeTexts(W, [...own2.values()].flat());
+          } catch (e) {
+            note("tribes failed", String(e));
+          }
+        });
+        hookTribes(W, { of: (x) => own2.get(x.fixedId || x.id) || [] });
+      });
       if ((c.cards || []).some((x) => x.fixedId > 71e5 && x.fixedId < 7100900)) Promise.all([readPool(), galleryIndex()]).then(async ([view, index]) => {
         const souls = poolSouls(view, await poolSoulPictures(view, index));
         if (!souls.length) return;
@@ -15745,7 +15867,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       return;
     }
     if (duel) {
-      startBossRuntime(getPageWindow(), { bossId: "duel", mode: "normal", deckRef: null, duelRoom: duel, version: "1.10.0" });
+      startBossRuntime(getPageWindow(), { bossId: "duel", mode: "normal", deckRef: null, duelRoom: duel, version: "1.10.1" });
       return;
     }
     const mode = params.get("mode") === "badtime" ? "badtime" : "normal";
@@ -15754,7 +15876,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
       mode,
       // which deck: a real one ("PATIENCE") or a Deltacards one ("dc:PATIENCE:3"); "deck" = links from before 1.9.0-dev17
       deckRef: parseRef(params.get("wzDeck") || params.get("deck")),
-      version: "1.10.0"
+      version: "1.10.1"
     });
   }
   function offNotice() {
@@ -15780,7 +15902,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
   }
 
   // packages/core/version.js
-  var SUITE_VERSION = "1.10.0";
+  var SUITE_VERSION = "1.10.1";
 
   // packages/core/bootstrap.js
   var SUITE_NAME = "Wizascript";
@@ -15867,10 +15989,10 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     if (document.body) ensureObserver();
     else document.addEventListener("DOMContentLoaded", ensureObserver, { once: true });
   }
-  function asButton(label2, onClick) {
+  function asButton(label3, onClick) {
     return (el9) => {
       el9.readOnly = true;
-      el9.value = typeof label2 === "function" ? label2() : label2;
+      el9.value = typeof label3 === "function" ? label3() : label3;
       Object.assign(el9.style, {
         cursor: "pointer",
         backgroundColor: "black",
@@ -16306,8 +16428,8 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
     "Card Maker": "cardMaker",
     "Usage Statistics": "usageStats"
   };
-  function pluginIdForLabel(label2) {
-    return LABEL_TO_PLUGIN[label2] || null;
+  function pluginIdForLabel(label3) {
+    return LABEL_TO_PLUGIN[label3] || null;
   }
   function runMigrations() {
     migrateDeltacards();
@@ -16766,7 +16888,7 @@ Fix them in the Deltacards Editor, or take them out of the deck.`), { deckProble
 
 All notable changes to Wizascript are recorded here, newest first. The Changelog button in Wizascript's settings shows this file.
 
-## 1.10.0
+## 1.10.1
 
 Most of this comes with one new switch: **Enable Deltacards** (General tab).
 
@@ -18103,10 +18225,10 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     }
     const text = `WZ Users ${n}`;
     if (part2.textContent !== text + " | ") {
-      const label2 = document.createElement("span");
-      label2.style.color = "#ff4b4b";
-      label2.textContent = text;
-      part2.replaceChildren(label2, " | ");
+      const label3 = document.createElement("span");
+      label3.style.color = "#ff4b4b";
+      label3.textContent = text;
+      part2.replaceChildren(label3, " | ");
     }
     return true;
   }
@@ -19842,8 +19964,8 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           el9.style.display = "none";
           const row2 = el9.closest(".flex-start");
           if (!row2) return;
-          const label2 = row2.querySelector("label");
-          if (label2) label2.style.fontWeight = "bold";
+          const label3 = row2.querySelector("label");
+          if (label3) label3.style.fontWeight = "bold";
           const box2 = document.createElement("div");
           box2.className = "wizascript-guide";
           box2.style.cssText = BOX_STYLE;
@@ -19855,8 +19977,8 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
       if (!toggle) return;
       registerSettingWidget(toggle.key, (el9) => {
         const row2 = el9.closest(".flex-start");
-        const label2 = row2 && row2.querySelector("label");
-        if (!label2 || row2.querySelector(".wizascript-guide-link")) return;
+        const label3 = row2 && row2.querySelector("label");
+        if (!label3 || row2.querySelector(".wizascript-guide-link")) return;
         const link = document.createElement("a");
         link.href = "#";
         link.className = "wizascript-guide-link";
@@ -19869,7 +19991,7 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
           e.stopPropagation();
           openGuideDialog(id);
         });
-        label2.insertAdjacentElement("afterend", link);
+        label3.insertAdjacentElement("afterend", link);
       });
     });
   }
@@ -19911,9 +20033,9 @@ Wizascript is now listed in UnderScript's plugin directory, so this update is al
     return Array.from(view2.querySelectorAll(":scope > .tabLabel")).filter((l) => !l.classList.contains(ARROW_CLASS));
   }
   function renameMainTab(mainContent) {
-    const label2 = mainContent.previousElementSibling;
-    if (label2 && label2.classList.contains("tabLabel") && label2.textContent !== MAIN_TAB_LABEL) {
-      label2.textContent = MAIN_TAB_LABEL;
+    const label3 = mainContent.previousElementSibling;
+    if (label3 && label3.classList.contains("tabLabel") && label3.textContent !== MAIN_TAB_LABEL) {
+      label3.textContent = MAIN_TAB_LABEL;
     }
   }
   function makeArrow(view2, text, dir) {
@@ -20257,9 +20379,9 @@ html ${SCOPE} input[type=file] { color: #bbb; color-scheme: dark; }
     function createSection(container) {
       const p = document.createElement("p");
       p.className = "uc-new-cards-header";
-      const label2 = document.createElement("span");
-      label2.textContent = "New cards";
-      p.appendChild(label2);
+      const label3 = document.createElement("span");
+      label3.textContent = "New cards";
+      p.appendChild(label3);
       const section = document.createElement("div");
       section.className = "uc-card-section";
       const gallery = document.createElement("div");
@@ -21353,13 +21475,13 @@ Version: v${version}`;
         document.execCommand("insertText", false, sanitizeText(txt));
       });
     }
-    function appendSection(label2, isCustom, focusName, beforeNode, startCollapsed = false) {
+    function appendSection(label3, isCustom, focusName, beforeNode, startCollapsed = false) {
       const p = document.createElement("p");
       p.className = "uc-section-header";
       p.dataset.custom = isCustom ? "true" : "false";
       const labelEl = document.createElement("span");
       labelEl.className = "uc-section-label";
-      labelEl.textContent = label2 || "[New Balance Section]";
+      labelEl.textContent = label3 || "[New Balance Section]";
       labelEl.setAttribute("contenteditable", isCustom ? "true" : "false");
       labelEl.setAttribute("tabindex", "0");
       labelEl.spellcheck = false;
@@ -21557,8 +21679,8 @@ Version: v${version}`;
         const p = document.activeElement.closest("p.uc-section-header");
         if (!p) return;
         moveSection(p, -1);
-        const label2 = p.querySelector(".uc-section-label");
-        if (label2) setTimeout(() => label2.focus(), 0);
+        const label3 = p.querySelector(".uc-section-label");
+        if (label3) setTimeout(() => label3.focus(), 0);
       }
     });
     register({
@@ -21571,8 +21693,8 @@ Version: v${version}`;
         const p = document.activeElement.closest("p.uc-section-header");
         if (!p) return;
         moveSection(p, 1);
-        const label2 = p.querySelector(".uc-section-label");
-        if (label2) setTimeout(() => label2.focus(), 0);
+        const label3 = p.querySelector(".uc-section-label");
+        if (label3) setTimeout(() => label3.focus(), 0);
       }
     });
     register({
@@ -21738,8 +21860,8 @@ Version: v${version}`;
       newCardsSec.section.style.display = "none";
       const newCardsBtn = newCardsSec.p.querySelector(".uc-collapse-btn");
       if (newCardsBtn) newCardsBtn.textContent = "+";
-      DEFAULT_SECTIONS.forEach((label2) => {
-        appendSection(label2, false, false, null, !DEFAULT_OPEN_SECTIONS.has(label2));
+      DEFAULT_SECTIONS.forEach((label3) => {
+        appendSection(label3, false, false, null, !DEFAULT_OPEN_SECTIONS.has(label3));
       });
       const addSectionRow = document.createElement("div");
       addSectionRow.className = "uc-add-section-row";
@@ -25334,9 +25456,9 @@ Version: v${version}`;
       item2.style.cssText = "display:flex; align-items:center; gap:4px; opacity:0.85;";
       const swatch = document.createElement("span");
       swatch.style.cssText = `width:9px; height:9px; border-radius:2px; background:${MODE_COLORS[mode]}; flex-shrink:0;`;
-      const label2 = document.createElement("span");
-      label2.textContent = mode;
-      item2.append(swatch, label2);
+      const label3 = document.createElement("span");
+      label3.textContent = mode;
+      item2.append(swatch, label3);
       legend.appendChild(item2);
     });
     overlay.appendChild(legend);
@@ -25937,8 +26059,8 @@ Version: v${version}`;
   function uid(prefix) {
     return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
-  function makeTier(label2, color) {
-    return { id: uid("t"), label: label2, color, items: [] };
+  function makeTier(label3, color) {
+    return { id: uid("t"), label: label3, color, items: [] };
   }
   function makeList(title = DEFAULT_TITLE) {
     return { id: uid("l"), title, texts: {}, tiers: DEFAULT_TIERS.map(([l, c]) => makeTier(l, c)) };
@@ -26070,11 +26192,11 @@ Version: v${version}`;
       list3.tiers.splice(i, 1);
     });
   }
-  function renameTier(tierId, label2) {
+  function renameTier(tierId, label3) {
     return change((list3) => {
       const tier = findTier(list3, tierId);
       if (!tier) return false;
-      tier.label = String(label2).slice(0, MAX_LABEL);
+      tier.label = String(label3).slice(0, MAX_LABEL);
     });
   }
   function recolorTier(tierId, color) {
@@ -26111,8 +26233,8 @@ Version: v${version}`;
       list3.tiers = DEFAULT_TIERS.map(([l, c]) => makeTier(l, c));
     });
   }
-  function addText(label2) {
-    const clean2 = String(label2 || "").trim().slice(0, MAX_TEXT);
+  function addText(label3) {
+    const clean2 = String(label3 || "").trim().slice(0, MAX_TEXT);
     if (!clean2) return null;
     const id = uid("x");
     const ok = change((list3) => {
@@ -26120,8 +26242,8 @@ Version: v${version}`;
     });
     return ok ? `text:${id}` : null;
   }
-  function renameText(textId, label2) {
-    const clean2 = String(label2 || "").trim().slice(0, MAX_TEXT);
+  function renameText(textId, label3) {
+    const clean2 = String(label3 || "").trim().slice(0, MAX_TEXT);
     if (!clean2) return false;
     return change((list3) => {
       if (!(textId in list3.texts)) return false;
@@ -26194,11 +26316,11 @@ Version: v${version}`;
     if (state2.lists.length >= MAX_LISTS) throw new Error(`You already have ${MAX_LISTS} lists. Delete one first.`);
     const list3 = makeList();
     const textMap = {};
-    Object.entries(data2.texts && typeof data2.texts === "object" ? data2.texts : {}).forEach(([oldId, label2]) => {
-      if (typeof label2 !== "string" || !label2.trim()) return;
+    Object.entries(data2.texts && typeof data2.texts === "object" ? data2.texts : {}).forEach(([oldId, label3]) => {
+      if (typeof label3 !== "string" || !label3.trim()) return;
       const id = uid("x");
       textMap[oldId] = id;
-      list3.texts[id] = label2.trim().slice(0, MAX_TEXT);
+      list3.texts[id] = label3.trim().slice(0, MAX_TEXT);
     });
     let count = 0;
     const seen2 = /* @__PURE__ */ new Set();
@@ -26501,8 +26623,8 @@ Version: v${version}`;
       return { key: key3, kind, card: null, label: "Skin", image: "", rarity: null };
     }
     if (kind === "text") {
-      const label2 = getTextLabel(id);
-      return { key: key3, kind, card: null, label: label2 === null ? "(deleted text)" : label2, image: "", rarity: null, text: true };
+      const label3 = getTextLabel(id);
+      return { key: key3, kind, card: null, label: label3 === null ? "(deleted text)" : label3, image: "", rarity: null, text: true };
     }
     return { key: key3, kind, card: null, label: "Unknown item", image: "", rarity: null };
   }
@@ -26833,11 +26955,11 @@ Version: v${version}`;
       swatches.appendChild(custom);
       const grid = document.createElement("div");
       grid.className = "wz-tl-editor-buttons";
-      const btn = (label2, fn, opts = {}) => {
+      const btn = (label3, fn, opts = {}) => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "wz-tl-btn";
-        b.textContent = label2;
+        b.textContent = label3;
         if (opts.disabled) b.disabled = true;
         b.addEventListener("click", () => {
           commitName();
@@ -26882,12 +27004,12 @@ Version: v${version}`;
         const row2 = document.createElement("div");
         row2.className = "wz-tl-row";
         row2.dataset.tierId = tier.id;
-        const label2 = document.createElement("div");
-        label2.className = "wz-tl-row-label";
-        label2.style.background = tier.color;
-        label2.textContent = tier.label;
-        label2.title = "Click to edit this tier";
-        label2.addEventListener("click", () => openEditor(tier.id, row2));
+        const label3 = document.createElement("div");
+        label3.className = "wz-tl-row-label";
+        label3.style.background = tier.color;
+        label3.textContent = tier.label;
+        label3.title = "Click to edit this tier";
+        label3.addEventListener("click", () => openEditor(tier.id, row2));
         const items = document.createElement("div");
         items.className = "wz-tl-row-items";
         tier.items.forEach((key3) => items.appendChild(buildTile(key3)));
@@ -26909,7 +27031,7 @@ Version: v${version}`;
         down.title = "Move tier down";
         down.addEventListener("click", () => moveTier(tier.id, 1));
         tools.append(up, gear, down);
-        row2.append(label2, items, tools);
+        row2.append(label3, items, tools);
         container.appendChild(row2);
       });
       const add2 = document.createElement("button");
@@ -26972,12 +27094,12 @@ Version: v${version}`;
     filters.className = "wz-tl-filters";
     const tabs = document.createElement("div");
     tabs.className = "wz-tl-type-tabs";
-    const tabButtons = TYPES.map(([value, label2]) => {
+    const tabButtons = TYPES.map(([value, label3]) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "wz-tl-type-tab";
       b.dataset.type = value;
-      b.textContent = label2;
+      b.textContent = label3;
       b.addEventListener("click", () => setType(value), { signal });
       tabs.appendChild(b);
       return b;
@@ -28089,11 +28211,11 @@ Version: v${version}`;
       tagsFor: isPluginEnabled("cardTags") ? (id) => tagObjectsForCard(id).map((t2) => t2.name) : null
     };
   }
-  function headerButton(label2, title) {
+  function headerButton(label3, title) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "wz-tl-btn";
-    b.textContent = label2;
+    b.textContent = label3;
     b.title = title;
     return b;
   }
@@ -28173,8 +28295,8 @@ Version: v${version}`;
       });
       const actions = document.createElement("div");
       actions.className = "wz-tl-menu-actions";
-      const act = (label2, title, fn) => {
-        const b = headerButton(label2, title);
+      const act = (label3, title, fn) => {
+        const b = headerButton(label3, title);
         b.addEventListener("click", fn);
         actions.appendChild(b);
         return b;
@@ -28274,13 +28396,13 @@ Version: v${version}`;
       const textId = tile2.dataset.key.slice(5);
       const current = getTextLabel(textId);
       if (current === null) return;
-      const label2 = tile2.querySelector(".wz-tl-tile-name");
+      const label3 = tile2.querySelector(".wz-tl-tile-name");
       const input = document.createElement("input");
       input.type = "text";
       input.maxLength = MAX_TEXT;
       input.value = current;
-      label2.textContent = "";
-      label2.appendChild(input);
+      label3.textContent = "";
+      label3.appendChild(input);
       input.focus();
       input.select();
       let done = false;
@@ -28538,12 +28660,12 @@ Version: v${version}`;
     const top = footer ? footer.getBoundingClientRect().top : NaN;
     return { w, h: top > h2 / 2 && top < h2 ? Math.floor(top) : h2 };
   }
-  function headerButton2(action, label2, title) {
+  function headerButton2(action, label3, title) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "wz-cm-btn";
     b.dataset.action = action;
-    b.textContent = label2;
+    b.textContent = label3;
     b.title = title;
     return b;
   }
@@ -28747,8 +28869,8 @@ Version: v${version}`;
   };
   var DEFAULT_EDITOR = "feildmaster";
   var EDITOR_LABELS = Object.values(EDITORS).map((e) => e.label);
-  function editorForLabel(label2) {
-    return Object.keys(EDITORS).find((k) => EDITORS[k].label === label2) || DEFAULT_EDITOR;
+  function editorForLabel(label3) {
+    return Object.keys(EDITORS).find((k) => EDITORS[k].label === label3) || DEFAULT_EDITOR;
   }
   var FRAME_MESSAGE = "wizascript-card-maker";
 
@@ -28771,8 +28893,8 @@ Version: v${version}`;
     return el9;
   }
   var esc2 = (s) => String(s != null ? s : "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  function button2(label2, onclick, { title, primary: primary2, cls } = {}) {
-    return h("button", { type: "button", class: `wz-cm-btn${primary2 ? " wz-gl-primary" : ""}${cls ? " " + cls : ""}`, title, onclick }, label2);
+  function button2(label3, onclick, { title, primary: primary2, cls } = {}) {
+    return h("button", { type: "button", class: `wz-cm-btn${primary2 ? " wz-gl-primary" : ""}${cls ? " " + cls : ""}`, title, onclick }, label3);
   }
 
   // packages/deltacards/uc-artifacts.js
@@ -29183,6 +29305,12 @@ Version: v${version}`;
         }
         return null;
       };
+      const tribe = (s) => {
+        if (all.tribeCodes) {
+          for (const x of forms(s)) if (all.tribeCodes.has(x)) return `TRIBE:${all.tribeCodes.get(x)}|1`;
+        }
+        return null;
+      };
       const one3 = (p, inside) => {
         switch (p.t) {
           case "text":
@@ -29204,11 +29332,11 @@ Version: v${version}`;
           }
           case "under": {
             const plain2 = p.in.map((x) => x.s || "").join("");
-            const c = ownKeyword.has(nameKey(plain2)) ? `KW:${keywordCode(plain2)}` : thing(plain2);
+            const c = ownKeyword.has(nameKey(plain2)) ? `KW:${keywordCode(plain2)}` : thing(plain2) || tribe(plain2);
             return c ? say2(c, plain2) : style("underlined", write5(p.in, true));
           }
           case "word": {
-            if (p.kind === "tribe") return p.key && known(`tribe-${p.key.toLowerCase().replace(/_/g, "-")}`) ? say2(`TRIBE:${p.key}|${p.many ? 2 : 1}`, p.s) : line(p.s);
+            if (p.kind === "tribe") return p.key && known(`tribe-${p.key.toLowerCase().replace(/_/g, "-")}`) ? say2(`TRIBE:${p.key}|${p.many ? 2 : 1}`, p.s) : tribe(p.s) ? say2(tribe(p.s), p.s) : line(p.s);
             if (p.own || /^WZ_/.test(p.key || "")) {
               if (ownKeyword.has(nameKey(p.own))) return say2(`KW:${keywordCode(p.own)}`, p.s);
               if (p.code) return p.code;
@@ -30024,7 +30152,7 @@ Version: v${version}`;
     const win2 = el2("div", { className: "wz-th-win", title: "Drag to move, or drag an edge" }, el2("i", { className: "l" }), el2("i", { className: "r" }));
     const head = el2("div", { className: "wz-th-head" });
     const wave = el2("div", { className: "wz-th-wave" }, canvas, win2, head);
-    const num = (id, label2) => el2("input", { id, type: "number", step: "0.1", min: "0", ariaLabel: label2 });
+    const num = (id, label3) => el2("input", { id, type: "number", step: "0.1", min: "0", ariaLabel: label3 });
     const from2 = num("wz-th-from", "Start in seconds"), size = num("wz-th-len", "Length in seconds");
     const said2 = el2("span", { className: "note" });
     const play = el2("button", { id: "wz-th-play", textContent: "\u25B6 Listen" });
@@ -31814,7 +31942,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         for (const w of grid.querySelectorAll(".wz-gl-wide")) w.parentElement.classList.add("wide");
       });
     }
-    const label2 = () => picturesShown(room) ? "Hide pictures" : "Show pictures";
+    const label3 = () => picturesShown(room) ? "Hide pictures" : "Show pictures";
     async function load4(again = 0) {
       try {
         art = picturesShown(room) ? await getPictures(room, token2) : /* @__PURE__ */ new Map();
@@ -31825,10 +31953,10 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       if (!art.size && open && picturesShown(room) && again < 4) setTimeout(() => load4(again + 1), 1500);
     }
     const buttons2 = [{ label: W2.jQuery.i18n("dialog-ok") || "Ok", cssClass: "btn-primary", action: (d) => d.close() }];
-    if (hasPictures) buttons2.unshift({ id: "wz-duel-pics", label: label2(), title: "Nobody has reviewed these pictures", cssClass: "btn-primary", action: async () => {
+    if (hasPictures) buttons2.unshift({ id: "wz-duel-pics", label: label3(), title: "Nobody has reviewed these pictures", cssClass: "btn-primary", action: async () => {
       showPictures(room, !picturesShown(room));
       const b = document.getElementById("wz-duel-pics");
-      if (b) b.textContent = label2();
+      if (b) b.textContent = label3();
       await load4();
     } });
     const dialog3 = W2.BootstrapDialog.show({ title: `${name}'s own cards`, size: W2.BootstrapDialog.SIZE_WIDE, message: () => W2.jQuery(box2), onhidden: () => {
@@ -32982,7 +33110,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
   }
   function filterButtons(ctx) {
     const { state: state4 } = ctx;
-    const toggle = (key3, label2, title) => h("button", {
+    const toggle = (key3, label3, title) => h("button", {
       type: "button",
       class: `wz-gl-filter${state4[key3] ? " on" : ""}`,
       title,
@@ -32992,7 +33120,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         state4.page = 0;
         ctx.rerender();
       }
-    }, h("span", { class: "box", text: state4[key3] ? "\u2713" : "" }), label2);
+    }, h("span", { class: "box", text: state4[key3] ? "\u2713" : "" }), label3);
     let timer2 = null;
     const go = () => {
       var _a;
@@ -33053,8 +33181,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
     };
     return h("div", { class: "wz-gl-seg" }, pill, LISTS.map(([k, l]) => h("button", { type: "button", class: k === state4.list ? "on" : "", text: l, onclick: () => go(k) })));
   }
-  function removeButton(ctx, e, { label: label2 = "\u2715", confirm = "Remove?", title = "Remove from the gallery (reviewer)", run = ctx.onRemove } = {}) {
-    const b = h("button", { type: "button", class: "wz-gl-remove", title, text: label2 });
+  function removeButton(ctx, e, { label: label3 = "\u2715", confirm = "Remove?", title = "Remove from the gallery (reviewer)", run = ctx.onRemove } = {}) {
+    const b = h("button", { type: "button", class: "wz-gl-remove", title, text: label3 });
     let armed = null;
     b.addEventListener("click", () => {
       if (!armed) {
@@ -33063,7 +33191,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
         armed = setTimeout(() => {
           armed = null;
           b.classList.remove("armed");
-          b.textContent = label2;
+          b.textContent = label3;
         }, 3e3);
         return;
       }
@@ -33454,8 +33582,8 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       return h("div", { class: "wz-gl-cv wz-gl-cvp" }, nav(cur, archived), body);
     }
     function enterButton(c, s, big) {
-      const label2 = !ctx.acct.account ? "Link your account to enter" : s && !s.left ? "No entries left" : "Enter cards";
-      const b = button2(label2, () => ctx.startEntry(c.id), { primary: true, cls: big ? "wz-gl-big" : "", title: "Pick cards in Submit and upload them to this contest" });
+      const label3 = !ctx.acct.account ? "Link your account to enter" : s && !s.left ? "No entries left" : "Enter cards";
+      const b = button2(label3, () => ctx.startEntry(c.id), { primary: true, cls: big ? "wz-gl-big" : "", title: "Pick cards in Submit and upload them to this contest" });
       b.disabled = !ctx.acct.account || !s || !s.left;
       return b;
     }
@@ -34366,7 +34494,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
           ));
         });
       }
-      const pick = (v, label2) => button2(label2, () => {
+      const pick = (v, label3) => button2(label3, () => {
         st.show = v;
         ctx.render();
       }, { primary: st.show === v, cls: "wz-gl-small" });
@@ -34504,7 +34632,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       };
       function card(c, i) {
         const all = mine3(e.id, i), live = all.find((t2) => t2.status === "approved"), wait = all.find((t2) => t2.status === "pending"), no = !wait && all.find((t2) => t2.status === "rejected");
-        const drop = (t2, label2, title) => button2(label2, () => run("Removing\u2026", () => themeDelete(t2.id)), { title });
+        const drop = (t2, label3, title) => button2(label3, () => run("Removing\u2026", () => themeDelete(t2.id)), { title });
         return h(
           "div",
           { class: "card" },
@@ -35358,7 +35486,7 @@ span.${s.key}, a.${s.key}, .cardName.${s.key} > div { background: ${half(s.color
       ctx.say(!on2 ? `${name || cards2(list3.length)} ${one3 ? "is" : "are"} off your Blacklist.` : `${name || cards2(list3.length)} ${one3 ? "is" : "are"} on your Blacklist: not in your decks, and random effects don't make ${one3 ? "it" : "them"}.${decks ? ` ${decks === 1 ? "One of your decks has" : `${decks} of your decks have`} ${one3 ? "it" : "some of them"}.` : ""}`);
       ctx.render();
     }
-    const toggle = (list3, on2, name, label2, title) => h("button", { type: "button", class: `wz-gl-black${on2 ? " on" : ""}`, "aria-pressed": on2 ? "true" : "false", text: label2, title, onclick: () => put2(list3, !on2, name) });
+    const toggle = (list3, on2, name, label3, title) => h("button", { type: "button", class: `wz-gl-black${on2 ? " on" : ""}`, "aria-pressed": on2 ? "true" : "false", text: label3, title, onclick: () => put2(list3, !on2, name) });
     function card(e, n, node) {
       if (!ctx.on) return node;
       load4();
@@ -36483,7 +36611,7 @@ ${NOTES_CSS}
       if (!isOpen) return h("div", { class: "wz-gl-ctx" }, head);
       const items = list3.map((o) => {
         const shown2 = o.status === "approved" && o.parts ? withArt2(o) : o;
-        const label2 = o.status === "deleted" ? `deleted by them (${CTX_WAS[o.deletedFrom] || "earlier"})` : CTX_LABEL[o.status] || o.status;
+        const label3 = o.status === "deleted" ? `deleted by them (${CTX_WAS[o.deletedFrom] || "earlier"})` : CTX_LABEL[o.status] || o.status;
         const info = { author: o.author, days: daysAgo2(o.postedAt), status: o.status === "rejected" ? "rejected" : "approved", reason: o.reason };
         return h(
           "div",
@@ -36492,7 +36620,7 @@ ${NOTES_CSS}
             "div",
             { class: "wz-gl-ctxmeta" },
             h("b", { text: o.title || "(no name)" }),
-            h("span", { class: "dim", text: ` \xB7 ${label2}${o.reason ? `: ${o.reason}` : ""} \xB7 #${o.id}${o.author !== d.author ? ` \xB7 ${o.author}` : ""}` })
+            h("span", { class: "dim", text: ` \xB7 ${label3}${o.reason ? `: ${o.reason}` : ""} \xB7 #${o.id}${o.author !== d.author ? ` \xB7 ${o.author}` : ""}` })
           ),
           shown2.parts ? h("div", { class: "wz-gl-revcards" }, shown2.parts.map((x) => hoverable(h("div", { class: "wz-gl-zoom" }, tile(x, shown2.parts)), x, info))) : h("div", { class: "dim", text: "Its cards weren't kept." })
         );
@@ -36528,7 +36656,7 @@ ${NOTES_CSS}
       const menu3 = h(
         "div",
         { class: "wz-gl-rmenu wz-gl-revtabs" },
-        sections.map(([k, label2, n]) => h("button", { type: "button", class: rev.section === k ? "on" : "", onclick: () => openSection(k) }, h("span", { text: label2 }), count(n))),
+        sections.map(([k, label3, n]) => h("button", { type: "button", class: rev.section === k ? "on" : "", onclick: () => openSection(k) }, h("span", { text: label3 }), count(n))),
         h("div", { class: "who wz-gl-rwho", text: who }),
         realRole() === "owner" ? h("div", { class: "who" }, viewAsControl()) : null
       );
@@ -36673,7 +36801,7 @@ ${NOTES_CSS}
         render3();
         loadLog();
       };
-      const filters = owner ? h("span", { class: "wz-gl-sizes" }, [["", "All"], ["decisions", "Decisions"], ["scores", "Judge scores"]].map(([k, label2]) => button2(label2, () => pick(k), { cls: (rev.logOnly || "") === k ? "wz-gl-on" : "", title: k === "scores" ? "Every score judges gave (only you see these)" : "" }))) : null;
+      const filters = owner ? h("span", { class: "wz-gl-sizes" }, [["", "All"], ["decisions", "Decisions"], ["scores", "Judge scores"]].map(([k, label3]) => button2(label3, () => pick(k), { cls: (rev.logOnly || "") === k ? "wz-gl-on" : "", title: k === "scores" ? "Every score judges gave (only you see these)" : "" }))) : null;
       const head = h("div", { class: "wz-gl-bar" }, h("b", { text: "Recent review actions" }), filters, h("span", { class: "wz-gl-grow" }), button2("\u21BB Refresh", loadLog));
       const note = owner ? h("p", { class: "wz-gl-note", text: "You can undo approvals, rejections, removals and judge scores: only the latest one for each post, and not after its author deleted it." }) : null;
       if (rev.sectionError) return h("div", {}, head, h("div", { class: "wz-gl-issues", text: rev.sectionError }));
@@ -36841,10 +36969,10 @@ ${NOTES_CSS}
     function switchesView() {
       if (rev.sectionError) return h("div", { class: "wz-gl-issues", text: rev.sectionError });
       if (!rev.pause) return h("p", { class: "wz-gl-note", text: "Loading\u2026" });
-      const row2 = (k, label2, what) => {
+      const row2 = (k, label3, what) => {
         const on2 = !!rev.pause[k];
         const armed = rev.pauseArmed === k;
-        const b = button2(rev.pausing ? "\u2026" : on2 ? `Turn ${label2} back on` : armed ? `Tap again to pause ${label2}` : `Pause ${label2}`, () => {
+        const b = button2(rev.pausing ? "\u2026" : on2 ? `Turn ${label3} back on` : armed ? `Tap again to pause ${label3}` : `Pause ${label3}`, () => {
           if (on2) return setPause({ [k]: false });
           if (!armed) {
             rev.pauseArmed = k;
@@ -36870,7 +36998,7 @@ ${NOTES_CSS}
         return h(
           "div",
           { class: "wz-gl-rev", style: { padding: "10px" } },
-          h("div", {}, h("b", { text: label2 }), " ", h("span", { class: on2 ? "red" : "green", style: { color: on2 ? "#f77" : "#7f7" }, text: on2 ? "PAUSED" : "running" })),
+          h("div", {}, h("b", { text: label3 }), " ", h("span", { class: on2 ? "red" : "green", style: { color: on2 ? "#f77" : "#7f7" }, text: on2 ? "PAUSED" : "running" })),
           h("div", { class: "dim", text: what }),
           h("div", { style: { marginTop: "6px" } }, b)
         );
@@ -37196,7 +37324,7 @@ ${NOTES_CSS}
         "span",
         { class: "wz-gl-sizes", title: "Card size" },
         h("small", { text: "Size ", style: { opacity: ".7" } }),
-        SIZES.map(([key3, label2, , title]) => button2(label2, () => {
+        SIZES.map(([key3, label3, , title]) => button2(label3, () => {
           draft2.cardSize = key3;
           browse.page = 0;
           saveDraft();
@@ -37966,11 +38094,11 @@ ${NOTES_CSS}
   function mountGalleryNav({ win: win2, gallery }) {
     injectStyle3();
     const header = win2.root.querySelector(".wz-cm-header");
-    const seg = h("div", { class: "wz-gn-seg" }, VIEWS.map(([v, label2, icon3]) => h(
+    const seg = h("div", { class: "wz-gn-seg" }, VIEWS.map(([v, label3, icon3]) => h(
       "button",
-      { type: "button", "data-view": v, title: v === "editor" ? "Back to the editor" : v === "review" ? "Uploads waiting for your review, and contest judging" : v === "contest" ? "Card Gallery: contests (the running one, and past results)" : `Card Gallery: ${label2}`, onclick: () => gallery.setView(v) },
+      { type: "button", "data-view": v, title: v === "editor" ? "Back to the editor" : v === "review" ? "Uploads waiting for your review, and contest judging" : v === "contest" ? "Card Gallery: contests (the running one, and past results)" : `Card Gallery: ${label3}`, onclick: () => gallery.setView(v) },
       h("span", { class: "ic", text: icon3 }),
-      h("span", { text: label2 }),
+      h("span", { text: label3 }),
       v === "review" ? h("span", { class: "count" }) : null
     )));
     header.insertBefore(seg, header.querySelector(".wz-cm-grip"));
@@ -38662,8 +38790,8 @@ ${NOTES_CSS}
   ];
   var DEFAULT_FREQUENCY = "Normal";
   var EVERY_TIME = { label: "Every time", odds: 0, budget: Infinity, gap: 0 };
-  function frequency(label2) {
-    return FREQUENCIES.find((f) => f.label === label2) || FREQUENCIES.find((f) => f.label === DEFAULT_FREQUENCY);
+  function frequency(label3) {
+    return FREQUENCIES.find((f) => f.label === label3) || FREQUENCIES.find((f) => f.label === DEFAULT_FREQUENCY);
   }
   function parse(v) {
     if (typeof v !== "string") return v;
@@ -39462,10 +39590,10 @@ ${NOTES_CSS}
     const icon3 = document.createElement("span");
     icon3.className = "us-profile-icon";
     icon3.textContent = "\u2694";
-    const label2 = document.createElement("span");
-    label2.className = "us-profile-label";
-    label2.textContent = "Challenge";
-    btn.append(icon3, label2);
+    const label3 = document.createElement("span");
+    label3.className = "us-profile-label";
+    label3.textContent = "Challenge";
+    btn.append(icon3, label3);
     const wrap = document.createElement("div");
     wrap.className = "us-profile-button wz-challenge";
     wrap.append(btn);
@@ -40473,10 +40601,10 @@ ${NOTES_CSS}
     const icon3 = document.createElement("span");
     icon3.className = "us-profile-icon glyphicon glyphicon-eye-open green";
     icon3.setAttribute("aria-hidden", "true");
-    const label2 = document.createElement("span");
-    label2.className = "us-profile-label";
-    label2.textContent = (own.querySelector(".us-profile-label") || {}).textContent || "Spectate";
-    a.append(icon3, label2);
+    const label3 = document.createElement("span");
+    label3.className = "us-profile-label";
+    label3.textContent = (own.querySelector(".us-profile-label") || {}).textContent || "Spectate";
+    a.append(icon3, label3);
     item2.append(a);
     own.after(item2);
   }
@@ -40848,13 +40976,103 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       input.style.display = "none";
       const row2 = input.closest(".flex-start");
       if (!row2) return;
-      const label2 = row2.querySelector("label");
-      if (label2) label2.style.display = "none";
+      const label3 = row2.querySelector("label");
+      if (label3) label3.style.display = "none";
       row2.style.display = "block";
       const box2 = el5("div", { class: "wz-boss" });
       row2.appendChild(box2);
       buildPicker(box2);
     });
+  }
+
+  // packages/deltacards/tribes.js
+  var TRIBE = /^WZT[0-9A-F]{8}$/;
+  var label2 = (name) => cleanName(name, 24).replace(/[|$[\]\\]/g, "").trim();
+  function hash2(s) {
+    let h2 = 2166136261;
+    for (const c of s) {
+      h2 ^= c.codePointAt(0);
+      h2 = Math.imul(h2, 16777619) >>> 0;
+    }
+    return h2.toString(16).toUpperCase().padStart(8, "0");
+  }
+  function readTribes(list3) {
+    const out = /* @__PURE__ */ new Map();
+    for (const t2 of (Array.isArray(list3) ? list3 : []).slice(0, 8)) {
+      if (!t2) continue;
+      const name = label2(t2.name);
+      const icon3 = isIcon(t2.icon) ? t2.icon : null;
+      if (!name && !icon3) continue;
+      const code = `WZT${hash2(name ? nameKey(name) : icon3)}`;
+      if (!out.has(code)) out.set(code, { code, name, icon: icon3 });
+    }
+    return [...out.values()];
+  }
+  function loadTribeTexts(W2, tribes) {
+    const $2 = W2.jQuery;
+    if (!$2 || !$2.i18n || !tribes.length) return;
+    const texts2 = Object.fromEntries(tribes.map((t2) => [`tribe-${t2.code.toLowerCase()}`, t2.name ? `{{PLURAL:$1|${t2.name}|${/s$/i.test(t2.name) ? t2.name : `${t2.name}s`}}}` : "Custom tribe"]));
+    $2.i18n().load(Object.fromEntries([...new Set(["en", $2.i18n().locale].filter(Boolean))].map((l) => [l, texts2])));
+  }
+  var tribeCodes = (tribes) => new Map(tribes.filter((t2) => t2.name).map((t2) => [nameKey(t2.name), t2.code]));
+  function addTribeIcons(box2, tribes) {
+    if (!box2 || box2.querySelector(".wz-tribe")) return;
+    let at2 = box2.querySelectorAll(".tribe").length;
+    for (const t2 of tribes) {
+      if (!t2.icon) continue;
+      const img = box2.ownerDocument.createElement("img");
+      img.className = "tribe helpPointer wz-tribe";
+      img.style.right = `${20 * at2++}px`;
+      if (t2.name) {
+        img.alt = t2.name;
+        img.title = t2.name;
+      }
+      img.setAttribute("oncontextmenu", `showTribeCards('${t2.code}'); return false;`);
+      img.src = t2.icon;
+      box2.append(img);
+    }
+  }
+  function hookTribes(W2, { of, more = () => [] }) {
+    const hook = () => {
+      const power = W2.setInfoPowers;
+      const show2 = W2.showTribeCards;
+      if (typeof show2 !== "function" || !Array.isArray(W2.allCards)) return false;
+      if (show2.__wz) return true;
+      if (typeof power === "function") W2.setInfoPowers = function(box2, card, ...a) {
+        const plain2 = card && (card.tribes || []).some((t2) => TRIBE.test(t2)) ? { ...card, tribes: card.tribes.filter((t2) => !TRIBE.test(t2)) } : card;
+        const out = power.call(this, box2, plain2, ...a);
+        try {
+          const own = card ? of(card) : [];
+          if (own.length) addTribeIcons((box2.jquery ? box2[0] : box2).querySelector(".cardTribes"), own);
+        } catch (e) {
+        }
+        return out;
+      };
+      W2.showTribeCards = function(tribe, ...a) {
+        const all = W2.allCards;
+        if (!Array.isArray(all) || !all.length) return show2.call(this, tribe, ...a);
+        const has = (c) => !!c && ((c.tribes || []).includes(tribe) || TRIBE.test(tribe) && of(c).some((t2) => t2.code === tribe));
+        const id = (c) => c.fixedId || c.id;
+        const there = new Set(all.map((c) => c && id(c)));
+        const ours = more().filter((c) => has(c) && !there.has(id(c)));
+        if (!ours.length && !TRIBE.test(tribe)) return show2.call(this, tribe, ...a);
+        const list3 = [...all.filter(has), ...ours].map((c) => (c.tribes || []).includes(tribe) ? c : { ...c, tribes: [...c.tribes || [], tribe] }).sort((x, y) => x.cost - y.cost);
+        W2.allCards = list3;
+        try {
+          return show2.call(this, tribe, ...a);
+        } finally {
+          W2.allCards = all;
+        }
+      };
+      W2.showTribeCards.__wz = true;
+      return true;
+    };
+    if (!hook()) {
+      const t2 = setInterval(() => {
+        if (hook()) clearInterval(t2);
+      }, 200);
+      setTimeout(() => clearInterval(t2), 6e4);
+    }
   }
 
   // packages/deltacards/decks/codes.js
@@ -41037,7 +41255,6 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       #wzdc-arts { float: right; margin-top: 4px; }
       .btn-storage.wzdc-slot { margin-top: 5px; margin-right: 6px; width: 30px; padding: 5px 0; }
       #wzdc-win ul { margin: 8px 0; padding-left: 20px; max-height: 40vh; overflow: auto; } #wzdc-win img.pic { display: block; margin: 0 auto; max-width: 100%; max-height: 62vh; } #wzdc-win .err { min-height: 1.4em; margin: 10px 0 0; }
-      .wzdc-tribe { height: 20px; }
       .wzdc-kw { display: inline-block; position: relative; } .wzdc-kw img { width: 20px; height: 20px; } .wzdc-kw b { position: absolute; right: 0; bottom: 0; font-size: 11px; }
       .wzdc-craft .cardQuantity, .wzdc-craft #quantity, .wzdc-craft .quantity { font-size: 0 !important; }
       .wzdc-craft .cardQuantity::after, .wzdc-craft #quantity::after, .wzdc-craft .quantity::after { content: 'CUSTOM'; font-size: 16px; color: #35d0e0; }
@@ -41164,7 +41381,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
           ownerId: 0,
           target: null,
           frameSkinName: "undertale",
-          tribes: [...d.tribes || [], ...(d.wzCustomTribes || []).map((t2, i) => `WZCT${i}_`)],
+          tribes: d.tribes || [],
           statuses: statusesOf(d, r.implementation),
           quantity: MAX_COPIES[d.rarity || "COMMON"] || 1,
           wzCustom: r.contentId,
@@ -41200,7 +41417,9 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       for (const k of Object.keys(tr2)) tr2[k] = noDollar(tr2[k]);
       S.tr = tr2;
       loadTexts();
-      const format = cardTextFormatter(W2, { cards: S.cards, artifacts: S.artifacts, keywords: [...words5.keywords], tribes: [...words5.tribes], switchSoul: (S.souls.find((s) => s.pool && s.name === "SWITCH") || {}).key });
+      const tribes = [...new Map(S.cards.flatMap(tribesOf).map((t2) => [t2.code, t2])).values()];
+      loadTribeTexts(W2, tribes);
+      const format = cardTextFormatter(W2, { cards: S.cards, artifacts: S.artifacts, keywords: [...words5.keywords], tribes: [...words5.tribes], tribeCodes: tribeCodes(tribes), switchSoul: (S.souls.find((s) => s.pool && s.name === "SWITCH") || {}).key });
       for (const [k, text, post2] of texts2) tr2[k] = format(text, post2) || EMPTY;
       loadTexts();
     }
@@ -41222,7 +41441,6 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       } else tr2[k] = t2;
       for (const p of pool.cards) {
         if (S.byId.has(p.id) || !show2(p, p.rarity === "TOKEN")) continue;
-        const own = (p.ownTribes || []).slice(0, 4).filter((t2) => t2 && isIcon(t2.icon)).map((t2) => ({ name: cleanName(t2.name, 24), icon: t2.icon }));
         const image2 = MARK + p.id;
         S.art.set(image2, poolPicture(got2.index, p.art));
         const attack = p.attack;
@@ -41243,7 +41461,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
           ownerId: 0,
           target: null,
           frameSkinName: "undertale",
-          tribes: [...p.tribes || [], ...own.map((t2, i) => `WZCT${i}_`)],
+          tribes: p.tribes || [],
           statuses: p.statuses || [],
           quantity: MAX_COPIES[p.rarity] || 1,
           wzPool: true,
@@ -41256,7 +41474,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
           c.attack = c.originalAttack = attack;
           c.hp = c.maxHp = c.originalHp = hp;
         }
-        Object.defineProperty(c, "wzDef", { value: { wzAuthor: p.author, wzCustomTribes: own }, enumerable: false });
+        Object.defineProperty(c, "wzDef", { value: { wzAuthor: p.author, wzCustomTribes: p.ownTribes }, enumerable: false });
         S.cards.push(c);
         S.byId.set(p.id, c);
         tr2[`card-name-${p.id}`] = esc5(p.name);
@@ -41334,6 +41552,10 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       }
       return hit;
     }
+    const tribesOf = (c) => {
+      const x = c && S.byId.get(Number(c.id));
+      return x && x.wzDef ? x.wzTribes = x.wzTribes || readTribes(x.wzDef.wzCustomTribes) : [];
+    };
     function dressCard(c) {
       c.dataset.wzdc = "1";
       const card = S.byId.get(Number(c.id));
@@ -41359,9 +41581,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
         nm.title = card.wzSouls.map(soulName2).join(" + ");
       }
       const tribes = c.querySelector(".cardTribes");
-      (d.wzCustomTribes || []).forEach((t2, i) => {
-        if (!swapMarked(c, `WZCT${i}_`, t2.icon, t2.name) && tribes) tribes.append(el9("img", { src: t2.icon || BLANK, alt: t2.name, title: t2.name, className: "wzdc-tribe" }));
-      });
+      addTribeIcons(tribes, tribesOf(card));
       const powers = c.querySelector(".cardStatus");
       for (const k of d.wzKeywords || []) if (!swapMarked(c, "WZKW_" + slug2(k.name), k.icon, k.name) && powers) powers.append(el9("span", { className: "wzdc-kw", title: k.name }, el9("img", { src: k.icon || BLANK, alt: k.name }), k.x != null ? el9("b", { textContent: k.x }) : null));
     }
@@ -41427,6 +41647,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       };
     }
     function wrapCards() {
+      hookTribes(W2, { of: tribesOf, more: () => S.cards.filter((c) => !c.wzBlack) });
       const get3 = W2.getCard;
       if (typeof get3 === "function") W2.getCard = function(id, ...a) {
         return isCustom(id) ? JSON.parse(JSON.stringify(S.byId.get(Number(id)))) : get3.call(this, id, ...a);
@@ -41975,7 +42196,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
         title,
         message: () => W2.jQuery(box2),
         size: wide ? W2.BootstrapDialog.SIZE_WIDE : W2.BootstrapDialog.SIZE_NORMAL,
-        buttons: buttons2.map(([label2, action, main]) => ({ label: label2, cssClass: main || "btn-primary", action: (d) => action(d) })),
+        buttons: buttons2.map(([label3, action, main]) => ({ label: label3, cssClass: main || "btn-primary", action: (d) => action(d) })),
         onshown: (d) => setTimeout(() => {
           const m = d.getModal()[0];
           const f = box2.querySelector("input:not([type=file])") || m;
@@ -42490,7 +42711,7 @@ ${html2.replace(/<[^>]+>/g, "")}`);
       return true;
     }
     async function report() {
-      const parts = [`Wizascript ${"1.10.0"} Deltacards Decks \xB7 ${location.pathname} \xB7 ${navigator.userAgent}`, `state ${JSON.stringify({ cards: S.cards.length, artifacts: S.artifacts.length, filter: S.filter, deck: S.deck, us: !!W2.underscript, pretty: !!W2.prettycards })}`];
+      const parts = [`Wizascript ${"1.10.1"} Deltacards Decks \xB7 ${location.pathname} \xB7 ${navigator.userAgent}`, `state ${JSON.stringify({ cards: S.cards.length, artifacts: S.artifacts.length, filter: S.filter, deck: S.deck, us: !!W2.underscript, pretty: !!W2.prettycards })}`];
       for (const s of doc.querySelectorAll("script[src]")) {
         const u = new URL(s.src, location.href);
         if (u.origin !== location.origin) continue;
@@ -42775,10 +42996,10 @@ ${main.outerHTML.slice(0, 6e4)}`);
       if (c) node.style.setProperty("color", c, "important");
     };
     const colors = /* @__PURE__ */ new Map();
-    const group = (label2, items) => {
+    const group = (label3, items) => {
       if (!items.length) return;
       const g = document.createElement("optgroup");
-      g.label = label2;
+      g.label = label3;
       color(g, "#fff");
       for (const [v, t2, soul, own, off] of items) {
         const o = document.createElement("option");
@@ -42898,7 +43119,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     const edits = JSON.stringify(poolEdits(view2, asPosted(view2, index)));
     let h2 = 0;
     for (const c of edits === "{}" ? "" : edits) h2 = Math.imul(h2, 31) + c.charCodeAt(0) >>> 0;
-    return ["a6fd5ab9d696", engine.id, view2.built || 0, h2].join(".");
+    return ["25d7fcd1f5d9", engine.id, view2.built || 0, h2].join(".");
   }
   async function deckMark(W2, refText) {
     const ref = parseRef(refText);
@@ -43143,7 +43364,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
     lobby.addEventListener("click", (ev) => {
       if (ev.target.closest && ev.target.closest(".btn, button, input[type=button]") && ws2 && ws2.readyState === 1) ws2.send("list");
     });
-    const primary2 = (label2, action, id) => ({ id, label: label2, cssClass: "btn-primary", action });
+    const primary2 = (label3, action, id) => ({ id, label: label3, cssClass: "btn-primary", action });
     const info = (text) => W2.BootstrapDialog.show({ title: t2("dialog-information", "Information"), message: text, buttons: [primary2(t2("dialog-ok", "Ok"), (d) => d.close())] });
     const FIELD2 = "background-color:#000;color:#fff";
     const checkbox = (id, on2) => {
@@ -43272,8 +43493,8 @@ ${main.outerHTML.slice(0, 6e4)}`);
     function enter(room, token2, seat, deck) {
       noteFriends(W2);
       getReady(true);
-      const line = (label2, ...x) => el6("p", {}, `${label2} : `, ...x);
-      const btn = (id, label2) => el6("button", { type: "button", id, class: "btn btn-primary", style: "margin-right:8px" }, label2);
+      const line = (label3, ...x) => el6("p", {}, `${label3} : `, ...x);
+      const btn = (id, label3) => el6("button", { type: "button", id, class: "btn btn-primary", style: "margin-right:8px" }, label3);
       const ui = { name: el6("span", { class: "gameName" }), alt: el6("span"), watch: el6("span"), boss: el6("p", { style: "display:none" }), opp: el6("span", { class: "opponent" }), cards: el6("p", { style: "display:none" }), note: el6("p", { id: "wz-duel-note", style: "color:#aaa;min-height:1.4em" }) };
       const start = btn("wz-duel-start", t2("lobby-start-game", "Start game"));
       const ready3 = btn("wz-duel-ready", "Ready");
@@ -43742,9 +43963,9 @@ ${main.outerHTML.slice(0, 6e4)}`);
           else setTimeout(connect2, WAITS3[Math.min(tries2++, WAITS3.length - 1)]);
         }
         async function lookAgain() {
-          if (Date.now() - rec.looked < LOOK && rec.code === "a6fd5ab9d696") return;
+          if (Date.now() - rec.looked < LOOK && rec.code === "25d7fcd1f5d9") return;
           rec.looked = Date.now();
-          rec.code = "a6fd5ab9d696";
+          rec.code = "25d7fcd1f5d9";
           keep();
           try {
             const rules = await matchRules(W2, true);
@@ -43753,7 +43974,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
             keep();
             state4.old = false;
             share();
-            send({ t: "rules", rules, version: "1.10.0" });
+            send({ t: "rules", rules, version: "1.10.1" });
           } catch (e) {
           }
         }
@@ -43876,7 +44097,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
       async start(ref, allow) {
         const [{ bundle, keys, blocked, name }, rules, mark] = await Promise.all([searchBundle(W2, ref), matchRules(W2), deckMark(W2, ref)]);
         put("starting", Date.now());
-        const r = await authed("POST", "/v1/duel/search", { bundle, keys, blocked, allow, watch: watchable(), look: myLook(W2), rules, version: "1.10.0" });
+        const r = await authed("POST", "/v1/duel/search", { bundle, keys, blocked, allow, watch: watchable(), look: myLook(W2), rules, version: "1.10.1" });
         rememberDeck2(ref);
         try {
           localStorage.setItem(ALLOW, String(allow));
@@ -43887,7 +44108,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         put("seen", at2);
         put("alive", at2);
         for (const k of ["decks", "changed", "small", "waited"]) put(k, null);
-        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "a6fd5ab9d696" });
+        put("search", { ticket: r.ticket, at: at2, ref, allow, blocked, deck: name, mark, rules, looked: at2, code: "25d7fcd1f5d9" });
         hold();
       },
       again() {
@@ -44296,7 +44517,7 @@ ${main.outerHTML.slice(0, 6e4)}`);
         starting = false;
       }
     }
-    const primary2 = (label2, action, id) => ({ id, label: label2, cssClass: "btn-primary", action });
+    const primary2 = (label3, action, id) => ({ id, label: label3, cssClass: "btn-primary", action });
     const cancel = primary2("Cancel", (d) => d.close());
     let open = null;
     const dialog3 = (box2, buttons2, draw3 = () => {
@@ -53290,7 +53511,7 @@ function wzMakeCardEditor(W, { engine, note, status, lib, ready, openClassic, ma
     } };
     W2.wzDeltacardsEngine = () => findEngine(W2);
     const script = document.createElement("script");
-    script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${"1.10.0"}`)};
+    script.textContent = `window.__wzDcEditorHost = ${JSON.stringify(`wizascript ${"1.10.1"}`)};
 ${dc_editor_default}
 //# sourceURL=wizascript-deltacards-editor.js`;
     (document.head || document.documentElement).appendChild(script);
@@ -53332,8 +53553,8 @@ ${dc_editor_default}
     if (!list3.length) return;
     if (!document.getElementById("wz-faced-css")) document.head.append(h("style", { id: "wz-faced-css", text: CSS9 }));
     const row2 = h("div", { class: "row_", hidden: "" });
-    const label2 = h("button", { type: "button", class: "title", "aria-expanded": "false", text: `Gallery cards you faced (${list3.length})` });
-    const box2 = h("div", { id: "wz-faced" }, label2, row2);
+    const label3 = h("button", { type: "button", class: "title", "aria-expanded": "false", text: `Gallery cards you faced (${list3.length})` });
+    const box2 = h("div", { id: "wz-faced" }, label3, row2);
     const draw2 = () => {
       row2.replaceChildren(...list3.map(one2));
       fitText(row2);
@@ -53357,9 +53578,9 @@ ${dc_editor_default}
       const s = document.scrollingElement;
       if (s.scrollHeight <= s.clientHeight) float();
     };
-    label2.addEventListener("click", () => {
+    label3.addEventListener("click", () => {
       row2.hidden = !row2.hidden;
-      label2.setAttribute("aria-expanded", String(!row2.hidden));
+      label3.setAttribute("aria-expanded", String(!row2.hidden));
       if (row2.hidden) return;
       if (drawn) {
         fit2();
@@ -54685,12 +54906,12 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         const r = meta.get(id);
         return r ? pp ? rate(r[6], r[5]) : rate(r[2], r[1]) : null;
       };
-      const label2 = (f) => {
+      const label3 = (f) => {
         const latest = f.versions[f.versions.length - 1];
         const top = latest.deck.slice().sort((a, b) => b[1] - a[1] || useOf(a[0]) - useOf(b[0])).slice(0, 3).map(([id]) => cardName2(id));
         return top.join(", ");
       };
-      const autoLabel = label2;
+      const autoLabel = label3;
       let html2 = `<div class="uw-hidden">Each game's starting deck is a version; versions that share most of their cards are one deck. Compared with ${e(ctx.NAMES[div] || div)}, this season.</div>`;
       for (const f of fams) {
         const open = !!st.open[f.key];
@@ -55271,7 +55492,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     banner.style.display = preview ? "block" : "none";
     banner.innerHTML = preview ? "<b>Preview with SAMPLE data</b>: not real players or games. To see real numbers and your own stats, turn on <b>Usage Statistics</b> in Wizascript's Plugins list (it asks first)." : "";
     const tabs = win.querySelector(".uw-tabs");
-    tabs.innerHTML = [["COMMUNITY", "Community"], ["MINE", "My Stats"]].map(([k, label2]) => `<button type="button" class="uw-btn${state3.tab === k ? " on" : ""}" data-tab="${k}">${label2}</button>`).join("");
+    tabs.innerHTML = [["COMMUNITY", "Community"], ["MINE", "My Stats"]].map(([k, label3]) => `<button type="button" class="uw-btn${state3.tab === k ? " on" : ""}" data-tab="${k}">${label3}</button>`).join("");
     tabs.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
       state3.tab = b.dataset.tab;
       render2();
@@ -56478,12 +56699,12 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
   function buildRecentColorsRow({ signal, onSelect }) {
     const wrap = document.createElement("div");
     wrap.className = "wizascript-notepad-recent-wrap";
-    const label2 = document.createElement("div");
-    label2.className = "wizascript-notepad-side-label";
-    label2.textContent = "Recent Colors";
+    const label3 = document.createElement("div");
+    label3.className = "wizascript-notepad-side-label";
+    label3.textContent = "Recent Colors";
     const row2 = document.createElement("div");
     row2.className = "wizascript-notepad-recent-colors";
-    wrap.append(label2, row2);
+    wrap.append(label3, row2);
     function render3(colors) {
       row2.innerHTML = "";
       colors.forEach((entry) => {
@@ -57323,7 +57544,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     menu3.appendChild(filterInput);
     const rowsWrap = document.createElement("div");
     Object.assign(rowsWrap.style, { maxHeight: "220px", overflowY: "auto" });
-    function makeRow({ label: label2, onClick, active, secondary, swatch }) {
+    function makeRow({ label: label3, onClick, active, secondary, swatch }) {
       const row2 = document.createElement("div");
       Object.assign(row2.style, {
         display: "flex",
@@ -57349,7 +57570,7 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
         left.appendChild(dot);
       }
       const text = document.createElement("span");
-      text.textContent = (active ? "\u2713 " : "") + label2;
+      text.textContent = (active ? "\u2713 " : "") + label3;
       text.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
       left.appendChild(text);
       row2.appendChild(left);
@@ -58111,9 +58332,9 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     const where = s.section === "Sale" ? "on sale" : `in ${s.section}`;
     return `Last seen ${where}, ${whenText(s.at)}${s.cost != null ? ` \xB7 ${s.cost} UCP` : ""}`;
   }
-  function renderList2(box2, label2) {
+  function renderList2(box2, label3) {
     const pins = getItemList();
-    if (label2) label2.textContent = `Your Wishlist (${pins.length})`;
+    if (label3) label3.textContent = `Your Wishlist (${pins.length})`;
     box2.textContent = "";
     if (!pins.length) {
       const empty = document.createElement("div");
@@ -58156,18 +58377,18 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       el9.style.display = "none";
       const row2 = el9.closest(".flex-start");
       if (!row2) return;
-      const label2 = row2.querySelector("label");
-      if (label2) label2.style.fontWeight = "bold";
+      const label3 = row2.querySelector("label");
+      if (label3) label3.style.fontWeight = "bold";
       const box2 = document.createElement("div");
       box2.className = "wz-wl-list";
       row2.appendChild(box2);
-      renderList2(box2, label2);
+      renderList2(box2, label3);
       const off = onItemsChange(() => {
         if (!box2.isConnected) {
           off();
           return;
         }
-        renderList2(box2, label2);
+        renderList2(box2, label3);
       });
     });
     let checking4 = false;
@@ -58572,8 +58793,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
 
   // packages/misc/card-history/report-codes.js
   var HEAD = `${HEADER}CH`;
-  var encLabel = (label2) => label2 === "today" ? "now" : String(label2).replace(/^</, "-").replace(/[^A-Za-z0-9.?-]/g, "");
-  var decLabel = (label2) => label2 === "now" ? "today" : label2.replace(/^-/, "<");
+  var encLabel = (label3) => label3 === "today" ? "now" : String(label3).replace(/^</, "-").replace(/[^A-Za-z0-9.?-]/g, "");
+  var decLabel = (label3) => label3 === "now" ? "today" : label3.replace(/^-/, "<");
   var token = (r) => `${r.kind === "a" ? `A${r.id}` : r.id}@${encLabel(r.label)}`;
   function buildDate(builtAt) {
     const m = String(builtAt || "").match(/^\d{2}(\d{2})-(\d{2})-(\d{2})/);
@@ -58609,10 +58830,10 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
       const items = rest.trim().split(" ").map((t2) => {
         const at2 = t2.lastIndexOf("@");
         const who = t2.slice(0, at2);
-        const label2 = decLabel(t2.slice(at2 + 1));
+        const label3 = decLabel(t2.slice(at2 + 1));
         const kind = who[0] === "A" ? "a" : "c";
         const id = kind === "a" ? who.slice(1) : who;
-        return { key: `${kind}:${id}:${label2}`, kind, id, label: label2 };
+        return { key: `${kind}:${id}:${label3}`, kind, id, label: label3 };
       });
       out.push({ line, date, items });
       return line;
@@ -58801,8 +59022,8 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     if (text !== void 0) e.textContent = text;
     return e;
   };
-  var button3 = (label2, cls, fn) => {
-    const b = el8("button", `btn ${cls}`, label2);
+  var button3 = (label3, cls, fn) => {
+    const b = el8("button", `btn ${cls}`, label3);
     b.type = "button";
     b.addEventListener("click", fn);
     return b;
@@ -58893,15 +59114,15 @@ tr.wz-empty td { color:#999; text-align:center; font-size:13px; }
     desc.appendChild(inner);
     gameFontSize(inner, 81);
   }
-  function setQuantity(el9, label2, note) {
+  function setQuantity(el9, label3, note) {
     let q = el9.querySelector(".cardQuantity");
     if (!q) {
       q = document.createElement("div");
       q.className = "cardQuantity";
       el9.appendChild(q);
     }
-    q.textContent = label2.text + (note || label2.uncertain ? " *" : "");
-    q.title = label2.title + (note ? `
+    q.textContent = label3.text + (note || label3.uncertain ? " *" : "");
+    q.title = label3.title + (note ? `
 ${note}` : "");
   }
   function tidy3(el9) {
@@ -59089,9 +59310,9 @@ ${note}` : "");
     const tr2 = document.createElement("tr");
     const v = document.createElement("td");
     v.className = "wz-ch-art-ver wz-ch-badge-spot";
-    const label2 = versionLabel(ver.version);
-    v.textContent = label2.text + (ver.note || label2.uncertain ? " *" : "");
-    v.title = label2.title + (ver.note ? `
+    const label3 = versionLabel(ver.version);
+    v.textContent = label3.text + (ver.note || label3.uncertain ? " *" : "");
+    v.title = label3.title + (ver.note ? `
 ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     const r = document.createElement("td");
     r.className = "wz-ch-art-rar";
@@ -59105,7 +59326,7 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     if (target) {
       const d = document.createElement("div");
       d.innerHTML = body;
-      tagNode(tr2, { ...target, label: todayHtml !== void 0 ? "today" : label2.text, shown: `${rarity || "?"}: ${ver.name && norm2(ver.name) !== norm2(todayName) ? `(${ver.name}) ` : ""}${d.textContent.replace(/\s+/g, " ").trim()}`.slice(0, 140) });
+      tagNode(tr2, { ...target, label: todayHtml !== void 0 ? "today" : label3.text, shown: `${rarity || "?"}: ${ver.name && norm2(ver.name) !== norm2(todayName) ? `(${ver.name}) ` : ""}${d.textContent.replace(/\s+/g, " ").trim()}`.slice(0, 140) });
     }
     return tr2;
   }
@@ -59553,9 +59774,9 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         ["\u2423"]
       ]
     };
-    function displayLabel(label2, shift) {
-      if (label2 === "\u2423") return "SPACE";
-      return shift ? label2.toUpperCase() : label2;
+    function displayLabel(label3, shift) {
+      if (label3 === "\u2423") return "SPACE";
+      return shift ? label3.toUpperCase() : label3;
     }
     function keyInfo(ch) {
       if (ch === " ") return { code: "Space", keyCode: 32 };
@@ -59780,10 +60001,10 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         const rowEl = document.createElement("div");
         Object.assign(rowEl.style, { display: "flex", justifyContent: "center", marginBottom: "5px" });
         const keyEls = [];
-        row2.forEach((label2) => {
+        row2.forEach((label3) => {
           const keyEl = document.createElement("div");
-          keyEl.textContent = displayLabel(label2, oskShift);
-          const wide = label2 === "\u2423";
+          keyEl.textContent = displayLabel(label3, oskShift);
+          const wide = label3 === "\u2423";
           Object.assign(keyEl.style, {
             minWidth: wide ? "220px" : "34px",
             height: "34px",
@@ -60058,19 +60279,19 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
         return ra.left - rb.left;
       });
     }
-    function isTabLabelChecked(label2) {
-      const radio = label2 && label2.previousElementSibling;
+    function isTabLabelChecked(label3) {
+      const radio = label3 && label3.previousElementSibling;
       return !!(radio && radio.tagName === "INPUT" && radio.checked);
     }
-    function isFoldLabel(label2) {
-      const content = label2 && label2.nextElementSibling;
+    function isFoldLabel(label3) {
+      const content = label3 && label3.nextElementSibling;
       return !!(content && content.classList.contains("tabContent") && content.classList.contains("nested"));
     }
     function queryActiveTabContent(tabbedRoot) {
       let view2 = tabbedRoot;
       for (let depth = 0; view2 && depth < 5; depth++) {
-        const label2 = Array.from(view2.querySelectorAll(":scope > .tabLabel")).find(isTabLabelChecked);
-        const content = label2 && label2.nextElementSibling;
+        const label3 = Array.from(view2.querySelectorAll(":scope > .tabLabel")).find(isTabLabelChecked);
+        const content = label3 && label3.nextElementSibling;
         if (!content || !content.classList.contains("tabContent")) return null;
         if (!content.classList.contains("nested")) return content;
         view2 = content.querySelector(":scope > .tabbedView");
@@ -60316,12 +60537,12 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
     let activeRows = KEY_PAGES.letters;
     buildGrid(activeRows);
     function renderOskLabels() {
-      activeRows.forEach((row2, r) => row2.forEach((label2, c) => {
-        oskRowEls[r][c].textContent = displayLabel(label2, oskShift);
+      activeRows.forEach((row2, r) => row2.forEach((label3, c) => {
+        oskRowEls[r][c].textContent = displayLabel(label3, oskShift);
       }));
     }
     function updateOskHighlight() {
-      activeRows.forEach((row2, r) => row2.forEach((label2, c) => {
+      activeRows.forEach((row2, r) => row2.forEach((label3, c) => {
         const active = r === oskRow && c === oskCol;
         oskRowEls[r][c].style.border = active ? "2px solid #0f0" : "2px solid transparent";
         oskRowEls[r][c].style.background = active ? "#0a4d0a" : "#232326";
@@ -60416,13 +60637,13 @@ ${ver.note}` : "") + (todayHtml !== void 0 ? "\nToday's version." : "");
       el9.dispatchEvent(new KeyboardEvent("keyup", base));
       scrollFieldToCaret(el9);
     }
-    function pressKey(label2) {
+    function pressKey(label3) {
       if (!oskTarget) return;
-      if (label2 === "\u2423") {
+      if (label3 === "\u2423") {
         typeChar(oskTarget, " ");
         return;
       }
-      const ch = oskShift ? label2.toUpperCase() : label2;
+      const ch = oskShift ? label3.toUpperCase() : label3;
       typeChar(oskTarget, ch);
     }
     let sliderTarget = null;
@@ -61518,7 +61739,7 @@ ${btnLabel(0)} ${focusedIsConfirm ? "confirm" : "toggle swap"}`;
               categoryIndex = keep >= 0 ? keep : Math.min(categoryIndex, Math.max(0, categoryItems.length - 1));
             }
             if (categoryItems.length) {
-              let activeIdx = categoryItems.findIndex((label2) => isTabLabelChecked(label2) && !isFoldLabel(label2));
+              let activeIdx = categoryItems.findIndex((label3) => isTabLabelChecked(label3) && !isFoldLabel(label3));
               if (activeIdx < 0) activeIdx = categoryItems.findIndex(isTabLabelChecked);
               if (activeIdx >= 0) {
                 if (activeIdx !== lastKnownActiveCategoryIdx) categoryIndex = activeIdx;
@@ -61834,12 +62055,12 @@ ${btnLabel(0)} activate   ${btnLabel(3)} alt-activate   ${btnLabel(1)} close`;
           if (tlClaimed) {
             dpadHeld = { up, down, left, right };
             btnHeld = { 0: btn(0), 1: btn(1), 2: btn(2), 3: btn(3) };
-            const label2 = (key3) => bindingToDisplay(getBoundTierListButton(key3));
+            const label3 = (key3) => bindingToDisplay(getBoundTierListButton(key3));
             const state5 = tlPad.state();
             hud.textContent = state5 === "send" ? `tier list: send to tier
-d-pad pick   ${label2("tlSelect")} send   ${label2("tlBack")} cancel` : state5 === "holding" ? `tier list: holding an item
-d-pad move   ${label2("tlSelect")} place   ${label2("tlJump")} jump   ${label2("tlBack")} cancel` : `tier list
-d-pad move   ${label2("tlSelect")} pick up / press   ${label2("tlQuickSend")} send   ${label2("tlJump")} jump   ${label2("tlBack")} back`;
+d-pad pick   ${label3("tlSelect")} send   ${label3("tlBack")} cancel` : state5 === "holding" ? `tier list: holding an item
+d-pad move   ${label3("tlSelect")} place   ${label3("tlJump")} jump   ${label3("tlBack")} cancel` : `tier list
+d-pad move   ${label3("tlSelect")} pick up / press   ${label3("tlQuickSend")} send   ${label3("tlJump")} jump   ${label3("tlBack")} back`;
             return;
           }
         }

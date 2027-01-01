@@ -42,6 +42,7 @@ import { openDeck, readMine } from '../deltacards/decks/store.js';
 import { HIDDEN_ART, getPictures, pictureOf, picturesShown, showPictures } from '../deltacards/duel/pictures.js';
 import { createDuelWatch } from '../deltacards/duel/watch.js';
 import { createFaced } from '../deltacards/duel/faced.js';
+import { hookTribes, loadTribeTexts, readTribes, tribeCodes } from '../deltacards/tribes.js';
 import { askFor } from '../deltacards/ask.js';
 import { NOT_LINKED, brokePromise, bundleFor, connectRoom, dropMatch, duelUrl, engineDeck, errorText, fillDecks, flip, isRoom, joinMatch, keepMatch, runningMatch, mergeBundles, myLook, openMatch, rememberDeck, seatToken, usesPool, withGalleryCards } from '../deltacards/duel/net.js';
 import { bossDress } from '../deltacards/duel/bosses.js';
@@ -1046,6 +1047,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
   let editorPick = [];    // content ids ticked in the editor
   let pickedIds = new Set();   // their engine ids, once loaded
   const editorWords = { keywords: [], tribes: [] };   // names, for formatTexts
+  const ownTribes = new Map();   // card number -> its tribes the game doesn't have (deltacards/tribes.js)
   let editorKeywords = {};   // translations for the editor's custom keywords (kw-wz-…), shown in card text
   // only: the content ids a deck needs (plus the cards those mention); without it, every card you have (card test).
   // given: a match between two players brings both players' cards ({ entities, mine: Map(id there -> your card's id) }).
@@ -1074,6 +1076,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       for (const r of entities) {
         if (canHaveTheme(r.kind, r.definition.rarity) && isTheme(r.wzTheme)) editorThemes.set(jingleKey(r.definition.name), URL.createObjectURL(themeBlob(r.wzTheme)));
         for (const t of (r.definition.wzCustomTribes || [])) if (t && t.name) editorWords.tribes.push(String(t.name));
+        if (r.definition.wzCustomTribes) ownTribes.set(numericId(r.contentId), readTribes(r.definition.wzCustomTribes));
         for (const k of (r.definition.wzKeywords || [])) {
           if (!k || !k.name) continue;
           editorWords.keywords.push(String(k.name));
@@ -1493,7 +1496,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const now = new Map(posted ? [...posted.cards, ...posted.artifacts].map((c) => [c.id, c]) : []);
       for (const c of [...(v.cards || []), ...(v.artifacts || [])]) { const id = c.fixedId ?? c.id; const p = now.get(id); if (p) { const k = `${'typeCard' in c ? 'card' : 'artifact'}-name-${id}`; if (k in tr) tr[k] = p.name.replace(/[<>]/g, ''); c.name = p.name; } }
       const post = new Set([...galleryIn].filter(([, ref]) => ref).map(([id]) => numericId(id)));   // the gallery's cards with blocks: a name in them means the game's card first
-      const format = cardTextFormatter(W, { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes, switchSoul: (gallerySouls.find((s) => s.name === 'SWITCH') || {}).key });
+      const format = cardTextFormatter(W, { cards: (v.cards || []).map((c) => ({ id: c.fixedId, name: tr[`card-name-${c.fixedId}`] || c.name })), artifacts: v.artifacts || [], keywords: editorWords.keywords, tribes: editorWords.tribes, tribeCodes: tribeCodes(allTribes()), switchSoul: (gallerySouls.find((s) => s.name === 'SWITCH') || {}).key });
       if (posted && W.jQuery && W.jQuery.i18n) W.jQuery.i18n().load({ en: Object.fromEntries(Object.entries(tr).filter(([k]) => /^enchant-/.test(k) && !/-desc$/.test(k)).map(([k, n]) => [k, String(n).replace(/\$/g, '＄')])) });   // (texts mention these by name)
       for (const k of Object.keys(tr)) {
         const id = Number((/^(?:card|artifact)-(\d+)$/.exec(k) || [])[1]); const p = now.get(id);
@@ -1505,6 +1508,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       for (const s of [...gallerySouls, ...editorSouls]) { tr[`soul-${s.key.toLowerCase()}`] = s.name; tr[`soul-${s.key.toLowerCase()}-desc`] = s.typed ? format(s.typed.text, s.typed) : format(s.text, s.pool ? {} : null); }
     } catch (e) { note('card texts not formatted', String(e)); }
   }
+  const allTribes = () => { if (posted) for (const c of posted.cards) if (c.ownTribes) ownTribes.set(c.id, readTribes(c.ownTribes)); return [...new Map([...ownTribes.values()].flat().map((t) => [t.code, t])).values()]; };
   // spells of several souls: [{ name, colors }]
   function multiNames(built) {
     const color = (s) => soulColor(s) || ([...gallerySouls, ...editorSouls].find((x) => x.key === s) || {}).color || '#ffffff'; const tr = built.translations || {};
@@ -1546,6 +1550,7 @@ export function startBossRuntime(W, { bossId, mode, deckRef, duelRoom = null, ve
       const have = new Set(W.allCards.map((c) => c.fixedId));
       for (const c of cards) if (!have.has(c.fixedId)) W.allCards.push(c);
     }
+    if (allTribes().length) { loadTribeTexts(W, allTribes()); hookTribes(W, { of: (c) => ownTribes.get(c.fixedId || c.id) || [] }); }
     note('custom content', customView.contentIds);
   }
 

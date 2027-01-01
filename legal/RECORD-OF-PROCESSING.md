@@ -1,6 +1,6 @@
 # Record of processing (GDPR art. 30)
 
-Last updated: 2026-12-31 (Wizascript 1.10.0, server 1.36.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
+Last updated: 2026-12-31 (Wizascript 1.10.1, server 1.36.0). Kept with the code so it changes with it. The public notice is [PRIVACY.md](PRIVACY.md).
 
 **Controller:** the Wizascript maintainer, an individual hobby project (contact in PRIVACY.md). No employees. No EU establishment.
 

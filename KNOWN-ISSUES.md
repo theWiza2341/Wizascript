@@ -12,6 +12,7 @@ Most of these come from the Deltacards engine. Fixes arrive by themselves, witho
 **Vanilla Cards**
 - Businessplug - When summoning a card that has innate Haste, the card didn't gain Haste? What?
 - Gerson's Hammer - Resummon effect does NOT summon exact copy. Needs Confirmation.
+- Control Wire - Don't think its Exact Copy? Needs Confirmation.
   
 **Custom Cards**
 - Chef Ralsei - Triggering whenever a spell you own is played, not just on Shock.

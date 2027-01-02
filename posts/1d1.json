@@ -1,0 +1,19 @@
+{
+  "id": "1d1",
+  "kind": "single",
+  "title": "Starwalker Bell",
+  "author": ":onu4head:",
+  "postedAt": 1798913380229,
+  "parts": [
+    {
+      "type": "Monster",
+      "name": "Starwalker Bell",
+      "desc": "Need: Your deck has no non-Generated RARE or EPIC cards. Magic: Choose 1 of 3 random COMMON monsters in your deck. Draw it with Haste.",
+      "cost": 3,
+      "atk": 3,
+      "hp": 3,
+      "rarity": "DELTARUNE_COMMON",
+      "art": "art/1d1-0.png"
+    }
+  ]
+}
